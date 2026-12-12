@@ -1,6 +1,6 @@
 # The Trust Internet
 
-This document describes the design and its open questions. For the Rust implementation, start with the [build and transfer walkthrough](../README.md) and [workspace boundaries](architecture/workspace.md). The [service profile](services/trust-internet-appendix-service-profiles.md) and [application service](services/trust-internet-appendix-application-services.md) examples use captioning to illustrate an order. The [runner](../services/runner) performs a reproducible file inspection.
+This document describes the design and its open questions. For the Rust implementation, start with the [build and transfer walkthrough](../README.md) and [workspace boundaries](architecture/workspace.md). The [service profile guide](protocols/service-profiles.md) describes what callers and providers agree on. [Service composition](architecture/service-composition.md) follows a file inspection from Mira’s order to the runner’s payment.
 
 [Rust workspace](architecture/workspace.md) · [Migration inventory](architecture/migration.md) · [Architecture decisions](decisions/) · [Experiment guide](../experiments) · [Verified milestones](../MILESTONES.md)
 
@@ -77,6 +77,12 @@ An agreement is a collection of mutually recognized claims, not a separate funda
 
 Delegation is a claim granting specified authority to another identity. Membership, ownership, reputation and governance can likewise be expressed through claims and agreements. Groups are arrangements for the collective exercise of authority, composed from identities, rules, delegations and services rather than requiring a separate protocol-level identity type.
 
+### Authorization
+
+The [authorization protocol](protocols/authorization.md) gives issuers a common way to express intent. A signed GRANT names a subject, service, profile version, scope, permissions and deadline. A role groups permissions in a signed definition pinned by the grant. A signed REVOKE identifies one exact grant. Withdrawing Jo's editor role can leave his independent right to read a collection intact.
+
+Every [service profile](protocols/service-profiles.md) declares its permission vocabulary. It identifies commands, queries, subscriptions, the resources they concern and the public events subscribers may receive. The receiving service decides whose authority it recognizes, which evidence it requires, when a withdrawal takes effect and whether its own rules permit the action. The network separately decides whether the actor can reach that service.
+
 ### The economics of infrastructure and cooperation
 
 Networks choose their own admission, resolution, connectivity and resource policies. They may provide infrastructure directly, purchase it from other providers, or share it through cooperative arrangements. The boundaries of a network, like those of a firm, can evolve in response to the relative costs of internal coordination and external procurement. A network may outsource its infrastructure without surrendering its governing authority, subject to its agreements with providers.
@@ -127,6 +133,8 @@ To make its trust domain operational, a network supplies or arranges access to t
 These are interfaces, not required server processes. A single executable may implement all three; a network may instead procure them from independent providers. The IDS can be external to the network operator. Multiple access points or replicas may expose one logically authoritative IDS for an identity.
 
 An IRS record is analogous to an MX-style locator: it identifies where the authoritative identity information can be obtained. Resolution of a known identity is distinct from searching for services by their attributes, which can be offered by competitive discovery services. Actor, service and network descriptors are claims available through their respective IDS providers. Federation extends resolution according to the participating networks' agreements.
+
+Applications choose any additional services they need. For example, a file-sharing client can use the [Archive service](services/archive.md) to retrieve encrypted blocks from different hosts. Its profile defines when a read consumes the caller’s allowance. That rule applies only to participants who adopt the profile.
 
 ### Attachment and bootstrap
 

@@ -1,8 +1,16 @@
-# Archive block read, experimental profile 1
+# Archive service
+
+The [Archive service](../../services/archive) retains encrypted blocks and delivers them to authorized readers. A Trust Network can operate without an archive.
+
+This guide covers delivery grants, block retrieval and custody transfer under the experimental [`content-archive/1` profile](../../crates/trust-protocol/src/profiles.rs). It describes the behavior the Rust and Python implementations share.
+
+## Reading encrypted blocks
 
 Mira owns a retained inventory. She authorizes Jo to fetch its ciphertext from a particular host. The parties select that host's credential and circuit endpoint out of band. The client's original private share contains a root address and a decryption key. Only ciphertext and public inventory information cross the custody boundary.
 
 ## Authority and ordering
+
+The [permission vocabulary](../protocols/authorization.md) for `content-archive/1` scopes the commands `GrantDelivery`, `RevokeDelivery`, `ReadBlock` and `ReadBlockMeasured` to a `Root` reference. Both read commands spend delivery allowance. The host accepts the delivery terms below from the authenticated owner.
 
 * A host accepts a delivery grant on a Command circuit authenticated as the inventory owner's GUID. It records the reader GUID, inventory root, purpose, inclusive Unix-seconds expiry, byte allowance and grant reference. A grant ends by the host's retention deadline. The holder identifies its own inventory and owner. A permit at a different host conveys no delivery rights here.
 * Credentials authenticate an actor at circuit establishment. A new credential recognized for the same GUID can exercise its existing delivery grant. Circuit admission is independently required. The function purchasing profile separately binds a delegate credential. These are two profile choices.

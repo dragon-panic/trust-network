@@ -1376,8 +1376,10 @@ dependencies = [
  "anyhow",
  "serde",
  "trust-circuit",
+ "trust-core",
  "trust-crypto",
  "trust-orders",
+ "trust-protocol",
  "trust-store",
 ]
 
@@ -1740,6 +1742,7 @@ dependencies = [
  "trust-insurance",
  "trust-lab",
  "trust-metering",
+ "trust-network",
  "trust-orders",
  "trust-payment",
  "trust-relay",

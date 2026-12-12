@@ -1,0 +1,79 @@
+# Service profiles in the Trust Protocol
+
+Jo requests a block of a film. The host sends it, but the connection drops before the reply reaches Jo. Can he ask again? Will he spend his remaining allowance twice?
+
+A **service profile** tells independent clients and providers what an operation means, what changes when it succeeds and how to tell what happened. The [Archive service](../services/archive.md) charges for each committed dispatch. A second read consumes more allowance. The [payment service](../../services/payment) returns the original receipt when it receives the same posting instruction twice. A client needs to know which retry rule applies before it sends the first request.
+
+The Trust Protocol gives profiles a common way to name permissions and scopes. Each profile specifies the behavior of its own operations. The [infrastructure profiles](../README.md#infrastructure-service-profiles) cover identity resolution, identity data and circuits. Applications choose the additional services they use.
+
+## Identify the service and the agreement
+
+A service identity tells the caller **who** will decide. A versioned profile name tells it **which rules** to expect. Several providers can implement one profile. One identity can offer several profiles. In the lab, the collection identity also serves the key desk.
+
+1. Select a service and its credential under the network's recognition rules. Verify a signed descriptor against that credential. A route descriptor such as `kerux/endpoint/1` supplies an address. The caller still needs the service's profile.
+2. Look up the vocabulary with `descriptor.body.permissions()` for a known descriptor or `profiles::find(name)` for a canonical name. The lab descriptor `collection` resolves to `collection/1`. Use the canonical name in grants.
+3. For an independent profile, obtain its definition through an agreed channel. Check the signature on `Signed<ServiceProfile>` against a recognized authority and call `validate()`. A changed meaning requires a new version. An unknown name supplies no authority.
+4. Check the terms for this operation. Two clearinghouses can implement the same profile, but a reservation names the one whose instructions the custodian will honor.
+
+## Declare a permission vocabulary
+
+The signed [`ServiceProfile` record](../../crates/trust-protocol/src/authorization.rs) carries the versioned name and an array of operations. The accompanying service documentation specifies the evidence, ordering and recovery rules. Those rules matter even when two services have identical operation names.
+
+Each operation declares a permission and the kind of resource it concerns. The permission combines the interaction pattern with a name local to this profile. A subscription also identifies the schema of the public event it delivers.
+
+| Pattern | Example in `collection/1` | What a caller needs to know |
+| --- | --- | --- |
+| Command | `PublishEdition` | Whose signature is required, which revision can follow the current one and when the change takes effect. |
+| Query | `GetEdition` | Which edition the answer describes and what an empty result means. |
+| Subscribe | `EditionPublished` | Which releases follow the supplied revision, their order and how to resume after disconnection. |
+
+For example, the following entry in `collection/1` permits a grant to name a subscription scoped to one collection GUID.
+
+```json
+{
+  "permission": { "Subscribe": "EditionPublished" },
+  "resource": { "Id": "Collection" },
+  "event_schema": "collection/release/1"
+}
+```
+
+The subscriber receives signed releases. Inspection attachments and permission changes stay in the provider's journal. Publishing a release requires separate authority. The [authorization specification](authorization.md) defines the signed representation, exact resource keys, role assignments and withdrawals.
+
+A profile may describe operator actions as well as remote requests. Say how each operation can be invoked and which evidence the service accepts. For example, Collection reserves grant administration for its owner even though the profile names the `Grant` command.
+
+## Specify observable behavior
+
+Use these questions when writing a profile. Where a rule depends on an offer or agreement, identify the record that fixes it for the caller.
+
+| Question | What to specify |
+| --- | --- |
+| Who may act? | Identify the authenticated participant, recognized issuers, delegation limits and whether a permission follows an identity across credential changes. |
+| What is in scope? | Explain how the handler derives the resource key. Distinguish a fixed edition from a changing collection head. Define units, ceilings and expiry where they apply. |
+| Which decision wins? | Identify the authority that orders competing requests, the point at which a withdrawal applies, and what happens to pending work and replies already in transit. |
+| What can a caller retry? | Give the request identifier, retry window and result of an identical or conflicting submission. Explain whether a retry consumes resources. |
+| What can somebody else verify? | Identify the signer, the observation, the records it references and what an independent reviewer needs to establish the signer's authority at the time. |
+| What survives replacement? | Name dependencies and recognition rules. Identify portable evidence, obligations that stay with the original provider and decisions a replacement must make afresh. |
+
+Consider the cost of evidence. An auditor who samples 100 blocks of 256 KiB spends 25 MiB of transfer even when the host performs perfectly. A successful sample establishes that those blocks arrived intact by the deadline. A timeout leaves the cause open. If a provider earns a fee for audience delivery, the profile needs a way to account for audit traffic separately. Otherwise a routine audit could generate royalties for a screening nobody held.
+
+## Test compatibility
+
+Give two implementations the same observable task. Compare outcomes at the client boundary. The [archive conformance scenarios](../../features/services/archive_interop.feature) run against Rust and Python/SQLite hosts.
+
+- Open two circuits and compete for the last funded block. Exactly one dispatch succeeds.
+- Hold a committed reply in transit, withdraw access and release the reply. The earlier reply arrives and the next read fails.
+- Lose the reply and try again. Check the remaining allowance against the declared charging rule.
+
+A separate [service composition walkthrough](../architecture/service-composition.md) follows an order through several providers. It shows why replacing an archive and replacing the custodian of a funded reservation have different consequences.
+
+## Reference vocabularies
+
+The SDK exposes the [catalog](../../crates/trust-protocol/src/profiles.rs) as `profiles::PROFILES`. The [contract tests](../../tests/integration/authorization.rs) also show how a provider can define a profile outside the catalog.
+
+| Context | Canonical profiles |
+| --- | --- |
+| Network and lookup | `directory/1`, `ids/1`, `ncs/1`, `kerux/directory/1`, `discovery/1`, `relay/1` |
+| Publication and work | `collection/1`, `file-inspection/1`, `standing/1`, `addition/1` |
+| Storage and delivery | `content-archive/1`, `audit/1`, `custody/1`, `tracking/1`, `keydesk/1`, `metering/1` |
+| Accounts and evidence | `clearing/1`, `payment/1`, `arbitration/1`, `insurance/1`, `reputation/1` |
+| Film society | `kerux/catalog/1`, `kerux/membership/1` |

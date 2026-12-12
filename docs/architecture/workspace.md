@@ -25,6 +25,12 @@ The [dependency check](../../tests/architecture/check.py) follows direct and ind
 
 Keep schema names, signed field order, enum tags, stream paths and projection names stable. The [archive vectors](../../tests/integration/archive_vectors.rs) exercise signed bytes and references. The [operator scenarios](../../features/applications/kerux_operators.feature) exercise projection recovery.
 
+## Where to document a service
+
+Put a dedicated service guide in `docs/services/<name>.md`, matching its `services/<name>/` directory. For example, the [Archive guide](../services/archive.md) describes [`services/archive/`](../../services/archive). Add the service’s permission vocabulary to the [reference catalog](../../crates/trust-protocol/src/profiles.rs) and test the outcomes callers can observe.
+
+Keep shared [protocol rules](../protocols/service-profiles.md) in `docs/protocols/`. Put walkthroughs that explain how services work together in `docs/architecture/`, such as [the file inspection example](service-composition.md). Application instructions belong in `docs/applications/` or the application’s README.
+
 ## Follow a call
 
 1. A caller obtains a trusted public attachment and its own wallet. The [SDK example](../../tests/architecture/consumer) opens a subprocess channel to the pinned calculator. With a routed attachment, `Authority::channel` verifies the service credential against a fresh signed answer before opening the stream.

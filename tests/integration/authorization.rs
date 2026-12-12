@@ -1,0 +1,221 @@
+//! Profile and claim semantics exercised through the public SDK.
+use trust_network::{
+    Address, Descriptor, Id, Result, Signed, Statement, Wallet,
+    authorization::{
+        Grant, Operation, Permission, Resource, Revoke, Rights, Role, Scope, ServiceProfile,
+    },
+    profiles,
+};
+
+#[test]
+fn profiles_declare_unambiguous_permissions_and_public_events() -> Result<()> {
+    let mut names = std::collections::BTreeSet::new();
+    for profile in profiles::PROFILES.iter() {
+        assert!(names.insert(&profile.name));
+        profile.validate()?;
+        assert_eq!(profiles::find(&profile.name), Some(profile));
+        let signed = Wallet::new()?.sign(profile.clone())?;
+        let copy: Signed<ServiceProfile> = serde_json::from_slice(&serde_json::to_vec(&signed)?)?;
+        copy.verify(signed.issuer)?;
+        assert_eq!(copy.reference()?, signed.reference()?);
+    }
+    let descriptor = Descriptor {
+        profile: "collection".into(),
+        description: String::new(),
+    };
+    let mut profile = descriptor.permissions().unwrap().clone();
+    let event = profile
+        .operations
+        .iter_mut()
+        .find(|op| op.permission == Permission::Subscribe("EditionPublished".into()))
+        .unwrap();
+    assert_eq!(
+        event.event_schema.as_deref(),
+        Some(collection::Edition::SCHEMA)
+    );
+    event.event_schema = None;
+    assert!(profile.validate().is_err());
+    let mut duplicate = descriptor.permissions().unwrap().clone();
+    duplicate.operations.push(duplicate.operations[0].clone());
+    assert!(duplicate.validate().is_err());
+    assert!(profiles::find("collection/2").is_none());
+    Ok(())
+}
+
+#[test]
+fn each_bundled_service_has_a_permission_vocabulary() -> Result<()> {
+    for entry in std::fs::read_dir("../services")? {
+        let path = entry?.path();
+        if !path.join("Cargo.toml").exists() {
+            continue;
+        }
+        let service = path.file_name().unwrap().to_str().unwrap();
+        let context = match service {
+            "archive" => "content-archive",
+            "circuit" => "ncs",
+            "identity" => "ids",
+            "runner" => "file-inspection",
+            "runtime" => "kerux/directory",
+            other => other,
+        };
+        assert!(
+            profiles::find(&format!("{context}/1")).is_some(),
+            "{service} needs a profile"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn independent_profile_can_define_an_exact_reference_scope() -> Result<()> {
+    let provider = Wallet::new()?;
+    let owner = Wallet::new()?;
+    let permission = Permission::Query("ViewProof".into());
+    let profile = provider.sign(ServiceProfile {
+        name: "printer/proofs/1".into(),
+        operations: vec![Operation {
+            permission: permission.clone(),
+            resource: Resource::Reference("Proof".into()),
+            event_schema: None,
+        }],
+    })?;
+    profile.verify(provider.credential())?;
+    let scope = Scope::Reference("Proof".into(), Address::of(b"first proof"));
+    let grant = owner.sign(Grant {
+        issuance: Id::new()?,
+        subject: Id::new()?,
+        service: provider.id(),
+        profile: profile.body.name.clone(),
+        scope: scope.clone(),
+        rights: Rights::Direct(vec![permission]),
+        through: 42,
+    })?;
+    let check = |target: &Scope| {
+        profile
+            .body
+            .verify_grant(&grant, owner.credential(), provider.id(), target)
+    };
+    check(&scope)?;
+    assert!(check(&Scope::Reference("Proof".into(), Address::of(b"revision"))).is_err());
+    assert!(check(&Scope::Service).is_err());
+    Ok(())
+}
+
+#[test]
+fn role_is_pinned_and_the_target_comes_from_the_relying_service() -> Result<()> {
+    let owner = Wallet::new()?;
+    let jo = Wallet::new()?;
+    let profile = profiles::find("collection/1").unwrap();
+    let service = Id::new()?;
+    let scope = Scope::Id("Collection".into(), Id::new()?);
+    let query = Permission::Query("GetEdition".into());
+    let role = Role {
+        profile: profile.name.clone(),
+        name: "Reader".into(),
+        version: 1,
+        permissions: vec![query.clone()],
+    };
+    let grant = Grant {
+        issuance: Id::new()?,
+        subject: jo.id(),
+        service,
+        profile: profile.name.clone(),
+        scope: scope.clone(),
+        rights: Rights::Role(owner.sign(role.clone())?),
+        through: 20,
+    };
+    let signed = owner.sign(grant.clone())?;
+    let copy: Signed<Grant> = serde_json::from_slice(&serde_json::to_vec(&signed)?)?;
+    profile.verify_grant(&copy, owner.credential(), service, &scope)?;
+    assert_eq!(signed.reference()?, copy.reference()?);
+    assert!(copy.body.covers(jo.id(), &query, 20));
+    assert!(!copy.body.covers(jo.id(), &query, 21));
+    assert!(!copy.body.covers(owner.id(), &query, 20));
+    assert!(
+        !copy
+            .body
+            .covers(jo.id(), &Permission::Command("GetEdition".into()), 20)
+    );
+    assert!(
+        profile
+            .verify_grant(&copy, jo.credential(), service, &scope)
+            .is_err()
+    );
+    assert!(
+        profile
+            .verify_grant(&copy, owner.credential(), Id::new()?, &scope)
+            .is_err()
+    );
+    assert!(
+        profile
+            .verify_grant(&copy, owner.credential(), service, &Scope::Service)
+            .is_err()
+    );
+
+    let mut altered = copy.clone();
+    let Rights::Role(inner) = &mut altered.body.rights else {
+        unreachable!()
+    };
+    inner
+        .body
+        .permissions
+        .push(Permission::Command("PublishEdition".into()));
+    assert!(altered.verify(owner.credential()).is_err());
+    let check = |value: Grant| -> Result<()> {
+        profile.verify_grant(&owner.sign(value)?, owner.credential(), service, &scope)
+    };
+    assert!(check(altered.body).is_err());
+    assert!(
+        check(Grant {
+            rights: Rights::Role(jo.sign(role.clone())?),
+            ..grant.clone()
+        })
+        .is_err()
+    );
+    assert!(
+        check(Grant {
+            rights: Rights::Role(owner.sign(Role {
+                profile: "other/1".into(),
+                ..role
+            })?),
+            ..grant.clone()
+        })
+        .is_err()
+    );
+    assert!(
+        check(Grant {
+            profile: "other/1".into(),
+            ..grant.clone()
+        })
+        .is_err()
+    );
+    for rights in [
+        vec![],
+        vec![query.clone(), query.clone()],
+        vec![Permission::Query("Unknown".into())],
+    ] {
+        assert!(
+            check(Grant {
+                rights: Rights::Direct(rights),
+                ..grant.clone()
+            })
+            .is_err()
+        );
+    }
+    let wrong_kind = Scope::Reference("Collection".into(), Address::of(b"cut"));
+    let wrong = owner.sign(Grant {
+        scope: wrong_kind.clone(),
+        ..grant
+    })?;
+    assert!(
+        profile
+            .verify_grant(&wrong, owner.credential(), service, &wrong_kind)
+            .is_err()
+    );
+    let mut withdrawal = owner.sign(Revoke {
+        grant: signed.reference()?,
+    })?;
+    withdrawal.body.grant = wrong.reference()?;
+    assert!(withdrawal.verify(owner.credential()).is_err());
+    Ok(())
+}

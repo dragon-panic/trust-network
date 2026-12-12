@@ -9,5 +9,7 @@ anyhow.workspace = true
 circuit.workspace = true
 crypto.workspace = true
 orders.workspace = true
+protocol.workspace = true
 serde.workspace = true
 store.workspace = true
+types.workspace = true

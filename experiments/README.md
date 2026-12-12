@@ -7,6 +7,6 @@ Build release binaries with `cargo build --release --locked` from the repository
 | [Network](network) | [Screening costs and season economics](../docs/experiments/kerux-experiments.md) |
 | [Storage](storage) | [Indexed reads, discovery and paid partial custody](../docs/architecture/cas-swarm-walkthrough.md) |
 | [Kerux](kerux) | [Paced archive screening](../docs/applications/kerux-hardening.md), [indexed media](../docs/applications/kerux-indexed.md), [operator exit and purchase costs](../docs/experiments/kerux-exit.md) |
-| [Interoperability](../interop) | [Rust and Python archive conformance](../docs/protocols/archive-read-profile.md) |
+| [Interoperability](../interop) | [Rust and Python archive conformance](../docs/services/archive.md) |
 
 The default acceptance run excludes the long feature files here. The [workspace guide](../docs/architecture/workspace.md) lists their commands. Published measurement files record particular runs. Use new output paths for comparisons.

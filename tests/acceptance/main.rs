@@ -5,6 +5,7 @@ use trust_tests::{crypto::Id, lab::Lab};
 
 mod accounts;
 mod archive;
+mod authorization;
 mod cas_swarm;
 mod cooperation;
 mod file_sharing;
@@ -32,6 +33,7 @@ impl Drop for Sandbox {
 #[derive(cucumber::World, Default)]
 struct World {
     temp: Sandbox,
+    authorization: authorization::Case,
     screening: screening::Case,
     interop: interop::Case,
     net: network::Case,

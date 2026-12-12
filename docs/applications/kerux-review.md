@@ -8,7 +8,7 @@ The next demonstration should put a film society in charge of a screening while 
 
 The strongest result is the distinction between what each party knows and what it can decide. A lost reply can consume the archive's final allowance, leave the viewer with no usable bytes and earn the host zero. All three records can be correct. Preserve that distinction through every change to billing and recovery. [Recovery scenarios](../../features/applications/media.feature) · [Signed observations](../../applications/kerux/src/media/meter.rs)
 
-The [Rust and Python archive trial](../protocols/archive-read-profile.md) is the best test of replaceability so far. Two implementations make their own custody and delivery decisions, and the reader keeps the same ticket. The [calculator network](../../features/network/networks.feature) demonstrates selective recognition and independent admission. The [swarm](../architecture/cas-swarm-walkthrough.md) demonstrates a viewer earning and spending credits as a provider. Each result is worth preserving as a regression test.
+The [Rust and Python archive trial](../services/archive.md) is the best test of replaceability so far. Two implementations make their own custody and delivery decisions, and the reader keeps the same ticket. The [calculator network](../../features/network/networks.feature) demonstrates selective recognition and independent admission. The [swarm](../architecture/cas-swarm-walkthrough.md) demonstrates a viewer earning and spending credits as a provider. Each result is worth preserving as a regression test.
 
 ## Where the examples stop connecting
 

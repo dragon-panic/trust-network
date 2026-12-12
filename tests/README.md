@@ -11,4 +11,4 @@ cargo test --locked --test spec -- --name 'The calculator works inside one villa
 
 `--name` matches scenario titles. Check the reported scenario count because a filter can select zero tests. The [long experiments](../experiments) require release binaries and explicit input paths.
 
-[Integration tests](integration) check archive ranges and [signed interoperability vectors](../interop/vectors.json). [Architecture checks](architecture) enforce dependency direction and exercise the public SDK from another workspace. The imports in [src/lib.rs](src/lib.rs) are shared by tests only.
+[Integration tests](integration) check archive ranges, [signed interoperability vectors](../interop/vectors.json) and [authorization claims and profiles](integration/authorization.rs). [Architecture checks](architecture) enforce dependency direction and exercise the public SDK from another workspace. The imports in [src/lib.rs](src/lib.rs) are shared by tests only.

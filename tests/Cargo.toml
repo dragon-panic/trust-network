@@ -32,6 +32,7 @@ swarm.workspace = true
 transfer.workspace = true
 
 [dev-dependencies]
+trust-network = { path = ".." }
 anyhow.workspace = true
 cucumber.workspace = true
 futures.workspace = true
@@ -55,3 +56,7 @@ path = "integration/archive_range.rs"
 [[test]]
 name = "architecture"
 path = "architecture/dependencies.rs"
+
+[[test]]
+name = "authorization"
+path = "integration/authorization.rs"

@@ -1,5 +1,15 @@
 # Reference implementation goal
 
+## Authorization across service profiles
+
+Make authorization intent part of the [Trust Protocol](docs/protocols/authorization.md). Each service profile declares its command, query and subscription permissions, resource kinds and public events. The service owns enforcement and the effective cutoff for withdrawal.
+
+Acceptance requires a client using the [SDK](src/lib.rs) to express a direct grant, a versioned role and a withdrawal by signed reference. [Collection](features/services/authorization.feature) must stop Jo's next publication and subscription on an open circuit while preserving an independent read grant across restart. Replaying the withdrawn grant must fail. The [profile tests](tests/integration/authorization.rs), [runner scenarios](features/services/orders.feature) and [archive checks](features/services/archive.feature) exercise scope, signature, budget and delivery constraints.
+
+The workspace run passed 121 scenarios and 470 steps. The SDK contract tests also verified a provider-defined profile outside the reference catalog. [Architecture decision](docs/decisions/0003-authorization-intent.md)
+
+## File sharing
+
 Build a Rust reference implementation that lets two people share a file, replace a provider, and account for the work from records they can keep. Use the scenarios below to decide when each milestone is complete.
 
 | Milestone | Observable completion condition | Executable specification |
@@ -15,7 +25,7 @@ All six milestones passed their acceptance checks. The original milestone suite 
 
 ## Follow-up milestone — independent archive custody
 
-Acceptance requires a second implementation to serve the unchanged private ticket after the original archive goes offline, and to deny the original reader until the owner grants delivery locally. Both hosts must enforce the same dispatch limit under concurrency, withdrawal, loss, credential rotation and expired or wrong-purpose authority. A projection rebuild must preserve spent allowance. Reproduce the same verified transfer with one circuit and with a circuit per block, recording requests, ciphertext bytes, archive history records and elapsed time. [Executable acceptance criteria](features/services/archive_interop.feature) · [Profile, results and signed examples](docs/protocols/archive-read-profile.md)
+Acceptance requires a second implementation to serve the unchanged private ticket after the original archive goes offline, and to deny the original reader until the owner grants delivery locally. Both hosts must enforce the same dispatch limit under concurrency, withdrawal, loss, credential rotation and expired or wrong-purpose authority. A projection rebuild must preserve spent allowance. Reproduce the same verified transfer with one circuit and with a circuit per block, recording requests, ciphertext bytes, archive history records and elapsed time. [Executable acceptance criteria](features/services/archive_interop.feature) · [Profile, results and signed examples](docs/services/archive.md)
 
 The combined suite passed 72 Gherkin scenarios and 287 steps across nine features. A separate Rust test verifies the Python-generated signed examples, their reference digests and rejection of altered terms.
 
@@ -23,9 +33,9 @@ The combined suite passed 72 Gherkin scenarios and 287 steps across nine feature
 
 The minimum protocol objects, administrative roles, private connectivity and voluntary federation come from [The Trust Internet](docs/README.md). The calculator tests network emergence. The file application exercises private reachability, delayed delivery, content verification and replica exit drawn from the Signal, Tailscale and BitTorrent comparisons. Their application protocols and business rules remain distinct.
 
-The production fitness scenario follows one order from the lost reply to a successor's pickup and a fixed-fee posting. The actor who can report an observation, the service that can order two acts, and the custodian that can dispose of the funds are explicit in the scenario. [Appendix A](docs/services/trust-internet-appendix-service-profiles.md)
+The [service profile guide](docs/protocols/service-profiles.md) explains the authority, evidence and retry rules exercised by the [Friday editor scenario](features/services/production.feature). One order survives a lost reply, revocation and a new edition. One nine-credit posting closes the reservation.
 
-The archive, function provider, clearinghouse and payment custodian have separate service identities and event streams. File inspection makes the computation reproducible. The metered example charges for eligible KiB while preserving the appendix's arithmetic of 120 reserved, 90 earned and 30 released. [Appendix B](docs/services/trust-internet-appendix-application-services.md)
+The [file inspection walkthrough](docs/architecture/service-composition.md) traces a metered order through the archive, collection, runner, clearinghouse and payment custodian. At two credits per started KiB, a 45 KiB inspection earns 90 of the 120 credits reserved. The custodian releases the remaining 30 when it posts the fee.
 
 ## Other named services
 

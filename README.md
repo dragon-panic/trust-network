@@ -18,7 +18,7 @@ A **trust network** is a group of participants who agree on whose credentials th
 2. **Open a circuit.** The network checks whether the caller may reach the service. The two endpoints establish an authenticated, encrypted conversation called a *circuit*. For example, once a reader reaches an archive, the archive checks its own grants to decide which files the reader may retrieve.
 3. **Exchange evidence.** Each provider makes its own decisions and signs records that others can check. A clearinghouse can establish that a worker earned 90 credits. Only the custodian holding the funds can pay them. If a reply disappears, the caller can retry the same payment instruction without paying twice.
 
-The [economic model](docs/README.md#the-economics-of-infrastructure-and-cooperation) looks at the costs of coordinating independent providers. The [protocol overview](docs/README.md#2-protocol-architecture) describes identity, claims and circuits. The [service profiles](docs/services/trust-internet-appendix-service-profiles.md) explore what a receipt proves, who can delegate work and what survives a change of provider.
+The [economic model](docs/README.md#the-economics-of-infrastructure-and-cooperation) looks at the costs of coordinating independent providers. The [protocol overview](docs/README.md#2-protocol-architecture) describes identity, claims and circuits. The [service profile guide](docs/protocols/service-profiles.md) explains how providers describe their operations, permissions and guarantees.
 
 ## Build and test on Linux
 
@@ -88,7 +88,7 @@ cmp "$work/source" "$work/restored"
 target/release/trust-share verify "$work/village/attachment.json" "$work/posting"
 ```
 
-The [archive read profile](docs/protocols/archive-read-profile.md) includes the wire format, signed examples and conformance tests for both implementations.
+The [Archive service guide](docs/services/archive.md) includes the wire format, signed examples and conformance tests for both implementations.
 
 ### Stream a Kerux film
 
@@ -160,8 +160,9 @@ Each stateful Rust service keeps its own journal of committed events. In the lab
 | Question | Further reading |
 | --- | --- |
 | Which package owns a decision? | [Workspace map](docs/architecture/workspace.md) and [dependency checks](tests/architecture) |
+| How can Mira withdraw Jo’s editorial permissions while letting him read? | [Authorization and service profiles](docs/protocols/authorization.md) and [collection scenarios](features/services/authorization.feature) |
 | What survives a crash or a lost reply? | [Event store](crates/trust-store), [recovery scenarios](features/network/event_history.feature) and [architecture decisions](docs/decisions/) |
-| How does an earned fee become a payment? | [Storage, computation, clearing and payment](docs/services/trust-internet-appendix-application-services.md) and [the Rust accounting scenarios](features/services/accounts.feature) |
+| How does an earned fee become a payment? | [How services work together on a file inspection](docs/architecture/service-composition.md) and [the Rust accounting scenarios](features/services/accounts.feature) |
 | How do households earn credits for storing and delivering files? | [Paid storage walkthrough](docs/architecture/cas-swarm-walkthrough.md) |
 | What does a month of viewing cost under different offers? | [Screening and pricing experiments](docs/experiments/kerux-experiments.md) |
 | Which results can I reproduce? | [Experiment guide](experiments) and [milestones](MILESTONES.md) |

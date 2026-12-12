@@ -1,0 +1,128 @@
+//! A circuit carried over two byte streams, including subprocess pipes or SSH.
+//! Outer framing bounds allocations. Business errors travel inside encrypted replies.
+use crypto::{Credential, Id, Signed, Wallet};
+use protocol::{Opening, Pattern, Session, Welcome};
+use std::{
+    ffi::OsString,
+    process::{ChildStdin, ChildStdout, Command, Stdio},
+};
+pub mod pipe;
+use anyhow::{Context, Result, anyhow, ensure};
+use serde::{Serialize, de::DeserializeOwned};
+use std::io::{ErrorKind, Read, Write};
+
+/// Distinguish an explicit peer refusal from an interrupted transport.
+#[derive(Debug)]
+pub struct Refusal(String);
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for Refusal {}
+
+const MAX_FRAME: usize = 1024 * 1024;
+pub fn packet(input: &mut impl Read) -> Result<Option<Vec<u8>>> {
+    let mut length = [0; 4];
+    loop {
+        match input.read(&mut length[..1]) {
+            Ok(0) => return Ok(None),
+            Ok(_) => break,
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    input.read_exact(&mut length[1..])?;
+    let size = u32::from_be_bytes(length) as usize;
+    ensure!(size > 0 && size <= MAX_FRAME, "invalid frame length");
+    let mut bytes = vec![0; size];
+    input.read_exact(&mut bytes)?;
+    Ok(Some(bytes))
+}
+pub fn send(output: &mut impl Write, bytes: &[u8]) -> Result<()> {
+    ensure!(
+        !bytes.is_empty() && bytes.len() <= MAX_FRAME,
+        "frame exceeds transport profile"
+    );
+    output.write_all(&(bytes.len() as u32).to_be_bytes())?;
+    output.write_all(bytes)?;
+    output.flush()?;
+    Ok(())
+}
+
+pub struct Channel<R, W> {
+    input: R,
+    output: W,
+    session: Session,
+}
+impl<R: Read, W: Write> Channel<R, W> {
+    pub fn connect(
+        mut input: R,
+        mut output: W,
+        network: Id,
+        actor: &Wallet,
+        service: Credential,
+    ) -> Result<Self> {
+        let opening = Opening::begin(network, actor, service)?;
+        send(&mut output, &serde_json::to_vec(&opening.request)?)?;
+        let reply = packet(&mut input)?.context("peer closed during introduction")?;
+        let outcome: std::result::Result<Signed<Welcome>, String> = serde_json::from_slice(&reply)?;
+        let session = opening.finish(&outcome.map_err(|e| {
+            if e.starts_with("service unavailable") {
+                anyhow!(e)
+            } else {
+                anyhow!(Refusal(e))
+            }
+        })?)?;
+        Ok(Self {
+            input,
+            output,
+            session,
+        })
+    }
+    pub fn call<I: Serialize, O: DeserializeOwned>(
+        &mut self,
+        pattern: Pattern,
+        request: &I,
+    ) -> Result<O> {
+        send(&mut self.output, &self.session.request(pattern, request)?)?;
+        let reply = packet(&mut self.input)?.context("peer closed before reply")?;
+        let outcome: std::result::Result<O, String> = self.session.response(pattern, &reply)?;
+        outcome.map_err(|e| anyhow!(Refusal(e)))
+    }
+}
+
+pub fn with_channel<T>(
+    peer: &[OsString],
+    network: Id,
+    wallet: &Wallet,
+    service: Credential,
+    operation: impl FnOnce(&mut Channel<ChildStdout, ChildStdin>) -> Result<T>,
+) -> Result<T> {
+    let (program, args) = peer
+        .split_first()
+        .context("missing provider transport command")?;
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .context("starting provider transport")?;
+    let result = (|| {
+        let mut channel = Channel::connect(
+            child.stdout.take().context("no provider output")?,
+            child.stdin.take().context("no provider input")?,
+            network,
+            wallet,
+            service,
+        )?;
+        operation(&mut channel)
+    })();
+    // Closing the pipes ends this session. Always reap the transport process.
+    drop(child.stdin.take());
+    drop(child.stdout.take());
+    let status = child.wait()?;
+    let value = result?;
+    ensure!(status.success(), "provider transport exited with {status}");
+    Ok(value)
+}

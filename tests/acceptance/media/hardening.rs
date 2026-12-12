@@ -1,6 +1,6 @@
 use super::{
-    Account, Archive, Command, Context, Edition, K, Lab, Output, Result, Run, Signed, T, Value,
-    World, dispatch_root, ensure, fs, load, root_order, then, when,
+    Account, Archive, Command, Context, Edition, Lab, Output, Result, Run, Signed, Value, World,
+    dispatch_root, ensure, fs, load, root_order, then, when,
 };
 
 #[when("the viewer loses the only funded dispatch before signing a receipt")]
@@ -38,7 +38,7 @@ fn lost_dispatch(w: &mut World) -> Result<()> {
 fn lost_balance(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let n = Lab::open(&w.temp.0.join("village"))?;
-    let pass: trust_internet::media::meter::Pass = load(&w.temp.0.join("pass"))?;
+    let pass: trust_tests::media::meter::Pass = load(&w.temp.0.join("pass"))?;
     let funded = pass.terms.body.allowance;
     assert!(funded > 0);
     assert_eq!(r.traffic()?, funded);
@@ -84,13 +84,20 @@ fn archive_files_alone(w: &mut World) -> Result<()> {
     fs::rename(&pass, &offline_pass)?;
     let file = || {
         r.ok(
-            K,
-            &["file-dispatches", "village", "--", T, "serve", "village"],
+            crate::kerux_bin(),
+            &[
+                "file-dispatches",
+                "village",
+                "--",
+                crate::share_bin(),
+                "serve",
+                "village",
+            ],
         )
     };
     let first = file()?.stdout;
     assert_eq!(first, file()?.stdout);
-    let receipts: trust_internet::media::meter::DispatchFilings = serde_json::from_slice(&first)?;
+    let receipts: trust_tests::media::meter::DispatchFilings = serde_json::from_slice(&first)?;
     assert!(receipts.missing_legacy_orders.is_empty());
     assert_eq!(receipts.filed.len(), 1);
     receipts.filed[0].verify(
@@ -112,7 +119,7 @@ fn clearing_loss(w: &mut World) -> Result<()> {
     r.admit("2000000")?;
     r.open("catalog-a")?;
     use std::{io::Read, process::Stdio};
-    let mut player = Command::new(K)
+    let mut player = Command::new(crate::kerux_bin())
         .args([
             "play",
             "listing",
@@ -123,7 +130,7 @@ fn clearing_loss(w: &mut World) -> Result<()> {
             "--count",
             "1",
             "--",
-            T,
+            crate::share_bin(),
             "serve",
             "village",
         ])
@@ -200,8 +207,8 @@ fn play_offer(r: &Run<'_>, pass: &str, wallet: &str, selection: &[&str]) -> Resu
         wallet,
     ];
     args.extend_from_slice(selection);
-    args.extend_from_slice(&["--", T, "serve", "village"]);
-    r.cmd(K, &args)
+    args.extend_from_slice(&["--", crate::share_bin(), "serve", "village"]);
+    r.cmd(crate::kerux_bin(), &args)
 }
 
 fn refused(result: Output, reason: &str) -> Result<()> {
@@ -233,11 +240,11 @@ fn fallback_consent(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let replicate = ["replicate", "village", "edition"];
     ensure!(
-        !r.cmd(K, &replicate)?.status.success(),
+        !r.cmd(crate::kerux_bin(), &replicate)?.status.success(),
         "replica accepted custody without capacity"
     );
     r.ok(
-        K,
+        crate::kerux_bin(),
         &[
             "capacity",
             "village",
@@ -248,17 +255,17 @@ fn fallback_consent(w: &mut World) -> Result<()> {
             "2000000",
         ],
     )?;
-    r.ok(K, &replicate)?;
+    r.ok(crate::kerux_bin(), &replicate)?;
     let lab = Lab::open(&w.temp.0.join("village"))?;
-    let pass: trust_internet::media::meter::Pass = load(&w.temp.0.join("pass"))?;
+    let pass: trust_tests::media::meter::Pass = load(&w.temp.0.join("pass"))?;
     // A genuine clearing offer and a genuine membership still confer no authority
     // over the second host's delivery budget.
     let mut clearing_offer = pass.clone();
     let mut terms = pass.terms.body.clone();
-    terms.session = trust_internet::crypto::Id::new()?;
+    terms.session = trust_tests::crypto::Id::new()?;
     terms.providers = vec![lab.attachment.role("archive-b")?];
     clearing_offer.terms = lab.wallet("clearer")?.sign(terms)?;
-    trust_internet::media::save(&w.temp.0.join("offer-only"), &clearing_offer)?;
+    trust_tests::media::save(&w.temp.0.join("offer-only"), &clearing_offer)?;
     refused(
         play_offer(
             &r,
@@ -270,7 +277,7 @@ fn fallback_consent(w: &mut World) -> Result<()> {
     )?;
     assert_eq!(traffic_at(&lab, "archive-b")?, 0);
     r.ok(
-        K,
+        crate::kerux_bin(),
         &[
             "admit",
             "village",
@@ -285,7 +292,7 @@ fn fallback_consent(w: &mut World) -> Result<()> {
             "fallback",
         ],
     )?;
-    let second: trust_internet::media::meter::Pass = load(&w.temp.0.join("fallback"))?;
+    let second: trust_tests::media::meter::Pass = load(&w.temp.0.join("fallback"))?;
     assert_eq!(second.access, pass.access);
     assert_ne!(second.terms.reference()?, pass.terms.reference()?);
     Ok(())
@@ -335,7 +342,7 @@ fn fallback_resume(w: &mut World) -> Result<()> {
     film.extend(result.stdout);
     assert_eq!(film, r.full()?);
     let invoice = r.ok(
-        K,
+        crate::kerux_bin(),
         &[
             "reconcile",
             "fallback",
@@ -343,7 +350,7 @@ fn fallback_resume(w: &mut World) -> Result<()> {
             "village/attachment.json",
             "village/wallets/reader.json",
             "--",
-            T,
+            crate::share_bin(),
             "serve",
             "village",
         ],
@@ -361,7 +368,7 @@ fn fallback_resume(w: &mut World) -> Result<()> {
 
 #[when("the viewer retains a receipt and rotates the signing key under the same identity")]
 fn viewer_rotates(w: &mut World) -> Result<()> {
-    use trust_internet::{crypto::Wallet, identity::IdentityData, store::atomic_write};
+    use trust_tests::{crypto::Wallet, identity::IdentityData, store::atomic_write};
     let r = Run(&w.temp.0);
     r.admit("2000000")?;
     r.open("catalog-a")?;
@@ -384,7 +391,7 @@ fn historical_filing(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let reconcile = |wallet: &str| {
         r.cmd(
-            K,
+            crate::kerux_bin(),
             &[
                 "reconcile",
                 "pass",
@@ -392,7 +399,7 @@ fn historical_filing(w: &mut World) -> Result<()> {
                 "village/attachment.json",
                 wallet,
                 "--",
-                T,
+                crate::share_bin(),
                 "serve",
                 "village",
             ],
@@ -431,7 +438,7 @@ fn refresh_offer(w: &mut World) -> Result<()> {
         "pass does not cover viewer",
     )?;
     let status = r.ok(
-        K,
+        crate::kerux_bin(),
         &[
             "status",
             "pass",
@@ -439,22 +446,22 @@ fn refresh_offer(w: &mut World) -> Result<()> {
             "village/attachment.json",
             "new-wallet",
             "--",
-            T,
+            crate::share_bin(),
             "serve",
             "village",
         ],
     )?;
-    let status: trust_internet::media::meter::Status = serde_json::from_slice(&status.stdout)?;
+    let status: trust_tests::media::meter::Status = serde_json::from_slice(&status.stdout)?;
     assert_eq!(status.archive.body.spendable_bytes, 0);
     assert_eq!(status.archive.body.dispatched_bytes, r.traffic()?);
     r.ok(
-        K,
+        crate::kerux_bin(),
         &[
             "admit", "village", "edition", "reader", "--bytes", "500000", "renewed",
         ],
     )?;
-    let old: trust_internet::media::meter::Pass = load(&w.temp.0.join("pass"))?;
-    let new: trust_internet::media::meter::Pass = load(&w.temp.0.join("renewed"))?;
+    let old: trust_tests::media::meter::Pass = load(&w.temp.0.join("pass"))?;
+    let new: trust_tests::media::meter::Pass = load(&w.temp.0.join("renewed"))?;
     assert_eq!(old.access, new.access);
     assert_ne!(old.terms.body.viewer, new.terms.body.viewer);
     let played = play_offer(
@@ -481,7 +488,7 @@ fn withdraw_keys(w: &mut World) -> Result<()> {
         &["--key-cache", "private-share", "--count", "1"],
         "first.ts",
     )?;
-    r.ok(K, &["withdraw", "village", "pass", "key"])?;
+    r.ok(crate::kerux_bin(), &["withdraw", "village", "pass", "key"])?;
     Ok(())
 }
 
@@ -512,7 +519,10 @@ fn cached_play(w: &mut World) -> Result<()> {
 #[then("withdrawing delivery stops new dispatch even with the cached share")]
 fn stop_cached(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    r.ok(K, &["withdraw", "village", "pass", "delivery"])?;
+    r.ok(
+        crate::kerux_bin(),
+        &["withdraw", "village", "pass", "delivery"],
+    )?;
     let before = r.traffic()?;
     refused(
         r.play(
@@ -534,7 +544,10 @@ fn withdraw_delivery(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     r.open("catalog-a")?;
     r.admit("2000000")?;
-    r.ok(K, &["withdraw", "village", "pass", "delivery"])?;
+    r.ok(
+        crate::kerux_bin(),
+        &["withdraw", "village", "pass", "delivery"],
+    )?;
     Ok(())
 }
 
@@ -548,7 +561,7 @@ fn key_without_delivery(w: &mut World) -> Result<()> {
         )?,
         "no delivery grant",
     )?;
-    let share: trust_internet::archive::Share = load(&w.temp.0.join("private-share"))?;
+    let share: trust_tests::archive::Share = load(&w.temp.0.join("private-share"))?;
     assert_eq!(
         share.root,
         load::<Signed<Edition>>(&w.temp.0.join("edition"))?
@@ -658,12 +671,19 @@ fn legacy_dispatch(w: &mut World) -> Result<()> {
 fn legacy_files(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let result = r.ok(
-        K,
-        &["file-dispatches", "village", "--", T, "serve", "village"],
+        crate::kerux_bin(),
+        &[
+            "file-dispatches",
+            "village",
+            "--",
+            crate::share_bin(),
+            "serve",
+            "village",
+        ],
     )?;
-    let filings: trust_internet::media::meter::DispatchFilings =
+    let filings: trust_tests::media::meter::DispatchFilings =
         serde_json::from_slice(&result.stdout)?;
-    let missing: trust_internet::crypto::Address = load(&w.temp.0.join("old-request"))?;
+    let missing: trust_tests::crypto::Address = load(&w.temp.0.join("old-request"))?;
     assert_eq!(filings.missing_legacy_orders, vec![missing]);
     assert!(!filings.filed.is_empty());
     let bytes = r.traffic()?;
@@ -689,7 +709,9 @@ fn report(r: &Run<'_>, peer: &[&str]) -> Result<Value> {
         "--",
     ];
     args.extend_from_slice(peer);
-    Ok(serde_json::from_slice(&r.ok(K, &args)?.stdout)?)
+    Ok(serde_json::from_slice(
+        &r.ok(crate::kerux_bin(), &args)?.stdout,
+    )?)
 }
 
 #[when("the viewer keeps receipts and the archive and clearer go offline independently")]
@@ -706,7 +728,7 @@ fn independent_outages(w: &mut World) -> Result<()> {
                 fs::rename(wallets.join(format!("{name}.json")), wallets.join(name))?;
             }
         }
-        let s = report(&r, &[T, "serve", "village"])?;
+        let s = report(&r, &[crate::share_bin(), "serve", "village"])?;
         for (key, online) in [("archive", a), ("clearing", c)] {
             assert_eq!(s[key].is_object(), online);
             assert_eq!(
@@ -743,7 +765,7 @@ fn bounded_status(w: &mut World) -> Result<()> {
     }
     assert_eq!(r.traffic()?, before);
     assert_eq!(r.account()?.body.matched_bytes, before);
-    let s = report(&r, &[T, "serve", "village"])?;
+    let s = report(&r, &[crate::share_bin(), "serve", "village"])?;
     assert_eq!(s["unconfirmed_filings"], serde_json::json!([]));
     assert_eq!(r.traffic()?, before);
     Ok(())
@@ -765,7 +787,7 @@ fn interrupt_outputs(w: &mut World) -> Result<()> {
         String::from_utf8_lossy(&file.stderr)
     );
     assert_eq!(r.read("play.ts")?, r.read("source/cut-00.ts")?);
-    let mut player = Command::new(K)
+    let mut player = Command::new(crate::kerux_bin())
         .args([
             "play",
             "listing",
@@ -776,7 +798,7 @@ fn interrupt_outputs(w: &mut World) -> Result<()> {
             "--start",
             "1",
             "--",
-            T,
+            crate::share_bin(),
             "serve",
             "village",
         ])
@@ -786,7 +808,7 @@ fn interrupt_outputs(w: &mut World) -> Result<()> {
     player.stdout.as_mut().unwrap().read_exact(&mut [0; 1])?;
     player.kill()?;
     ensure!(!player.wait()?.success());
-    let s = report(&r, &[T, "serve", "village"])?;
+    let s = report(&r, &[crate::share_bin(), "serve", "village"])?;
     let cursors = s["checkpoints"].as_array().context("missing cursors")?;
     assert_eq!(cursors.len(), 2);
     for c in cursors {

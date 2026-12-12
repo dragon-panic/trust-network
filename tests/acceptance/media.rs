@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Output},
 };
-use trust_internet::{
+use trust_tests::{
     archive::{Archive, Purpose},
     circuit::Pattern,
     crypto::Signed,
@@ -16,9 +16,6 @@ use trust_internet::{
     reader::load,
     sharing::now,
 };
-
-const K: &str = env!("CARGO_BIN_EXE_kerux");
-const T: &str = env!("CARGO_BIN_EXE_trust-share");
 
 struct Run<'a>(&'a Path);
 impl Run<'_> {
@@ -47,7 +44,7 @@ impl Run<'_> {
     }
     fn admit(&self, cap: &str) -> Result<()> {
         self.ok(
-            K,
+            crate::kerux_bin(),
             &[
                 "admit", "village", "edition", "reader", "--bytes", cap, "pass",
             ],
@@ -57,14 +54,14 @@ impl Run<'_> {
     fn browse(&self, catalog: &str) -> Result<Vec<u8>> {
         Ok(self
             .ok(
-                K,
+                crate::kerux_bin(),
                 &[
                     "browse",
                     catalog,
                     "village/attachment.json",
                     "village/wallets/observer.json",
                     "--",
-                    K,
+                    crate::kerux_bin(),
                     "serve-catalog",
                     "village",
                     catalog,
@@ -74,7 +71,7 @@ impl Run<'_> {
     }
     fn open(&self, catalog: &str) -> Result<()> {
         self.ok(
-            K,
+            crate::kerux_bin(),
             &[
                 "open",
                 catalog,
@@ -83,7 +80,7 @@ impl Run<'_> {
                 "village/attachment.json",
                 "village/wallets/reader.json",
                 "--",
-                K,
+                crate::kerux_bin(),
                 "serve-catalog",
                 "village",
                 catalog,
@@ -101,8 +98,8 @@ impl Run<'_> {
             actor,
         ];
         args.extend_from_slice(selection);
-        args.extend_from_slice(&["--", T, "serve", "village"]);
-        self.cmd(K, &args)
+        args.extend_from_slice(&["--", crate::share_bin(), "serve", "village"]);
+        self.cmd(crate::kerux_bin(), &args)
     }
     fn stats(&self, select: &[&str], file: &str) -> Result<Value> {
         let o = self.play("village/wallets/reader.json", select)?;
@@ -112,7 +109,7 @@ impl Run<'_> {
     }
     fn account(&self) -> Result<Signed<Account>> {
         let r = self.ok(
-            K,
+            crate::kerux_bin(),
             &[
                 "reconcile",
                 "pass",
@@ -120,7 +117,7 @@ impl Run<'_> {
                 "village/attachment.json",
                 "village/wallets/reader.json",
                 "--",
-                T,
+                crate::share_bin(),
                 "serve",
                 "village",
             ],
@@ -133,9 +130,9 @@ impl Run<'_> {
         )?;
         Ok(account)
     }
-    fn status(&self) -> Result<trust_internet::media::meter::Status> {
+    fn status(&self) -> Result<trust_tests::media::meter::Status> {
         let result = self.ok(
-            K,
+            crate::kerux_bin(),
             &[
                 "status",
                 "pass",
@@ -143,12 +140,12 @@ impl Run<'_> {
                 "village/attachment.json",
                 "village/wallets/reader.json",
                 "--",
-                T,
+                crate::share_bin(),
                 "serve",
                 "village",
             ],
         )?;
-        let status: trust_internet::media::meter::Status = serde_json::from_slice(&result.stdout)?;
+        let status: trust_tests::media::meter::Status = serde_json::from_slice(&result.stdout)?;
         let lab = Lab::open(&self.0.join("village"))?;
         status.archive.verify(lab.attachment.role("archive")?)?;
         status.clearing.verify(lab.attachment.role("clearer")?)?;
@@ -162,14 +159,20 @@ impl Run<'_> {
         boundary: &str,
         number: usize,
     ) -> Result<Output> {
-        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("experiments/kerux/kerux-link.py");
-        let result = Command::new(K)
+        let script = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
+            .join("experiments/kerux/kerux-link.py");
+        let result = Command::new(crate::kerux_bin())
             .args(args)
             .args(["--", "python3"])
             .arg(script)
             .args(["--drop-role", role, boundary])
             .arg(number.to_string())
-            .args(["village/attachment.json", T, "serve", "village"])
+            .args([
+                "village/attachment.json",
+                crate::share_bin(),
+                "serve",
+                "village",
+            ])
             .current_dir(self.0)
             .output()?;
         ensure!(
@@ -198,9 +201,10 @@ impl Run<'_> {
 #[given("a four-second film listed by two catalogs")]
 fn published(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("experiments/kerux/kerux-fixture.sh");
+    let script = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
+        .join("experiments/kerux/kerux-fixture.sh");
     r.ok("sh", &[script.to_str().context("fixture path")?, "source"])?;
-    r.ok(T, &["init", "village"])?;
+    r.ok(crate::share_bin(), &["init", "village"])?;
     let publish = [
         "publish",
         "village",
@@ -208,11 +212,12 @@ fn published(w: &mut World) -> Result<()> {
         "Night screening",
         "edition",
     ];
-    let first = r.ok(K, &publish)?.stdout;
-    assert_eq!(r.ok(K, &publish)?.stdout, first);
+    let first = r.ok(crate::kerux_bin(), &publish)?.stdout;
+    assert_eq!(r.ok(crate::kerux_bin(), &publish)?.stdout, first);
     for catalog in ["catalog-a", "catalog-b"] {
         assert_eq!(
-            r.ok(K, &["list", "village", catalog, "edition"])?.stdout,
+            r.ok(crate::kerux_bin(), &["list", "village", catalog, "edition"])?
+                .stdout,
             first
         );
     }
@@ -268,8 +273,11 @@ fn accounting(w: &mut World) -> Result<()> {
         .sum::<u64>();
     assert_eq!(bytes, r.traffic()?);
     let quote: Value = serde_json::from_slice(
-        &r.ok(K, &["quote", "village/attachment.json", "pass"])?
-            .stdout,
+        &r.ok(
+            crate::kerux_bin(),
+            &["quote", "village/attachment.json", "pass"],
+        )?
+        .stdout,
     )?;
     assert_eq!(quote["maximum_picodollars"], 20_000_000);
     assert_eq!(quote["picodollars_per_byte"], 10);
@@ -290,7 +298,10 @@ fn accounting(w: &mut World) -> Result<()> {
 fn exit(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     r.admit("2000000")?;
-    r.ok(K, &["unlist", "village", "catalog-a", &r.id()?])?;
+    r.ok(
+        crate::kerux_bin(),
+        &["unlist", "village", "catalog-a", &r.id()?],
+    )?;
     assert!(r.browse("catalog-a")?.is_empty());
     for key in ["mira", "catalog-a"] {
         fs::rename(
@@ -326,16 +337,19 @@ fn exit(w: &mut World) -> Result<()> {
 fn survivor(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     // The catalog can choose its listings without any issuer or network-admin private wallet.
-    r.ok(K, &["list", "library", "catalog-b", "edition"])?;
+    r.ok(
+        crate::kerux_bin(),
+        &["list", "library", "catalog-b", "edition"],
+    )?;
     let rows = r.ok(
-        K,
+        crate::kerux_bin(),
         &[
             "browse",
             "catalog-b",
             "village/attachment.json",
             "village/wallets/reader.json",
             "--",
-            K,
+            crate::kerux_bin(),
             "serve-catalog",
             "library",
             "catalog-b",
@@ -343,7 +357,7 @@ fn survivor(w: &mut World) -> Result<()> {
     )?;
     assert!(String::from_utf8(rows.stdout)?.contains(&r.id()?));
     r.ok(
-        K,
+        crate::kerux_bin(),
         &[
             "open",
             "catalog-b",
@@ -352,7 +366,7 @@ fn survivor(w: &mut World) -> Result<()> {
             "village/attachment.json",
             "village/wallets/reader.json",
             "--",
-            K,
+            crate::kerux_bin(),
             "serve-catalog",
             "library",
             "catalog-b",
@@ -438,16 +452,22 @@ fn second_publisher(w: &mut World) -> Result<()> {
         "Jo's cut",
         "jo-edition",
     ];
-    assert!(!r.cmd(K, &args)?.status.success());
-    r.ok(K, &["capacity", "village", "jo", "--bytes", "2000000"])?;
-    r.ok(K, &args)?;
+    assert!(!r.cmd(crate::kerux_bin(), &args)?.status.success());
+    r.ok(
+        crate::kerux_bin(),
+        &["capacity", "village", "jo", "--bytes", "2000000"],
+    )?;
+    r.ok(crate::kerux_bin(), &args)?;
     assert!(
-        !r.cmd(K, &["list", "village", "catalog-b", "jo-edition"])?
-            .status
-            .success()
+        !r.cmd(
+            crate::kerux_bin(),
+            &["list", "village", "catalog-b", "jo-edition"]
+        )?
+        .status
+        .success()
     );
     r.ok(
-        K,
+        crate::kerux_bin(),
         &[
             "list",
             "--publisher",
@@ -464,7 +484,7 @@ fn independent(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let e: Signed<Edition> = load(&w.temp.0.join("jo-edition"))?;
     r.ok(
-        K,
+        crate::kerux_bin(),
         &[
             "open",
             "--publisher",
@@ -475,14 +495,14 @@ fn independent(w: &mut World) -> Result<()> {
             "village/attachment.json",
             "village/wallets/reader.json",
             "--",
-            K,
+            crate::kerux_bin(),
             "serve-catalog",
             "village",
             "catalog-b",
         ],
     )?;
     r.ok(
-        K,
+        crate::kerux_bin(),
         &[
             "admit",
             "--publisher",
@@ -506,8 +526,8 @@ fn interrupted(w: &mut World) -> Result<()> {
     r.open("catalog-b")?;
     // The first 181 KB segment takes three full 64 KiB content blocks plus the manifest.
     let source = r.read("source/cut-00.ts")?;
-    let cap = (source.len().div_ceil(trust_internet::archive::BLOCK)
-        * (trust_internet::archive::BLOCK + 40)
+    let cap = (source.len().div_ceil(trust_tests::archive::BLOCK)
+        * (trust_tests::archive::BLOCK + 40)
         + 8192)
         .to_string();
     r.admit(&cap)?;
@@ -546,15 +566,15 @@ fn prefix(w: &mut World) -> Result<()> {
 
 fn root_order(
     n: &Lab,
-    pass: &trust_internet::media::meter::Pass,
-) -> Result<trust_internet::media::meter::Get> {
-    use trust_internet::{
+    pass: &trust_tests::media::meter::Pass,
+) -> Result<trust_tests::media::meter::Get> {
+    use trust_tests::{
         crypto::Id,
         media::meter::Get,
         screening::{Batch, list_digest},
     };
     let viewer = n.wallet("reader")?;
-    let salt = trust_internet::crypto::random()?;
+    let salt = trust_tests::crypto::random()?;
     let addresses = vec![pass.access.body.release];
     let order = viewer.sign(Batch {
         authorization: pass.terms.reference()?,
@@ -573,13 +593,13 @@ fn root_order(
     })
 }
 
-fn dispatch_root(n: &Lab, get: &trust_internet::media::meter::Get) -> Result<()> {
+fn dispatch_root(n: &Lab, get: &trust_tests::media::meter::Get) -> Result<()> {
     n.call(
         &n.wallet("reader")?,
         "archive",
         Pattern::Command,
         get,
-        |host, caller, get| trust_internet::media::meter::dispatch(n, host, caller, get),
+        |host, caller, get| trust_tests::media::meter::dispatch(n, host, caller, get),
     )?;
     Ok(())
 }

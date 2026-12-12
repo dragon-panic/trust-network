@@ -5,7 +5,7 @@ use super::{
 use anyhow::{Context, Result, ensure};
 use cucumber::{given, then, when};
 use std::{fs, path::Path, process::Output};
-use trust_internet::{cas::Child, crypto::Signed, reader::load, swarm};
+use trust_tests::{cas::Child, crypto::Signed, reader::load, swarm};
 
 #[given("a household holds two separately funded one-block inventories for twelve credits each")]
 fn two_installments(w: &mut World) -> Result<()> {
@@ -59,7 +59,7 @@ fn two_installments(w: &mut World) -> Result<()> {
     assert_eq!(balance(d, "house/offer.json")?.available, 0);
     Ok(())
 }
-fn balance(d: &Path, account: &str) -> Result<trust_internet::payment::Balance> {
+fn balance(d: &Path, account: &str) -> Result<trust_tests::payment::Balance> {
     Ok(serde_json::from_slice(
         &ok(d, &["swarm", "balance", "network", account])?.stdout,
     )?)
@@ -109,7 +109,7 @@ fn settle(d: &Path, term: &str, output: &str) -> Result<Output> {
 fn quiet_paid(w: &mut World) -> Result<()> {
     let d = &w.temp.0;
     let a: Signed<swarm::custody::Agreement> = load(&d.join("missing"))?;
-    while trust_internet::sharing::now()? < a.body.end {
+    while trust_tests::sharing::now()? < a.body.end {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     // Lose the first CLI reply after the custodian has committed by directing its
@@ -127,7 +127,7 @@ fn quiet_paid(w: &mut World) -> Result<()> {
     let swarm::retention::Disposition::Posted(p) = load(&d.join("posting"))? else {
         anyhow::bail!("missing provider posting")
     };
-    let lab = trust_internet::lab::Lab::open(&d.join("network"))?;
+    let lab = trust_tests::lab::Lab::open(&d.join("network"))?;
     p.verify(lab.attachment.role("payment")?)?;
     assert_eq!(
         p.body.payee,
@@ -528,7 +528,7 @@ fn explicit_retry(w: &mut World) -> Result<()> {
         }
     }
     let mut e = evidence.context("missing acknowledged filing")?;
-    let lab = trust_internet::lab::Lab::open(&d.join("network"))?;
+    let lab = trust_tests::lab::Lab::open(&d.join("network"))?;
     e.ack = lab.wallet("reader")?.sign(swarm::delivery::Ack {
         dispatch: root,
         item: e.dispatch.body.item,
@@ -643,7 +643,7 @@ fn inconclusive(w: &mut World) -> Result<()> {
     Ok(())
 }
 fn wait_until(t: u64) -> Result<()> {
-    while trust_internet::sharing::now()? < t {
+    while trust_tests::sharing::now()? < t {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     Ok(())

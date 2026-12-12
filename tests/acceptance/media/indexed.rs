@@ -3,9 +3,10 @@ use super::*;
 #[given("a forty-second indexed film in the publisher's private staging store")]
 fn prepare(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("experiments/kerux/kerux-indexed-film.sh");
+    let script = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
+        .join("experiments/kerux/kerux-indexed-film.sh");
     r.ok("sh", &[script.to_str().unwrap(), "film"])?;
-    r.ok(T, &["init", "village"])?;
+    r.ok(crate::share_bin(), &["init", "village"])?;
     let args = [
         "index",
         "village/wallets/mira.json",
@@ -14,10 +15,10 @@ fn prepare(w: &mut World) -> Result<()> {
         "staging",
         "edition",
     ];
-    let first = r.ok(K, &args)?;
+    let first = r.ok(crate::kerux_bin(), &args)?;
     let edition = r.read("edition")?;
     fs::remove_file(w.temp.0.join("edition"))?;
-    assert_eq!(r.ok(K, &args)?.stdout, first.stdout);
+    assert_eq!(r.ok(crate::kerux_bin(), &args)?.stdout, first.stdout);
     assert_eq!(r.read("edition")?, edition);
     let info: Value = serde_json::from_slice(&edition)?;
     assert!(info["body"]["logical_bytes"].as_u64().unwrap() > 16 * 1024 * 1024);
@@ -36,7 +37,7 @@ fn playback(r: &Run<'_>, options: &[&str]) -> Result<Output> {
         "village/wallets/reader.json",
     ];
     args.extend_from_slice(options);
-    r.cmd(K, &args)
+    r.cmd(crate::kerux_bin(), &args)
 }
 
 fn play(r: &Run<'_>, options: &[&str]) -> Result<(Vec<u8>, Value)> {
@@ -112,7 +113,7 @@ fn invalid_range(w: &mut World) -> Result<()> {
 
 #[then("a corrupted index also fails before emitting any media")]
 fn corrupt(w: &mut World) -> Result<()> {
-    use trust_internet::cas::Child;
+    use trust_tests::cas::Child;
     let r = Run(&w.temp.0);
     let child: Child = load(&w.temp.0.join("staging/share.json"))?;
     let root = w

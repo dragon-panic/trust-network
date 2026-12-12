@@ -1,0 +1,27 @@
+[package]
+name = "trust-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+calculator.workspace = true
+cas.workspace = true
+circuit.workspace = true
+clap.workspace = true
+clearing.workspace = true
+crypto.workspace = true
+files.workspace = true
+lab.workspace = true
+payment.workspace = true
+runtime.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+store.workspace = true
+swarm.workspace = true
+types.workspace = true
+
+[[bin]]
+name = "trust-share"
+path = "src/main.rs"

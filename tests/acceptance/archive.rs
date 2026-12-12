@@ -1,7 +1,7 @@
 use super::World;
 use anyhow::{Result, ensure};
 use cucumber::{given, then, when};
-use trust_internet::{
+use trust_tests::{
     archive::{Archive, BLOCK, DeliveryGrant, Inventory, Parcel, Purpose, Share, pack, unpack},
     archive_client::ArchiveClient,
     crypto::{Address, Signed, Wallet},
@@ -15,7 +15,7 @@ pub(super) struct Case {
     parcel: Option<Parcel>,
     receipt: Option<Signed<Inventory>>,
     failure: Option<String>,
-    sample: Option<Signed<trust_internet::audit::Audit>>,
+    sample: Option<Signed<trust_tests::audit::Audit>>,
     replica: Option<(Wallet, Signed<Inventory>)>,
 }
 
@@ -116,7 +116,7 @@ fn grant(
     ArchiveClient { network: lab, host }.grant(
         &lab.wallet("mira")?,
         &DeliveryGrant {
-            reference: Some(trust_internet::crypto::Id::new()?),
+            reference: Some(trust_tests::crypto::Id::new()?),
             root: w.archive.share.as_ref().unwrap().root,
             reader: reader.id(),
             purpose,
@@ -173,7 +173,7 @@ fn cipher(w: &mut World) -> Result<()> {
         assert!(!cipher.windows(64).any(|v| v == &w.archive.bytes[..64]));
     }
     let mut altered = serde_json::to_value(w.archive.share.as_ref().unwrap())?;
-    altered["key"] = serde_json::to_value(trust_internet::crypto::random::<32>()?)?;
+    altered["key"] = serde_json::to_value(trust_tests::crypto::random::<32>()?)?;
     let wrong_key: Share = serde_json::from_value(altered)?;
     let error = unpack(&wrong_key, |address| {
         Ok(std::fs::read(blocks.join(address.to_string()))?)
@@ -237,7 +237,7 @@ fn run_audit(w: &mut World, observed: u64) -> Result<()> {
         host: &host,
     }
     .read(&reader, receipt.body.root, Purpose::Audit, 20, |fetch| {
-        trust_internet::audit::sample_inventory(
+        trust_tests::audit::sample_inventory(
             &reader,
             host.credential(),
             receipt,
@@ -256,7 +256,7 @@ fn sample(w: &mut World) -> Result<()> {
     report.verify(w.lab()?.attachment.role("reader")?)?;
     let sample = &report.body.samples[0];
     assert_eq!(sample.received, Some(sample.expected));
-    assert_eq!(sample.outcome, trust_internet::audit::Observation::Matched);
+    assert_eq!(sample.outcome, trust_tests::audit::Observation::Matched);
     assert!(
         w.archive
             .receipt
@@ -451,7 +451,7 @@ fn late_sample(w: &mut World) -> Result<()> {
 fn late_verdict(w: &mut World) -> Result<()> {
     let report = w.archive.sample.as_ref().unwrap();
     let sample = &report.body.samples[0];
-    assert_eq!(sample.outcome, trust_internet::audit::Observation::Late);
+    assert_eq!(sample.outcome, trust_tests::audit::Observation::Late);
     assert!(sample.bytes > 0 && sample.observed_at > report.body.deadline);
     still_retained(w)
 }
@@ -464,7 +464,7 @@ fn repeat_revoked(w: &mut World) -> Result<()> {
     let reader = lab.wallet("reader")?;
     let root = w.archive.share.as_ref().unwrap().root;
     let grant = DeliveryGrant {
-        reference: Some(trust_internet::crypto::Id::new()?),
+        reference: Some(trust_tests::crypto::Id::new()?),
         root,
         reader: reader.id(),
         purpose: Purpose::Retrieval,
@@ -479,7 +479,7 @@ fn repeat_revoked(w: &mut World) -> Result<()> {
     lab.call(
         &owner,
         "archive",
-        trust_internet::circuit::Pattern::Command,
+        trust_tests::circuit::Pattern::Command,
         &grant,
         |s, c, g| Archive::at(&lab.providers, s).revoke(c, &g),
     )?;

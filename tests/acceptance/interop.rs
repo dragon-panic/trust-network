@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-use trust_internet::{crypto::Wallet, identity::IdentityData, lab::Lab, store::atomic_write};
+use trust_tests::{crypto::Wallet, identity::IdentityData, lab::Lab, store::atomic_write};
 
 #[derive(Default)]
 pub(super) struct Case {
@@ -15,7 +15,7 @@ pub(super) struct Case {
 }
 
 fn python(script: &str, args: &[&Path]) -> Result<Vec<u8>> {
-    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    let script = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
         .join("interop")
         .join(script);
     let output = Command::new("python3").arg(script).args(args).output()?;
@@ -35,7 +35,7 @@ fn experiment(w: &World, action: &str) -> Result<Vec<u8>> {
             "--directory".as_ref(),
             &w.temp.0,
             "--binary".as_ref(),
-            env!("CARGO_BIN_EXE_trust-share").as_ref(),
+            crate::share_bin().as_ref(),
         ],
     )
 }

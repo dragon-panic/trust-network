@@ -1,0 +1,14 @@
+[package]
+name = "trust-circuit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+client.workspace = true
+crypto.workspace = true
+directory.workspace = true
+protocol.workspace = true
+serde.workspace = true
+store.workspace = true

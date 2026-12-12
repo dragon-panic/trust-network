@@ -1,0 +1,13 @@
+[package]
+name = "trust-metering"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+crypto.workspace = true
+keydesk.workspace = true
+metering.workspace = true
+serde.workspace = true
+store.workspace = true

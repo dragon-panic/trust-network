@@ -1,6 +1,5 @@
 use super::{
-    Command, Context, K, Lab, Path, PathBuf, Result, Run, T, Value, World, ensure, fs, given, load,
-    then,
+    Command, Context, Lab, Path, PathBuf, Result, Run, Value, World, ensure, fs, given, load, then,
 };
 
 fn screening_run(w: &World) -> Result<PathBuf> {
@@ -15,7 +14,8 @@ fn paced_measurement(w: &mut World) -> Result<()> {
         PathBuf::from(existing).canonicalize()?
     } else {
         let work = w.temp.0.join("programme");
-        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("experiments/kerux/kerux-screening.py");
+        let script = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
+            .join("experiments/kerux/kerux-screening.py");
         let run = Command::new("python3").arg(script).arg(&work).output()?;
         ensure!(
             run.status.success(),
@@ -82,7 +82,7 @@ fn separate_spending(w: &mut World) -> Result<()> {
     let lab = Lab::open(&path.join("village"))?;
     for (viewer, bytes) in [("reader", main), ("observer", seeks)] {
         let result = r.ok(
-            K,
+            crate::kerux_bin(),
             &[
                 "status",
                 viewer,
@@ -90,12 +90,12 @@ fn separate_spending(w: &mut World) -> Result<()> {
                 "village/attachment.json",
                 &format!("village/wallets/{viewer}.json"),
                 "--",
-                T,
+                crate::share_bin(),
                 "serve",
                 "village",
             ],
         )?;
-        let status: trust_internet::media::meter::Status = serde_json::from_slice(&result.stdout)?;
+        let status: trust_tests::media::meter::Status = serde_json::from_slice(&result.stdout)?;
         status.archive.verify(lab.attachment.role("archive")?)?;
         assert_eq!(status.archive.body.viewer, lab.attachment.role(viewer)?.id);
         assert_eq!(status.archive.body.dispatched_bytes, bytes);

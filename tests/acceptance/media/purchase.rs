@@ -1,9 +1,10 @@
 use super::*;
-use trust_internet::{media::indexed::Draft, payment::Balance};
+use trust_tests::{media::indexed::Draft, payment::Balance};
 
 fn balance(r: &Run<'_>, who: &str) -> Result<Balance> {
     Ok(serde_json::from_slice(
-        &r.ok(T, &["swarm", "balance", "village", who])?.stdout,
+        &r.ok(crate::share_bin(), &["swarm", "balance", "village", who])?
+            .stdout,
     )?)
 }
 
@@ -24,7 +25,10 @@ fn offer(r: &Run<'_>, providers: &[&str]) -> Result<Output> {
             format!("{p}.receipt"),
         ]);
     }
-    r.cmd(K, &args.iter().map(String::as_str).collect::<Vec<_>>())
+    r.cmd(
+        crate::kerux_bin(),
+        &args.iter().map(String::as_str).collect::<Vec<_>>(),
+    )
 }
 
 #[given("three households with funded overlapping custody of an indexed film")]
@@ -32,7 +36,7 @@ fn custody(w: &mut World) -> Result<()> {
     super::published(w)?;
     let r = Run(&w.temp.0);
     r.ok(
-        K,
+        crate::kerux_bin(),
         &[
             "index",
             "village/wallets/mira.json",
@@ -43,10 +47,13 @@ fn custody(w: &mut World) -> Result<()> {
         ],
     )?;
     let draft: Draft = load(&w.temp.0.join("staging/draft.json"))?;
-    r.ok(T, &["swarm", "issue", "village", "jo", "10000"])?;
+    r.ok(
+        crate::share_bin(),
+        &["swarm", "issue", "village", "jo", "10000"],
+    )?;
     for (i, p) in ["alice", "bob", "carol"].iter().enumerate() {
         r.ok(
-            T,
+            crate::share_bin(),
             &[
                 "swarm",
                 "init",
@@ -63,7 +70,7 @@ fn custody(w: &mut World) -> Result<()> {
         )?;
         let host = format!("{p}/offer.json");
         r.ok(
-            T,
+            crate::share_bin(),
             &[
                 "swarm", "enroll", "village", &host, "mira", "jo", "reader", "observer",
             ],
@@ -81,7 +88,7 @@ fn custody(w: &mut World) -> Result<()> {
         fs::write(w.temp.0.join("inventory"), inventory)?;
         let agreement = format!("{p}.agreement");
         r.ok(
-            T,
+            crate::share_bin(),
             &[
                 "swarm",
                 "agree",
@@ -94,7 +101,7 @@ fn custody(w: &mut World) -> Result<()> {
             ],
         )?;
         r.ok(
-            T,
+            crate::share_bin(),
             &[
                 "swarm",
                 "place",
@@ -123,7 +130,7 @@ fn custody(w: &mut World) -> Result<()> {
 
 fn buy(r: &Run<'_>, limit: &str) -> Result<Output> {
     r.cmd(
-        K,
+        crate::kerux_bin(),
         &[
             "buy",
             "village",
@@ -173,8 +180,12 @@ fn recovered(w: &mut World) -> Result<()> {
     assert_eq!(pass, r.read("member")?);
     assert_eq!(balance(&r, "jo")?.available, 9900);
     assert_eq!(balance(&r, "mira")?.available, 1_000_000 - 36 + 100);
-    let request =
-        |wallet: &str| r.cmd(K, &["member-share", "village", wallet, "member", "private"]);
+    let request = |wallet: &str| {
+        r.cmd(
+            crate::kerux_bin(),
+            &["member-share", "village", wallet, "member", "private"],
+        )
+    };
     assert!(!request("village/wallets/reader.json")?.status.success());
     assert!(!w.temp.0.join("private").exists());
     let response = request("village/wallets/jo.json")?;
@@ -200,7 +211,7 @@ fn screen(r: &Run<'_>, session: &str, cap: &str, opts: &[&str]) -> Result<Output
         cap,
     ];
     args.extend_from_slice(opts);
-    r.cmd(K, &args)
+    r.cmd(crate::kerux_bin(), &args)
 }
 
 #[when("Jo starts the film and loses a household and the studio")]
@@ -236,7 +247,7 @@ fn ready(w: &mut World) -> Result<()> {
     let root = draft.child.share.root.to_string();
     for name in ["alice", "bob", "carol"] {
         r.ok(
-            T,
+            crate::share_bin(),
             &[
                 "swarm",
                 "enroll",
@@ -248,12 +259,15 @@ fn ready(w: &mut World) -> Result<()> {
             ],
         )?;
         if name != "alice" {
-            r.ok(T, &["swarm", "join", "village", name, "alice/offer.json"])?;
+            r.ok(
+                crate::share_bin(),
+                &["swarm", "join", "village", name, "alice/offer.json"],
+            )?;
         }
     }
     for name in ["alice", "bob", "carol"] {
         r.ok(
-            T,
+            crate::share_bin(),
             &[
                 "swarm",
                 "permit",
@@ -264,7 +278,7 @@ fn ready(w: &mut World) -> Result<()> {
             ],
         )?;
         r.ok(
-            T,
+            crate::share_bin(),
             &[
                 "swarm",
                 "announce",
@@ -296,8 +310,11 @@ fn finish(w: &mut World) -> Result<()> {
     assert_eq!(r.read("paid.ts")?, r.full()?);
     let bill = || -> Result<Value> {
         Ok(serde_json::from_slice(
-            &r.ok(K, &["bill", "village", "village/wallets/jo.json", "member"])?
-                .stdout,
+            &r.ok(
+                crate::kerux_bin(),
+                &["bill", "village", "village/wallets/jo.json", "member"],
+            )?
+            .stdout,
         )?)
     };
     let before = bill()?;
@@ -328,18 +345,23 @@ fn finish(w: &mut World) -> Result<()> {
 
 fn spending(r: &Run<'_>) -> Result<Value> {
     Ok(serde_json::from_slice(
-        &r.ok(T, &["swarm", "spending", "session"])?.stdout,
+        &r.ok(crate::share_bin(), &["swarm", "spending", "session"])?
+            .stdout,
     )?)
 }
 fn statement(r: &Run<'_>) -> Result<Value> {
     Ok(serde_json::from_slice(
-        &r.ok(K, &["bill", "village", "village/wallets/jo.json", "member"])?
-            .stdout,
+        &r.ok(
+            crate::kerux_bin(),
+            &["bill", "village", "village/wallets/jo.json", "member"],
+        )?
+        .stdout,
     )?)
 }
 fn exposure(r: &Run<'_>, node: &str) -> Result<Value> {
     Ok(serde_json::from_slice(
-        &r.ok(T, &["swarm", "exposure", node])?.stdout,
+        &r.ok(crate::share_bin(), &["swarm", "exposure", node])?
+            .stdout,
     )?)
 }
 const HOSTS: [&str; 3] = ["alice", "bob", "carol"];
@@ -350,7 +372,10 @@ fn uncertain(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let draft: Draft = load(&r.0.join("staging/draft.json"))?;
     for host in HOSTS {
-        r.ok(T, &["swarm", "exposure", host, "--bytes", "262144"])?;
+        r.ok(
+            crate::share_bin(),
+            &["swarm", "exposure", host, "--bytes", "262144"],
+        )?;
     }
     fs::create_dir_all(r.0.join("session/blocks"))?;
     let path =
@@ -399,7 +424,10 @@ fn confirm(w: &mut World) -> Result<()> {
     // even a fresh order before the player reserves anything else.
     for host in HOSTS {
         if exposure(&r, host)?["outstanding_bytes"] == 0 {
-            r.ok(T, &["swarm", "exposure", host, "--bytes", "0"])?;
+            r.ok(
+                crate::share_bin(),
+                &["swarm", "exposure", host, "--bytes", "0"],
+            )?;
         }
     }
     let request = before["transfers"][0]["request"].as_str().unwrap();
@@ -410,7 +438,10 @@ fn confirm(w: &mut World) -> Result<()> {
     );
     assert_eq!(spending(&r)?, before);
     for host in HOSTS {
-        r.ok(T, &["swarm", "exposure", host, "--bytes", "262144"])?;
+        r.ok(
+            crate::share_bin(),
+            &["swarm", "exposure", host, "--bytes", "262144"],
+        )?;
     }
     Ok(())
 }
@@ -420,7 +451,10 @@ fn lost_post(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let before = spending(&r)?;
     let request = before["transfers"][0]["request"].as_str().unwrap();
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/experiments/kerux/kerux-link.py");
+    let script = concat!(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/.."),
+        "/experiments/kerux/kerux-link.py"
+    );
     let lost = screen(
         &r,
         "session",
@@ -436,7 +470,7 @@ fn lost_post(w: &mut World) -> Result<()> {
             "--drop-role",
             "clearer",
             "village/attachment.json",
-            T,
+            crate::share_bin(),
             "serve",
             "village",
         ],
@@ -474,7 +508,7 @@ fn replay_post(w: &mut World) -> Result<()> {
     for _ in 0..2 {
         let report: Value = serde_json::from_slice(
             &r.ok(
-                K,
+                crate::kerux_bin(),
                 &[
                     "reconcile-screen",
                     "village",
@@ -542,7 +576,10 @@ fn lost_block(w: &mut World) -> Result<()> {
         String::from_utf8_lossy(&stopped.stderr)
     );
     let prefix = r.read("paid.ts")?;
-    let status: Value = serde_json::from_slice(&r.ok(K, &["screen-status", "session"])?.stdout)?;
+    let status: Value = serde_json::from_slice(
+        &r.ok(crate::kerux_bin(), &["screen-status", "session"])?
+            .stdout,
+    )?;
     assert!(
         status["progress"]
             .as_array()
@@ -596,7 +633,7 @@ fn seed(w: &mut World) -> Result<()> {
     let seed = "seed/offer.json";
     let wallet = "village/wallets/jo.json";
     r.ok(
-        T,
+        crate::share_bin(),
         &[
             "swarm",
             "init",
@@ -614,12 +651,15 @@ fn seed(w: &mut World) -> Result<()> {
         ],
     )?;
     r.ok(
-        T,
+        crate::share_bin(),
         &["swarm", "enroll", "village", seed, seed, "jo", "reader"],
     )?;
-    r.ok(T, &["swarm", "exposure", "seed", "--bytes", "262144"])?;
     r.ok(
-        T,
+        crate::share_bin(),
+        &["swarm", "exposure", "seed", "--bytes", "262144"],
+    )?;
+    r.ok(
+        crate::share_bin(),
         &[
             "swarm",
             "agree",
@@ -632,7 +672,7 @@ fn seed(w: &mut World) -> Result<()> {
         ],
     )?;
     r.ok(
-        T,
+        crate::share_bin(),
         &[
             "swarm",
             "place",
@@ -644,7 +684,10 @@ fn seed(w: &mut World) -> Result<()> {
             "seed.receipt",
         ],
     )?;
-    r.ok(T, &["swarm", "announce", "village", "seed", seed, &root])?;
+    r.ok(
+        crate::share_bin(),
+        &["swarm", "announce", "village", "seed", seed, &root],
+    )?;
     Ok(())
 }
 
@@ -654,9 +697,12 @@ fn earn(w: &mut World) -> Result<()> {
     let before = statement(&r)?;
     let available = balance(&r, "jo")?.available;
     let reader = "village/wallets/reader.json";
-    r.ok(T, &["swarm", "issue", "village", "reader", "2000"])?;
     r.ok(
-        K,
+        crate::share_bin(),
+        &["swarm", "issue", "village", "reader", "2000"],
+    )?;
+    r.ok(
+        crate::kerux_bin(),
         &[
             "buy",
             "village",
@@ -680,7 +726,7 @@ fn earn(w: &mut World) -> Result<()> {
         "--count",
         "1",
     ];
-    let refused = r.cmd(K, &args)?;
+    let refused = r.cmd(crate::kerux_bin(), &args)?;
     ensure!(
         !refused.status.success()
             && String::from_utf8_lossy(&refused.stderr).contains("no authorized delivery"),
@@ -690,7 +736,7 @@ fn earn(w: &mut World) -> Result<()> {
     assert_eq!(exposure(&r, "seed")?["dispatches"], 0);
     assert_eq!(balance(&r, "reader")?.available, 1900);
     r.ok(
-        T,
+        crate::share_bin(),
         &[
             "swarm",
             "permit",
@@ -702,7 +748,7 @@ fn earn(w: &mut World) -> Result<()> {
     )?;
     // A 512-credit offer exceeds this explicit range limit by one credit.
     let too_much = r.cmd(
-        T,
+        crate::share_bin(),
         &[
             "swarm",
             "read",
@@ -726,7 +772,10 @@ fn earn(w: &mut World) -> Result<()> {
     assert_eq!(exposure(&r, "seed")?["dispatches"], 0);
     assert_eq!(balance(&r, "reader")?.available, 1900);
     for _ in 0..2 {
-        assert_eq!(r.ok(K, &args)?.stdout, r.read("source/cut-00.ts")?);
+        assert_eq!(
+            r.ok(crate::kerux_bin(), &args)?.stdout,
+            r.read("source/cut-00.ts")?
+        );
     }
     let report = exposure(&r, "seed")?;
     assert_eq!(report["dispatches"], 2);
@@ -738,8 +787,10 @@ fn earn(w: &mut World) -> Result<()> {
     assert_eq!(before["membership"], after["membership"]);
     let earnings = after["lines"]["body"]["earnings"].as_array().unwrap();
     assert_eq!(earnings.len(), 2);
-    let second: Value =
-        serde_json::from_slice(&r.ok(K, &["bill", "village", reader, "second"])?.stdout)?;
+    let second: Value = serde_json::from_slice(
+        &r.ok(crate::kerux_bin(), &["bill", "village", reader, "second"])?
+            .stdout,
+    )?;
     for posting in earnings {
         assert_eq!(posting["body"]["paid"], 512);
         assert!(
@@ -760,7 +811,7 @@ fn change_hosts(w: &mut World) -> Result<()> {
     let draft: Draft = load(&r.0.join("staging/draft.json"))?;
     let root = draft.child.share.root.to_string();
     r.ok(
-        T,
+        crate::share_bin(),
         &[
             "swarm",
             "announce",
@@ -771,7 +822,10 @@ fn change_hosts(w: &mut World) -> Result<()> {
             "--withdraw",
         ],
     )?;
-    r.ok(T, &["swarm", "exposure", "bob", "--bytes", "0"])?;
+    r.ok(
+        crate::share_bin(),
+        &["swarm", "exposure", "bob", "--bytes", "0"],
+    )?;
     // The first filing can start only after the index is verified locally.
     fs::write(
         r.0.join("handoff.sh"),
@@ -787,7 +841,15 @@ exec "$1" serve village
         &r,
         "session",
         "512",
-        &["--count", "1", "--", "sh", "handoff.sh", T, &root],
+        &[
+            "--count",
+            "1",
+            "--",
+            "sh",
+            "handoff.sh",
+            crate::share_bin(),
+            &root,
+        ],
     )?;
     ensure!(
         result.status.success(),

@@ -1,0 +1,15 @@
+[package]
+name = "trust-bench"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+crypto.workspace = true
+screening.workspace = true
+serde_json.workspace = true
+
+[[example]]
+name = "screening_cost"
+path = "src/screening_cost.rs"

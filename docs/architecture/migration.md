@@ -1,0 +1,36 @@
+# Migration inventory
+
+The starting point was one `trust-internet` package with 55 Rust source files under `src/`, two executables and a cost example. Its library exposed client calls and provider implementations under the same module tree. The workspace contains 43 packages including the root SDK and the test package. The [outside client](../../tests/architecture/consumer) has its own lockfile and workspace.
+
+## Rust imports and ownership
+
+Use `trust_network` for the public client API. For a provider implementation, select its package explicitly in Cargo. The short names in the source come from [workspace dependency aliases](../../Cargo.toml). All paths in the first column refer to the earlier `src/` tree.
+
+| Previous source | Current owner and entry points |
+| --- | --- |
+| `crypto.rs` | [Core](../../crates/trust-core) owns IDs and public credentials. [Crypto](../../crates/trust-crypto) owns wallets, statements and signature verification. |
+| `cost.rs`, `store.rs`, `store/projection.rs` | [Metrics](../../crates/trust-metrics) and [store](../../crates/trust-store) own counters, streams and snapshots. |
+| `identity.rs`, `operators/directory.rs` | [Identity](../../services/identity) associates keys. [Directory](../../services/directory) selects locators. [Client](../../crates/trust-client) verifies responses. [Host](../../services/runtime/src/directory_host.rs) processes operator decisions. |
+| `circuit.rs`, `transport.rs`, `operators/pipe.rs` | [Protocol](../../crates/trust-protocol) owns the signed introduction. [Transport](../../crates/trust-transport) carries it. [Circuit](../../services/circuit) checks permissions. [Runtime](../../services/runtime) selects the hosted endpoint. |
+| `lab.rs` | [Lab](../../tools/trust-lab) creates local installations. [Runtime](../../services/runtime) opens existing ones. [Calculator](../../applications/calculator) owns addition. |
+| `orders.rs`, `standing.rs`, `collection.rs` | [Order contracts](../../crates/trust-orders), [runner](../../services/runner), [standing instructions](../../services/standing) and [collection](../../services/collection). |
+| `payment.rs`, `payment/budget.rs`, `clearing.rs` | [Funding contracts](../../crates/trust-payment-contracts), [payment](../../services/payment), [arbitration](../../services/arbitration) and [clearing](../../services/clearing). |
+| `optional.rs` | [Discovery](../../services/discovery), [relay](../../services/relay), [insurance](../../services/insurance) and [reputation](../../services/reputation). |
+| `archive.rs`, `audit.rs`, `archive_client.rs` | [Inventory contracts](../../crates/trust-archive-contracts), [bounded objects](../../capabilities/encrypted-objects), [archive](../../services/archive), [audit](../../services/audit) and [transfer client](../../capabilities/transfer/src/archive_client.rs). |
+| `cas/`, `swarm/` | [Indexed objects](../../capabilities/content-addressing), [custody terms](../../capabilities/custody), [tracking provider](../../services/tracking) and [swarm](../../capabilities/swarm). The latter owns peer routing, household journals, delivery and settlement. |
+| `screening/`, `media/meter.rs` | [Metered contracts](../../capabilities/metered-delivery), [metering service](../../services/metering), [key desk](../../services/keydesk) and [transfer handlers](../../capabilities/transfer/src/meter.rs). Kerux keeps playback recovery and household economics. |
+| `sharing.rs`, `reader.rs`, `replica.rs` | [File application](../../applications/trust-share) owns the ticket, outbox, receipt and replica choices. [Transfer](../../capabilities/transfer) owns shared requests and reader channels. |
+| `media/`, `operators/`, `bin/kerux.rs` | [Kerux](../../applications/kerux) owns editions, catalogs and playback. [Swarm membership](../../capabilities/swarm/src/membership.rs) validates continuing access and [decision dispatch](../../capabilities/swarm/src/decisions.rs) routes funding, delivery and access requests. |
+| `main.rs`, `cas_cli.rs`, `swarm_cli.rs` | [CLI](../../tools/trust-cli) retains the `trust-share` executable and delegates to the application, capabilities and provisioning tool. |
+
+## Commands, scenarios and fixtures
+
+`cargo build --release --locked` builds the original `target/release/trust-share` and `target/release/kerux` paths, plus `trust-calculator` for a single streamed query. Select the executable explicitly when using Cargo, for example `cargo run --bin trust-share -- --help`. The original `cargo run --example screening_cost` now resolves to [trust-bench](../../tools/trust-bench).
+
+The [15 feature files](../../features) moved under network, services and applications. The acceptance runner starts in the repository root and discovers them recursively. Use the new relative path when selecting a single feature. The [two archive regressions](../../tests/integration) still consume the same formats and the [original signed vectors](../../interop/vectors.json). The [Python implementation](../../interop) remains separate from Cargo.
+
+The [experiment index](../../experiments) links to the relocated drivers. Previous measurement files remain baseline observations. A new run must use its own private work directory. Only public summaries belong in this tree.
+
+## Data compatibility
+
+There is no database conversion. The old and new versions use the same credential encoding, signed field order, schema constants, ledger events, stream paths and projection identities. [Two-way compatibility](../../tests/architecture/compatibility.sh) exercises publication, cross-version pickup, offline receipt verification, reopening and retry. The isolated exit trial separately checks the money against the retained signed observations and rebuilds projections from owner-local events.

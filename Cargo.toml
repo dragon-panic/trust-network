@@ -1,11 +1,14 @@
-[package]
-name = "trust-internet"
+[workspace]
+resolver = "3"
+members = ["crates/*", "services/*", "capabilities/*", "applications/*", "tools/*", "tests"]
+default-members = [".", "crates/*", "services/*", "capabilities/*", "applications/*", "tools/*", "tests"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
-default-run = "trust-share"
 rust-version = "1.89"
 
-[dependencies]
+[workspace.dependencies]
 clap = { version = "4", features = ["derive"] }
 anyhow = "1"
 ed25519-dalek = "2"
@@ -15,15 +18,64 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 
-[dev-dependencies]
 cucumber = "0.22"
 futures = "0.3"
 
-[[test]]
-name = "spec"
-path = "tests/acceptance/main.rs"
-harness = false
+arbitration = { package = "trust-arbitration", path = "services/arbitration" }
+archive = { package = "trust-archive", path = "services/archive" }
+audit = { package = "trust-audit", path = "services/audit" }
+calculator = { package = "trust-calculator", path = "applications/calculator" }
+cas = { package = "trust-content-addressing", path = "capabilities/content-addressing" }
+circuit = { package = "trust-circuit", path = "services/circuit" }
+clearing = { package = "trust-clearing", path = "services/clearing" }
+client = { package = "trust-client", path = "crates/trust-client" }
+collection = { package = "trust-collection", path = "services/collection" }
+cost = { package = "trust-metrics", path = "crates/trust-metrics" }
+crypto = { package = "trust-crypto", path = "crates/trust-crypto" }
+custody = { package = "trust-custody", path = "capabilities/custody" }
+directory = { package = "trust-directory", path = "services/directory" }
+discovery = { package = "trust-discovery", path = "services/discovery" }
+files = { package = "trust-share", path = "applications/trust-share" }
+funding = { package = "trust-payment-contracts", path = "crates/trust-payment-contracts" }
+identity = { package = "trust-identity", path = "services/identity" }
+insurance = { package = "trust-insurance", path = "services/insurance" }
+kerux = { package = "kerux", path = "applications/kerux" }
+keydesk = { package = "trust-keydesk", path = "services/keydesk" }
+inventory = { package = "trust-archive-contracts", path = "crates/trust-archive-contracts" }
+lab = { package = "trust-lab", path = "tools/trust-lab" }
+metering = { package = "trust-metered-delivery", path = "capabilities/metered-delivery" }
+objects = { package = "trust-encrypted-objects", path = "capabilities/encrypted-objects" }
+orders = { package = "trust-orders", path = "crates/trust-orders" }
+payment = { package = "trust-payment", path = "services/payment" }
+protocol = { package = "trust-protocol", path = "crates/trust-protocol" }
+relay = { package = "trust-relay", path = "services/relay" }
+reputation = { package = "trust-reputation", path = "services/reputation" }
+runner = { package = "trust-runner", path = "services/runner" }
+runtime = { package = "trust-runtime", path = "services/runtime" }
+screening = { package = "trust-metering", path = "services/metering" }
+standing = { package = "trust-standing", path = "services/standing" }
+store = { package = "trust-store", path = "crates/trust-store" }
+swarm = { package = "trust-swarm", path = "capabilities/swarm" }
+tracking = { package = "trust-tracking", path = "services/tracking" }
+transfer = { package = "trust-transfer", path = "capabilities/transfer" }
+transport = { package = "trust-transport", path = "crates/trust-transport" }
+types = { package = "trust-core", path = "crates/trust-core" }
 
-[[bin]]
-name = "trust-share"
-path = "src/main.rs"
+[package]
+name = "trust-network"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+autobins = false
+autotests = false
+autoexamples = false
+
+[dependencies]
+anyhow.workspace = true
+client.workspace = true
+crypto.workspace = true
+funding.workspace = true
+inventory.workspace = true
+orders.workspace = true
+protocol.workspace = true
+transport.workspace = true

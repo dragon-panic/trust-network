@@ -1,0 +1,221 @@
+//! The selected NCS checks its directory and both roles before creating a circuit.
+//! Sessions have fresh keys. Only lasting connect permissions enter its stream.
+use anyhow::{Result, ensure};
+use crypto::{Credential, Id, Signed, Wallet};
+use directory::{Directory, resolve_credential};
+pub use protocol::{Connect, Opening, PROFILE, Pattern, Session, Welcome};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::{collections::BTreeSet, path::Path};
+use store::{Aggregate, Stream};
+
+#[derive(Serialize, Deserialize)]
+pub enum CircuitEvent {
+    PermissionChanged {
+        actor: Id,
+        service: Id,
+        allowed: bool,
+    },
+}
+#[derive(Default)]
+struct Permissions(BTreeSet<(Id, Id)>);
+impl Aggregate for Permissions {
+    type Event = CircuitEvent;
+    fn apply(&mut self, event: &CircuitEvent) {
+        let CircuitEvent::PermissionChanged {
+            actor,
+            service,
+            allowed,
+        } = *event;
+        if allowed {
+            self.0.insert((actor, service));
+        } else {
+            self.0.remove(&(actor, service));
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Ncs {
+    authority: Credential,
+    permissions: Stream<Permissions>,
+}
+impl Ncs {
+    pub fn at(root: &Path, authority: Credential) -> Self {
+        Self {
+            authority,
+            permissions: Stream::new(root.join(authority.id.to_string()).join("ncs")),
+        }
+    }
+    pub fn permit(&self, admin: &Wallet, actor: Id, service: Id, allowed: bool) -> Result<()> {
+        ensure!(
+            admin.credential() == self.authority,
+            "NCS authority required"
+        );
+        self.permissions.decide(|state, _| {
+            let changed = state.0.contains(&(actor, service)) != allowed;
+            Ok((
+                changed.then_some(CircuitEvent::PermissionChanged {
+                    actor,
+                    service,
+                    allowed,
+                }),
+                (),
+            ))
+        })
+    }
+    pub fn check(&self, actor: Id, service: Id) -> Result<()> {
+        ensure!(
+            self.permissions.state()?.0.contains(&(actor, service)),
+            "circuit permission denied"
+        );
+        Ok(())
+    }
+    pub fn establish(
+        &self,
+        root: &Path,
+        directory: &Directory,
+        actor: &Wallet,
+        service: &Wallet,
+    ) -> Result<Circuit> {
+        let opening = Opening::begin(directory.authority.id, actor, service.credential())?;
+        let (mut circuit, welcome) = self.accept(root, directory, service, &opening.request)?;
+        circuit.session = opening.finish(&welcome)?;
+        Ok(circuit)
+    }
+    pub fn accept(
+        &self,
+        root: &Path,
+        directory: &Directory,
+        service: &Wallet,
+        request: &Signed<Connect>,
+    ) -> Result<(Circuit, Signed<Welcome>)> {
+        ensure!(
+            request.body.profile == PROFILE && request.body.network == directory.authority.id,
+            "unsupported circuit profile or network"
+        );
+        ensure!(
+            request.body.service == service.credential()
+                && request.body.service == resolve_credential(root, directory, service.id())?,
+            "unrecognized service endpoint"
+        );
+        let actor = resolve_credential(root, directory, request.issuer.id)?;
+        request.verify(actor)?;
+        self.check(actor.id, service.id())?;
+        Circuit::admitted(Gate::Local(self.clone()), service, request)
+    }
+}
+enum Gate {
+    Local(Ncs),
+    Network(Box<(client::Authority, Signed<Connect>)>),
+}
+impl Circuit {
+    pub fn accept_remote(
+        authority: &client::Authority,
+        service: &Wallet,
+        request: &Signed<Connect>,
+    ) -> Result<(Self, Signed<Welcome>)> {
+        authority.admit(request)?;
+        Self::admitted(
+            Gate::Network(Box::new((authority.clone(), request.clone()))),
+            service,
+            request,
+        )
+    }
+    fn admitted(
+        gate: Gate,
+        service: &Wallet,
+        request: &Signed<Connect>,
+    ) -> Result<(Circuit, Signed<Welcome>)> {
+        let actor = request.issuer;
+        ensure!(
+            request.body.profile == PROFILE && request.body.service == service.credential(),
+            "wrong service or circuit profile"
+        );
+        request.verify(actor)?;
+        let key = crypto::random()?;
+        let id = Id::new()?;
+        let welcome = service.sign(Welcome {
+            request: request.reference()?,
+            circuit: id,
+            sealed_key: crypto::deliver_key(&request.body.recipient, &key)?,
+        })?;
+        let session = Session::server(id, key);
+        Ok((
+            Circuit {
+                gate,
+                actor,
+                service: service.credential(),
+                session,
+                received: 0,
+            },
+            welcome,
+        ))
+    }
+}
+
+/// Available only inside an authenticated service dispatch.
+pub struct Caller {
+    actor: Credential,
+    target: Credential,
+    pattern: Pattern,
+}
+impl Caller {
+    pub fn for_service(&self, target: Credential, pattern: Pattern) -> Result<Credential> {
+        ensure!(
+            self.target == target && self.pattern == pattern,
+            "wrong circuit destination or interaction pattern"
+        );
+        Ok(self.actor)
+    }
+}
+
+pub struct Circuit {
+    gate: Gate,
+    actor: Credential,
+    service: Credential,
+    session: Session,
+    received: u64,
+}
+impl Circuit {
+    pub fn id(&self) -> Id {
+        self.session.id()
+    }
+    pub fn close(&mut self) {
+        self.session.close();
+    }
+    pub fn request<T: Serialize>(&mut self, pattern: Pattern, body: &T) -> Result<Vec<u8>> {
+        self.session.request(pattern, body)
+    }
+    pub fn response<O: DeserializeOwned>(&self, pattern: Pattern, bytes: &[u8]) -> Result<O> {
+        self.session.response(pattern, bytes)
+    }
+    pub fn dispatch<I: DeserializeOwned, O: Serialize>(
+        &mut self,
+        bytes: &[u8],
+        handler: impl FnOnce(&Caller, I) -> Result<O>,
+    ) -> Result<Vec<u8>> {
+        let (sequence, pattern, body) = self.session.receive(self.received, bytes)?;
+        match &self.gate {
+            Gate::Local(ncs) => ncs.check(self.actor.id, self.service.id)?,
+            Gate::Network(binding) => binding.0.admit(&binding.1)?,
+        }
+        self.received = sequence;
+        let caller = Caller {
+            actor: self.actor,
+            target: self.service,
+            pattern,
+        };
+        let result = handler(&caller, body)?;
+        self.session.reply(sequence, pattern, result)
+    }
+    pub fn call<I: Serialize + DeserializeOwned, O: Serialize + DeserializeOwned>(
+        &mut self,
+        pattern: Pattern,
+        input: &I,
+        handler: impl FnOnce(&Caller, I) -> Result<O>,
+    ) -> Result<O> {
+        let bytes = self.request(pattern, input)?;
+        let reply = self.dispatch(&bytes, handler)?;
+        self.response(pattern, &reply)
+    }
+}

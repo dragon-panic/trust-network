@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use cucumber::World as _;
 use std::{fmt, fs, path::PathBuf};
-use trust_internet::{crypto::Id, lab::Lab};
+use trust_tests::{crypto::Id, lab::Lab};
 
 mod accounts;
 mod archive;
@@ -40,7 +40,7 @@ struct World {
     accounts: accounts::Case,
     optional: cooperation::Case,
     app: file_sharing::Case,
-    history_fund: Option<trust_internet::crypto::Signed<trust_internet::payment::Funding>>,
+    history_fund: Option<trust_tests::crypto::Signed<trust_tests::payment::Funding>>,
     lab: Option<Lab>,
 }
 impl fmt::Debug for World {
@@ -59,7 +59,47 @@ impl World {
         self.lab.as_ref().context("network not initialized")
     }
 }
+// The binaries belong to different packages. Cargo only sets CARGO_BIN_EXE
+// for targets in the package owning a test. Build both once for this run.
+fn binary(name: &str) -> String {
+    std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join(name)
+        .into_os_string()
+        .into_string()
+        .unwrap()
+}
+fn kerux_bin() -> &'static str {
+    static BIN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    BIN.get_or_init(|| binary("kerux"))
+}
+fn share_bin() -> &'static str {
+    static BIN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    BIN.get_or_init(|| binary("trust-share"))
+}
 fn main() {
+    std::env::set_current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).unwrap();
+    let mut build = std::process::Command::new(env!("CARGO"));
+    build.args([
+        "build",
+        "--offline",
+        "--locked",
+        "--bin",
+        "kerux",
+        "--bin",
+        "trust-share",
+    ]);
+    if !cfg!(debug_assertions) {
+        build.arg("--release");
+    }
+    assert!(
+        build.status().unwrap().success(),
+        "building test executables"
+    );
     futures::executor::block_on(
         World::cucumber()
             .max_concurrent_scenarios(4)

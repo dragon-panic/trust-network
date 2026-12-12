@@ -5,7 +5,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
-use trust_internet::{lab::Lab, orders::Function, payment::Payment};
+use trust_tests::{lab::Lab, orders::Function, payment::Payment};
 
 fn provider_stream(w: &World, role: &str, domain: &str) -> Result<PathBuf> {
     let lab = w.lab()?;

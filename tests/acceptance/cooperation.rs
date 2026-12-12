@@ -1,7 +1,7 @@
 use super::{World, orders};
 use anyhow::Result;
 use cucumber::{given, then, when};
-use trust_internet::{
+use trust_tests::{
     circuit::{Circuit, Pattern},
     clearing::Pickup,
     collection::{Collection, Edition},

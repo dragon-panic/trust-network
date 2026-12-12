@@ -1,0 +1,53 @@
+[package]
+name = "trust-tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+archive.workspace = true
+audit.workspace = true
+cas.workspace = true
+circuit.workspace = true
+clearing.workspace = true
+collection.workspace = true
+crypto.workspace = true
+directory.workspace = true
+discovery.workspace = true
+files.workspace = true
+identity.workspace = true
+insurance.workspace = true
+kerux.workspace = true
+lab.workspace = true
+orders.workspace = true
+payment.workspace = true
+relay.workspace = true
+reputation.workspace = true
+runner.workspace = true
+runtime.workspace = true
+screening.workspace = true
+standing.workspace = true
+store.workspace = true
+swarm.workspace = true
+transfer.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+cucumber.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[[test]]
+name = "spec"
+path = "acceptance/main.rs"
+harness = false
+
+[[test]]
+name = "archive_vectors"
+path = "integration/archive_vectors.rs"
+
+[[test]]
+name = "archive_range"
+path = "integration/archive_range.rs"

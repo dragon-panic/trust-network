@@ -1,4 +1,4 @@
-use super::{T, World};
+use super::World;
 use anyhow::{Context, Result, ensure};
 use cucumber::{given, then, when};
 use std::{
@@ -6,7 +6,7 @@ use std::{
     path::Path,
     process::{Command, Output},
 };
-use trust_internet::{
+use trust_tests::{
     cas::Child,
     crypto::Signed,
     reader::load,
@@ -14,7 +14,10 @@ use trust_internet::{
 };
 
 pub(super) fn call(dir: &Path, args: &[&str]) -> Result<Output> {
-    Ok(Command::new(T).current_dir(dir).args(args).output()?)
+    Ok(Command::new(crate::share_bin())
+        .current_dir(dir)
+        .args(args)
+        .output()?)
 }
 pub(super) fn ok(dir: &Path, args: &[&str]) -> Result<Output> {
     let result = call(dir, args)?;
@@ -28,8 +31,8 @@ pub(super) fn ok(dir: &Path, args: &[&str]) -> Result<Output> {
 pub(super) fn fixture(w: &World, hosts: &[(&str, &str)]) -> Result<(String, Vec<String>)> {
     let d = &w.temp.0;
     ok(d, &["init", "network"])?;
-    let lab = trust_internet::lab::Lab::open(&d.join("network"))?;
-    trust_internet::payment::Payment::at(&lab.providers, &lab.wallet("payment")?)
+    let lab = trust_tests::lab::Lab::open(&d.join("network"))?;
+    trust_tests::payment::Payment::at(&lab.providers, &lab.wallet("payment")?)
         .issue(lab.attachment.role("jo")?.id, 500)?;
     fs::write(d.join("film"), vec![7u8; 10_000])?;
     ok(
@@ -263,7 +266,7 @@ fn once(w: &mut World) -> Result<()> {
 )]
 fn interrupted(w: &mut World) -> Result<()> {
     use std::process::Stdio;
-    use trust_internet::{
+    use trust_tests::{
         cas::Blocks,
         circuit::Pattern,
         crypto::{Address, Wallet},
@@ -275,7 +278,7 @@ fn interrupted(w: &mut World) -> Result<()> {
     let terms: Signed<Agreement> = load(&d.join("alice-term"))?;
     let offer = swarm::offer(&d.join("alice/offer.json"))?;
     let actor: Wallet = load(&d.join("network/wallets/mira.json"))?;
-    let mut server = Command::new(T)
+    let mut server = Command::new(crate::share_bin())
         .args(["swarm", "serve", "network", "alice"])
         .current_dir(d)
         .stdin(Stdio::piped())
@@ -291,7 +294,8 @@ fn interrupted(w: &mut World) -> Result<()> {
         &actor,
         offer.issuer,
     )?;
-    let funds = swarm::settlement::prepay(&Lab::open(&d.join("network"))?, &actor, &offer, &terms)?;
+    let funds =
+        swarm::settlement::prepay(&*Lab::open(&d.join("network"))?, &actor, &offer, &terms)?;
     let r: Address = channel.call(
         Pattern::Command,
         &Request::AcceptFunded(Box::new((terms.clone(), funds))),
@@ -317,7 +321,7 @@ fn interrupted(w: &mut World) -> Result<()> {
     "the restarted provider advertises neither block until the publisher retries and obtains the receipt"
 )]
 fn retry_partial(w: &mut World) -> Result<()> {
-    use trust_internet::swarm::custody::Agreement;
+    use trust_tests::swarm::custody::Agreement;
     let d = &w.temp.0;
     let terms: Signed<Agreement> = load(&d.join("alice-term"))?;
     let root = terms.body.root.to_string();
@@ -517,8 +521,8 @@ fn recovery(w: &mut World) -> Result<()> {
     assert!(current.body.withdrawn);
     assert_eq!(current.body.revision, 2);
     use std::process::Stdio;
-    use trust_internet::{circuit::Pattern, lab::Lab, swarm::service::Request, transport::Channel};
-    let mut peer = Command::new(T)
+    use trust_tests::{circuit::Pattern, lab::Lab, swarm::service::Request, transport::Channel};
+    let mut peer = Command::new(crate::share_bin())
         .args(["swarm", "serve", "network", "carol"])
         .current_dir(d)
         .stdin(Stdio::piped())
@@ -568,7 +572,7 @@ fn expires(w: &mut World) -> Result<()> {
         ],
     )?;
     let (lease, _): (Signed<swarm::tracker::Lease>, usize) = serde_json::from_slice(&next.stdout)?;
-    while trust_internet::sharing::now()? < lease.body.until {
+    while trust_tests::sharing::now()? < lease.body.until {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     assert!(lookup(d, "alice", &block, true)?.candidates.is_empty());

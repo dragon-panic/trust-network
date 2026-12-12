@@ -13,10 +13,13 @@ fn empty(w: &mut World) -> Result<()> {
 fn trial(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let script = concat!(
-        env!("CARGO_MANIFEST_DIR"),
+        concat!(env!("CARGO_MANIFEST_DIR"), "/.."),
         "/experiments/kerux/kerux_operators.py"
     );
-    let result = r.ok("python3", &[script, ".", K, T])?;
+    let result = r.ok(
+        "python3",
+        &[script, ".", crate::kerux_bin(), crate::share_bin()],
+    )?;
     fs::write(r.0.join("decisions.json"), result.stdout)?;
     Ok(())
 }
@@ -45,8 +48,14 @@ fn fresh(w: &mut World) -> Result<()> {
 )]
 fn screening(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/experiments/kerux/kerux_screen.py");
-    let result = r.ok("python3", &[script, ".", K, T])?;
+    let script = concat!(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/.."),
+        "/experiments/kerux/kerux_screen.py"
+    );
+    let result = r.ok(
+        "python3",
+        &[script, ".", crate::kerux_bin(), crate::share_bin()],
+    )?;
     fs::write(r.0.join("screen.json"), result.stdout)?;
     Ok(())
 }
@@ -80,7 +89,11 @@ fn refusals(w: &mut World) -> Result<()> {
 }
 
 fn rebuild(r: &Run<'_>) -> Result<Vec<u8>> {
-    Ok(r.ok(K, &["operator", "rebuild", "town", "payment"])?.stdout)
+    Ok(r.ok(
+        crate::kerux_bin(),
+        &["operator", "rebuild", "town", "payment"],
+    )?
+    .stdout)
 }
 
 fn projection(lab: &Lab) -> Result<PathBuf> {
@@ -95,7 +108,7 @@ fn history(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let lab = Lab::initialize(&r.0.join("town"), true)?;
     let wallet = lab.wallet("payment")?;
-    let service = trust_internet::payment::Payment::at(&lab.providers, &wallet);
+    let service = trust_tests::payment::Payment::at(&lab.providers, &wallet);
     for _ in 0..130 {
         service.issue(lab.attachment.role("jo")?.id, 1)?;
     }
@@ -123,7 +136,10 @@ fn repaired(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let file = projection(&Lab::open(&r.0.join("town"))?)?;
     assert_eq!(rebuild(&r)?, r.read("expected")?);
-    let b: Value = serde_json::from_slice(&r.ok(T, &["swarm", "balance", "town", "jo"])?.stdout)?;
+    let b: Value = serde_json::from_slice(
+        &r.ok(crate::share_bin(), &["swarm", "balance", "town", "jo"])?
+            .stdout,
+    )?;
     assert_eq!(b["available"], 130);
     assert_eq!(
         fs::read_dir(file.parent().unwrap())?

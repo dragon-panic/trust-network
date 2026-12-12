@@ -1,8 +1,21 @@
-# Trust Internet reference lab
+# Trust Network
 
 Mira publishes a file for a named reader. The archive keeps encrypted blocks, a function provider inspects the pinned edition, and the reader signs what arrived. The clearinghouse can then calculate a fee. Only the custodian holding Mira's reservation can post it. Each decision leaves a record its issuer can stand behind.
 
 The [milestones and service coverage](MILESTONES.md) connect the implementation to the [Trust Internet design](docs/README.md).
+
+## Start with the workspace
+
+The root Rust package is the [`trust-network` SDK](src/lib.rs). An [independent client](tests/architecture/consumer) uses it to call the calculator with a public attachment and its own wallet. Use the [workspace guide](docs/architecture/workspace.md) for dependency rules and the [migration inventory](docs/architecture/migration.md) to find a former module.
+
+| To work on | Start here |
+| --- | --- |
+| Identity, signatures and client calls | [Foundations](crates) |
+| Provider decisions and journals | [Services](services) |
+| Content, custody and paid delivery | [Capabilities](capabilities) |
+| Applications | [Kerux](applications/kerux) · [File sharing](applications/trust-share) · [Calculator](applications/calculator) |
+| Setup and command-line entry points | [Lab](tools/trust-lab) · [CLI](tools/trust-cli) · [Benchmarks](tools/trust-bench) |
+| Verification | [Tests](tests) · [Experiments](experiments) · [Architecture checks](tests/architecture) |
 
 ## Run a transfer
 
@@ -50,7 +63,7 @@ Each bounded context owns a decision. Command handlers read their aggregate hist
 | Function orders | Accept exact terms within a delegate's scope and budget, bind one saved reference to one job, record the result | Signed grant cutoff, order acceptance and inspection for the booked edition |
 | Clearinghouse and payment custodian | Determine what was earned from matching evidence, then independently decide whether the instruction can draw on reserved funds | Signed calculation, posting and released surplus |
 
-The source of truth lives under `village/providers/<provider-guid>/`. A command locks its provider stream, replays committed events, checks the local invariant, then atomically installs its next numbered JSON event. A retry can return a previous receipt without appending. Queries fold committed events into read models. Ciphertext blocks live alongside the archive stream. Active session keys stay in memory. [Event store](src/store.rs) · [Recovery scenarios](features/network/event_history.feature)
+The source of truth lives under `village/providers/<provider-guid>/`. A command locks its provider stream, replays committed events, checks the local invariant, then atomically installs its next numbered JSON event. A retry can return a previous receipt without appending. Queries fold committed events into read models. Ciphertext blocks live alongside the archive stream. Active session keys stay in memory. [Event store](crates/trust-store/src/lib.rs) · [Recovery scenarios](features/network/event_history.feature)
 
 A publication saves its order reference and prepared upload before committing to providers. Repeat the same `share` with the same source, recipient and ticket path to resume. Each provider owns its own commit. The client writes the destination after verifying the blocks and the inspection result, then acknowledges pickup. Existing files with different contents produce a conflict.
 
@@ -85,22 +98,22 @@ cmp "$work/source" "$work/restored"
 target/release/trust-share verify "$work/village/attachment.json" "$work/posting"
 ```
 
-For another implementation, use the signed examples, wire contract and black-box cases. The measured experiment includes a per-host comparison of fresh and reused circuits. [Archive read profile and conformance kit](docs/archive-read-profile.md) · [Gherkin scenarios](features/services/archive_interop.feature)
+For another implementation, use the signed examples, wire contract and black-box cases. The measured experiment includes a per-host comparison of fresh and reused circuits. [Archive read profile and conformance kit](docs/protocols/archive-read-profile.md) · [Gherkin scenarios](features/services/archive_interop.feature)
 
 ## Kerux screening experiments
 
-A fresh player can present a publisher-issued membership to recover a private share after the studio exits. The screening experiments also reconcile two signed delivery reports, attribute a catalog referral, price the same viewing month two ways and simulate a conditional film season. [Results and CLI walkthrough](docs/kerux-experiments.md) · [Executable screening specifications](features/services/screening.feature)
+A fresh player can present a publisher-issued membership to recover a private share after the studio exits. The screening experiments also reconcile two signed delivery reports, attribute a catalog referral, price the same viewing month two ways and simulate a conditional film season. [Results and CLI walkthrough](docs/experiments/kerux-experiments.md) · [Executable screening specifications](features/services/screening.feature)
 
 ## Stream a Kerux film
 
-The Rust `kerux` CLI publishes signed video editions, serves two independently curated catalogs, and streams selected MPEG-TS segments through an authenticated archive circuit. A member can play through FFplay or pipe the stream to FFmpeg. The walkthrough includes a generated audiovisual fixture, a one-second seek and a replay-safe metered statement. The media acceptance suite uses FFmpeg. [Playable walkthrough and service boundaries](docs/kerux-streaming.md)
+The Rust `kerux` CLI publishes signed video editions, serves two independently curated catalogs, and streams selected MPEG-TS segments through an authenticated archive circuit. A member can play through FFplay or pipe the stream to FFmpeg. The walkthrough includes a generated audiovisual fixture, a one-second seek and a replay-safe metered statement. The media acceptance suite uses FFmpeg. [Playable walkthrough and service boundaries](docs/applications/kerux-streaming.md)
 
-The hardening walkthrough follows a lost paid dispatch, resumes the same film at a second archive under a price ceiling, and exercises viewer credential rotation and independent grant withdrawal. It also reproduces a paced ten-minute screening with a concurrent seeker. [Recovery, archive exit and screening measurements](docs/kerux-hardening.md)
+The hardening walkthrough follows a lost paid dispatch, resumes the same film at a second archive under a price ceiling, and exercises viewer credential rotation and independent grant withdrawal. It also reproduces a paced ten-minute screening with a concurrent seeker. [Recovery, archive exit and screening measurements](docs/applications/kerux-hardening.md)
 
 ## Participant-operated CAS
 
-The file-sharing CLI streams Kerux indexed objects, discovers partial inventories through a peer-run DHT and buys verified ciphertext blocks under a reader-selected fee ceiling. Households receive posted lab credits for audited custody and acknowledged delivery. A participating reader can seed its cached blocks at its own price. [Run the three-household experiment](docs/cas-swarm-walkthrough.md) · [Paid swarm milestones](docs/paid-cas-swarm.md)
+The file-sharing CLI streams Kerux indexed objects, discovers partial inventories through a peer-run DHT and buys verified ciphertext blocks under a reader-selected fee ceiling. Households receive posted lab credits for audited custody and acknowledged delivery. A participating reader can seed its cached blocks at its own price. [Run the three-household experiment](docs/architecture/cas-swarm-walkthrough.md) · [Paid swarm milestones](docs/architecture/paid-cas-swarm.md)
 
 ## Indexed Kerux screenings
 
-[Play a film larger than 16 MiB](docs/kerux-indexed.md) or [purchase a membership and buy delivery from households](docs/kerux-indexed.md#buy-access-and-play-from-households). The [independent operator guide](docs/kerux-operators.md) covers credentials and household permissions. [Run the exit trial](docs/kerux-exit.md) to compare a single delivery route and a swarm, check signed payments and reproduce the [screening plan](docs/kerux-screening-plan.md). [Milestones](MILESTONES.md) record verified outcomes.
+[Play a film larger than 16 MiB](docs/applications/kerux-indexed.md) or [purchase a membership and buy delivery from households](docs/applications/kerux-indexed.md#buy-access-and-play-from-households). The [independent operator guide](docs/applications/kerux-operators.md) covers credentials and household permissions. [Run the exit trial](docs/experiments/kerux-exit.md) to compare a single delivery route and a swarm, check signed payments and reproduce the [screening plan](docs/applications/kerux-screening-plan.md). [Milestones](MILESTONES.md) record verified outcomes.

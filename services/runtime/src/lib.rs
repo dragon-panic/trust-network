@@ -1,0 +1,150 @@
+//! Local service dispatch and independent operator endpoints.
+use anyhow::{Context, Result, ensure};
+use circuit::{Caller, Circuit, Ncs, Pattern};
+use client::connect;
+pub use client::{Attachment, Authority, Record};
+use crypto::{Credential, Id, Wallet};
+use directory::Directory;
+use identity::IdentityData;
+use serde::{Serialize, de::DeserializeOwned};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+use transport::{Channel, pipe::Pipe};
+pub mod directory_host;
+pub mod endpoint;
+pub struct Network {
+    pub path: PathBuf,
+    pub providers: PathBuf,
+    pub attachment: Attachment,
+    pub access: Option<client::Access>,
+}
+impl Network {
+    pub fn open(path: &Path) -> Result<Self> {
+        let bytes = fs::read(path.join("attachment.json"))?;
+        let attachment = Attachment::from_json(&bytes)?;
+        Ok(Self {
+            access: if attachment.profile == client::PROFILE {
+                Some(serde_json::from_slice(&bytes)?)
+            } else {
+                None
+            },
+            path: path.to_path_buf(),
+            providers: path.join("providers"),
+            attachment,
+        })
+    }
+    pub fn wallet(&self, name: &str) -> Result<Wallet> {
+        let expected = self.attachment.role(name)?;
+        let wallet: Wallet = store::load(&if self.access.is_some() {
+            self.path.join("wallet.json")
+        } else {
+            self.path.join("wallets").join(format!("{name}.json"))
+        })?;
+        ensure!(
+            wallet.credential() == expected,
+            "wallet does not match attachment"
+        );
+        Ok(wallet)
+    }
+    pub fn directory(&self) -> Result<Directory> {
+        Ok(Directory::attach(
+            &self.providers,
+            self.attachment.role("network")?,
+        ))
+    }
+    pub fn ncs(&self) -> Result<Ncs> {
+        Ok(Ncs::at(&self.providers, self.attachment.role("ncs")?))
+    }
+    pub fn session<T>(
+        &self,
+        actor: &Wallet,
+        service: &Wallet,
+        f: impl FnOnce(&mut Circuit) -> Result<T>,
+    ) -> Result<T> {
+        let ncs = self.ncs()?;
+        let mut circuit = ncs.establish(&self.providers, &self.directory()?, actor, service)?;
+        let result = f(&mut circuit);
+        circuit.close();
+        result
+    }
+    pub fn call<I: Serialize + DeserializeOwned, O: Serialize + DeserializeOwned>(
+        &self,
+        actor: &Wallet,
+        role: &str,
+        pattern: Pattern,
+        input: &I,
+        handler: impl FnOnce(&Wallet, &Caller, I) -> Result<O>,
+    ) -> Result<O> {
+        let service = self.wallet(role)?;
+        self.session(actor, &service, |session| {
+            session.call(pattern, input, |caller, request| {
+                handler(&service, caller, request)
+            })
+        })
+    }
+    pub fn lookup(&self, actor: &Wallet, subject: Id) -> Result<Credential> {
+        if self.access.is_some() {
+            return Ok(self.resolve(subject)?.credential);
+        }
+        let locator = self.call(
+            actor,
+            "network",
+            Pattern::Query,
+            &subject,
+            |server, c, id| {
+                c.for_service(server.credential(), Pattern::Query)?;
+                self.directory()?.resolve(id)
+            },
+        )?;
+        ensure!(
+            locator.access_point == "local",
+            "unavailable IDS access point"
+        );
+        let role = self
+            .attachment
+            .roles
+            .iter()
+            .find(|(_, p)| **p == locator.ids)
+            .map(|(name, _)| name)
+            .context("unavailable IDS provider")?;
+        self.call(actor, role, Pattern::Query, &subject, |server, c, id| {
+            c.for_service(server.credential(), Pattern::Query)?;
+            IdentityData::at(&self.providers, locator.ids).credential(id)
+        })
+    }
+}
+impl Network {
+    pub fn authority(&self) -> Result<&Authority> {
+        let network = self.attachment.role("network")?;
+        let a = self
+            .access
+            .as_ref()
+            .context("expected an operator attachment")?
+            .authority(network.id)?;
+        ensure!(a.issuer == network, "network differs from attachment");
+        Ok(a)
+    }
+    pub fn resolve(&self, id: Id) -> Result<Record> {
+        self.authority()?.resolve(id)
+    }
+    pub fn channel(&self, actor: &Wallet, service: Credential) -> Result<Channel<Pipe, Pipe>> {
+        self.authority()?.channel(actor, service)
+    }
+}
+/// Forward opaque framed messages to a resolved endpoint. A transport can
+/// interrupt either direction without accessing service keys or journals.
+pub fn relay(lab: &Network, target: Credential) -> Result<()> {
+    let service = lab.resolve(target.id)?;
+    ensure!(service.credential == target, "wrong relay destination");
+    let mut stream = connect(&service.endpoint.context("no service endpoint")?)?;
+    let mut source = std::io::stdin().lock();
+    let mut sink = std::io::stdout().lock();
+    while let Some(bytes) = transport::packet(&mut source)? {
+        transport::send(&mut stream, &bytes)?;
+        let reply = transport::packet(&mut stream)?.context("missing service reply")?;
+        transport::send(&mut sink, &reply)?;
+    }
+    Ok(())
+}

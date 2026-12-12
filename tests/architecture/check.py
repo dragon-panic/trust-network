@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Check the resolved Cargo graph, including indirect dependencies and renamed crates."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+CONSUMER = Path(__file__).parent.resolve() / "consumer"
+
+
+def metadata(directory):
+    return json.loads(subprocess.check_output(
+        ["cargo", "metadata", "--format-version", "1", "--locked", "--offline", "--all-features"],
+        cwd=directory,
+    ))
+
+
+def local_packages(graph):
+    return {p["id"]: p for p in graph["packages"] if p["source"] is None}
+
+
+def check():
+    graph = metadata(ROOT)
+    local = local_packages(graph)
+    paths = {key: Path(pkg["manifest_path"]).parent.relative_to(ROOT)
+             for key, pkg in local.items()}
+    layers = {key: (path.parts[0] if path.parts else "sdk") for key, path in paths.items()}
+    # Test-only edges belong in the tests package. Also inspect optional and build edges.
+    edges = {n["id"]: n["dependencies"] for n in graph["resolve"]["nodes"]}
+    allowed = {
+        "sdk": {"crates"},
+        "crates": {"crates"},
+        "services": {"crates", "services", "capabilities"},
+        "capabilities": {"crates", "services", "capabilities"},
+        "applications": {"crates", "services", "capabilities", "sdk"},
+        "tools": {"crates", "services", "capabilities", "applications", "tools", "sdk"},
+        "tests": {"crates", "services", "capabilities", "applications", "tools", "sdk", "tests"},
+    }
+    failures = []
+    names = {p["name"] for p in local.values()}
+    required = {"trust-network", "trust-payment", "trust-identity", "trust-directory",
+                "trust-circuit", "trust-swarm", "trust-share", "kerux", "trust-calculator"}
+    if required - names:
+        failures.append(f"missing packages {sorted(required - names)}")
+    for key, pkg in local.items():
+        name = pkg["name"]
+        if not (ROOT / paths[key] / "README.md").is_file():
+            failures.append(f"missing README for {name}")
+        pending = [(dep, [name]) for dep in edges[key]]
+        visited = set()
+        while pending:
+            dep, chain = pending.pop()
+            if dep in visited:
+                continue
+            visited.add(dep)
+            if dep in local:
+                dest = local[dep]["name"]
+                chain = chain + [dest]
+                denied = layers[dep] not in allowed[layers[key]]
+                # These providers do not participate in content storage or delivery.
+                if name in {"trust-payment", "trust-identity", "trust-directory", "trust-circuit"}:
+                    denied |= (layers[dep] == "capabilities" or
+                               dest in {"trust-archive", "trust-archive-contracts", "trust-tracking"})
+                if name == "trust-cli" and dest == "kerux":
+                    denied = True
+                if name == "trust-network" and dest == "trust-store":
+                    denied = True
+                if denied:
+                    failures.append("forbidden dependency " + " -> ".join(chain))
+            pending.extend((child, chain) for child in edges[dep])
+
+    outside = metadata(CONSUMER)
+    root = outside["resolve"]["root"]
+    consumer = local_packages(outside)[root]
+    if (outside["workspace_members"] != [root] or
+            [d["name"] for d in consumer["dependencies"]] != ["trust-network"] or
+            Path(consumer["dependencies"][0]["path"]) != ROOT):
+        failures.append("outside-client must be a separate workspace using only the root SDK")
+    if failures:
+        sys.exit("\n".join(failures))
+    print(f"Verified {len(local)} local packages and an independent SDK consumer")
+
+
+if __name__ == "__main__":
+    check()

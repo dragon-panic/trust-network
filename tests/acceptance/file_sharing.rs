@@ -1,13 +1,14 @@
 use super::World;
 use anyhow::{Result, ensure};
 use cucumber::{given, then, when};
+use files::FileRoles;
 use serde_json::Value;
 use std::{
     ffi::OsStr,
     fs,
     process::{Command, Output},
 };
-use trust_internet::{clearing::ReceiptBundle, lab::Attachment};
+use trust_tests::{clearing::ReceiptBundle, lab::Attachment};
 
 #[derive(Default)]
 pub(super) struct Case {
@@ -16,7 +17,7 @@ pub(super) struct Case {
     denied: bool,
 }
 fn command(w: &World, arguments: &[&OsStr]) -> Result<Output> {
-    Ok(Command::new(env!("CARGO_BIN_EXE_trust-share"))
+    Ok(Command::new(crate::share_bin())
         .current_dir(&w.temp.0)
         .args(arguments)
         .output()?)
@@ -153,7 +154,7 @@ fn workstation(w: &mut World) -> Result<()> {
         fs::copy(w.temp.0.join(from), work.join(to))?;
     }
     let host = w.temp.0.join("village");
-    let binary = env!("CARGO_BIN_EXE_trust-share");
+    let binary = crate::share_bin();
     let out = Command::new(binary)
         .current_dir(&work)
         .args([
@@ -228,7 +229,7 @@ fn preserved(w: &mut World) -> Result<()> {
 }
 
 fn worker_route(w: &World, allowed: bool) -> Result<()> {
-    let lab = trust_internet::lab::Lab::open(&w.temp.0.join("village"))?;
+    let lab = trust_tests::lab::Lab::open(&w.temp.0.join("village"))?;
     lab.ncs()?.permit(
         &lab.wallet("ncs")?,
         lab.attachment.role("runner")?.id,
@@ -268,7 +269,7 @@ fn resume(w: &mut World) -> Result<()> {
 }
 #[when("Mira audits one block of her retained inventory")]
 fn audit(w: &mut World) -> Result<()> {
-    let report: trust_internet::crypto::Signed<trust_internet::audit::Audit> =
+    let report: trust_tests::crypto::Signed<trust_tests::audit::Audit> =
         serde_json::from_str(&cli(w, &["audit", "village", "ticket.json"])?)?;
     let pins: Attachment =
         serde_json::from_slice(&fs::read(w.temp.0.join("village/attachment.json"))?)?;
@@ -276,7 +277,7 @@ fn audit(w: &mut World) -> Result<()> {
     assert_eq!(report.body.samples.len(), 1);
     assert_eq!(
         report.body.samples[0].outcome,
-        trust_internet::audit::Observation::Matched
+        trust_tests::audit::Observation::Matched
     );
     Ok(())
 }

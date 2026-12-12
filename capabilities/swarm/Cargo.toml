@@ -1,0 +1,26 @@
+[package]
+name = "trust-swarm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+arbitration.workspace = true
+anyhow.workspace = true
+cas.workspace = true
+circuit.workspace = true
+cost.workspace = true
+crypto.workspace = true
+custody.workspace = true
+directory.workspace = true
+identity.workspace = true
+keydesk.workspace = true
+orders.workspace = true
+payment.workspace = true
+runtime.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+store.workspace = true
+tracking.workspace = true
+transport.workspace = true
+types.workspace = true

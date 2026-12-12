@@ -1,0 +1,17 @@
+[package]
+name = "trust-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+circuit.workspace = true
+client.workspace = true
+crypto.workspace = true
+directory.workspace = true
+identity.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+store.workspace = true
+transport.workspace = true

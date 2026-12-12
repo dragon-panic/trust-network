@@ -721,6 +721,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
+name = "kerux"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "serde",
+ "serde_json",
+ "sha2",
+ "trust-archive",
+ "trust-circuit",
+ "trust-content-addressing",
+ "trust-core",
+ "trust-crypto",
+ "trust-directory",
+ "trust-metering",
+ "trust-payment",
+ "trust-runtime",
+ "trust-store",
+ "trust-swarm",
+ "trust-transfer",
+ "trust-transport",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1225,19 +1249,554 @@ dependencies = [
 ]
 
 [[package]]
-name = "trust-internet"
+name = "trust-arbitration"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-crypto",
+]
+
+[[package]]
+name = "trust-archive"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-archive-contracts",
+ "trust-circuit",
+ "trust-crypto",
+ "trust-encrypted-objects",
+ "trust-metered-delivery",
+ "trust-store",
+]
+
+[[package]]
+name = "trust-archive-contracts"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "trust-crypto",
+]
+
+[[package]]
+name = "trust-audit"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-archive-contracts",
+ "trust-crypto",
+]
+
+[[package]]
+name = "trust-bench"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde_json",
+ "trust-crypto",
+ "trust-metering",
+]
+
+[[package]]
+name = "trust-calculator"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "trust-circuit",
+ "trust-crypto",
+ "trust-runtime",
+]
+
+[[package]]
+name = "trust-circuit"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-client",
+ "trust-crypto",
+ "trust-directory",
+ "trust-protocol",
+ "trust-store",
+]
+
+[[package]]
+name = "trust-clearing"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-circuit",
+ "trust-crypto",
+ "trust-orders",
+ "trust-payment-contracts",
+ "trust-store",
+]
+
+[[package]]
+name = "trust-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
- "cucumber",
- "ed25519-dalek",
- "futures",
+ "serde",
+ "serde_json",
+ "trust-calculator",
+ "trust-circuit",
+ "trust-clearing",
+ "trust-content-addressing",
+ "trust-core",
+ "trust-crypto",
+ "trust-lab",
+ "trust-payment",
+ "trust-runtime",
+ "trust-share",
+ "trust-store",
+ "trust-swarm",
+]
+
+[[package]]
+name = "trust-client"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "trust-crypto",
+ "trust-protocol",
+ "trust-transport",
+]
+
+[[package]]
+name = "trust-collection"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-circuit",
+ "trust-crypto",
+ "trust-orders",
+ "trust-store",
+]
+
+[[package]]
+name = "trust-content-addressing"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-crypto",
+ "trust-store",
+]
+
+[[package]]
+name = "trust-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
  "getrandom",
- "rustix",
+ "serde",
+ "sha2",
+]
+
+[[package]]
+name = "trust-crypto"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ed25519-dalek",
+ "serde",
+ "serde_json",
+ "trust-core",
+]
+
+[[package]]
+name = "trust-custody"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "sha2",
+ "trust-crypto",
+]
+
+[[package]]
+name = "trust-directory"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-crypto",
+ "trust-identity",
+ "trust-store",
+]
+
+[[package]]
+name = "trust-discovery"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "trust-circuit",
+ "trust-crypto",
+ "trust-protocol",
+ "trust-store",
+]
+
+[[package]]
+name = "trust-encrypted-objects"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "trust-crypto",
+]
+
+[[package]]
+name = "trust-identity"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-crypto",
+ "trust-protocol",
+ "trust-store",
+]
+
+[[package]]
+name = "trust-insurance"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-crypto",
+]
+
+[[package]]
+name = "trust-keydesk"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "trust-circuit",
+ "trust-crypto",
+ "trust-encrypted-objects",
+ "trust-store",
+]
+
+[[package]]
+name = "trust-lab"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde_json",
+ "trust-archive",
+ "trust-calculator",
+ "trust-crypto",
+ "trust-custody",
+ "trust-directory",
+ "trust-identity",
+ "trust-payment",
+ "trust-runtime",
+ "trust-store",
+]
+
+[[package]]
+name = "trust-metered-delivery"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-crypto",
+ "trust-encrypted-objects",
+]
+
+[[package]]
+name = "trust-metering"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-crypto",
+ "trust-keydesk",
+ "trust-metered-delivery",
+ "trust-store",
+]
+
+[[package]]
+name = "trust-metrics"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "trust-core",
+]
+
+[[package]]
+name = "trust-network"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "trust-archive-contracts",
+ "trust-client",
+ "trust-crypto",
+ "trust-orders",
+ "trust-payment-contracts",
+ "trust-protocol",
+ "trust-transport",
+]
+
+[[package]]
+name = "trust-orders"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-crypto",
+]
+
+[[package]]
+name = "trust-payment"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "trust-arbitration",
+ "trust-circuit",
+ "trust-crypto",
+ "trust-orders",
+ "trust-payment-contracts",
+ "trust-store",
+]
+
+[[package]]
+name = "trust-payment-contracts"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-crypto",
+ "trust-orders",
+]
+
+[[package]]
+name = "trust-protocol"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "trust-crypto",
+ "trust-metrics",
+]
+
+[[package]]
+name = "trust-relay"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-circuit",
+ "trust-crypto",
+ "trust-store",
+]
+
+[[package]]
+name = "trust-reputation"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "trust-clearing",
+ "trust-crypto",
+]
+
+[[package]]
+name = "trust-runner"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-circuit",
+ "trust-crypto",
+ "trust-encrypted-objects",
+ "trust-orders",
+ "trust-store",
+]
+
+[[package]]
+name = "trust-runtime"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "trust-circuit",
+ "trust-client",
+ "trust-crypto",
+ "trust-directory",
+ "trust-identity",
+ "trust-store",
+ "trust-transport",
+]
+
+[[package]]
+name = "trust-share"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "trust-archive",
+ "trust-audit",
+ "trust-circuit",
+ "trust-clearing",
+ "trust-collection",
+ "trust-core",
+ "trust-crypto",
+ "trust-directory",
+ "trust-metering",
+ "trust-orders",
+ "trust-payment",
+ "trust-runner",
+ "trust-runtime",
+ "trust-store",
+ "trust-transfer",
+ "trust-transport",
+]
+
+[[package]]
+name = "trust-standing"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "trust-collection",
+ "trust-crypto",
+ "trust-orders",
+]
+
+[[package]]
+name = "trust-store"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
  "serde",
  "serde_json",
  "sha2",
+ "trust-core",
+ "trust-metrics",
+]
+
+[[package]]
+name = "trust-swarm"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "trust-arbitration",
+ "trust-circuit",
+ "trust-content-addressing",
+ "trust-core",
+ "trust-crypto",
+ "trust-custody",
+ "trust-directory",
+ "trust-identity",
+ "trust-keydesk",
+ "trust-metrics",
+ "trust-orders",
+ "trust-payment",
+ "trust-runtime",
+ "trust-store",
+ "trust-tracking",
+ "trust-transport",
+]
+
+[[package]]
+name = "trust-tests"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "cucumber",
+ "futures",
+ "kerux",
+ "serde",
+ "serde_json",
+ "sha2",
+ "trust-archive",
+ "trust-audit",
+ "trust-circuit",
+ "trust-clearing",
+ "trust-collection",
+ "trust-content-addressing",
+ "trust-crypto",
+ "trust-directory",
+ "trust-discovery",
+ "trust-identity",
+ "trust-insurance",
+ "trust-lab",
+ "trust-metering",
+ "trust-orders",
+ "trust-payment",
+ "trust-relay",
+ "trust-reputation",
+ "trust-runner",
+ "trust-runtime",
+ "trust-share",
+ "trust-standing",
+ "trust-store",
+ "trust-swarm",
+ "trust-transfer",
+]
+
+[[package]]
+name = "trust-tracking"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-circuit",
+ "trust-crypto",
+ "trust-custody",
+ "trust-directory",
+ "trust-runtime",
+ "trust-store",
+]
+
+[[package]]
+name = "trust-transfer"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "trust-archive",
+ "trust-circuit",
+ "trust-clearing",
+ "trust-core",
+ "trust-crypto",
+ "trust-metering",
+ "trust-orders",
+ "trust-runtime",
+ "trust-store",
+ "trust-swarm",
+ "trust-transport",
+]
+
+[[package]]
+name = "trust-transport"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "rustix",
+ "serde",
+ "serde_json",
+ "trust-crypto",
+ "trust-protocol",
 ]
 
 [[package]]

@@ -6,7 +6,8 @@ fn results(w: &World) -> Result<Value> {
 
 #[given("a release trial over 16 MiB and four paced Kerux exit comparisons")]
 fn comparisons(w: &mut World) -> Result<()> {
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("experiments/kerux/kerux-exit.py");
+    let script = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
+        .join("experiments/kerux/kerux-exit.py");
     let mut cmd = Command::new("python3");
     cmd.arg(script);
     if let Some(path) = std::env::var_os("KERUX_EXIT_RUN") {

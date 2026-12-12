@@ -7,7 +7,7 @@ use std::{
     path::Path,
     process::Command,
 };
-use trust_internet::{
+use trust_tests::{
     archive::{DeliveryGrant, Purpose, pack},
     archive_client::ArchiveClient,
     circuit::Pattern,
@@ -44,7 +44,7 @@ impl Actors {
     }
     fn batch(&self, s: &Screening, host: usize, intro: Option<Address>) -> Result<Address> {
         let bytes = &self.encodings[host].blocks;
-        let salt = trust_internet::crypto::random()?;
+        let salt = trust_tests::crypto::random()?;
         let addresses: Vec<_> = bytes.iter().map(|b| Address::of(b)).collect();
         let order = self.reader.sign(Batch {
             authorization: self.terms.reference()?,
@@ -118,14 +118,14 @@ struct Encoding {
 }
 impl Encoding {
     fn new() -> Result<Self> {
-        let key = trust_internet::crypto::random()?;
+        let key = trust_tests::crypto::random()?;
         let content: Vec<_> = (0..6000).map(|i| (i % 251) as u8).collect();
         let mut blocks = Vec::new();
         for chunk in content.chunks(4051) {
             let mut plain = vec![0; 4056];
             plain[1..5].copy_from_slice(&(chunk.len() as u32).to_be_bytes());
             plain[5..5 + chunk.len()].copy_from_slice(chunk);
-            blocks.push(trust_internet::crypto::seal(&key, &plain)?);
+            blocks.push(trust_tests::crypto::seal(&key, &plain)?);
         }
         Ok(Self { key, blocks })
     }
@@ -146,7 +146,7 @@ impl Encoding {
                     Address::of(&bytes) == Address::of(expected),
                     "corrupt rendition"
                 );
-                let plain = trust_internet::crypto::open(&self.key, &bytes)?;
+                let plain = trust_tests::crypto::open(&self.key, &bytes)?;
                 let used = u32::from_be_bytes(plain[1..5].try_into()?) as usize;
                 content.extend_from_slice(&plain[5..5 + used]);
                 if cut_after_first {
@@ -373,7 +373,7 @@ fn studio(w: &mut World) -> Result<()> {
     };
     let bytes = b"the last screening";
     let (share, parcel) = pack(bytes)?;
-    let now = trust_internet::sharing::now()?;
+    let now = trust_tests::sharing::now()?;
     let receipt = archive.retain(&owner, &parcel, now + 3600, now)?;
     archive.grant(
         &owner,
@@ -415,7 +415,7 @@ fn studio(w: &mut World) -> Result<()> {
 }
 fn player(w: &World, role: &str) -> Result<std::process::Output> {
     let lab = w.lab()?;
-    let bin = env!("CARGO_BIN_EXE_trust-share");
+    let bin = crate::share_bin();
     Ok(Command::new(bin)
         .arg("member-read")
         .arg(lab.path.join("attachment.json"))
@@ -530,7 +530,10 @@ fn fans(w: &mut World) {
 #[when("the society closes conditional pledges and runs its seeded paid-fallback comparison")]
 fn society(w: &mut World) -> Result<()> {
     let r = Command::new("python3")
-        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("experiments/network/season.py"))
+        .arg(
+            Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
+                .join("experiments/network/season.py"),
+        )
         .output()?;
     ensure!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
     w.screening.season = serde_json::from_slice(&r.stdout)?;

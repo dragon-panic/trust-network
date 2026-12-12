@@ -1,24 +1,13 @@
-pub mod archive;
-pub mod archive_client;
-pub mod audit;
-pub mod cas;
-pub mod circuit;
-pub mod clearing;
-pub mod collection;
-mod cost;
-pub mod crypto;
-pub mod identity;
-pub mod lab;
-pub mod media;
-pub mod operators;
-pub mod optional;
-pub mod orders;
-pub mod payment;
-pub mod reader;
-pub mod replica;
-pub mod screening;
-pub mod sharing;
-pub mod standing;
-pub mod store;
-pub mod swarm;
-pub mod transport;
+//! Public Trust Network client API.
+//!
+//! Obtain an [Attachment] and network pin through a trusted channel. Use
+//! [Authority::channel] for routed calls or [with_channel] for a subprocess.
+//! A wallet stays with its owner. Only a [Credential] belongs in public data.
+pub use anyhow::{Error, Result};
+pub use client::{Attachment, Authority, Record};
+pub use crypto::{Address, Credential, Id, Signed, Statement, Wallet};
+pub use funding::{Funding, Instruction, Posting, Unit};
+pub use inventory::{DeliveryGrant, Inventory, Purpose};
+pub use orders::{OrderId, Price, Terms};
+pub use protocol::{Connect, Descriptor, Opening, Pattern, Session, Welcome};
+pub use transport::{Channel, Refusal, with_channel};

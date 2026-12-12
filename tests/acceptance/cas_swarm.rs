@@ -10,9 +10,8 @@ use std::{
     process::{Command, Output, Stdio},
 };
 
-const T: &str = env!("CARGO_BIN_EXE_trust-share");
 fn cli(dir: &Path, args: &[&str]) -> Result<Output> {
-    let result = Command::new(T)
+    let result = Command::new(crate::share_bin())
         .arg("cas")
         .args(args)
         .current_dir(dir)
@@ -66,7 +65,7 @@ fn large(w: &mut World) -> Result<()> {
 #[when("a separate client reads the private share and then seeks across one data block boundary")]
 fn full_and_range(w: &mut World) -> Result<()> {
     let dir = &w.temp.0;
-    let result = Command::new(T)
+    let result = Command::new(crate::share_bin())
         .args(["cas", "read", "blocks", "share"])
         .current_dir(dir)
         .stdout(Stdio::from(File::create(dir.join("copy"))?))
@@ -169,7 +168,7 @@ mod paid;
 fn release_cli(w: &mut World) -> Result<()> {
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("target"));
+        .unwrap_or_else(|| Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join("target"));
     ensure!(
         target.join("release/trust-share").is_file(),
         "build with cargo build --release --locked --offline first"
@@ -185,7 +184,10 @@ fn release_cli(w: &mut World) -> Result<()> {
 )]
 fn measured_swarm(w: &mut World) -> Result<()> {
     let trial = Command::new("python3")
-        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("experiments/storage/cas-paid-swarm.py"))
+        .arg(
+            Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
+                .join("experiments/storage/cas-paid-swarm.py"),
+        )
         .arg(w.temp.0.join("swarm"))
         .args(["--period-seconds", "60"])
         .output()?;

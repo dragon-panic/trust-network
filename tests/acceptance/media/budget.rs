@@ -1,5 +1,5 @@
 use super::*;
-use trust_internet::{
+use trust_tests::{
     crypto::{Address, Wallet},
     payment::{
         Funding, Payment, Ruling,
@@ -124,7 +124,7 @@ fn rotate(w: &mut World) -> Result<()> {
     fs::write(w.temp.0.join("ruling"), serde_json::to_vec(&ruling)?)?;
     let ids = lab.wallet("ids")?;
     let replacement = Wallet::for_id(viewer.id())?;
-    trust_internet::identity::IdentityData::at(&lab.providers, ids.credential()).associate(
+    trust_tests::identity::IdentityData::at(&lab.providers, ids.credential()).associate(
         &ids,
         Some(viewer.credential()),
         replacement.credential(),

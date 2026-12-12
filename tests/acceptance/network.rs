@@ -1,7 +1,7 @@
 use super::World;
 use anyhow::{Context, Result, ensure};
 use cucumber::{given, then, when};
-use trust_internet::{
+use trust_tests::{
     circuit::{Ncs, Pattern},
     crypto::{Credential, Id, Signed, Wallet},
     identity::{Binding, Descriptor, Directory, IdentityData, Locator},
@@ -385,7 +385,7 @@ fn no_dispatch(w: &mut World) {
 
 #[when("the client sends the addition query over a byte stream")]
 fn remote_calculator(w: &mut World) -> Result<()> {
-    use trust_internet::transport::{Channel, serve};
+    use trust_tests::transport::{Channel, serve};
     let lab = w.lab()?;
     let actor = lab.wallet("mira")?;
     let server = lab.attachment.role("calculator")?;
@@ -424,7 +424,7 @@ fn unknown_profile(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let actor = lab.wallet("mira")?;
     let service = lab.wallet("calculator")?;
-    let opening = trust_internet::circuit::Opening::begin(
+    let opening = trust_tests::circuit::Opening::begin(
         lab.attachment.role("network")?.id,
         &actor,
         service.credential(),

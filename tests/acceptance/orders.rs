@@ -1,7 +1,8 @@
 use super::World;
 use anyhow::{Context, Result};
 use cucumber::{given, then, when};
-use trust_internet::{
+use files::FileRoles;
+use trust_tests::{
     archive::{Parcel, Share, pack},
     circuit::Pattern,
     collection::{Collection, Edition},
@@ -107,7 +108,7 @@ impl Job {
             "payment",
             Pattern::Command,
             &funds,
-            |s, c, f| trust_internet::payment::Payment::at(&lab.providers, s).reserve(c, f, 20),
+            |s, c, f| trust_tests::payment::Payment::at(&lab.providers, s).reserve(c, f, 20),
         )
     }
 }
@@ -121,7 +122,7 @@ pub(super) struct Case {
     pub newer: Option<Address>,
     pickup: Option<Signed<Completion>>,
     history: Option<HistoricalAuthority>,
-    cutoff: Option<Signed<trust_internet::orders::Revocation>>,
+    cutoff: Option<Signed<trust_tests::orders::Revocation>>,
 }
 pub(super) fn prepare(w: &mut World, standing: bool) -> Result<()> {
     w.init(true)?;
@@ -434,7 +435,7 @@ fn scoped(w: &mut World) {
 
 #[when("the identity function receives the signed release and its matching offer twice")]
 fn react(w: &mut World) -> Result<()> {
-    use trust_internet::standing::StandingInspection;
+    use trust_tests::standing::StandingInspection;
     let lab = w.lab()?;
     let job = w.orders.job.as_ref().unwrap();
     let mira = lab.wallet("mira")?;

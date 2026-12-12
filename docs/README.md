@@ -1,5 +1,7 @@
 # The Trust Internet
 
+[Rust workspace](architecture/workspace.md) · [Migration inventory](architecture/migration.md) · [Architecture decision](decisions/0001-workspace.md) · [Experiment guide](../experiments) · [Verified milestones](../MILESTONES.md)
+
 ## Introduction
 
 The Trust Internet is an environment for voluntary cooperation among independently governed participants. Its purpose is to make sophisticated distributed applications and institutional arrangements economically accessible to individuals and small groups.

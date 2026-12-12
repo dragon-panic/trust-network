@@ -1,0 +1,18 @@
+[package]
+name = "trust-lab"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+archive.workspace = true
+calculator.workspace = true
+crypto.workspace = true
+custody.workspace = true
+directory.workspace = true
+identity.workspace = true
+payment.workspace = true
+runtime.workspace = true
+serde_json.workspace = true
+store.workspace = true

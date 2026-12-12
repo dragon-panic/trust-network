@@ -1,0 +1,24 @@
+//! File publication, collection and verification.
+pub mod access;
+pub mod reader;
+pub mod replica;
+pub mod sharing;
+
+use anyhow::Result;
+use clearing::Parties;
+use runtime::Attachment;
+
+/// Participant choices in the original file-sharing profile.
+pub trait FileRoles {
+    fn parties(&self) -> Result<Parties>;
+}
+impl FileRoles for Attachment {
+    fn parties(&self) -> Result<Parties> {
+        Ok(Parties {
+            owner: self.role("mira")?,
+            runner: self.role("runner")?,
+            clearer: self.role("clearer")?,
+            custodian: self.role("payment")?,
+        })
+    }
+}

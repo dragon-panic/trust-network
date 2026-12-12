@@ -1,8 +1,9 @@
 use super::{World, orders};
 use anyhow::{Result, ensure};
 use cucumber::{given, then, when};
+use files::FileRoles;
 use std::sync::Barrier;
-use trust_internet::{
+use trust_tests::{
     circuit::Pattern,
     clearing::{Clearinghouse, Evidence, Pickup, ReceiptBundle, Settlement},
     crypto::{Address, Id, Signed, Wallet},
@@ -44,7 +45,7 @@ fn evidence(w: &mut World) -> Result<Evidence> {
         "runner",
         Pattern::Query,
         &job.offer.body.order,
-        |s, c, id| trust_internet::orders::Function::at(&lab.providers, s).collect(c, id, 25),
+        |s, c, id| trust_tests::orders::Function::at(&lab.providers, s).collect(c, id, 25),
     )?;
     let pickup = Pickup::after_reading(&reader, &completion, &job.bytes)?;
     Ok(Evidence {
@@ -175,7 +176,7 @@ fn replace(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let next = Wallet::new()?;
     let ids = lab.wallet("ids")?;
-    trust_internet::identity::IdentityData::at(&lab.providers, ids.credential()).associate(
+    trust_tests::identity::IdentityData::at(&lab.providers, ids.credential()).associate(
         &ids,
         None,
         next.credential(),
@@ -382,9 +383,9 @@ fn fixed_fee(w: &mut World) -> Result<()> {
     let jo = w.lab()?.wallet("jo")?;
     let job = w.orders.job.as_mut().unwrap();
     let mut terms = job.offer.body.clone();
-    terms.price = trust_internet::orders::Price::Fixed(9);
+    terms.price = trust_tests::orders::Price::Fixed(9);
     job.offer = runner.sign(terms)?;
-    job.acceptance = jo.sign(trust_internet::orders::Acceptance {
+    job.acceptance = jo.sign(trust_tests::orders::Acceptance {
         offer: job.offer.reference()?,
     })?;
     reserve(w)
@@ -404,7 +405,7 @@ fn post_fixed(w: &mut World) -> Result<()> {
         "runner",
         Pattern::Query,
         &job.offer.body.order,
-        |_, c, id| trust_internet::orders::Function::at(&lab.providers, &runner).collect(c, id, 75),
+        |_, c, id| trust_tests::orders::Function::at(&lab.providers, &runner).collect(c, id, 75),
     )?;
     let e = Evidence {
         order: job.record.clone().unwrap(),

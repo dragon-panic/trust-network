@@ -15,7 +15,7 @@ All six milestones passed their acceptance checks. The original milestone suite 
 
 ## Follow-up milestone — independent archive custody
 
-Acceptance requires a second implementation to serve the unchanged private ticket after the original archive goes offline, and to deny the original reader until the owner grants delivery locally. Both hosts must enforce the same dispatch limit under concurrency, withdrawal, loss, credential rotation and expired or wrong-purpose authority. A projection rebuild must preserve spent allowance. Reproduce the same verified transfer with one circuit and with a circuit per block, recording requests, ciphertext bytes, archive history records and elapsed time. [Executable acceptance criteria](features/services/archive_interop.feature) · [Profile, results and signed examples](docs/archive-read-profile.md)
+Acceptance requires a second implementation to serve the unchanged private ticket after the original archive goes offline, and to deny the original reader until the owner grants delivery locally. Both hosts must enforce the same dispatch limit under concurrency, withdrawal, loss, credential rotation and expired or wrong-purpose authority. A projection rebuild must preserve spent allowance. Reproduce the same verified transfer with one circuit and with a circuit per block, recording requests, ciphertext bytes, archive history records and elapsed time. [Executable acceptance criteria](features/services/archive_interop.feature) · [Profile, results and signed examples](docs/protocols/archive-read-profile.md)
 
 The combined suite passed 72 Gherkin scenarios and 287 steps across nine features. A separate Rust test verifies the Python-generated signed examples, their reference digests and rejection of altered terms.
 
@@ -23,9 +23,9 @@ The combined suite passed 72 Gherkin scenarios and 287 steps across nine feature
 
 The minimum protocol objects, administrative roles, private connectivity and voluntary federation come from [The Trust Internet](docs/README.md). The calculator tests network emergence. The file application exercises private reachability, delayed delivery, content verification and replica exit drawn from the Signal, Tailscale and BitTorrent comparisons. Their application protocols and business rules remain distinct.
 
-The production fitness scenario follows one order from the lost reply to a successor's pickup and a fixed-fee posting. The actor who can report an observation, the service that can order two acts, and the custodian that can dispose of the funds are explicit in the scenario. [Appendix A](docs/trust-internet-appendix-service-profiles.md)
+The production fitness scenario follows one order from the lost reply to a successor's pickup and a fixed-fee posting. The actor who can report an observation, the service that can order two acts, and the custodian that can dispose of the funds are explicit in the scenario. [Appendix A](docs/services/trust-internet-appendix-service-profiles.md)
 
-The archive, function provider, clearinghouse and payment custodian have separate service identities and event streams. File inspection makes the computation reproducible. The metered example charges for eligible KiB while preserving the appendix's arithmetic of 120 reserved, 90 earned and 30 released. [Appendix B](docs/trust-internet-appendix-application-services.md)
+The archive, function provider, clearinghouse and payment custodian have separate service identities and event streams. File inspection makes the computation reproducible. The metered example charges for eligible KiB while preserving the appendix's arithmetic of 120 reserved, 90 earned and 30 released. [Appendix B](docs/services/trust-internet-appendix-application-services.md)
 
 ## Other named services
 
@@ -45,13 +45,13 @@ The optional profiles supply local rules where the architecture names a service 
 
 ## Follow-up goal — Kerux experiments before a service plan
 
-Run an interrupted screening, exercise catalog and studio exit, compare household prices and test a fictional conditional season with randomized paid fallback. Record decisions in the Rust reference implementation where the experiment identifies a distinct authority or accounting rule. Dragon selected a fictional scenario for the season trial. [Acceptance criteria and findings](docs/kerux-experiments.md) · [Executable specifications](features/services/screening.feature)
+Run an interrupted screening, exercise catalog and studio exit, compare household prices and test a fictional conditional season with randomized paid fallback. Record decisions in the Rust reference implementation where the experiment identifies a distinct authority or accounting rule. Dragon selected a fictional scenario for the season trial. [Acceptance criteria and findings](docs/experiments/kerux-experiments.md) · [Executable specifications](features/services/screening.feature)
 
 The goal passed seven new screening scenarios. The full suite passed 79 scenarios and 317 steps across ten features, the signed-vector integration test, formatting and Clippy.
 
 ## Follow-up goal — a playable Kerux media service
 
-Acceptance requires a signed audiovisual edition, a zero-based seek that transfers fewer bytes than the full film, and independent catalog decisions. A fresh player must recover the film after one catalog and its publisher exit. A member must be able to inspect a bounded delivery offer and reconcile signed traffic without being charged twice for replayed evidence. The original whole-file and fixed-block screening profiles must continue to pass. [Walkthrough](docs/kerux-streaming.md) · [Media Gherkin](features/applications/media.feature) · [Range-read regression](tests/archive_range.rs)
+Acceptance requires a signed audiovisual edition, a zero-based seek that transfers fewer bytes than the full film, and independent catalog decisions. A fresh player must recover the film after one catalog and its publisher exit. A member must be able to inspect a bounded delivery offer and reconcile signed traffic without being charged twice for replayed evidence. The original whole-file and fixed-block screening profiles must continue to pass. [Walkthrough](docs/applications/kerux-streaming.md) · [Media Gherkin](features/applications/media.feature) · [Range-read regression](tests/integration/archive_range.rs)
 
 The release walkthrough decoded a four-second audiovisual stream and a one-second seek. The suite passed 86 scenarios and 340 steps across 11 features, including seven new media scenarios. The range-read regression, signature vectors, formatting and Clippy also passed.
 
@@ -71,13 +71,13 @@ The first recovery experiment funds exactly one encrypted manifest and drops the
 
 All four milestones passed. The archive can file while the viewer and its pass are offline. The resumed two-host film matched the original 629,424 bytes. Rotation preserved historical filing, and independent key and delivery withdrawals produced different outcomes for a cached share. The final ten-minute run started in 0.576 seconds and completed with zero measured stalls while the second member sought four times.
 
-The ordinary suite passed 94 scenarios and 369 steps, the range-read and signed-vector regressions, formatting and Clippy. The separate paced feature passed its four steps on both recorded runs. [Verified walkthrough and design decisions](docs/kerux-hardening.md) · [Paced acceptance criteria](experiments/kerux/kerux-performance.feature) · [Measurements](experiments/kerux/kerux-measurements.json)
+The ordinary suite passed 94 scenarios and 369 steps, the range-read and signed-vector regressions, formatting and Clippy. The separate paced feature passed its four steps on both recorded runs. [Verified walkthrough and design decisions](docs/applications/kerux-hardening.md) · [Paced acceptance criteria](experiments/kerux/kerux-performance.feature) · [Measurements](experiments/kerux/kerux-measurements.json)
 
 ## Follow-up goal — paid participant-operated CAS swarm
 
-Stream large files through Kerux index blocks, distribute partial custody across independently enrolled providers, discover blocks through a peer-run DHT and fetch them under a shared fee ceiling. Verify posted retention and delivery earnings across restart in the file-sharing application. [Six milestones and Gherkin acceptance cases](docs/paid-cas-swarm.md)
+Stream large files through Kerux index blocks, distribute partial custody across independently enrolled providers, discover blocks through a peer-run DHT and fetch them under a shared fee ceiling. Verify posted retention and delivery earnings across restart in the file-sharing application. [Six milestones and Gherkin acceptance cases](docs/architecture/paid-cas-swarm.md)
 
-All six milestones have an implementation and executable specifications. Three partial providers reconstructed a 32 MiB file with the publisher offline. Two served concurrently, the reader resumed from a verified prefix with one further block request, and the custodian reconciled every posted credit to a provider. The reader later sold two cached blocks under its own price and delivery grant. [Walkthrough](docs/cas-swarm-walkthrough.md#paid-recovery-with-the-publisher-offline) · [Recorded measurements](experiments/storage/cas-paid-swarm-measurements.json) · [Recovery acceptance scenario](experiments/storage/cas-paid-swarm.feature)
+All six milestones have an implementation and executable specifications. Three partial providers reconstructed a 32 MiB file with the publisher offline. Two served concurrently, the reader resumed from a verified prefix with one further block request, and the custodian reconciled every posted credit to a provider. The reader later sold two cached blocks under its own price and delivery grant. [Walkthrough](docs/architecture/cas-swarm-walkthrough.md#paid-recovery-with-the-publisher-offline) · [Recorded measurements](experiments/storage/cas-paid-swarm-measurements.json) · [Recovery acceptance scenario](experiments/storage/cas-paid-swarm.feature)
 
 ## Planned goal — a screening that survives the organizer’s exit
 
@@ -89,21 +89,21 @@ Jo buys access once, starts through the film society, earns credits serving cach
 4. Repeat across independently operated networks and rotate Jo’s credential after studio exit.
 5. Measure the cost of recovery and compare optimizations before running the complete screening.
 
-[Review and baseline measurements](docs/kerux-review.md) · [Implementation plan and final fitness test](docs/kerux-screening-plan.md)
+[Review and baseline measurements](docs/applications/kerux-review.md) · [Implementation plan and final fitness test](docs/applications/kerux-screening-plan.md)
 
 ### Stage 1 verified — recovery during outages
 
-The player now probes each service independently, retains local receipts and records output progress. A stalled command and every combination of archive and clearer outages preserve the local report. Killing a pipe writer during output and a file writer between flush and checkpoint demonstrated the two recovery paths. The full offline suite passed 108 scenarios and 422 steps, four unit tests and both integration regressions. [Recovery commands](docs/kerux-hardening.md#recover-progress-during-an-outage) · [Media scenarios](features/applications/media.feature)
+The player now probes each service independently, retains local receipts and records output progress. A stalled command and every combination of archive and clearer outages preserve the local report. Killing a pipe writer during output and a file writer between flush and checkpoint demonstrated the two recovery paths. The full offline suite passed 108 scenarios and 422 steps, four unit tests and both integration regressions. [Recovery commands](docs/applications/kerux-hardening.md#recover-progress-during-an-outage) · [Media scenarios](features/applications/media.feature)
 
 ### Stage 2 verified — local indexed playback
 
-The 20,942,636-byte film matched its source after seek and resume. A cold seek fetched six blocks and replay with the staging blocks offline fetched zero. The release experiment sampled 6,536 KiB and 6,616 KiB of peak playback memory for approximately 32 MiB and 256 MiB of media. The offline suite passed 110 scenarios and 428 steps, five unit tests and both integration regressions. [Walkthrough and measurements](docs/kerux-indexed.md) · [Indexed scenarios](features/applications/indexed_media.feature)
+The 20,942,636-byte film matched its source after seek and resume. A cold seek fetched six blocks and replay with the staging blocks offline fetched zero. The release experiment sampled 6,536 KiB and 6,616 KiB of peak playback memory for approximately 32 MiB and 256 MiB of media. The offline suite passed 110 scenarios and 428 steps, five unit tests and both integration regressions. [Walkthrough and measurements](docs/applications/kerux-indexed.md) · [Indexed scenarios](features/applications/indexed_media.feature)
 
 ### Stage 3 verified — membership, paid playback and seed income
 
 The [six paid media scenarios](features/applications/paid_media.feature) exercised activation after posting with Mira offline, a race under one custodian limit, cached replay and a tracker handoff during playback. Jo replaced an uncertain dispatch by naming its request. The clearer lost its reply, and two reconciliations recovered the same signed posting with the key service offline. After the final block was restored, the output matched the source with 1,024 credits posted and 256 still reserved under the original 1,280-credit cap. The unmatched dispatch earned nothing.
 
-In a separate screening a second member paid Jo twice at 512 credits per block for the index and opening payload. Both signed entries appeared in the buyer’s bill and Jo’s earnings. His own delivery allowance stayed unchanged. [Commands and recovery steps](docs/kerux-indexed.md#buy-access-and-play-from-households)
+In a separate screening a second member paid Jo twice at 512 credits per block for the index and opening payload. Both signed entries appeared in the buyer’s bill and Jo’s earnings. His own delivery allowance stayed unchanged. [Commands and recovery steps](docs/applications/kerux-indexed.md#buy-access-and-play-from-households)
 
 The offline suite passed 116 scenarios and 450 steps, six unit tests and both integration regressions. The release build passed the [32 MiB paid swarm trial](experiments/storage/cas-paid-swarm.feature) with concurrent deliveries, recovery and retention settlement. These checks still used a shared lab for the service operators.
 
@@ -111,7 +111,7 @@ The offline suite passed 116 scenarios and 450 steps, six unit tests and both in
 
 The [operator scenarios](features/applications/kerux_operators.feature) passed in the 118-scenario, 457-step offline suite. Six unit tests and both integration regressions passed. A separate release trial used Landlock restrictions on the viewers and service processes. Both networks refused Jo’s old credential. A conflicting directory record blocked only its subject. A third catalog returned the same signed edition and a moved household remained reachable.
 
-After the studio, original catalog and Bob disappeared, Jo finished through the library with 1,024 credits posted and 256 still reserved. The replacement posting survived a dropped reply and two reconciliations across service restarts. The output matched the source. A reader without delegated authority could not renew. A household could refuse independently. Retained playback material worked during a key-service outage while fresh issuance failed. [Reproduction and wire examples](docs/kerux-operators.md)
+After the studio, original catalog and Bob disappeared, Jo finished through the library with 1,024 credits posted and 256 still reserved. The replacement posting survived a dropped reply and two reconciliations across service restarts. The output matched the source. A reader without delegated authority could not renew. A household could refuse independently. Retained playback material worked during a key-service outage while fresh issuance failed. [Reproduction and wire examples](docs/applications/kerux-operators.md)
 
 ### Stage 5 — purchase measurements and recovery
 
@@ -125,4 +125,4 @@ The [release driver](experiments/kerux/kerux-exit.py) and [long-running scenario
 
 Jo bought access once for 100 credits, earned 512 selling cached blocks in the paced run and spent his original 8,960-credit delivery cap exactly. When Bob disappeared, the rotated viewer recovered the same edition through the library. The lost posting was recovered once. Repeated reconciliation and projection rebuilds preserved the signed statements. Bob’s separate 12-credit retention installment stayed on hold. The [independent verifier](experiments/kerux/kerux_verify.py) found no duplicate charges, unmatched dispatches or unexplained debits. No manual intervention or call to Mira or an administrator was needed after publication.
 
-In these two scheduled conditions, the three-route system completed one additional screening at 6,400 additional committed credits, including the concurrent reader’s deliveries. Both controls funded the same three retention agreements. The automated trial does not estimate human labor savings. [Measurements](experiments/kerux/kerux-exit-measurements.json) · [Walkthrough, model and limitations](docs/kerux-exit.md)
+In these two scheduled conditions, the three-route system completed one additional screening at 6,400 additional committed credits, including the concurrent reader’s deliveries. Both controls funded the same three retention agreements. The automated trial does not estimate human labor savings. [Measurements](experiments/kerux/kerux-exit-measurements.json) · [Walkthrough, model and limitations](docs/experiments/kerux-exit.md)

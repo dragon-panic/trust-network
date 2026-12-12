@@ -4,6 +4,7 @@ Build release binaries with `cargo build --release --locked` from the repository
 
 | Area | What to run |
 | --- | --- |
+| [Identity](identity) | [Changing a player, routing to two providers and moving a collection](../docs/experiments/identity-resources.md) |
 | [Network](network) | [Screening costs and season economics](../docs/experiments/kerux-experiments.md) |
 | [Storage](storage) | [Indexed reads, discovery and paid partial custody](../docs/architecture/cas-swarm-walkthrough.md) |
 | [Kerux](kerux) | [Paced archive screening](../docs/applications/kerux-hardening.md), [indexed media](../docs/applications/kerux-indexed.md), [operator exit and purchase costs](../docs/experiments/kerux-exit.md) |

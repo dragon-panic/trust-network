@@ -7,13 +7,22 @@ mod accounts;
 mod archive;
 mod authorization;
 mod cas_swarm;
+mod collection_cost;
+mod collection_exit;
+mod collection_resolution;
 mod cooperation;
 mod file_sharing;
 mod history;
+mod identity_resources;
 mod interop;
+mod key_recognition;
 mod media;
 mod network;
 mod orders;
+mod resource_access;
+mod resource_actions;
+mod resource_contracts;
+mod resource_operators;
 mod screening;
 
 struct Sandbox(PathBuf);
@@ -32,10 +41,19 @@ impl Drop for Sandbox {
 
 #[derive(cucumber::World, Default)]
 struct World {
+    measurements: Vec<collection_cost::Trial>,
+    handoff: Box<collection_exit::Case>,
+    calendars: Box<collection_resolution::Case>,
+    operators: Option<resource_operators::Operators>,
     temp: Sandbox,
     authorization: authorization::Case,
+    contracts: resource_contracts::Case,
+    resources: identity_resources::Case,
+    access: resource_access::Case,
+    actions: resource_actions::Case,
     screening: screening::Case,
     interop: interop::Case,
+    keys: key_recognition::Case,
     net: network::Case,
     archive: archive::Case,
     orders: orders::Case,

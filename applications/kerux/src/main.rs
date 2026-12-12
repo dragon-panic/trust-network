@@ -1,4 +1,5 @@
 mod operator;
+mod watchlist;
 use anyhow::Result;
 use clap::{Args, Parser, Subcommand};
 use std::{ffi::OsString, io, path::PathBuf};
@@ -41,6 +42,16 @@ impl Client {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Save and reopen signed edition references at the local identity service.
+    Watchlist {
+        network: PathBuf,
+        #[arg(long, default_value = "mira")]
+        owner: String,
+        #[command(subcommand)]
+        action: watchlist::Action,
+    },
+    /// Serve one identity resource circuit on standard input and output.
+    ServeIds { network: PathBuf },
     /// Manage one independent operator or use a public network attachment.
     Operator {
         #[command(subcommand)]
@@ -293,6 +304,16 @@ enum Authority {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Action::Watchlist {
+            network,
+            owner,
+            action,
+        } => action.run(&Network::open(&network)?, &owner)?,
+        Action::ServeIds { network } => runtime::endpoint::serve_resources(
+            &Network::open(&network)?,
+            io::stdin().lock(),
+            io::stdout().lock(),
+        )?,
         Action::Operator { action } => action.run()?,
         Action::ScreenStatus { session } => println!("{}", indexed::status(&session)?),
         Action::ReconcileScreen {

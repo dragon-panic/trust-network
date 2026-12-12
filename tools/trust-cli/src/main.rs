@@ -123,6 +123,34 @@ enum Action {
         #[arg(long)]
         measure_archive: bool,
     },
+    /// Match local operations to selected schema names without contacting a provider.
+    Actions {
+        #[arg(required = true)]
+        schemas: Vec<String>,
+    },
+    /// File the signed inventory and issue the auditor a bounded audit allowance.
+    PrepareAudit {
+        network: PathBuf,
+        ticket: PathBuf,
+        inventory: PathBuf,
+        #[arg(long)]
+        bytes: u64,
+    },
+    /// Observe ciphertext using a signed inventory file or one IDS item.
+    Sample {
+        attachment: PathBuf,
+        wallet: PathBuf,
+        #[arg(long, conflicts_with = "ids", required_unless_present = "ids")]
+        file: Option<PathBuf>,
+        #[arg(long)]
+        ids: Option<crypto::Address>,
+        #[arg(long)]
+        count: usize,
+        #[arg(long)]
+        deadline: u64,
+        #[arg(last=true,required=true,num_args=1..)]
+        peer: Vec<OsString>,
+    },
     /// Sample one retained block under the publisher's separate audit allowance.
     Audit { network: PathBuf, ticket: PathBuf },
     /// Rebuild the operator's account, job and traffic views.
@@ -315,6 +343,48 @@ fn main() -> Result<()> {
             io::stdout().lock(),
             measure_archive,
         )?,
+        Action::Actions { schemas } => {
+            let selected: Vec<_> = schemas.iter().map(String::as_str).collect();
+            for (profile, operation) in protocol::profiles::actions(&selected) {
+                println!("{}", serde_json::to_string(&(profile, operation))?);
+            }
+        }
+        Action::PrepareAudit {
+            network,
+            ticket,
+            inventory,
+            bytes,
+        } => {
+            let digest = files::inventory::prepare(
+                &Network::open(&network)?,
+                &load(&ticket)?,
+                &inventory,
+                bytes,
+            )?;
+            println!("{digest}");
+        }
+        Action::Sample {
+            attachment,
+            wallet,
+            file,
+            ids,
+            count,
+            deadline,
+            peer,
+        } => {
+            let reader = Reader {
+                attachment: &load(&attachment)?,
+                wallet: &load(&wallet)?,
+                peer: &peer,
+            };
+            let inventory = match (file, ids) {
+                (Some(path), None) => load(&path)?,
+                (None, Some(digest)) => files::inventory::from_ids(&reader, digest)?,
+                _ => anyhow::bail!("select one inventory source"),
+            };
+            let report = files::inventory::sample(&reader, &inventory, count, deadline)?;
+            println!("{}", serde_json::to_string(&report)?);
+        }
         Action::Audit { network, ticket } => {
             let evidence = files::sharing::audit(&Network::open(&network)?, &load(&ticket)?)?;
             println!("{}", serde_json::to_string_pretty(&evidence)?);

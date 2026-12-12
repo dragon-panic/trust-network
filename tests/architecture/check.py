@@ -62,6 +62,8 @@ def check():
                 if name in {"trust-payment", "trust-identity", "trust-directory", "trust-circuit"}:
                     denied |= (layers[dep] == "capabilities" or
                                dest in {"trust-archive", "trust-archive-contracts", "trust-tracking"})
+                if name == "trust-directory" and dest == "trust-identity":
+                    denied = True
                 if name == "trust-cli" and dest == "kerux":
                     denied = True
                 if name == "trust-network" and dest == "trust-store":

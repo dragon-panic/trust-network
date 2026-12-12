@@ -20,6 +20,7 @@ pub mod catalog;
 pub mod indexed;
 pub mod membership;
 pub mod meter;
+pub mod watchlist;
 use meter::Pass;
 use screening::{BlockProfile, Screening, Terms};
 mod playlist;
@@ -266,7 +267,7 @@ pub fn admit_offer(
         "invalid delivery allowance or fee ceiling"
     );
     let reader = lab.attachment.role(member)?.id;
-    let viewer = directory::resolve_credential(&lab.providers, &lab.directory()?, reader)?;
+    let viewer = lab.directory()?.credential(reader)?;
     let root = edition.body.root;
     let host = lab.wallet(archive)?;
     let inventory = lab.call(

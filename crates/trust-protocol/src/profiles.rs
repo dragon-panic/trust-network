@@ -2,12 +2,30 @@
 //! its provider uses a specialized agreement or a local operator command.
 use crate::{
     Descriptor,
-    authorization::{Operation, Permission, Resource, ServiceProfile},
+    authorization::{KeyRule, Operation, Permission, Resource, ResourceDefinition, ServiceProfile},
 };
 use std::sync::LazyLock;
 
 fn profile(name: &str, operations: Vec<Operation>) -> ServiceProfile {
+    let mut resources: Vec<ResourceDefinition> = vec![];
+    for op in &operations {
+        if resources.iter().any(|r| r.resource == op.resource) {
+            continue;
+        }
+        let key = match &op.resource {
+            Resource::Service => KeyRule::Service,
+            Resource::Id(_) => KeyRule::Guid,
+            Resource::Reference(kind) if kind == "IdsItem" => KeyRule::Item,
+            Resource::Reference(kind) if kind == "IdsCollection" => KeyRule::Collection,
+            Resource::Reference(_) => KeyRule::Address,
+        };
+        resources.push(ResourceDefinition {
+            resource: op.resource.clone(),
+            key,
+        });
+    }
     ServiceProfile {
+        resources,
         name: name.into(),
         operations,
     }
@@ -18,6 +36,9 @@ fn command(name: &str, resource: Resource) -> Operation {
         permission: Permission::Command(name.into()),
         resource,
         event_schema: None,
+        requires: vec![],
+        optional: vec![],
+        produces: vec![],
     }
 }
 
@@ -26,6 +47,21 @@ fn query(name: &str, resource: Resource) -> Operation {
         permission: Permission::Query(name.into()),
         resource,
         event_schema: None,
+        requires: vec![],
+        optional: vec![],
+        produces: vec![],
+    }
+}
+
+fn changes(name: &str, kind: &str) -> Operation {
+    let schema = crate::resources::Notice::SCHEMA;
+    Operation {
+        permission: Permission::Subscribe(name.into()),
+        resource: reference(kind),
+        event_schema: Some(schema.into()),
+        requires: vec![],
+        optional: vec![],
+        produces: vec![schema.into()],
     }
 }
 
@@ -50,7 +86,12 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
         profile(
             "directory/1",
             vec![
-                command("Assign", id("Identity")),
+                command("Register", id("Identity")),
+                command("ChangeKey", id("Identity")),
+                command("Assign", reference("IdsCollection")),
+                command("Switch", reference("IdsCollection")),
+                command("PermitLookup", reference("IdsCollection")),
+                query("ResolveCollection", reference("IdsCollection")),
                 command("Recognize", id("Network")),
                 command("Withdraw", id("Network")),
                 query("Resolve", id("Identity")),
@@ -59,9 +100,19 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
         profile(
             "ids/1",
             vec![
-                command("Associate", id("Identity")),
                 command("PublishDescriptor", id("Identity")),
-                query("Credential", id("Identity")),
+                command("Define", reference("IdsCollection")),
+                command("Checkpoint", reference("IdsCollection")),
+                query("History", reference("IdsCollection")),
+                command("Import", reference("IdsCollection")),
+                command("Submit", reference("IdsItem")),
+                command("SubmitAny", reference("IdsCollection")),
+                command("Grant", reference("IdsCollection")),
+                command("Withdraw", reference("IdsCollection")),
+                changes("ItemChanged", "IdsItem"),
+                changes("CollectionChanged", "IdsCollection"),
+                query("Read", reference("IdsItem")),
+                query("List", reference("IdsCollection")),
                 query("Descriptor", id("Identity")),
             ],
         ),
@@ -87,6 +138,9 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
                     permission: Permission::Subscribe(PUBLISHED.into()),
                     resource: id("Collection"),
                     event_schema: Some("collection/release/1".into()),
+                    requires: vec![],
+                    optional: vec![],
+                    produces: vec!["collection/release/1".into()],
                 },
             ],
         ),
@@ -109,10 +163,14 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
                 command("GrantDelivery", reference("Root")),
                 command("RevokeDelivery", reference("Root")),
                 command("ReadBlock", reference("Root")),
+                command("AuditBlock", reference("Root")),
                 command("ReadBlockMeasured", reference("Root")),
                 command("DispatchBatch", reference("Root")),
                 command("StreamGet", reference("Root")),
-                query("Inventory", reference("Root")),
+                Operation {
+                    produces: vec!["cas/retention/1".into()],
+                    ..query("Inventory", reference("Root"))
+                },
                 query("StreamBalance", reference("Root")),
             ],
         ),
@@ -167,8 +225,21 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
         ),
         profile("arbitration/1", vec![command("Decide", id("Dispute"))]),
         profile(
+            "photography/1",
+            vec![Operation {
+                requires: vec!["media/photo/1".into()],
+                optional: vec!["photography/development/1".into()],
+                produces: vec!["photography/development/1".into()],
+                ..command("Develop", reference("Photo"))
+            }],
+        ),
+        profile(
             "audit/1",
-            vec![command("SampleInventory", reference("Inventory"))],
+            vec![Operation {
+                requires: vec!["cas/retention/1".into()],
+                produces: vec!["cas/audit-sample/1".into()],
+                ..command("SampleInventory", reference("Inventory"))
+            }],
         ),
         profile(
             "insurance/1",
@@ -238,7 +309,8 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
         profile(
             "kerux/directory/1",
             vec![
-                query("Locate", id("Identity")),
+                query("Resolve", id("Identity")),
+                query("Route", id("Identity")),
                 command("Admit", id("Endpoint")),
                 command("Rotate", id("Identity")),
                 command("Advertise", id("Identity")),
@@ -270,4 +342,21 @@ impl Descriptor {
             name => name,
         })
     }
+}
+
+/// Match locally against the selected schemas. Only operations with explicit
+/// inputs can appear in the menu. Each handler still checks its own authority.
+pub fn actions<'a>(
+    selected: &'a [&str],
+) -> impl Iterator<Item = (&'static str, &'static Operation)> + 'a {
+    PROFILES.iter().flat_map(move |profile| {
+        profile
+            .operations
+            .iter()
+            .filter(move |op| {
+                !op.requires.is_empty()
+                    && op.requires.iter().all(|s| selected.contains(&s.as_str()))
+            })
+            .map(|op| (profile.name.as_str(), op))
+    })
 }

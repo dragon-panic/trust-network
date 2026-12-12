@@ -45,7 +45,7 @@ Feature: Archive read authority across implementations
   Scenario Outline: Grants distinguish purpose, expiry and replacement at the <host> archive
     Given a provisioned <host> archive for the read profile
     When the reader tries audit-only and expired authority, then spends a replacement after an old withdrawal
-    Then the observed archive outcomes are "denied denied verified denied"
+    Then the observed archive outcomes are "denied verified denied denied verified denied"
 
     Examples:
       | host   |

@@ -368,7 +368,7 @@ fn fallback_resume(w: &mut World) -> Result<()> {
 
 #[when("the viewer retains a receipt and rotates the signing key under the same identity")]
 fn viewer_rotates(w: &mut World) -> Result<()> {
-    use trust_tests::{crypto::Wallet, identity::IdentityData, store::atomic_write};
+    use trust_tests::{crypto::Wallet, store::atomic_write};
     let r = Run(&w.temp.0);
     r.admit("2000000")?;
     r.open("catalog-a")?;
@@ -376,13 +376,8 @@ fn viewer_rotates(w: &mut World) -> Result<()> {
     let lab = Lab::open(&w.temp.0.join("village"))?;
     let old = lab.wallet("reader")?;
     let new = Wallet::for_id(old.id())?;
-    let admin = lab.wallet("ids")?;
     atomic_write(&w.temp.0.join("new-wallet"), &serde_json::to_vec(&new)?)?;
-    IdentityData::at(&lab.providers, admin.credential()).associate(
-        &admin,
-        Some(old.credential()),
-        new.credential(),
-    )?;
+    lab.rotate(&old, &new)?;
     Ok(())
 }
 

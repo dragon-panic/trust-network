@@ -1,170 +1,553 @@
-//! The network selects an identity provider for each subject. Conflicting locators stop resolution.
+//! One stream per subject orders recognition of a key and placement of its collections.
 use anyhow::{Context, Result, ensure};
-use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, path::Path};
-use {
-    crypto::{Credential, Id, Signed, Statement, Wallet},
-    store::{Aggregate, Stream},
+use crypto::{Address, Credential, Id, Signed, Statement, Wallet};
+pub use protocol::resolution::{
+    Assignment, ChangeProof, KeyChange, Locator, Lookup, Registration, Resolution,
 };
+use protocol::resources::transfer::Handoff;
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+};
+use store::{Aggregate, Stream};
 
+/// Only locally issued records are available for export to another network.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Locator {
-    pub ids: Credential,
-    pub access_point: String,
+#[serde(deny_unknown_fields)]
+pub enum Recognition {
+    Key {
+        credential: Credential,
+        revision: u64,
+    },
+    Placement {
+        subject: Id,
+        assignment: Assignment,
+    },
+}
+impl Statement for Recognition {
+    const SCHEMA: &'static str = "irs/recognition/1";
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Binding {
-    pub subject: Id,
-    pub locator: Locator,
-    pub revision: u64,
-}
-impl Statement for Binding {
-    const SCHEMA: &'static str = "irs/binding/1";
+impl Recognition {
+    pub fn subject(&self) -> Id {
+        match self {
+            Self::Key { credential, .. } => credential.id,
+            Self::Placement { subject, .. } => *subject,
+        }
+    }
+    fn collection(&self) -> Option<Id> {
+        match self {
+            Self::Key { .. } => None,
+            Self::Placement { assignment, .. } => Some(assignment.collection),
+        }
+    }
+    fn revision(&self) -> u64 {
+        match self {
+            Self::Key { revision, .. } => *revision,
+            Self::Placement { assignment, .. } => assignment.revision,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
-pub enum DirectoryEvent {
-    Assigned(Signed<Binding>),
-    Recognized(Signed<Binding>),
-    RecognitionWithdrawn { source: Id, subject: Id },
+enum Evidence {
+    Registration(Signed<Registration>),
+    /// A lab operator verified the participant's original signed service offer.
+    ServiceOffer(Address),
 }
+
+#[derive(Serialize, Deserialize)]
+enum Event {
+    Enrolled {
+        key: Signed<Recognition>,
+        placement: Box<Signed<Recognition>>,
+        recovery: Credential,
+        evidence: Box<Evidence>,
+    },
+    Changed {
+        key: Signed<Recognition>,
+        proof: Box<ChangeProof>,
+    },
+    Assigned(Signed<Recognition>),
+    Switched {
+        record: Signed<Recognition>,
+        evidence: Box<Handoff>,
+    },
+    Visibility {
+        collection: Id,
+        reader: Id,
+        allowed: bool,
+    },
+    Recognized(Signed<Recognition>),
+    Withdrawn {
+        source: Id,
+        collection: Option<Id>,
+    },
+}
+
 #[derive(Default)]
-struct DirectoryState {
-    local: BTreeMap<Id, Signed<Binding>>,
-    foreign: BTreeMap<(Id, Id), Signed<Binding>>,
+struct State {
+    recovery: Option<Credential>,
+    readers: BTreeSet<(Id, Id)>,
+    // None selects the signing credential. Each collection has a separate set of sources.
+    records: BTreeMap<Option<Id>, BTreeMap<Id, Signed<Recognition>>>,
 }
-impl Aggregate for DirectoryState {
-    type Event = DirectoryEvent;
-    fn apply(&mut self, event: &DirectoryEvent) {
+
+impl State {
+    fn insert(&mut self, record: &Signed<Recognition>) {
+        self.records
+            .entry(record.body.collection())
+            .or_default()
+            .insert(record.issuer.id, record.clone());
+    }
+
+    fn get(&self, issuer: Id, collection: Option<Id>) -> Option<&Signed<Recognition>> {
+        self.records.get(&collection)?.get(&issuer)
+    }
+
+    /// Prefer the local revision when peers agree on the value. Otherwise use
+    /// the first recognized source in GUID order. Revisions belong to their issuer.
+    fn select(&self, authority: Credential, collection: Option<Id>) -> Result<&Recognition> {
+        let sources = self
+            .records
+            .get(&collection)
+            .filter(|records| !records.is_empty())
+            .with_context(|| {
+                if collection.is_none() {
+                    "identity outside this directory's recognition"
+                } else {
+                    "unknown collection assignment"
+                }
+            })?;
+        let chosen = sources
+            .get(&authority.id)
+            .unwrap_or_else(|| sources.first_key_value().unwrap().1);
+        for record in sources.values() {
+            let pin = if record.issuer.id == authority.id {
+                authority
+            } else {
+                record.issuer
+            };
+            record.verify(pin)?;
+            match (&chosen.body, &record.body) {
+                (
+                    Recognition::Key { credential: a, .. },
+                    Recognition::Key { credential: b, .. },
+                ) => ensure!(a == b, "conflicting recognized keys"),
+                (
+                    Recognition::Placement { assignment: a, .. },
+                    Recognition::Placement { assignment: b, .. },
+                ) => ensure!(a.locator == b.locator, "conflicting collection assignments"),
+                _ => anyhow::bail!("inconsistent directory record"),
+            }
+        }
+        Ok(&chosen.body)
+    }
+
+    fn key(&self, authority: Credential) -> Result<(Credential, u64)> {
+        let Recognition::Key {
+            credential,
+            revision,
+        } = self.select(authority, None)?
+        else {
+            anyhow::bail!("missing key")
+        };
+        Ok((*credential, *revision))
+    }
+
+    fn assignment(&self, authority: Credential, collection: Id) -> Result<Assignment> {
+        let Recognition::Placement { assignment, .. } = self.select(authority, Some(collection))?
+        else {
+            anyhow::bail!("missing assignment")
+        };
+        Ok(assignment.clone())
+    }
+}
+
+impl Aggregate for State {
+    type Event = Event;
+    fn apply(&mut self, event: &Event) {
         match event {
-            DirectoryEvent::Assigned(record) => {
-                self.local.insert(record.body.subject, record.clone());
+            Event::Enrolled {
+                key,
+                placement,
+                recovery,
+                ..
+            } => {
+                self.recovery = Some(*recovery);
+                self.insert(key);
+                self.insert(placement);
             }
-            DirectoryEvent::Recognized(record) => {
-                self.foreign
-                    .insert((record.issuer.id, record.body.subject), record.clone());
+            Event::Visibility {
+                collection,
+                reader,
+                allowed,
+            } => {
+                let pair = (*collection, *reader);
+                if *allowed {
+                    self.readers.insert(pair);
+                } else {
+                    self.readers.remove(&pair);
+                }
             }
-            DirectoryEvent::RecognitionWithdrawn { source, subject } => {
-                self.foreign.remove(&(*source, *subject));
+            Event::Changed { key, .. } => self.insert(key),
+            Event::Assigned(record)
+            | Event::Switched { record, .. }
+            | Event::Recognized(record) => self.insert(record),
+            Event::Withdrawn { source, collection } => {
+                if let Some(records) = self.records.get_mut(collection) {
+                    records.remove(source);
+                }
             }
         }
     }
 }
 
+#[derive(Clone)]
 pub struct Directory {
     pub authority: Credential,
-    stream: Stream<DirectoryState>,
+    root: PathBuf,
 }
+
 impl Directory {
     pub fn attach(root: &Path, anchor: Credential) -> Self {
         Self {
             authority: anchor,
-            stream: Stream::new(root.join(anchor.id.to_string()).join("irs")),
+            root: root.join(anchor.id.to_string()).join("irs"),
         }
     }
+
+    fn stream(&self, subject: Id) -> Stream<State> {
+        Stream::new(self.root.join(subject.to_string()))
+    }
+
+    fn authorize(&self, admin: &Wallet) -> Result<()> {
+        ensure!(
+            admin.credential() == self.authority,
+            "directory authority required"
+        );
+        Ok(())
+    }
+
+    pub fn register(
+        &self,
+        admin: &Wallet,
+        proof: Signed<Registration>,
+        locator: Locator,
+    ) -> Result<Vec<Signed<Recognition>>> {
+        proof.verify(proof.issuer)?;
+        ensure!(
+            proof.body.network == self.authority.id,
+            "wrong registration network"
+        );
+        self.enroll(
+            admin,
+            proof.issuer,
+            proof.body.recovery,
+            Evidence::Registration(proof),
+            locator,
+        )
+    }
+
+    pub fn register_service<T: Statement>(
+        &self,
+        admin: &Wallet,
+        offer: &Signed<T>,
+        locator: Locator,
+    ) -> Result<Vec<Signed<Recognition>>> {
+        ensure!(
+            T::SCHEMA == "swarm/provider-offer/1",
+            "expected a storage provider offer"
+        );
+        offer.verify(offer.issuer)?;
+        self.enroll(
+            admin,
+            offer.issuer,
+            self.authority,
+            Evidence::ServiceOffer(offer.reference()?),
+            locator,
+        )
+    }
+
+    fn enroll(
+        &self,
+        admin: &Wallet,
+        credential: Credential,
+        recovery: Credential,
+        evidence: Evidence,
+        locator: Locator,
+    ) -> Result<Vec<Signed<Recognition>>> {
+        self.authorize(admin)?;
+        ensure!(
+            (1..=1024).contains(&locator.access_point.len()),
+            "invalid access point length"
+        );
+        let subject = credential.id;
+        self.stream(subject).decide(|state, _| {
+            ensure!(state.recovery.is_none(), "already enrolled");
+            let key = admin.sign(Recognition::Key {
+                credential,
+                revision: 1,
+            })?;
+            // The public descriptor collection uses its subject's GUID.
+            let placement = admin.sign(Recognition::Placement {
+                subject,
+                assignment: Assignment {
+                    collection: subject,
+                    locator,
+                    revision: 1,
+                },
+            })?;
+            let records = vec![key.clone(), placement.clone()];
+            Ok((
+                Some(Event::Enrolled {
+                    key,
+                    placement: Box::new(placement),
+                    recovery,
+                    evidence: Box::new(evidence),
+                }),
+                records,
+            ))
+        })
+    }
+
+    pub fn change(&self, admin: &Wallet, proof: ChangeProof) -> Result<Signed<Recognition>> {
+        self.authorize(admin)?;
+        let subject = proof.possession.body.previous.id;
+        self.stream(subject).decide(|state, _| {
+            let recovery = state
+                .recovery
+                .context("only the enrolling directory can change this key")?;
+            let (current, revision) = state.key(self.authority)?;
+            let credential = proof.verify(admin.id(), current, revision, recovery)?;
+            let revision = revision
+                .checked_add(1)
+                .context("credential revision exhausted")?;
+            let key = admin.sign(Recognition::Key {
+                credential,
+                revision,
+            })?;
+            Ok((
+                Some(Event::Changed {
+                    key: key.clone(),
+                    proof: Box::new(proof),
+                }),
+                key,
+            ))
+        })
+    }
+
     pub fn assign(
         &self,
         admin: &Wallet,
         subject: Id,
-        previous: Option<&Locator>,
+        collection: Id,
+        expected: u64,
         locator: Locator,
-    ) -> Result<Signed<Binding>> {
+    ) -> Result<Signed<Recognition>> {
+        self.authorize(admin)?;
         ensure!(
-            admin.credential() == self.authority,
-            "directory authority required"
+            (1..=1024).contains(&locator.access_point.len()),
+            "invalid access point length"
         );
-        self.stream.decide(|state, revision| {
-            let current = state.local.get(&subject).map(|r| &r.body.locator);
-            ensure!(current == previous, "directory reassignment conflict");
-            let record = admin.sign(Binding {
+        self.stream(subject).decide(|state, _| {
+            state.key(self.authority)?;
+            let current = state
+                .get(admin.id(), Some(collection))
+                .map_or(0, |r| r.body.revision());
+            ensure!(expected == current, "directory reassignment conflict");
+            ensure!(
+                current == 0
+                    && state
+                        .records
+                        .get(&Some(collection))
+                        .is_none_or(|r| r.is_empty()),
+                "existing assignment requires a verified handoff"
+            );
+            let revision = current
+                .checked_add(1)
+                .context("assignment revision exhausted")?;
+            let record = admin.sign(Recognition::Placement {
                 subject,
-                locator,
-                revision: revision + 1,
+                assignment: Assignment {
+                    collection,
+                    locator,
+                    revision,
+                },
             })?;
-            Ok((Some(DirectoryEvent::Assigned(record.clone())), record))
+            Ok((Some(Event::Assigned(record.clone())), record))
         })
     }
 
-    /// Recognition is an explicit local decision about one signed record.
+    /// The current assignment must match the source's exact signed cutoff.
+    pub fn switch(&self, admin: &Wallet, evidence: Handoff) -> Result<Signed<Recognition>> {
+        self.authorize(admin)?;
+        let list = evidence.checkpoint.body.definition.collection;
+        let source = &evidence.checkpoint.body.source;
+        let locator = evidence.destination(self.authority, source)?.clone();
+        ensure!(
+            self.credential(locator.ids.id)? == locator.ids,
+            "unrecognized replacement"
+        );
+        let revision = source
+            .revision
+            .checked_add(1)
+            .context("assignment revision exhausted")?;
+        self.stream(list.subject).decide(|state, _| {
+            state.key(self.authority)?;
+            let current = state.assignment(self.authority, list.collection)?;
+            ensure!(
+                current == evidence.checkpoint.body.source
+                    && state
+                        .get(admin.id(), Some(list.collection))
+                        .is_some_and(|r| r.body.revision() == current.revision),
+                "directory reassignment conflict"
+            );
+            let record = admin.sign(Recognition::Placement {
+                subject: list.subject,
+                assignment: Assignment {
+                    collection: list.collection,
+                    locator,
+                    revision,
+                },
+            })?;
+            Ok((
+                Some(Event::Switched {
+                    record: record.clone(),
+                    evidence: Box::new(evidence),
+                }),
+                record,
+            ))
+        })
+    }
+
     pub fn recognize(
         &self,
         admin: &Wallet,
         peer: Credential,
-        record: Signed<Binding>,
+        record: Signed<Recognition>,
     ) -> Result<()> {
-        ensure!(
-            admin.credential() == self.authority && peer.id != self.authority.id,
-            "directory authority required"
-        );
+        self.authorize(admin)?;
+        ensure!(peer.id != admin.id(), "expected a different network");
         record.verify(peer)?;
-        self.stream.decide(|state, _| {
-            if let Some(old) = state.foreign.get(&(peer.id, record.body.subject)) {
+        ensure!(record.body.revision() > 0, "invalid peer revision");
+        self.stream(record.body.subject()).decide(|state, _| {
+            if let Some(old) = state.get(peer.id, record.body.collection()) {
                 if old == &record {
                     return Ok((None, ()));
                 }
                 ensure!(
-                    old.body.revision < record.body.revision,
+                    old.body.revision() < record.body.revision(),
                     "stale or contradictory peer record"
                 );
             }
-            Ok((Some(DirectoryEvent::Recognized(record)), ()))
+            Ok((Some(Event::Recognized(record)), ()))
         })
     }
-    pub fn withdraw(&self, admin: &Wallet, peer: Id, subject: Id) -> Result<()> {
-        ensure!(
-            admin.credential() == self.authority,
-            "directory authority required"
-        );
-        self.stream.decide(|_, _| {
+
+    pub fn withdraw(
+        &self,
+        admin: &Wallet,
+        source: Id,
+        subject: Id,
+        collection: Option<Id>,
+    ) -> Result<()> {
+        self.authorize(admin)?;
+        ensure!(source != admin.id(), "expected a peer");
+        self.stream(subject).decide(|state, _| {
+            ensure!(
+                state.get(source, collection).is_some(),
+                "unknown peer record"
+            );
+            Ok((Some(Event::Withdrawn { source, collection }), ()))
+        })
+    }
+
+    pub fn local_record(&self, subject: Id, collection: Option<Id>) -> Result<Signed<Recognition>> {
+        let state = self.stream(subject).state()?;
+        let record = state
+            .get(self.authority.id, collection)
+            .context("no local directory record")?;
+        record.verify(self.authority)?;
+        Ok(record.clone())
+    }
+
+    pub fn credential(&self, subject: Id) -> Result<Credential> {
+        Ok(self.stream(subject).state()?.key(self.authority)?.0)
+    }
+
+    pub fn placement(&self, subject: Id, collection: Id) -> Result<Assignment> {
+        let state = self.stream(subject).state()?;
+        state.key(self.authority)?;
+        state.assignment(self.authority, collection)
+    }
+
+    /// Operator approval concerns only the locator. The IDS decides every data operation.
+    pub fn permit_lookup(
+        &self,
+        admin: &Wallet,
+        collection: protocol::resources::Collection,
+        reader: Id,
+        allowed: bool,
+    ) -> Result<()> {
+        self.authorize(admin)?;
+        self.stream(collection.subject).decide(|state, _| {
+            let collection = collection.collection;
+            ensure!(
+                state.records.contains_key(&Some(collection)),
+                "unknown collection assignment"
+            );
+            let changed = state.readers.contains(&(collection, reader)) != allowed;
             Ok((
-                Some(DirectoryEvent::RecognitionWithdrawn {
-                    source: peer,
-                    subject,
+                changed.then_some(Event::Visibility {
+                    collection,
+                    reader,
+                    allowed,
                 }),
                 (),
             ))
         })
     }
-    pub fn local_record(&self, subject: Id) -> Result<Signed<Binding>> {
-        let record = self
-            .stream
-            .state()?
-            .local
-            .remove(&subject)
-            .context("no local directory record")?;
-        record.verify(self.authority)?;
-        Ok(record)
-    }
-    pub fn resolve(&self, subject: Id) -> Result<Locator> {
-        let state = self.stream.state()?;
-        let mut candidates = Vec::new();
-        if let Some(record) = state.local.get(&subject) {
-            record.verify(self.authority)?;
-            candidates.push(&record.body.locator);
-        }
-        for ((_, id), record) in &state.foreign {
-            if *id == subject {
-                candidates.push(&record.body.locator);
-            }
-        }
-        let first = candidates
-            .first()
-            .context("identity outside this directory's recognition")?;
-        ensure!(
-            candidates.iter().all(|item| item == first),
-            "conflicting directory records"
-        );
-        Ok((*first).clone())
-    }
-}
 
-use identity::IdentityData;
-pub fn resolve_credential(root: &Path, directory: &Directory, id: Id) -> Result<Credential> {
-    let locator = directory.resolve(id)?;
-    ensure!(
-        locator.access_point == "local",
-        "unavailable IDS access point"
-    );
-    IdentityData::at(root, locator.ids).credential(id)
+    /// Operator access to the local records.
+    pub fn answer(&self, admin: &Wallet, lookup: &Lookup) -> Result<Signed<Resolution>> {
+        self.answer_for(admin, self.authority, lookup)
+    }
+
+    /// The circuit supplies the caller. Decide visibility and both revisions
+    /// against one subject snapshot, before disclosing a private assignment.
+    pub fn answer_for(
+        &self,
+        admin: &Wallet,
+        caller: Credential,
+        lookup: &Lookup,
+    ) -> Result<Signed<Resolution>> {
+        self.authorize(admin)?;
+        let state = self.stream(lookup.subject).state()?;
+        let (credential, credential_revision) = state.key(self.authority)?;
+        if let Some(id) = lookup.collection
+            && id != lookup.subject
+            && caller != self.authority
+            && caller != credential
+            && !state.readers.contains(&(id, caller.id))
+        {
+            ensure!(
+                state
+                    .assignment(self.authority, id)
+                    .is_ok_and(|a| a.locator.ids == caller),
+                "private assignment"
+            );
+        }
+        let assignment = lookup
+            .collection
+            .map(|id| state.assignment(self.authority, id))
+            .transpose()?;
+        admin.sign(Resolution {
+            request: lookup.reference()?,
+            credential,
+            credential_revision,
+            assignment,
+        })
+    }
 }

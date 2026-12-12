@@ -2,7 +2,7 @@
 //! Sessions have fresh keys. Only lasting connect permissions enter its stream.
 use anyhow::{Result, ensure};
 use crypto::{Credential, Id, Signed, Wallet};
-use directory::{Directory, resolve_credential};
+use directory::Directory;
 pub use protocol::{Connect, Opening, PROFILE, Pattern, Session, Welcome};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{collections::BTreeSet, path::Path};
@@ -72,19 +72,17 @@ impl Ncs {
     }
     pub fn establish(
         &self,
-        root: &Path,
         directory: &Directory,
         actor: &Wallet,
         service: &Wallet,
     ) -> Result<Circuit> {
         let opening = Opening::begin(directory.authority.id, actor, service.credential())?;
-        let (mut circuit, welcome) = self.accept(root, directory, service, &opening.request)?;
+        let (mut circuit, welcome) = self.accept(directory, service, &opening.request)?;
         circuit.session = opening.finish(&welcome)?;
         Ok(circuit)
     }
     pub fn accept(
         &self,
-        root: &Path,
         directory: &Directory,
         service: &Wallet,
         request: &Signed<Connect>,
@@ -95,17 +93,21 @@ impl Ncs {
         );
         ensure!(
             request.body.service == service.credential()
-                && request.body.service == resolve_credential(root, directory, service.id())?,
+                && request.body.service == directory.credential(service.id())?,
             "unrecognized service endpoint"
         );
-        let actor = resolve_credential(root, directory, request.issuer.id)?;
+        let actor = directory.credential(request.issuer.id)?;
         request.verify(actor)?;
         self.check(actor.id, service.id())?;
-        Circuit::admitted(Gate::Local(self.clone()), service, request)
+        Circuit::admitted(
+            Gate::Local(self.clone(), directory.clone()),
+            service,
+            request,
+        )
     }
 }
 enum Gate {
-    Local(Ncs),
+    Local(Ncs, Directory),
     Network(Box<(client::Authority, Signed<Connect>)>),
 }
 impl Circuit {
@@ -196,7 +198,14 @@ impl Circuit {
     ) -> Result<Vec<u8>> {
         let (sequence, pattern, body) = self.session.receive(self.received, bytes)?;
         match &self.gate {
-            Gate::Local(ncs) => ncs.check(self.actor.id, self.service.id)?,
+            Gate::Local(ncs, directory) => {
+                ncs.check(self.actor.id, self.service.id)?;
+                ensure!(
+                    directory.credential(self.actor.id)? == self.actor
+                        && directory.credential(self.service.id)? == self.service,
+                    "credential changed"
+                );
+            }
             Gate::Network(binding) => binding.0.admit(&binding.1)?,
         }
         self.received = sequence;

@@ -13,6 +13,7 @@ clap.workspace = true
 crypto.workspace = true
 directory.workspace = true
 payment.workspace = true
+protocol.workspace = true
 runtime.workspace = true
 screening.workspace = true
 serde.workspace = true

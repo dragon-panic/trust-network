@@ -1,0 +1,68 @@
+# Identity Resolution Service
+
+Mira can replace a lost signing key while her storage host is offline. The network's Identity Resolution Service (IRS) decides which key it recognizes for her GUID. It also names the Identity Data Service (IDS) responsible for a requested collection. The network's decision says nothing about her right to use a calculator or spend a delivery allowance.
+
+## Reproduce enrollment, rotation and recovery
+
+Start at the repository root after [setup](../../README.md#build-and-test-on-linux). Each scenario provisions its own wallets and streams.
+
+```sh
+cargo test --locked --offline --test spec -- --input features/network/key_recognition.feature
+cargo test --locked --offline --test spec -- --input features/network/networks.feature
+KERUX_REQUIRE_ISOLATION=1 cargo test --locked --offline --test spec -- --input features/applications/kerux_operators.feature
+```
+
+Look for four [recognition scenarios](../../features/network/key_recognition.feature), thirteen [network scenarios](../../features/network/networks.feature) and three [operator scenarios](../../features/applications/kerux_operators.feature). The third command requires Linux with Landlock and `setpriv`. The [operator launcher](../../experiments/kerux/kerux_operators.py) runs the commands below with fresh files.
+
+## Enroll one subject
+
+1. The participant runs `kerux operator register WALLET NETWORK RECOVERY`. The last two files contain public credentials. The wallet signs `irs/registration/1` with fields `network, recovery`. The issuer proves control of the proposed key and designates the recovery signer. Each network requires its own application.
+2. The operator selects the signed applications it accepts. Its setup JSON has `participants` (signed applications), `identity` (the initial IDS credential and path as `issuer, endpoint`) and `permissions` (pairs of actor and service GUIDs). Run `kerux operator enroll HOME SETUP` in the network installation. The network wallet stays in that installation.
+3. The [directory](../../services/directory/src/lib.rs) records the application and two signed decisions in the subject's stream. The credential and the assignment of the public descriptor collection both start at revision 1. This collection uses the subject GUID as its collection GUID. Circuit permissions enter a separate NCS stream. The [lab operator](../../tools/trust-lab/src/lib.rs) can also enroll a household from its signed storage offer, keeping the offer reference and designating the network as recovery signer.
+
+The operator can give a peer individual signed `irs/recognition/1` records from the enrollment output. The peer chooses the issuer and records it accepts with `kerux operator recognize HOME AUTHORITY RECORDS`. A key and a collection assignment are separate decisions. A peer cannot export an imported key as one it issued. Use `kerux operator export-key HOME SUBJECT` to supply an updated local key record. Supply an array of records to the importing operator. Recognition of a peer record persists until that operator replaces or withdraws it. Rotating at one network cannot silently update another.
+
+## Look up a key or a route
+
+Use `kerux operator resolve NETWORK_HOME SUBJECT` with the subject's public credential file. Only the GUID selects the subject. The SDK's `Authority::resolve` asks for the current signing credential and revision. It verifies the [request-bound answer](../protocols/authorization.md#directory-evidence) using the network pin. The answer contains no storage location. Local admission reads the same directory state directly.
+
+For a service route, `kerux operator locate NETWORK_HOME SUBJECT` asks the directory for the key and public assignment together. The client requests the descriptor at that IDS and verifies the service signature against the recognized key. The [operator guide](../applications/kerux-operators.md#wire-examples-for-the-operator-profile) shows the wire messages. Public directory queries expose only the key and public descriptor assignment.
+
+If recognized keys disagree, the IRS refuses fresh authentication for that subject. A disagreement over the provider of one collection blocks just that placement. For example, a local calculator with a known endpoint can still serve a query during a dispute over its public descriptor collection. A routed client that needs that descriptor cannot find the endpoint. The client never tries another provider on a failed lookup.
+
+## Change the signing key
+
+The signature domain is `irs/key-change/1`. Both signers use exactly the same fields in order, `network, previous, next, expected_revision`. The two credentials must have the same GUID and distinct keys. The replacement signs the possession proof in both cases.
+
+- For routine rotation use `kerux operator rotate NETWORK_HOME OLD_WALLET NEXT_WALLET`. It prepares the new wallet if absent. The old key signs the approval. Keep the new wallet even if a reply is lost. Resolve the GUID to check which credential the network committed before retrying.
+- For recovery the agreed signer approves in place of the lost key. The [recovery example](../../tests/acceptance/key_recognition.rs) removes Mira's wallet, tries an IDS approval, then obtains approval from the network wallet designated at enrollment. The network operator is trusted to decide when to sign. This arrangement gives it the power to replace a participant's key. An independent signer can be designated at registration.
+
+The IRS checks both signatures and the expected revision under the same subject lock. On success only the credential revision advances. Stale changes fail. In the [screening example](../../experiments/kerux/kerux_screen.py), Jo has a local registration at each of two networks. He signs a change for each network with the same replacement key.
+
+## Freshness and history
+
+The directory lookup snapshot is the cutoff. An operation already checked can finish. New introductions and each circuit dispatch recheck the caller and service. An unavailable directory stops those checks. Each new descriptor publication requires a fresh signed answer for the exact public assignment.
+
+The [IDS](../../services/identity/src/lib.rs) retains the descriptor, lookup, signed answer and an acceptance signed by the host over the two envelope digests. To verify an old publication, supply its network pin, provider pin and expected subject to `Publication::verify`. This establishes which key and assignment the provider attested to when it admitted the descriptor. A signature by a former key alone cannot establish when a record was accepted. Provider testimony depends on the operator keeping an honest history.
+
+## Route two private calendars
+
+Mira keeps household appointments with the family cooperative and production bookings at the studio. Both collections accept `calendar/event/1`. The directory stores one explicit assignment for each collection. The [calendar client](../../tests/acceptance/collection_resolution.rs) chooses the destination locally, then asks the IRS about that address alone.
+
+| Request | Who can ask | Information in the signed answer |
+| --- | --- | --- |
+| Key | Public | Subject credential and its revision |
+| Public descriptors | Public | Credential plus assignment for the subject’s public collection |
+| Private calendar | The owner, the assigned IDS, the network operator or an explicitly permitted reader | Credential plus that calendar’s assignment, including the provider credential, access point and independent revision |
+
+The [network operator](../../services/directory/src/lib.rs) uses `kerux operator assign HOME SUBJECT NAME LOCATOR` for a first assignment only. Use the subject’s public credential file, the exact collection name and a JSON [locator](../protocols/authorization.md#directory-evidence). The expected revision is zero. Moving an existing collection requires [a verified handoff](identity.md#move-a-collection-and-reopen-it). The operator can enable or withdraw a reader’s visibility with `permit_lookup`. The operator grants circuit admission separately. The IRS checks the authenticated caller, credential and placement in one subject snapshot. Somebody who can locate the studio still needs a grant there to read even one booking. An unpermitted caller cannot distinguish a private collection from a guessed address.
+
+Use [`Authority::open_collection`](../../crates/trust-client/src/routing.rs) with an operator attachment and a wallet. A signed introduction to the pinned network opens an encrypted query circuit. The SDK sends a fresh `Lookup` on that circuit and verifies the signed answer against the request and the network pin. It opens a second circuit directly to the assigned IDS. On every request the host asks the directory again using its own wallet. A submission includes the selected provider and assignment revision. A failed lookup, stale revision or unavailable host stops the write.
+
+The [operator fixture](../../tests/acceptance/resource_operators.rs) provisions distinct homes for a network and two IDS hosts, enrolls their keys and starts three processes with `kerux operator serve`. The IRS can still rotate Mira's key with both hosts stopped. After restart the hosts reject edits signed by her former key. Old entries verify against retained acceptance evidence. A conflict over her **key** stops authentication for both calendars. A conflict over the **studio assignment** leaves the household subscription running.
+
+```sh
+cargo test --locked --offline --test spec -- --input features/network/collection_resolution.feature
+```
+
+The [three scenarios](../../features/network/collection_resolution.feature) exercise destination selection, partial results and the outage. See [how to choose sources](identity.md#choose-a-destination-and-combine-results).

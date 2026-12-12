@@ -16,9 +16,9 @@ def exercise(case, route, owner, reader, stranger):
         with Client(route, wallet) as client:
             return client.call(name, body)
 
-    def result(client, request=req):
+    def result(client, request=req, operation="ReadBlock"):
         try:
-            block = client.call("ReadBlock", request)
+            block = client.call(operation, request)
         except Denied as err:
             return "denied" if str(err) else "empty error"
         return "verified" if digest(bytes(block)) == request["address"] else "incorrect bytes"
@@ -84,11 +84,13 @@ def exercise(case, route, owner, reader, stranger):
         call(owner, "GrantDelivery", dict(grant(route, reader["id"], size), purpose="Audit"))
         with Client(route, reader) as client:
             audit_only = result(client)
+            sample = result(client, operation="AuditBlock")
+            exhausted = result(client, operation="AuditBlock")
             call(owner, "GrantDelivery", dict(grant(route, reader["id"], size), through=0))
             expired = result(client)
             install(size)
             call(owner, "RevokeDelivery", retrieval)  # delayed withdrawal for the old reference
-            return [audit_only, expired, result(client), result(client)]
+            return [audit_only, sample, exhausted, expired, result(client), result(client)]
 
     raise ValueError("unknown case")
 

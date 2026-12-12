@@ -19,6 +19,12 @@ One route finished one of two attempts at 14,552 committed credits per completio
 
 The short trial recovered all 20,942,636 bytes and decoded 1,000 video frames plus audio. The verifier matched 100 signed postings, including Jo's 20,736 delivery credits and 1,280 of independent seed income. Alice's 12-credit retention installment remained held. On copies of this report, the verifier rejected an altered balance, a repeated delivery proof and an additional unmatched dispatch.
 
+## Direct IRS recognition trial
+
+The [directory trial measurements](../../experiments/kerux/kerux-directory-measurements.json) cover five isolated installations. Jo enrolled with both networks and submitted a separate change signed by his old and new keys to each. The two multi-provider screenings finished. The single-provider screening lost its remaining source in the interrupted case. Across two attempts per configuration, the providers committed 20,952 credits for two completions with multiple routes and 14,552 for one completion with a single route.
+
+The [independent verifier](../../experiments/kerux/kerux_verify.py) reconciled 44 postings in the interrupted multi-provider screening. Jo spent 8,960 delivery credits and earned 512 for serving the second viewer. Bob's audit was inconclusive, leaving 12 retention credits held. All four paced cases rebuilt their account projections. This trial exercises directory continuity. It does not measure collection transfer costs.
+
 ## Reproduce the trials
 
 Run from the checkout on Linux with Rust, Python 3.11 or later, FFmpeg, libsodium and `setpriv` with Landlock support. Build both binaries. The experiment needs writable space for its media, balances, custody journals and reports. Keep the work directory private. It contains participant wallets and playback keys.
@@ -41,7 +47,7 @@ The summary goes to `measurements.json`. Each `report/` directory retains the pu
 1. Mira signs a single indexed MPEG-TS release. Three households sign inventory receipts under funded agreements. The society and library list byte-identical copies. Every index page has three copies and every payload has at least two. No household in the swarm case has the whole release.
 2. Jo buys membership for 100 cooperative credits and approves one credit per stored KiB up to the exact cost of the edition. The reader has an independent 100-credit membership and delivery cap. Jo plays through the nearest segment boundary to one third whose successor needs another block. He explicitly leases the encrypted index and opening payload from his cache. The second member buys those blocks through Jo's endpoint.
 3. The driver takes the studio, source, staging area, publisher wallet and first catalog offline. It identifies the cheapest eligible household for the next absent block, breaking ties by provider identity. It stops that process and checks that the other inventories cover the suffix. A relay drops exactly one posting reply across the competing file transfers. The control with only one route must lose its reply before that route goes down.
-4. Jo deletes his retained key, rotates through the identity provider and opens the original edition at the library. A fresh introduction with the former credential fails. The delegate confirms the original activation and the remaining households issue their own permits. Reconciliation files the verified order again. Both the original bill and the signed posting remain unchanged.
+4. Jo deletes his retained key, rotates at the society and library directories and opens the original edition at the library. A fresh introduction with the former credential fails. The delegate confirms the original activation and the remaining households issue their own permits. Reconciliation files the verified order again. Both the original bill and the signed posting remain unchanged.
 5. Jo resumes into the original output. The second member seeks concurrently in another session. A separate FFmpeg process reads the growing output. The driver compares every output byte to the fixture, including the recoverable prefix of a failed attempt. After two more reconciliations across service restarts, the observer challenges every household. At period close a passed audit pays 12 credits. An inconclusive audit holds the 12 credits for later resolution. The driver deletes projections, rebuilds from journals and compares state digests and signed account statements.
 6. The verifier recomputes signed references. For each reservation, it checks that exactly two counterparties report the same order. It matches delivery permits, orders, dispatches, acknowledgments and postings to the measured inventory. The signed membership posting, each household fee, seed income, audit payment and hold have different obligations. An unrecognized debit, unexpected duplicate, repeated paid block, unexplained dispatch or change in total credits fails verification.
 
@@ -87,3 +93,24 @@ In the recorded run each mode delivered 16 byte-identical files. The busiest pay
 | Snapshots and bounded batches | 3.270 s | 174,054 | 1.7 ms | 329 |
 
 Grouping deliveries on one circuit cut aggregate wait because workers rarely contended for the same lock. The buyer spent longer waiting for sequential deliveries. The default therefore uses snapshots and keeps transfers concurrent. These timings include instrumentation, with other trials running on the same machine. The acceptance suite checks recovery and accounting independently of machine speed.
+
+## Original archive and purchase baselines
+
+The first archive handoff used the [four-second fixture](../applications/kerux-hardening.md). The viewer arranged two offers before playback, played two segments and then lost access to the primary archive and publisher wallets. The second archive supplied the rest. The joined 629,424 bytes matched the source and FFmpeg decoded both tracks. At the time, status queried the archive first. A failed query left the output empty even though reconciliation could still account for the primary’s 394,704 bytes. [Outage tests](../../features/applications/media.feature) cover independent status reporting.
+
+The two plays fetched 394,704 and 303,192 ciphertext bytes. Uninterrupted play fetched 631,072. The extra 66,824 bytes came from a second manifest and a repeated boundary block. The offers charged different rates, so the byte difference alone cannot price the handoff.
+
+The repeated-read baseline used three fresh local networks with one provider apiece. Each reader bought the same 32 MiB object four times, starting a new session for each purchase and keeping provider and payment histories. Every copy matched. Each read used 130 dispatches and 34 quote queries and posted 33,280 credits.
+
+| Read | Prior payment events | Prior custody events | Elapsed seconds in three trials | Median seconds |
+| --- | ---: | ---: | --- | ---: |
+| 1 | 3 | 3 | 1.520, 1.537, 1.491 | 1.520 |
+| 2 | 263 | 133 | 1.904, 1.982, 1.938 | 1.938 |
+| 3 | 523 | 263 | 2.461, 2.319, 2.419 | 2.419 |
+| 4 | 783 | 393 | 3.019, 2.954, 2.987 | 2.987 |
+
+Each session wrote 651 JSON files occupying about 1.56 MB before filesystem overhead. The [download history](../../capabilities/swarm/src/download.rs) included one opening and five events per purchase. Each purchase added a reservation and posting to the [custodian’s history](../../services/payment/src/lib.rs). At this baseline each decision replayed the entire stream under lock. Both histories grew together and concurrency varied. The [later comparison](#observed-purchase-costs) varied those histories independently over 48 purchases.
+
+The baseline followed the single-provider setup in the [paid trial](../../experiments/storage/cas-paid-swarm.py) with a release binary, 500,000 credits for one reader, a 600-second term, zero retention installment, one credit per KiB and an 80,000-credit session cap. Each timer ran from CLI launch through capture of stdout in memory. Byte comparison, spending queries and counting files under the new session directory occurred outside the timer. Reusing the session would measure cached reads. To investigate replay with the current implementation use the [full replay mode](#four-purchases-and-longer-histories).
+
+The baseline suite passed 106 scenarios with 416 steps across 12 features, three unit tests, range and vector checks and a separate 32 MiB recovery trial. The [paced playback measurements](../applications/kerux-hardening.md#measure-playback-under-delay) came from an independent run. The automated trials leave two costs unmeasured. One is the cost of limiting unpaid traffic for viewers with intermittent connections. The other is actual operator time. In the [fictional season](kerux-experiments.md#the-fictional-lake-street-film-society), assumed labor accounted for $70.40 of $74.58 in fallback costs.

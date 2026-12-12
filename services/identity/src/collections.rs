@@ -1,0 +1,353 @@
+//! Every conditional write is decided against the same history it extends.
+mod access;
+mod transfer;
+use access::{Access, Feed};
+use anyhow::{Context, Result, ensure};
+use crypto::{Address, Credential, Signed, Wallet};
+use protocol::{
+    Descriptor,
+    authorization::{Grant, Revoke},
+    resolution::Lookup,
+    resources::{
+        Acceptance, Collection, Content, Definition, Item, MAX_PAGE, Page, Query, Record, Reply,
+        Request, Stored, Submission, Target,
+    },
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
+use store::{Aggregate, Stream};
+
+use protocol::resources::transfer::{Checkpoint, Handoff, MAX_REVISIONS, validate_next};
+
+#[derive(Serialize, Deserialize)]
+enum Event {
+    Frozen(Box<Signed<Checkpoint>>),
+    Imported {
+        evidence: Box<Handoff>,
+        records: Vec<Stored>,
+    },
+    Defined(Definition),
+    Accepted(Box<Stored>),
+    Granted {
+        reference: Address,
+        grant: Box<Signed<Grant>>,
+    },
+    Withdrawn(Signed<Revoke>),
+}
+
+#[derive(Default)]
+struct State {
+    definition: Option<Definition>,
+    frozen: Option<Signed<Checkpoint>>,
+    import: Option<Handoff>,
+    access: Access,
+    history: Vec<Stored>,
+    by_key: BTreeMap<Address, Vec<usize>>,
+    by_target: BTreeMap<Item, BTreeSet<Address>>,
+}
+
+impl Aggregate for State {
+    type Event = Event;
+    fn apply(&mut self, event: &Event) {
+        match event {
+            Event::Frozen(seal) => self.frozen = Some(*seal.clone()),
+            Event::Imported { evidence, records } => {
+                *self = Self::default();
+                self.definition = Some(evidence.checkpoint.body.definition.clone());
+                self.import = Some(*evidence.clone());
+                for record in records {
+                    self.append(record);
+                }
+            }
+            Event::Defined(definition) => self.definition = Some(definition.clone()),
+            Event::Granted { reference, grant } => self.access.accept(*reference, grant),
+            Event::Withdrawn(claim) => self.access.revoke(claim.body.grant),
+            Event::Accepted(stored) => self.append(stored),
+        }
+    }
+}
+
+impl State {
+    fn append(&mut self, stored: &Stored) {
+        if let Some(link) = stored.record.body.content.link() {
+            self.by_target
+                .entry(link.item())
+                .or_default()
+                .insert(stored.record.body.item.key);
+        }
+        self.by_key
+            .entry(stored.record.body.item.key)
+            .or_default()
+            .push(self.history.len());
+        self.history.push(stored.clone());
+    }
+}
+
+fn page<'a>(mut matches: impl Iterator<Item = &'a Stored>, limit: usize) -> Page {
+    let records: Vec<_> = matches.by_ref().take(limit).cloned().collect();
+    let next = matches
+        .next()
+        .and_then(|_| records.last().map(|r| r.record.body.item.key));
+    Page { records, next }
+}
+
+impl State {
+    fn revision(&self, key: Address, revision: u64) -> Option<&Stored> {
+        let index = usize::try_from(revision.checked_sub(1)?).ok()?;
+        self.history.get(*self.by_key.get(&key)?.get(index)?)
+    }
+
+    fn current(&self, key: Address) -> Option<&Stored> {
+        self.history.get(*self.by_key.get(&key)?.last()?)
+    }
+
+    fn list(&self, query: Query) -> Result<Page> {
+        ensure!((1..=MAX_PAGE).contains(&query.limit), "invalid page limit");
+        let keys: Box<dyn Iterator<Item = &Address> + '_> = match query.linked_to {
+            Some(target) => Box::new(self.by_target.get(&target).into_iter().flatten()),
+            None => Box::new(self.by_key.keys()),
+        };
+        let matches = keys
+            .filter(|key| query.after.is_none_or(|after| **key > after))
+            .filter_map(|key| self.current(*key))
+            .filter(|entry| {
+                let body = &entry.record.body;
+                body.content != Content::Removed
+                    && query
+                        .schema
+                        .as_ref()
+                        .is_none_or(|schema| schema == &body.schema)
+            });
+        Ok(page(matches, query.limit))
+    }
+}
+
+fn public_stream(root: &Path, provider: Credential, subject: crypto::Id) -> Stream<State> {
+    Stream::new(
+        root.join(provider.id.to_string())
+            .join("descriptors")
+            .join(subject.to_string()),
+    )
+}
+
+pub(crate) fn public_record(
+    root: &Path,
+    provider: Credential,
+    item: Item,
+) -> Result<Option<Stored>> {
+    let state = public_stream(root, provider, item.collection.subject).state()?;
+    Ok(state.current(item.key).cloned())
+}
+
+pub struct Collections<'a> {
+    root: &'a Path,
+    provider: &'a Wallet,
+    network: Credential,
+    revision_limit: usize,
+}
+
+impl<'a> Collections<'a> {
+    pub fn new(root: &'a Path, provider: &'a Wallet, network: Credential) -> Self {
+        Self {
+            root,
+            provider,
+            network,
+            revision_limit: MAX_REVISIONS,
+        }
+    }
+
+    /// A provider can offer a smaller per-collection quota.
+    pub fn with_revision_limit(mut self, limit: usize) -> Self {
+        self.revision_limit = limit.min(MAX_REVISIONS);
+        self
+    }
+
+    fn stream(&self, collection: Collection) -> Stream<State> {
+        Stream::new(
+            self.root
+                .join(self.provider.id().to_string())
+                .join("collections")
+                .join(self.network.id.to_string())
+                .join(collection.subject.to_string())
+                .join(collection.collection.to_string()),
+        )
+    }
+
+    pub fn handle(
+        &self,
+        caller: Credential,
+        request: Request,
+        resolve: impl FnOnce(&Lookup) -> Result<crypto::Signed<protocol::resolution::Resolution>>,
+    ) -> Result<Reply> {
+        let collection = request.collection();
+        let lookup = Lookup::new(collection.subject, Some(collection.collection))?;
+        let resolution = resolve(&lookup)?;
+        lookup.verify(&resolution, self.network)?;
+        let answer = &resolution.body;
+        let placement = answer.assignment.as_ref().context("missing assignment")?;
+        ensure!(
+            placement.locator.ids == self.provider.credential(),
+            "wrong IDS destination"
+        );
+        let owner = answer.credential;
+        let owner_only = || -> Result<()> {
+            ensure!(caller == owner, "unrecognized signer or caller");
+            Ok(())
+        };
+        let public = collection.subject == collection.collection;
+        let stream = if public {
+            owner_only()?;
+            public_stream(self.root, self.provider.credential(), collection.subject)
+        } else {
+            self.stream(collection)
+        };
+        let feed = |state, target| {
+            Feed::open(
+                state,
+                self.network.id,
+                self.provider,
+                placement.revision,
+                caller,
+                owner,
+                target,
+            )
+        };
+        match request {
+            Request::Checkpoint(_, destination) => {
+                owner_only()?;
+                ensure!(!public, "reserved descriptor collection");
+                stream.decide(|state, _| {
+                    state.checkpoint(self.provider, self.network, placement, destination)
+                })
+            }
+            Request::History(_, offset, through) => {
+                owner_only()?;
+                ensure!(!public, "reserved descriptor collection");
+                stream.state()?.history_page(offset, through)
+            }
+            Request::Grant(target, grant) => {
+                owner_only()?;
+                stream.decide(|state, _| {
+                    state.active()?;
+                    ensure!(state.definition.is_some(), "unknown collection");
+                    state.access.grant(self.provider.id(), owner, target, grant)
+                })
+            }
+            Request::Withdraw(_, claim) => {
+                owner_only()?;
+                claim.verify(owner)?;
+                stream.decide(|state, _| {
+                    state.active()?;
+                    state.access.withdraw(claim)
+                })
+            }
+            Request::Snapshot(target) => feed(&stream.state()?, target)?.snapshot(None),
+            Request::Continue(target, cursor, after) => {
+                feed(&stream.state()?, target)?.snapshot(Some((cursor, after)))
+            }
+            Request::Poll(target, cursor) => feed(&stream.state()?, target)?.poll(cursor),
+            Request::Define(definition) => {
+                owner_only()?;
+                ensure!(!public, "reserved descriptor collection");
+                definition.validate()?;
+                stream.decide(|state, _| {
+                    state.active()?;
+                    if let Some(current) = &state.definition {
+                        ensure!(*current == definition, "collection definition conflict");
+                        return Ok((None, Reply::Defined));
+                    }
+                    Ok((Some(Event::Defined(definition)), Reply::Defined))
+                })
+            }
+            Request::Submit(submission) => {
+                let Submission {
+                    provider,
+                    assignment_revision,
+                    expected_revision,
+                    record,
+                } = *submission;
+                ensure!(
+                    provider == self.provider.id() && assignment_revision == placement.revision,
+                    "stale or wrong destination"
+                );
+                let body = &record.body;
+                ensure!(
+                    expected_revision.checked_add(1) == Some(body.revision),
+                    "revision conflict"
+                );
+                let exact = Record::verify(&record, answer.credential, body.item, &body.schema)?;
+                if public {
+                    let Content::Value(bytes) = &body.content else {
+                        anyhow::bail!("expected descriptor")
+                    };
+                    let descriptor: crypto::Signed<Descriptor> = serde_json::from_slice(bytes)?;
+                    Descriptor::open(&record, answer.credential, &descriptor.body.profile)?;
+                }
+                let receipt = self.provider.sign(Acceptance {
+                    record: exact.digest,
+                    resolution: resolution.reference()?,
+                })?;
+                let stored = Stored {
+                    record,
+                    lookup,
+                    resolution,
+                    receipt,
+                };
+                stream.decide(|state, _| {
+                    state.active()?;
+                    state.access.submit(caller, owner, exact.item)?;
+                    if public {
+                        // Peers can discover a route, but only its original network
+                        // can authorize further publications at this provider.
+                        if let Some(first) = state.history.first() {
+                            ensure!(
+                                first.resolution.issuer == self.network,
+                                "wrong publishing network"
+                            );
+                        }
+                    } else {
+                        let definition = state.definition.as_ref().context("unknown collection")?;
+                        ensure!(
+                            definition.schemas.contains(&exact.schema),
+                            "unsupported schema"
+                        );
+                    }
+                    let key = exact.item.key;
+                    if let Some(previous) = state.revision(key, exact.revision) {
+                        ensure!(previous.record == stored.record, "revision conflict");
+                        return Ok((None, Reply::Committed(exact)));
+                    }
+                    validate_next(state.current(key), &stored)?;
+                    ensure!(state.history.len() < self.revision_limit, "collection full");
+                    Ok((
+                        Some(Event::Accepted(Box::new(stored))),
+                        Reply::Committed(exact),
+                    ))
+                })
+            }
+            Request::Read(item) => {
+                let state = stream.state()?;
+                state.active()?;
+                state.access.read(caller, owner, Target::Item(item))?;
+                let record = state.current(item.key).context("item unavailable")?;
+                ensure!(
+                    record.record.body.content != Content::Removed,
+                    "item unavailable"
+                );
+                Ok(Reply::Item(Box::new(record.clone())))
+            }
+            Request::List(query) => {
+                let state = stream.state()?;
+                state.active()?;
+                state
+                    .access
+                    .read(caller, owner, Target::Collection(collection))?;
+                ensure!(public || state.definition.is_some(), "unknown collection");
+                Ok(Reply::Page(state.list(query)?))
+            }
+        }
+    }
+}

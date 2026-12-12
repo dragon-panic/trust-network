@@ -119,19 +119,27 @@ class Operators:
             "networks": self.networks,
         })
 
-    def enroll(self, name, role, participants, permissions=(), identity="ids"):
+    def enroll(self, name, participants, permissions=(), identity="ids"):
         setup = {
-            "participants": [self.keys[p] for p in participants],
+            "participants": [json.loads(self.op("register", self.wallet(p),
+                                                self.key(name), self.key(name)))
+                             for p in participants],
             "identity": self.authority(identity),
             "permissions": [[self.keys[a]["id"], self.keys[b]["id"]] for a, b in permissions],
         }
         path = write(self.root / name / "setup.json", setup)
-        self.bindings[name] = json.loads(self.op("enroll", name, role, path))
+        self.bindings[name] = json.loads(self.op("enroll", name, path))
 
     def recognize(self, network, peer, names):
-        selected = [r for r in self.bindings[peer] if any(
-            r["body"]["subject"] == self.keys[name]["id"] for name in names)]
-        assert len(selected) == len(names)
+        subjects = [self.keys[name]["id"] for name in names]
+        selected = []
+        for record in self.bindings[peer]:
+            body = record["body"]
+            subject = (body["Key"]["credential"]["id"] if "Key" in body
+                       else body["Placement"]["subject"])
+            if subject in subjects:
+                selected.append(record)
+        assert len(selected) == 2 * len(names)
         records = write(self.public / f"{peer}-to-{network}.json", selected)
         self.op("recognize", network, self.key(peer), records)
 
@@ -168,17 +176,16 @@ class Operators:
 def boundaries(env):
     for name in ["society", "library", "third", "ids", "other-ids", "catalog", "jo", "reader"]:
         env.create(name)
-    env.networks = {n: env.authority(n) for n in ["society", "library"]}
+    env.networks = {n: env.authority(n) for n in ["society", "library", "third"]}
     for name in ["society", "library", "third"]:
         env.attach(name, name)
     env.attach("ids", "society", ids="ids")
     env.attach("catalog", "society", catalog="catalog")
     env.attach("society-client", "society")
     env.attach("library-client", "library")
-    env.enroll("ids", "ids", ["catalog", "jo", "reader"])
-    env.enroll("society", "network", ["catalog", "jo", "reader"], [("jo", "catalog")])
-    env.enroll("library", "network", ["reader"], [("reader", "catalog"), ("jo", "catalog")])
-    env.enroll("third", "network", ["jo"], identity="other-ids")
+    env.enroll("society", ["catalog", "jo", "reader"], [("jo", "catalog")])
+    env.enroll("library", ["reader"], [("reader", "catalog"), ("jo", "catalog")])
+    env.enroll("third", ["jo"], identity="other-ids")
     env.recognize("library", "society", ["catalog"])
     env.start("ids", "ids")
     env.start("society", "network")
@@ -202,12 +209,24 @@ def boundaries(env):
     assert moved["endpoint"] != old["endpoint"] and moved["credential"] == old["credential"]
     introduce("library", "reader")
 
-    env.recognize("library", "third", ["jo"])
-    introduce("library", "jo", "conflicting directory records")
+    # The third network accepts another key. Only that signed recognition is imported.
+    env.start("third", "network")
+    env.op("rotate", "third", env.wallet("jo"), "jo/third.json")
+    foreign = json.loads(env.op("export-key", "third", env.key("jo")))
+    env.op("recognize", "library", env.key("third"), write(env.public / "dispute", [foreign]))
+    introduce("library", "jo", "conflicting recognized keys")
     introduce("library", "reader")
     env.op("withdraw", "library", env.key("third"), env.key("jo"))
-    replacement = json.loads(env.op("rotate", "library-client", env.wallet("jo"), "jo/new.json"))
+
+    env.stop("ids")
+    replacement = json.loads(env.op("rotate", "society-client", env.wallet("jo"), "jo/new.json"))
     assert replacement["id"] == env.keys["jo"]["id"] and replacement != env.keys["jo"]
+    answer = json.loads(env.op("resolve", "society-client", env.key("jo")))
+    assert answer["credential"] == replacement and answer["credential_revision"] == 2
+    assert answer["assignment"] is None
+    updated = json.loads(env.op("export-key", "society", env.key("jo")))
+    env.op("recognize", "library", env.key("society"), write(env.public / "updated", [updated]))
+    env.start("ids", "ids")
     for network in ["society", "library"]:
         introduce(network, "new")
         introduce(network, "jo", "unrecognized signer")

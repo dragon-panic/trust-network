@@ -6,7 +6,6 @@ use std::{collections::BTreeMap, path::Path};
 use {
     circuit::{Caller, Pattern},
     crypto::{Address, Credential, Id, Signed, Statement, Wallet},
-    directory::resolve_credential,
     runtime::Network,
     store::{Aggregate, Stream},
 };
@@ -51,11 +50,7 @@ pub fn recognized(lab: &Network, offer: &Signed<Provider>) -> Result<()> {
     if lab.access.is_some() {
         return offer.verify(lab.resolve(offer.issuer.id)?.credential);
     }
-    offer.verify(resolve_credential(
-        &lab.providers,
-        &lab.directory()?,
-        offer.issuer.id,
-    )?)?;
+    offer.verify(lab.directory()?.credential(offer.issuer.id)?)?;
     ensure!(offer.body.endpoint.is_absolute(), "invalid local endpoint");
     Ok(())
 }

@@ -35,15 +35,49 @@ Use the SDK's [`authorization` module](../../crates/trust-protocol/src/authoriza
 
 | Schema | Body fields in signing order |
 | --- | --- |
-| `authorization/profile/1` | `name, operations` |
+| `authorization/profile/1` | `name, resources, operations` |
 | `authorization/role/1` | `profile, name, version, permissions` |
 | `authorization/grant/1` | `issuance, subject, service, profile, scope, rights, through` |
 | `authorization/revoke/1` | `grant`, the exact signed grant reference |
 
-- A profile name ends with a slash and a positive integer version. Each operation has `permission, resource, event_schema` in that order. A permission is a single tagged value such as `{"Command":"PublishEdition"}`, `{"Query":"GetEdition"}` or `{"Subscribe":"EditionPublished"}`. Match names exactly. Only subscriptions have a nonempty event schema. Encode the other entries with `null`.
+- A profile name ends with a slash and a positive integer version. Each operation has `permission, resource, event_schema, requires, optional, produces` in that order. A permission is a single tagged value such as `{"Command":"PublishEdition"}`, `{"Query":"GetEdition"}` or `{"Subscribe":"EditionPublished"}`. Match names exactly. Only subscriptions have a nonempty event schema. Encode the other entries with `null`.
 - A resource is `"Service"`, `{"Id":"Collection"}` or a typed reference such as `{"Reference":"Root"}`. A grant scope is `"Service"` or includes the exact key, as in `{"Id":["Collection",guid]}` or `{"Reference":["Root",address]}`, where the lowercase placeholders stand for byte arrays. Service scope matches only operations declared for the service itself. A root uses its content address. An order reference uses SHA-256 of the compact JSON `OrderId` with fields `production,reference`.
 - `subject` and `service` are GUIDs. `through` is inclusive Unix time in seconds. Use a fresh `issuance` GUID for a new grant and retain the original signed value for retries.
 - `rights` is `{"Direct":[permission,...]}` or `{"Role":signedRole}`. One grant has one scope. Its nonempty list must contain distinct permissions supported on that resource. The embedded role carries a positive version and the same issuer and profile as the grant. Changing the role later requires a new grant. Version 1 conveys no implicit right to delegate.
+
+## Address an identity resource
+
+The [SDK resource types](../../crates/trust-protocol/src/resources.rs) derive two distinct scopes. In the table, hash the compact UTF-8 JSON array with SHA-256. Substitute the actual GUID and key byte arrays. Use the result as the 32-byte address in `{"Reference":[kind,address]}`.
+
+| SDK method | Kind | Hash input |
+| --- | --- | --- |
+| `Collection::scope()` | `IdsCollection` | `["ids/collection/1",subject,collection]` |
+| `Item::scope()` | `IdsItem` | `["ids/item/1",subject,collection,key]` |
+
+Changing the subject changes both scopes, even if two people choose identical keys and collection GUIDs. Editing a note preserves both scopes. A player with a grant for one item has no grant for listing the collection. A move preserves the address but the grant still names the original service.
+
+### Signed bytes and references
+
+Use the signing and reference rules above. The following fields appear in order. Reject unknown fields on the envelope, credential and resource structures. Encode values as byte arrays so that reading a record never requires reordering the fields inside an application value.
+
+| Type | Fields or representation |
+| --- | --- |
+| Collection | `subject, collection`, both GUIDs |
+| Item | `collection, key`, the collection structure followed by a 32-byte key |
+| `ids/record/1` | `item, schema, revision, content` |
+| Content | `{"Value":bytes}` or [`{"Linked":{"target":link,"value":bytes}}`](service-profiles.md#link-an-extension) up to 32,768 value bytes, `{"Digest":address}` for the SHA-256 of the original value bytes, or the string `"Removed"` |
+| `ids/exact/1` | `item, schema, revision, digest` where the digest covers the entire signed record |
+| Submission | `provider, assignment_revision, expected_revision, record` where the last field holds the signed envelope |
+
+Use a positive unsigned 64-bit revision. The first submission expects zero. Each edit or removal signs the next revision. A reader supplies the recognized owner credential, expected address and schema to `resources::Record::verify`. It checks the subject against the issuer and returns an exact reference. To bookmark that revision, sign a second record with schema `ids/exact/1` containing the compact JSON of the reference. Use `Exact::verify` when the target is retrieved. A different revision at the same address fails that check.
+
+A `media/watchlist-entry/1` value is compact JSON with `edition_schema, edition, note`. The edition is the digest of a signed `kerux/vod-mpegts/1` or `kerux/vod-mpegts/2` envelope. The note is null or up to 4,096 UTF-8 bytes. A `cas/retention/1` filing contains the complete signed inventory. Verify the outer filing with the holder's credential and the inner receipt with the archive's credential. [Run the signed examples](../../tests/README.md#reproduce-the-signed-resource-examples).
+
+### Directory evidence
+
+For a [lookup](../../crates/trust-protocol/src/resolution.rs), encode `nonce, subject, collection` with a fresh nonce GUID. Set collection to null for a key alone. A network signs `irs/resolution/1` with `request, credential, credential_revision, assignment`. The request digest covers the compact lookup. The issuer identifies the pinned network and the credential identifies the requested subject.
+
+An assignment is null for a key lookup. Otherwise it carries `collection, locator, revision` for just the selected collection. The locator contains `ids, access_point`, a provider credential and an access point of 1 to 1,024 UTF-8 bytes. Both revision counters are positive and advance independently. Verify the answer with `Lookup::verify` against the original lookup and the network credential. Replaying a signed answer against a fresh nonce fails.
 
 ## Apply a grant or withdrawal
 
@@ -54,3 +88,33 @@ Derive the caller from the authenticated circuit, the permission from the select
 Collection serializes grants, withdrawals and writes in its collection stream. An unknown withdrawal fails. Repeating a recorded withdrawal succeeds without another event. Replaying a withdrawn grant fails. Another grant for the same permission survives. Each query and cursor poll uses the same snapshot for authorization and content. A withdrawal applies to subsequent snapshots, including requests on open circuits. An earlier reply can still arrive. Revocation cannot recover copies already delivered.
 
 The [runner](../../services/runner) interprets `AcceptOrder` under a specialized signed purchase grant. It binds a delegate credential, verifies the offer and enforces per-order and cumulative limits when recording acceptance. Revocation leaves earlier accepted orders intact. The [archive](../services/archive.md) treats `ReadBlock` as a command because it debits bytes. It recognizes the inventory owner's delivery authorization for a particular reader, root and purpose. Both services retain their existing input formats. Sending a generic grant alone cannot spend credits or retrieve ciphertext.
+
+## Delegate access to identity resources
+
+Under `ids/1`, a private collection starts with owner access alone. The IDS accepts `Grant` and `Withdraw` commands from the recognized owner on that owner's circuit. Each grant names the delegate GUID, IDS GUID, profile, exact [scope](#address-an-identity-resource), rights and inclusive Unix deadline. A fresh issuance has its own reference. The service checks the current caller credential on every dispatch. An accepted grant follows the delegate's GUID across key rotation.
+
+| Permission | Scope | When the IDS checks it |
+| --- | --- | --- |
+| Query `Read` | Item | Before lookup on every single read and before returning an item snapshot body |
+| Query `List` | Collection | Before each current page or collection snapshot page, including filtered queries |
+| Command `Submit` or `SubmitAny` | Item or collection respectively | Under the write lock, even on a retry. The owner must sign the exact edit or removal. |
+| Subscribe `ItemChanged` or `CollectionChanged` | Item or collection respectively | At the start of a snapshot, on every continuation and on every poll |
+
+Grants, withdrawals and edits share a collection stream. Each request uses one view of that stream. Once withdrawal commits, subsequent requests relying on that grant fail even on an open circuit. An earlier reply can still arrive. Another valid grant survives. A withdrawn grant stays withdrawn after restart. Repeating its withdrawal succeeds. Only an accepted command changes authority. A grant or proposed credential filed as an ordinary signed value has no effect on either service.
+
+An item grant conveys no collection access. `List` includes bodies on pages. Direct reads require `Read`. A subscription alone returns a cursor and change notices. Withdrawing the read right stops further bodies. Withdrawing the subscription stops both polls and snapshot continuations. A retained read right still permits ordinary reads or lists within its own scope. See the [snapshot protocol](../services/identity.md#follow-changes) and [executable cases](../../features/services/resource_access.feature).
+
+## Verify a collection handoff
+
+The [transfer contract](../../crates/trust-protocol/src/resources/transfer.rs) covers one private collection. Only the owner can request a checkpoint or history pages. An item, list or submission grant cannot export the history. Use the same compact JSON and digest conventions as [signed records](#signed-bytes-and-references).
+
+| Signed schema | Issuer | Body in field order |
+| --- | --- | --- |
+| `ids/checkpoint/1` | Current IDS | `network, definition, source, destination, revision, history` |
+| `ids/import/1` | Replacement IDS | `checkpoint, verified_revision, status` |
+
+The source is the exact current assignment. A null destination marks a backup. An explicit locator freezes the source for transfer to that destination. Count accepted record revisions across the collection, including removals and excluding access decisions. Hash the ordered compact JSON array of `Stored` values with SHA-256. The package contains the signed checkpoint and that array as `checkpoint, records`.
+
+Verify the length and hash, the accepted schemas and the contiguous sequence per item. Verify every owner signature, request-bound network answer and provider acceptance. A different accepting host requires evidence of an earlier assignment revision for the same collection. A removed key cannot return. After `Package::verify`, use `require_live` to check a saved pin against the head at this cutoff. Earlier signatures remain independently verifiable. A dishonest host can withhold later history. The checkpoint attests to the host's account of the cutoff.
+
+The import references the signed checkpoint by digest. Only `ReadyForSwitch` at the same revision with both signatures and a named destination can authorize the [conditional switch](../services/identity.md#move-a-collection-and-reopen-it). A backup yields `PendingReconciliation`. Neither transfers access decisions. Directory lookup, circuit admission and grants at the new service remain separate checks.

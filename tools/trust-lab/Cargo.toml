@@ -13,6 +13,7 @@ custody.workspace = true
 directory.workspace = true
 identity.workspace = true
 payment.workspace = true
+protocol.workspace = true
 runtime.workspace = true
 serde_json.workspace = true
 store.workspace = true

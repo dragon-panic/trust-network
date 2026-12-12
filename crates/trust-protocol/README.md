@@ -2,7 +2,7 @@
 
 Circuit introduction, session envelopes, public identity descriptors and [authorization claims](../../docs/protocols/authorization.md).
 
-Use [`profiles::find`](src/profiles.rs) to inspect a reference vocabulary. Each [`ServiceProfile`](src/authorization.rs) declares operations, resource kinds and public event schemas. The root SDK exports `authorization` and `profiles`. A service selects a trusted issuer and checks its own state before honoring a grant.
+Use [`profiles::find`](src/profiles.rs) to inspect a reference vocabulary. Each [`ServiceProfile`](src/authorization.rs) declares operations, resource keys, input and output schemas and public events. The root SDK exports `authorization`, `profiles`, [resources](src/resources.rs) and [resolution](src/resolution.rs). A service selects a trusted issuer and checks its own state before honoring a grant.
 
 `Opening::begin` signs a request for a specific network and service. `finish` verifies the service’s welcome and its request reference before opening the session key. A `Session` checks the circuit, sequence, direction and interaction pattern. The [circuit service](../../services/circuit) decides admission.
 

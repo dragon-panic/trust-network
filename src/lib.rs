@@ -35,13 +35,39 @@
 //! # Ok(())
 //! # }
 //! ```
+//!
+//! # Pin a signed item
+//!
+//! The reader keeps the address and the recognized credential separately from
+//! the reply. The digest pins this revision even after a change of provider.
+//!
+//! ```
+//! use trust_network::{Address, Id, Result, Wallet, resources::{Collection, Content, Record}};
+//!
+//! # fn main() -> Result<()> {
+//! let mira = Wallet::new()?;
+//! let owner = mira.credential();
+//! let proofs = Collection { subject: owner.id, collection: Id::new()? };
+//! let bytes = b"first proof";
+//! let item = proofs.item(Address::of(bytes));
+//! let schema = "printer/proof-bytes/1";
+//! let signed = mira.sign(Record {
+//!     item, schema: schema.into(), revision: 1, content: Content::Value(bytes.to_vec()),
+//! })?;
+//! let pin = Record::verify(&signed, owner, item, schema)?;
+//! pin.verify(&signed, owner)?;
+//! assert_ne!(item.scope()?, proofs.scope()?);
+//! # Ok(())
+//! # }
+//! ```
 pub use anyhow::{Error, Result};
-pub use client::{Attachment, Authority, Record};
+pub use client::{Attachment, Authority, Record, ResourceClient, resource_channel, routing};
 pub use crypto::{Address, Credential, Id, Signed, Statement, Wallet};
 pub use funding::{Funding, Instruction, Posting, Unit};
 pub use inventory::{DeliveryGrant, Inventory, Purpose};
 pub use orders::{OrderId, Price, Terms};
 pub use protocol::{
-    Connect, Descriptor, Opening, Pattern, Session, Welcome, authorization, profiles,
+    Connect, Descriptor, Opening, Pattern, Session, Welcome, authorization, profiles, resolution,
+    resources,
 };
 pub use transport::{Channel, Refusal, with_channel};

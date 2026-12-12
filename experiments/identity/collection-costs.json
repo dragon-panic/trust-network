@@ -1,0 +1,312 @@
+[
+  {
+    "providers": 1,
+    "round": 1,
+    "workload": {
+      "private_lookups": 12,
+      "admissions": 12,
+      "directory_bytes": 62498,
+      "ids_bytes": 30157,
+      "package_bytes": 0,
+      "journal_bytes": 6593,
+      "elapsed_us": 35947
+    },
+    "player": {
+      "private_lookups": 4,
+      "admissions": 4,
+      "directory_bytes": 20769,
+      "ids_bytes": 9603,
+      "package_bytes": 0,
+      "journal_bytes": 1216,
+      "elapsed_us": 10987
+    },
+    "handoff": {
+      "private_lookups": 10,
+      "admissions": 9,
+      "directory_bytes": 50333,
+      "ids_bytes": 27650,
+      "package_bytes": 8756,
+      "journal_bytes": 15561,
+      "elapsed_us": 40492
+    }
+  },
+  {
+    "providers": 2,
+    "round": 1,
+    "workload": {
+      "private_lookups": 12,
+      "admissions": 12,
+      "directory_bytes": 61803,
+      "ids_bytes": 29742,
+      "package_bytes": 0,
+      "journal_bytes": 6475,
+      "elapsed_us": 35860
+    },
+    "player": {
+      "private_lookups": 4,
+      "admissions": 4,
+      "directory_bytes": 20656,
+      "ids_bytes": 9459,
+      "package_bytes": 0,
+      "journal_bytes": 1184,
+      "elapsed_us": 12691
+    },
+    "handoff": {
+      "private_lookups": 10,
+      "admissions": 9,
+      "directory_bytes": 50020,
+      "ids_bytes": 27226,
+      "package_bytes": 8633,
+      "journal_bytes": 15331,
+      "elapsed_us": 53395
+    }
+  },
+  {
+    "providers": 2,
+    "round": 2,
+    "workload": {
+      "private_lookups": 12,
+      "admissions": 12,
+      "directory_bytes": 62324,
+      "ids_bytes": 29983,
+      "package_bytes": 0,
+      "journal_bytes": 6539,
+      "elapsed_us": 38124
+    },
+    "player": {
+      "private_lookups": 4,
+      "admissions": 4,
+      "directory_bytes": 20815,
+      "ids_bytes": 9510,
+      "package_bytes": 0,
+      "journal_bytes": 1212,
+      "elapsed_us": 10705
+    },
+    "handoff": {
+      "private_lookups": 10,
+      "admissions": 9,
+      "directory_bytes": 50367,
+      "ids_bytes": 27401,
+      "package_bytes": 8626,
+      "journal_bytes": 15454,
+      "elapsed_us": 46651
+    }
+  },
+  {
+    "providers": 1,
+    "round": 2,
+    "workload": {
+      "private_lookups": 12,
+      "admissions": 12,
+      "directory_bytes": 62585,
+      "ids_bytes": 30234,
+      "package_bytes": 0,
+      "journal_bytes": 6594,
+      "elapsed_us": 35087
+    },
+    "player": {
+      "private_lookups": 4,
+      "admissions": 4,
+      "directory_bytes": 20881,
+      "ids_bytes": 9628,
+      "package_bytes": 0,
+      "journal_bytes": 1224,
+      "elapsed_us": 12253
+    },
+    "handoff": {
+      "private_lookups": 10,
+      "admissions": 9,
+      "directory_bytes": 50621,
+      "ids_bytes": 27637,
+      "package_bytes": 8727,
+      "journal_bytes": 15550,
+      "elapsed_us": 47115
+    }
+  },
+  {
+    "providers": 1,
+    "round": 3,
+    "workload": {
+      "private_lookups": 12,
+      "admissions": 12,
+      "directory_bytes": 62086,
+      "ids_bytes": 30062,
+      "package_bytes": 0,
+      "journal_bytes": 6570,
+      "elapsed_us": 35505
+    },
+    "player": {
+      "private_lookups": 4,
+      "admissions": 4,
+      "directory_bytes": 20729,
+      "ids_bytes": 9548,
+      "package_bytes": 0,
+      "journal_bytes": 1207,
+      "elapsed_us": 11854
+    },
+    "handoff": {
+      "private_lookups": 10,
+      "admissions": 9,
+      "directory_bytes": 50137,
+      "ids_bytes": 27443,
+      "package_bytes": 8655,
+      "journal_bytes": 15456,
+      "elapsed_us": 43792
+    }
+  },
+  {
+    "providers": 2,
+    "round": 3,
+    "workload": {
+      "private_lookups": 12,
+      "admissions": 12,
+      "directory_bytes": 62152,
+      "ids_bytes": 30091,
+      "package_bytes": 0,
+      "journal_bytes": 6575,
+      "elapsed_us": 32273
+    },
+    "player": {
+      "private_lookups": 4,
+      "admissions": 4,
+      "directory_bytes": 20746,
+      "ids_bytes": 9564,
+      "package_bytes": 0,
+      "journal_bytes": 1210,
+      "elapsed_us": 12753
+    },
+    "handoff": {
+      "private_lookups": 10,
+      "admissions": 9,
+      "directory_bytes": 50251,
+      "ids_bytes": 27556,
+      "package_bytes": 8696,
+      "journal_bytes": 15533,
+      "elapsed_us": 45112
+    }
+  },
+  {
+    "providers": 2,
+    "round": 4,
+    "workload": {
+      "private_lookups": 12,
+      "admissions": 12,
+      "directory_bytes": 61967,
+      "ids_bytes": 29829,
+      "package_bytes": 0,
+      "journal_bytes": 6508,
+      "elapsed_us": 33210
+    },
+    "player": {
+      "private_lookups": 4,
+      "admissions": 4,
+      "directory_bytes": 20692,
+      "ids_bytes": 9525,
+      "package_bytes": 0,
+      "journal_bytes": 1203,
+      "elapsed_us": 11263
+    },
+    "handoff": {
+      "private_lookups": 10,
+      "admissions": 9,
+      "directory_bytes": 50064,
+      "ids_bytes": 27291,
+      "package_bytes": 8638,
+      "journal_bytes": 15439,
+      "elapsed_us": 37850
+    }
+  },
+  {
+    "providers": 1,
+    "round": 4,
+    "workload": {
+      "private_lookups": 12,
+      "admissions": 12,
+      "directory_bytes": 62361,
+      "ids_bytes": 29956,
+      "package_bytes": 0,
+      "journal_bytes": 6508,
+      "elapsed_us": 30850
+    },
+    "player": {
+      "private_lookups": 4,
+      "admissions": 4,
+      "directory_bytes": 20709,
+      "ids_bytes": 9513,
+      "package_bytes": 0,
+      "journal_bytes": 1228,
+      "elapsed_us": 11462
+    },
+    "handoff": {
+      "private_lookups": 10,
+      "admissions": 9,
+      "directory_bytes": 50359,
+      "ids_bytes": 27375,
+      "package_bytes": 8630,
+      "journal_bytes": 15438,
+      "elapsed_us": 41938
+    }
+  },
+  {
+    "providers": 1,
+    "round": 5,
+    "workload": {
+      "private_lookups": 12,
+      "admissions": 12,
+      "directory_bytes": 62196,
+      "ids_bytes": 30095,
+      "package_bytes": 0,
+      "journal_bytes": 6542,
+      "elapsed_us": 39958
+    },
+    "player": {
+      "private_lookups": 4,
+      "admissions": 4,
+      "directory_bytes": 20741,
+      "ids_bytes": 9548,
+      "package_bytes": 0,
+      "journal_bytes": 1208,
+      "elapsed_us": 13171
+    },
+    "handoff": {
+      "private_lookups": 10,
+      "admissions": 9,
+      "directory_bytes": 50273,
+      "ids_bytes": 27532,
+      "package_bytes": 8683,
+      "journal_bytes": 15491,
+      "elapsed_us": 40853
+    }
+  },
+  {
+    "providers": 2,
+    "round": 5,
+    "workload": {
+      "private_lookups": 12,
+      "admissions": 12,
+      "directory_bytes": 62299,
+      "ids_bytes": 29923,
+      "package_bytes": 0,
+      "journal_bytes": 6546,
+      "elapsed_us": 32034
+    },
+    "player": {
+      "private_lookups": 4,
+      "admissions": 4,
+      "directory_bytes": 20763,
+      "ids_bytes": 9504,
+      "package_bytes": 0,
+      "journal_bytes": 1212,
+      "elapsed_us": 10196
+    },
+    "handoff": {
+      "private_lookups": 10,
+      "admissions": 9,
+      "directory_bytes": 50382,
+      "ids_bytes": 27397,
+      "package_bytes": 8662,
+      "journal_bytes": 15459,
+      "elapsed_us": 42400
+    }
+  }
+]

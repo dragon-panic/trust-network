@@ -1,5 +1,27 @@
 # Reference implementation goal
 
+## Signed identity resources
+
+The [Python implementation](interop/identity_resources.py) and [Rust SDK](tests/integration/identity_resources.rs) reproduced the same signed watchlist entry, exact reference and removal. The [two resource scenarios](features/services/resource_contracts.feature) passed all eight steps, including a refusal to treat the quoted proof as the raw proof and independent verification of both the archive and holder signatures. [Reproduce the examples](tests/README.md#reproduce-the-signed-resource-examples).
+
+The [directory trial](features/network/key_recognition.feature) verified key rotation with storage offline, recovery with and without the agreed signer, historical descriptor evidence and refusal of both local and routed introductions on conflict or outage. The clean workspace run passed 127 scenarios and 496 steps. The independent client received 42 for Mira and an explicit refusal for the observer.
+
+The [watchlist trial](features/services/identity_resources.feature) passed seven scenarios and 27 steps. Racing edits produced one accepted revision. Retrying after restart returned the same reference without appending an event. A separate process served six 32 KiB values over one encrypted reply. The [Kerux example](docs/services/identity.md#save-and-reopen-a-film) exercises a conditional edit and signed removal.
+
+The [delegation trial](features/services/resource_access.feature) passed six scenarios and 23 steps. A [standalone player](tests/architecture/consumer) opened a Kerux entry using only its own wallet and the SDK. Withdrawing the society’s subscription stopped the next poll while listing survived restart. [Cursor tests](tests/integration/identity_resources.rs) resumed at 64 matching changes and required a new snapshot at 65. [Try the player](docs/applications/first-application.md#open-one-film-in-another-application).
+
+The [application exchange trial](features/applications/resource_actions.feature) passed three scenarios and 14 steps. With the ticket removed, file and IDS inputs produced independently signed observations of one inventory. Only audit bytes changed. [Run the comparison](applications/trust-share/README.md#audit-without-the-private-ticket). A photo edit retained Jo’s rating, skipped the recipe tied to the previous signature and refused a crop over an unknown inline mask. The file, media and archive interoperability regressions passed eight, seventeen and fourteen scenarios respectively.
+
+The [routing trial](features/network/collection_resolution.feature) passed three scenarios and 15 steps with separate network, cooperative and studio processes. The household feed resumed through a studio assignment conflict. The network rotated Mira’s key with both providers stopped. Both rejected the old key on restart and returned independently verifiable historical records. [Reproduce the outage](docs/services/directory.md#route-two-private-calendars).
+
+The [provider handoff](features/network/collection_exit.feature) passed three scenarios and 19 steps. The replacement returned identical signed records, preserved removals, rejected the former provider’s grant and left other feeds running. After rotating her key, Mira could still verify the original entry and edit it only with her new wallet. A backup at revision 8 stayed suspended until the source returned with a removal at revision 9. [Run the move](docs/services/identity.md#move-a-collection-and-reopen-it).
+
+In [five paired release trials](docs/experiments/identity-resources.md), editing and following two collections took 12 private lookups and 12 remote admission checks whether they shared a host or used two. Opening the entry in another player took four of each. Moving the watchlist and restoring access took ten lookups, nine admissions and about 8.7 KB of private history transfer. [Raw observations](experiments/identity/collection-costs.json).
+
+Verification on 2026-12-12 passed all 149 scenarios and 595 steps across 23 features in a fresh copy. The [architecture check](tests/architecture/verify.sh) verified 43 packages and the independent SDK client. Formatting, Clippy with warnings denied and Rust documentation passed. The [README examples](README.md#try-the-applications), the [two seating scenarios](docs/applications/first-application.md), the player withdrawal and the inventory-only audit also passed on fresh installations.
+
+The release checks passed [32 MiB paid recovery](experiments/storage/cas-paid-swarm.feature), [ten minutes of playback with concurrent seeks](experiments/kerux/kerux-performance.feature) and [organizer exit](docs/experiments/kerux-exit.md#direct-irs-recognition-trial). Both multi-provider screenings decoded 3,000 frames. The interrupted single route retained 1,050 frames. The independent verifier accounted for 44 postings and zero unpaid dispatches in the interrupted multi-provider case. [Five isolated runs](experiments/kerux/kerux-directory-measurements.json).
+
 ## Authorization across service profiles
 
 Make authorization intent part of the [Trust Protocol](docs/protocols/authorization.md). Each service profile declares its command, query and subscription permissions, resource kinds and public events. The service owns enforcement and the effective cutoff for withdrawal.
@@ -14,8 +36,8 @@ Build a Rust reference implementation that lets two people share a file, replace
 
 | Milestone | Observable completion condition | Executable specification |
 | --- | --- | --- |
-| 1. A local trust network | An attached client resolves a known calculator through IRS and IDS, obtains NCS authorization, and receives 42. A registered observer is refused. The same query works through a stream transport. | [Networks](features/network/networks.feature) |
-| 2. Authority, federation and exit | A network recognizes selected records, detects conflicting authorities, rotates credentials, reassigns IDS and opens a fresh session. The calculator cooperative can form a second network and make its own admission decisions. | [Networks](features/network/networks.feature) |
+| 1. A local trust network | An attached client resolves a known calculator through the IRS, obtains NCS authorization, and receives 42. A registered observer is refused. The same query works through a stream transport. | [Networks](features/network/networks.feature) |
+| 2. Authority, federation and exit | A network recognizes selected records, detects conflicting authorities, rotates credentials, reassigns a collection and opens a fresh session. The calculator cooperative can form a second network and make its own admission decisions. | [Networks](features/network/networks.feature) |
 | 3. Provider-owned event histories | Each command checks that provider's invariants before appending. Queries rebuild from committed events. A partial write, lost reply or damaged stream has a bounded, testable effect. | [Event history](features/network/event_history.feature) |
 | 4. Storage and computation | A recipient verifies an encrypted file at two independent archives. Audit and retrieval consume separate allowances. General and standing function orders enforce scope, spending limits, edition, revocation cutoff, retry and pickup terms. | [Archive](features/services/archive.feature) · [Orders](features/services/orders.feature) |
 | 5. Evidence and institutional services | Matching signed observations earn one fee. Only the selected custodian can post it. A dispute can hold funds for the named arbitrator. Independent discovery, reputation, insurance, queueing and publication services have their own acceptance rules. | [Accounts](features/services/accounts.feature) · [Cooperation](features/network/cooperation.feature) · [Production fitness test](features/services/production.feature) |
@@ -89,27 +111,19 @@ Stream large files through Kerux index blocks, distribute partial custody across
 
 All six milestones have an implementation and executable specifications. Three partial providers reconstructed a 32 MiB file with the publisher offline. Two served concurrently, the reader resumed from a verified prefix with one further block request, and the custodian reconciled every posted credit to a provider. The reader later sold two cached blocks under its own price and delivery grant. [Walkthrough](docs/architecture/cas-swarm-walkthrough.md#paid-recovery-with-the-publisher-offline) · [Recorded measurements](experiments/storage/cas-paid-swarm-measurements.json) · [Recovery acceptance scenario](experiments/storage/cas-paid-swarm.feature)
 
-## Planned goal — a screening that survives the organizer’s exit
+## A screening after the organizer’s exit
 
-Jo buys access once, starts through the film society, earns credits serving cached blocks and finishes through the library after the studio, first catalog and one household go offline. A credential change must preserve his membership, outstanding obligations and total spending ceiling. Every participant can reconcile the result without asking Mira or a network administrator for help.
+Jo bought access once, played through the society, sold cached blocks and finished through the library after the studio, first catalog and one household disappeared. [Reproduce the exit](docs/experiments/kerux-exit.md#reproduce-the-trials) or compare the [original archive and purchase baselines](docs/experiments/kerux-exit.md#original-archive-and-purchase-baselines) with the [controlled purchases](docs/experiments/kerux-exit.md#observed-purchase-costs).
 
-1. Recover status and playback progress during outages.
-2. Play and seek within an indexed edition larger than 16 MiB.
-3. Pay participating households under one delivery budget and let Jo earn from his cache.
-4. Repeat across independently operated networks and rotate Jo’s credential after studio exit.
-5. Measure the cost of recovery and compare optimizations before running the complete screening.
-
-[Review and baseline measurements](docs/applications/kerux-review.md) · [Implementation plan and final fitness test](docs/applications/kerux-screening-plan.md)
-
-### Stage 1 verified — recovery during outages
+### Recovery during outages
 
 The player now probes each service independently, retains local receipts and records output progress. A stalled command and every combination of archive and clearer outages preserve the local report. Killing a pipe writer during output and a file writer between flush and checkpoint demonstrated the two recovery paths. The full offline suite passed 108 scenarios and 422 steps, four unit tests and both integration regressions. [Recovery commands](docs/applications/kerux-hardening.md#recover-progress-during-an-outage) · [Media scenarios](features/applications/media.feature)
 
-### Stage 2 verified — local indexed playback
+### Local indexed playback
 
 The 20,942,636-byte film matched its source after seek and resume. A cold seek fetched six blocks and replay with the staging blocks offline fetched zero. The release experiment sampled 6,536 KiB and 6,616 KiB of peak playback memory for approximately 32 MiB and 256 MiB of media. The offline suite passed 110 scenarios and 428 steps, five unit tests and both integration regressions. [Walkthrough and measurements](docs/applications/kerux-indexed.md) · [Indexed scenarios](features/applications/indexed_media.feature)
 
-### Stage 3 verified — membership, paid playback and seed income
+### Membership, paid playback and seed income
 
 The [six paid media scenarios](features/applications/paid_media.feature) exercised activation after posting with Mira offline, a race under one custodian limit, cached replay and a tracker handoff during playback. Jo replaced an uncertain dispatch by naming its request. The clearer lost its reply, and two reconciliations recovered the same signed posting with the key service offline. After the final block was restored, the output matched the source with 1,024 credits posted and 256 still reserved under the original 1,280-credit cap. The unmatched dispatch earned nothing.
 
@@ -117,13 +131,13 @@ In a separate screening a second member paid Jo twice at 512 credits per block f
 
 The offline suite passed 116 scenarios and 450 steps, six unit tests and both integration regressions. The release build passed the [32 MiB paid swarm trial](experiments/storage/cas-paid-swarm.feature) with concurrent deliveries, recovery and retention settlement. These checks still used a shared lab for the service operators.
 
-### Stage 4 verified — separate operators and credential rotation
+### Separate operators and credential rotation
 
-The [operator scenarios](features/applications/kerux_operators.feature) passed in the 118-scenario, 457-step offline suite. Six unit tests and both integration regressions passed. A separate release trial used Landlock restrictions on the viewers and service processes. Both networks refused Jo’s old credential. A conflicting directory record blocked only its subject. A third catalog returned the same signed edition and a moved household remained reachable.
+The [operator scenarios](features/applications/kerux_operators.feature) passed in the 118-scenario, 457-step offline suite. Six unit tests and both integration regressions passed. A separate release trial used Landlock restrictions on the viewers and service processes. Both networks refused Jo’s old credential. A conflicting key blocked authentication for that subject. A conflicting assignment blocked only its collection. A third catalog returned the same signed edition and a moved household remained reachable.
 
 After the studio, original catalog and Bob disappeared, Jo finished through the library with 1,024 credits posted and 256 still reserved. The replacement posting survived a dropped reply and two reconciliations across service restarts. The output matched the source. A reader without delegated authority could not renew. A household could refuse independently. Retained playback material worked during a key-service outage while fresh issuance failed. [Reproduction and wire examples](docs/applications/kerux-operators.md)
 
-### Stage 5 — purchase measurements and recovery
+### Purchase measurements and recovery
 
 The [four-purchase comparison](experiments/kerux/kerux-cost-measurements.json) measured 48 cold purchases across independent custody and payment history lengths. Each delivered the same 32 MiB for 33,280 credits. Snapshots reduced median purchase time from 2.033 to 1.665 seconds. The experimental four-order batches used 329 circuits instead of 425 and took 3.270 seconds. Batching remains opt-in. The custodian recovered the same state after a deleted or truncated projection.
 

@@ -5,7 +5,7 @@ use client::connect;
 pub use client::{Attachment, Authority, Record};
 use crypto::{Credential, Id, Wallet};
 use directory::Directory;
-use identity::IdentityData;
+use directory::Lookup;
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
     fs,
@@ -64,7 +64,7 @@ impl Network {
         f: impl FnOnce(&mut Circuit) -> Result<T>,
     ) -> Result<T> {
         let ncs = self.ncs()?;
-        let mut circuit = ncs.establish(&self.providers, &self.directory()?, actor, service)?;
+        let mut circuit = ncs.establish(&self.directory()?, actor, service)?;
         let result = f(&mut circuit);
         circuit.close();
         result
@@ -88,31 +88,19 @@ impl Network {
         if self.access.is_some() {
             return Ok(self.resolve(subject)?.credential);
         }
-        let locator = self.call(
+        let lookup = Lookup::new(subject, None)?;
+        let answer = self.call(
             actor,
             "network",
             Pattern::Query,
-            &subject,
-            |server, c, id| {
+            &lookup,
+            |server, c, request| {
                 c.for_service(server.credential(), Pattern::Query)?;
-                self.directory()?.resolve(id)
+                self.directory()?.answer(server, &request)
             },
         )?;
-        ensure!(
-            locator.access_point == "local",
-            "unavailable IDS access point"
-        );
-        let role = self
-            .attachment
-            .roles
-            .iter()
-            .find(|(_, p)| **p == locator.ids)
-            .map(|(name, _)| name)
-            .context("unavailable IDS provider")?;
-        self.call(actor, role, Pattern::Query, &subject, |server, c, id| {
-            c.for_service(server.credential(), Pattern::Query)?;
-            IdentityData::at(&self.providers, locator.ids).credential(id)
-        })
+        lookup.verify(&answer, self.attachment.role("network")?)?;
+        Ok(answer.body.credential)
     }
 }
 impl Network {
@@ -126,7 +114,7 @@ impl Network {
         ensure!(a.issuer == network, "network differs from attachment");
         Ok(a)
     }
-    pub fn resolve(&self, id: Id) -> Result<Record> {
+    pub fn resolve(&self, id: Id) -> Result<directory::Resolution> {
         self.authority()?.resolve(id)
     }
     pub fn channel(&self, actor: &Wallet, service: Credential) -> Result<Channel<Pipe, Pipe>> {
@@ -136,9 +124,9 @@ impl Network {
 /// Forward opaque framed messages to a resolved endpoint. A transport can
 /// interrupt either direction without accessing service keys or journals.
 pub fn relay(lab: &Network, target: Credential) -> Result<()> {
-    let service = lab.resolve(target.id)?;
+    let service = lab.authority()?.locate(target.id)?;
     ensure!(service.credential == target, "wrong relay destination");
-    let mut stream = connect(&service.endpoint.context("no service endpoint")?)?;
+    let mut stream = connect(&service.endpoint)?;
     let mut source = std::io::stdin().lock();
     let mut sink = std::io::stdout().lock();
     while let Some(bytes) = transport::packet(&mut source)? {
@@ -147,4 +135,25 @@ pub fn relay(lab: &Network, target: Credential) -> Result<()> {
         transport::send(&mut sink, &reply)?;
     }
     Ok(())
+}
+
+/// Run a local identity client through the same circuit handler as a stream client.
+pub fn resource_client<'a>(
+    lab: &'a Network,
+    provider: &'a Wallet,
+    circuit: &'a mut Circuit,
+) -> Result<
+    client::ResourceClient<
+        impl FnMut(protocol::resources::Request) -> Result<protocol::resources::Reply> + 'a,
+    >,
+> {
+    Ok(client::ResourceClient::new(
+        lab.attachment.role("network")?,
+        provider.credential(),
+        move |request| {
+            circuit.call(request.pattern(), &request, |caller, request| {
+                endpoint::resources(lab, provider, caller, request)
+            })
+        },
+    ))
 }

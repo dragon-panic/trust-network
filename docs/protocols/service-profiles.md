@@ -17,7 +17,7 @@ A service identity tells the caller **who** will decide. A versioned profile nam
 
 ## Declare a permission vocabulary
 
-The signed [`ServiceProfile` record](../../crates/trust-protocol/src/authorization.rs) carries the versioned name and an array of operations. The accompanying service documentation specifies the evidence, ordering and recovery rules. Those rules matter even when two services have identical operation names.
+The signed [`ServiceProfile` record](../../crates/trust-protocol/src/authorization.rs) carries the versioned name, resource definitions and operations. The accompanying service documentation specifies the evidence, ordering and recovery rules. Those rules matter even when two services have identical operation names.
 
 Each operation declares a permission and the kind of resource it concerns. The permission combines the interaction pattern with a name local to this profile. A subscription also identifies the schema of the public event it delivers.
 
@@ -33,13 +33,66 @@ For example, the following entry in `collection/1` permits a grant to name a sub
 {
   "permission": { "Subscribe": "EditionPublished" },
   "resource": { "Id": "Collection" },
-  "event_schema": "collection/release/1"
+  "event_schema": "collection/release/1",
+  "requires": [],
+  "optional": [],
+  "produces": ["collection/release/1"]
 }
 ```
 
 The subscriber receives signed releases. Inspection attachments and permission changes stay in the provider's journal. Publishing a release requires separate authority. The [authorization specification](authorization.md) defines the signed representation, exact resource keys, role assignments and withdrawals.
 
 A profile may describe operator actions as well as remote requests. Say how each operation can be invoked and which evidence the service accepts. For example, Collection reserves grant administration for its owner even though the profile names the `Grant` command.
+
+## Derive the resource key
+
+A printer grants access to one proof. Here is the body of its [signed profile](../../interop/identity_resources.json).
+
+```json
+{
+  "name": "printer/proofs/1",
+  "resources": [{
+    "resource": {"Reference": "Proof"},
+    "key": {"sha256/raw-bytes/1": {"input_schema": "printer/proof-bytes/1"}}
+  }],
+  "operations": [{
+    "permission": {"Query": "ViewProof"},
+    "resource": {"Reference": "Proof"},
+    "event_schema": null,
+    "requires": [],
+    "optional": [],
+    "produces": ["printer/proof-bytes/1"]
+  }]
+}
+```
+
+For `printer/proof-bytes/1`, hash the original bytes. The eleven bytes of `first proof` give `66308d6157482135b85f0d25e32604a4e3407cdb9802980d5fc8a1ef7c133cf0` in hex. Including the JSON quotes gives a digest beginning with `ba268d20`. A grant for the first proof refuses the second request. [Run this example in Rust and Python](../../tests/README.md#reproduce-the-signed-resource-examples).
+
+Each operation uses exactly one declared resource. Each definition has a unique resource and at least one operation. The simple key rules are `Service` for service scope, `Guid` for an ID and `Address` for an existing 32-byte reference. The rules `ids/item/1` and `ids/collection/1` derive [scopes from compound addresses](authorization.md#address-an-identity-resource).
+
+Profile and schema names use up to 128 ASCII bytes. Each slash-separated component contains letters, digits, hyphens, dots or underscores. End with a positive decimal version fitting in an unsigned 64-bit integer, without leading zeros. Each schema list has distinct entries. Required inputs and optional extensions are disjoint. A subscription produces only its declared event schema. Empty arrays declare no corresponding exchange. Reject unknown fields in definitions and operations.
+
+## Offer actions locally
+
+Pass the selected schema names to [`profiles::actions`](../../crates/trust-protocol/src/profiles.rs). A handler with declared inputs matches when all required names are present. Missing optional data leaves it available. A profile with no declared inputs produces no menu entry. The catalog lookup reads no values, contacts no host and spends no allowance.
+
+| Operation | Required input | Optional input | Output |
+| --- | --- | --- | --- |
+| `content-archive/1` · `Inventory` | Owner query by root | None | Signed `cas/retention/1` |
+| `audit/1` · `SampleInventory` | Signed `cas/retention/1` | None | Signed `cas/audit-sample/1` |
+| `photography/1` · `Develop` | `media/photo/1` | `photography/development/1` | `photography/development/1` |
+
+The archive query has a root scope and no selected input schema. Its output can feed the audit operation. After selection the auditor needs the recognized archive credential, a count, a deadline and a funded audit grant. [Try both sources](../../applications/trust-share/README.md#audit-without-the-private-ticket).
+
+## Link an extension
+
+In a [signed record](authorization.md#signed-bytes-and-references), `Content::Linked` encodes the target before the application value. The signer controls the extension's own collection and key. A link grants no access. The consumer verifies both signed records separately.
+
+* Jo's `reviews/rating/1` encodes one through five stars as JSON. Its `{"Address":{"item":item,"schema":"media/photo/1"}}` follows the photo across compatible revisions.
+* Mira's `photography/development/1` encodes a pixel crop as JSON with fields `left, top, width, height`. Its `{"Revision":exact}` pins the complete signed photo. An editor skips the crop after a new revision.
+* The [photo example](../../applications/trust-share/src/photo.rs) encodes `width, height, pixels, inline` as JSON. Each row contains one grayscale byte per pixel. The reserved inline map associates namespaced, versioned schema names with byte arrays. The same signature, audience and removal cover the entire photo. A viewer can ignore the map. The crop editor declines to rewrite pixels when it cannot preserve the meaning of an inline mask.
+
+The IDS indexes links by target within each authorized collection. Query the extension owner's selected collection with `linked_to: Some(item)` and the extension schema. `Target::links(collection, item, schema)` filters snapshots and notices under that collection's permissions. A filter cannot serve as a grant scope. The link stays fixed for the life of the extension key, including the feed that carries its removal. [Run the three examples](../../features/applications/resource_actions.feature).
 
 ## Specify observable behavior
 
@@ -73,7 +126,7 @@ The SDK exposes the [catalog](../../crates/trust-protocol/src/profiles.rs) as `p
 | Context | Canonical profiles |
 | --- | --- |
 | Network and lookup | `directory/1`, `ids/1`, `ncs/1`, `kerux/directory/1`, `discovery/1`, `relay/1` |
-| Publication and work | `collection/1`, `file-inspection/1`, `standing/1`, `addition/1` |
+| Publication and work | `collection/1`, `file-inspection/1`, `standing/1`, `addition/1`, `photography/1` |
 | Storage and delivery | `content-archive/1`, `audit/1`, `custody/1`, `tracking/1`, `keydesk/1`, `metering/1` |
 | Accounts and evidence | `clearing/1`, `payment/1`, `arbitration/1`, `insurance/1`, `reputation/1` |
 | Film society | `kerux/catalog/1`, `kerux/membership/1` |

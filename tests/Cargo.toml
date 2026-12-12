@@ -60,3 +60,7 @@ path = "architecture/dependencies.rs"
 [[test]]
 name = "authorization"
 path = "integration/authorization.rs"
+
+[[test]]
+name = "identity_resources"
+path = "integration/identity_resources.rs"

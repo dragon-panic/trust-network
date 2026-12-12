@@ -40,7 +40,10 @@ fn described(w: &mut World) -> Result<()> {
         lab.attachment.role("runner")?.id,
         false,
     )?;
-    w.optional.descriptor = Some(ids.descriptor(lab.attachment.role("runner")?.id)?);
+    w.optional.descriptor = Some(
+        ids.publication(lab.attachment.role("runner")?.id, "file-inspection/1")?
+            .descriptor,
+    );
     Ok(())
 }
 #[when("the runner publishes that descriptor to a discovery provider")]
@@ -179,7 +182,6 @@ fn route(w: &mut World) -> Result<()> {
     w.init(true)?;
     let lab = w.lab()?;
     let c = lab.ncs()?.establish(
-        &lab.providers,
         &lab.directory()?,
         &lab.wallet("mira")?,
         &lab.wallet("calculator")?,

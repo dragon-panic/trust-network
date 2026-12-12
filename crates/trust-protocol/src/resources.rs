@@ -1,0 +1,564 @@
+//! Portable owner-signed records. The destination belongs to a submission only.
+pub mod transfer;
+use crate::authorization::{Grant, Permission, Revoke, Scope};
+use crate::resolution::{Lookup, Resolution};
+use anyhow::{Result, ensure};
+use crypto::{Address, Credential, Id, Signed, Statement};
+use serde::{Deserialize, Serialize};
+
+pub const MAX_VALUE_BYTES: usize = 32 * 1024;
+
+pub fn versioned(name: &str) -> bool {
+    name.len() <= 128
+        && name.rsplit_once('/').is_some_and(|(path, version)| {
+            path.split('/').all(|part| {
+                !part.is_empty()
+                    && part
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+            }) && !version.starts_with('0')
+                && version.bytes().all(|b| b.is_ascii_digit())
+                && version.parse::<u64>().is_ok()
+        })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Collection {
+    pub subject: Id,
+    pub collection: Id,
+}
+
+impl Collection {
+    pub fn item(self, key: Address) -> Item {
+        Item {
+            collection: self,
+            key,
+        }
+    }
+    pub fn scope(self) -> Result<Scope> {
+        Ok(Scope::Reference(
+            "IdsCollection".into(),
+            Address::of(&serde_json::to_vec(&(
+                "ids/collection/1",
+                self.subject,
+                self.collection,
+            ))?),
+        ))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Item {
+    pub collection: Collection,
+    pub key: Address,
+}
+
+impl Item {
+    pub fn scope(self) -> Result<Scope> {
+        Ok(Scope::Reference(
+            "IdsItem".into(),
+            Address::of(&serde_json::to_vec(&(
+                "ids/item/1",
+                self.collection.subject,
+                self.collection.collection,
+                self.key,
+            ))?),
+        ))
+    }
+}
+
+/// A stable address follows future revisions of the expected schema.
+/// An exact link also pins the digest of the original signed envelope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum Link {
+    Address { item: Item, schema: String },
+    Revision(Exact),
+}
+
+impl Link {
+    pub fn item(&self) -> Item {
+        match self {
+            Self::Address { item, .. } => *item,
+            Self::Revision(pin) => pin.item,
+        }
+    }
+
+    pub fn matches(&self, pin: &Exact) -> bool {
+        match self {
+            Self::Address { item, schema } => *item == pin.item && *schema == pin.schema,
+            Self::Revision(expected) => expected == pin,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum Content {
+    Value(Vec<u8>),
+    Linked { target: Link, value: Vec<u8> },
+    Digest(Address),
+    Removed,
+}
+
+impl Content {
+    pub fn link(&self) -> Option<&Link> {
+        match self {
+            Self::Linked { target, .. } => Some(target),
+            _ => None,
+        }
+    }
+
+    /// Open an inline value when the selected schema specifies JSON.
+    pub fn json(&self) -> Result<serde_json::Value> {
+        let (Self::Value(bytes) | Self::Linked { value: bytes, .. }) = self else {
+            anyhow::bail!("expected inline JSON")
+        };
+        Ok(serde_json::from_slice(bytes)?)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Record {
+    pub item: Item,
+    pub schema: String,
+    pub revision: u64,
+    pub content: Content,
+}
+
+impl Statement for Record {
+    const SCHEMA: &'static str = "ids/record/1";
+}
+
+impl Record {
+    /// Verify against the caller's selected address, schema and recognized owner.
+    pub fn verify(
+        record: &Signed<Self>,
+        owner: Credential,
+        item: Item,
+        schema: &str,
+    ) -> Result<Exact> {
+        let body = &record.body;
+        ensure!(
+            item.collection.subject == owner.id && body.item == item,
+            "wrong record address"
+        );
+        ensure!(
+            body.schema == schema && versioned(schema),
+            "wrong or invalid record schema"
+        );
+        ensure!(body.revision > 0, "expected a positive revision");
+        if let Some(link) = body.content.link() {
+            ensure!(
+                match link {
+                    Link::Address { schema, .. } => versioned(schema),
+                    Link::Revision(pin) => pin.revision > 0 && versioned(&pin.schema),
+                },
+                "invalid link target"
+            );
+        }
+        if let Content::Value(bytes) | Content::Linked { value: bytes, .. } = &body.content {
+            ensure!(bytes.len() <= MAX_VALUE_BYTES, "record value too large");
+        }
+        record.verify(owner)?;
+        Ok(Exact {
+            item,
+            schema: schema.into(),
+            revision: body.revision,
+            digest: record.reference()?,
+        })
+    }
+}
+
+/// Pins an entire signed record, including its signature.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Exact {
+    pub item: Item,
+    pub schema: String,
+    pub revision: u64,
+    pub digest: Address,
+}
+
+impl Exact {
+    pub fn verify(&self, record: &Signed<Record>, owner: Credential) -> Result<()> {
+        ensure!(
+            &Record::verify(record, owner, self.item, &self.schema)? == self,
+            "wrong signed revision"
+        );
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Submission {
+    pub provider: Id,
+    pub assignment_revision: u64,
+    pub expected_revision: u64,
+    pub record: Signed<Record>,
+}
+
+/// Derive a stable collection GUID from a shared application name. The subject
+/// remains part of every address, including when two users choose the same name.
+impl Collection {
+    pub fn named(subject: Id, name: &str) -> Self {
+        Self {
+            subject,
+            collection: Id::for_obligation(Address::of(name.as_bytes())),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Definition {
+    pub collection: Collection,
+    pub schemas: Vec<String>,
+}
+
+impl Definition {
+    pub fn validate(&self) -> Result<()> {
+        ensure!(
+            (1..=32).contains(&self.schemas.len())
+                && self
+                    .schemas
+                    .iter()
+                    .enumerate()
+                    .all(|(i, s)| versioned(s) && !self.schemas[..i].contains(s)),
+            "invalid collection schemas"
+        );
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Acceptance {
+    pub record: Address,
+    pub resolution: Address,
+}
+
+impl Statement for Acceptance {
+    const SCHEMA: &'static str = "ids/accepted/1";
+}
+
+/// Verification evidence travels with the record across provider changes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stored {
+    pub record: Signed<Record>,
+    pub lookup: Lookup,
+    pub resolution: Signed<Resolution>,
+    pub receipt: Signed<Acceptance>,
+}
+
+impl Stored {
+    pub fn verify(
+        &self,
+        network: Credential,
+        provider: Credential,
+        item: Item,
+        schema: &str,
+    ) -> Result<Exact> {
+        ensure!(
+            self.lookup.subject == item.collection.subject
+                && self.lookup.collection == Some(item.collection.collection),
+            "wrong acceptance address"
+        );
+        self.lookup.verify(&self.resolution, network)?;
+        ensure!(
+            self.resolution
+                .body
+                .assignment
+                .as_ref()
+                .is_some_and(|a| a.locator.ids == provider),
+            "wrong accepting provider"
+        );
+        let exact = Record::verify(&self.record, self.resolution.body.credential, item, schema)?;
+        self.receipt.verify(provider)?;
+        ensure!(
+            self.receipt.body.record == exact.digest
+                && self.receipt.body.resolution == self.resolution.reference()?,
+            "unrelated record acceptance"
+        );
+        Ok(exact)
+    }
+}
+
+pub const MAX_PAGE: usize = 6;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Query {
+    pub linked_to: Option<Item>,
+    pub collection: Collection,
+    pub schema: Option<String>,
+    pub after: Option<Address>,
+    pub limit: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Page {
+    pub records: Vec<Stored>,
+    pub next: Option<Address>,
+}
+
+/// An item grant never implies collection-wide authority.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Target {
+    Item(Item),
+    Collection(Collection),
+    /// A filter within an authorized collection. The schema key is SHA-256
+    /// of the extension schema's UTF-8 name.
+    Filter {
+        collection: Collection,
+        linked_to: Option<Item>,
+        schema_key: Address,
+    },
+}
+
+impl Target {
+    pub fn schema(collection: Collection, schema: &str) -> Self {
+        Self::Filter {
+            collection,
+            linked_to: None,
+            schema_key: Address::of(schema.as_bytes()),
+        }
+    }
+
+    pub fn links(collection: Collection, linked_to: Item, schema: &str) -> Self {
+        Self::Filter {
+            collection,
+            linked_to: Some(linked_to),
+            schema_key: Address::of(schema.as_bytes()),
+        }
+    }
+
+    pub fn matches(self, record: &Record) -> bool {
+        if let Self::Filter {
+            linked_to,
+            schema_key,
+            ..
+        } = self
+        {
+            return self.contains(record.item)
+                && linked_to
+                    .is_none_or(|item| record.content.link().is_some_and(|l| l.item() == item))
+                && Address::of(record.schema.as_bytes()) == schema_key;
+        }
+        self.contains(record.item)
+    }
+
+    pub fn collection(self) -> Collection {
+        match self {
+            Self::Item(item) => item.collection,
+            Self::Collection(collection) | Self::Filter { collection, .. } => collection,
+        }
+    }
+
+    pub fn contains(self, item: Item) -> bool {
+        match self {
+            Self::Item(expected) => expected == item,
+            Self::Collection(collection) | Self::Filter { collection, .. } => {
+                collection == item.collection
+            }
+        }
+    }
+
+    pub fn scope(self) -> Result<Scope> {
+        match self {
+            Self::Item(item) => item.scope(),
+            Self::Collection(collection) => collection.scope(),
+            Self::Filter { .. } => anyhow::bail!("a filter is not a grant scope"),
+        }
+    }
+
+    pub fn read(self) -> Permission {
+        Permission::Query(
+            match self {
+                Self::Item(_) => "Read",
+                Self::Collection(_) | Self::Filter { .. } => "List",
+            }
+            .into(),
+        )
+    }
+
+    pub fn submit(self) -> Permission {
+        Permission::Command(
+            match self {
+                Self::Item(_) => "Submit",
+                Self::Collection(_) | Self::Filter { .. } => "SubmitAny",
+            }
+            .into(),
+        )
+    }
+
+    pub fn subscribe(self) -> Permission {
+        Permission::Subscribe(
+            match self {
+                Self::Item(_) => "ItemChanged",
+                Self::Collection(_) | Self::Filter { .. } => "CollectionChanged",
+            }
+            .into(),
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cursor(pub Address);
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Snapshot {
+    pub cursor: Cursor,
+    pub page: Option<Page>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Change {
+    Created,
+    Replaced,
+    Removed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Notice {
+    pub item: Item,
+    pub revision: u64,
+    pub change: Change,
+}
+
+impl Notice {
+    pub const SCHEMA: &'static str = "ids/change/1";
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Changes {
+    pub cursor: Cursor,
+    pub notices: Vec<Notice>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum Request {
+    Checkpoint(Collection, Option<crate::resolution::Locator>),
+    History(Collection, u64, u64),
+    Define(Definition),
+    Submit(Box<Submission>),
+    Read(Item),
+    List(Query),
+    Grant(Target, Box<Signed<Grant>>),
+    Withdraw(Collection, Signed<Revoke>),
+    Snapshot(Target),
+    Continue(Target, Cursor, Address),
+    Poll(Target, Cursor),
+}
+
+impl Request {
+    pub fn collection(&self) -> Collection {
+        match self {
+            Self::Checkpoint(c, _) | Self::History(c, ..) => *c,
+            Self::Define(d) => d.collection,
+            Self::Submit(s) => s.record.body.item.collection,
+            Self::Read(item) => item.collection,
+            Self::List(query) => query.collection,
+            Self::Grant(target, _)
+            | Self::Snapshot(target)
+            | Self::Continue(target, ..)
+            | Self::Poll(target, _) => target.collection(),
+            Self::Withdraw(collection, _) => *collection,
+        }
+    }
+
+    pub fn pattern(&self) -> crate::Pattern {
+        match self {
+            Self::Checkpoint(..)
+            | Self::Define(_)
+            | Self::Submit(_)
+            | Self::Grant(..)
+            | Self::Withdraw(..) => crate::Pattern::Command,
+            Self::Snapshot(_) | Self::Continue(..) | Self::Poll(..) => crate::Pattern::Subscribe,
+            Self::Read(_) | Self::List(_) | Self::History(..) => crate::Pattern::Query,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum Reply {
+    Checkpoint(Box<Signed<transfer::Checkpoint>>),
+    History(Vec<Stored>),
+    Defined,
+    Committed(Exact),
+    Item(Box<Stored>),
+    Page(Page),
+    Granted(Address),
+    Withdrawn(Address),
+    Snapshot(Snapshot),
+    Changes(Changes),
+}
+
+impl crate::Descriptor {
+    pub const ROUTE: &str = "kerux/endpoint/1";
+
+    pub fn item(subject: Id, profile: &str) -> Item {
+        Collection {
+            subject,
+            collection: subject,
+        }
+        .item(Address::of(profile.as_bytes()))
+    }
+
+    pub fn submission(
+        self,
+        owner: &crypto::Wallet,
+        provider: Id,
+        assignment_revision: u64,
+        expected_revision: u64,
+    ) -> Result<Submission> {
+        let item = Self::item(owner.id(), &self.profile);
+        let value = serde_json::to_vec(&owner.sign(self)?)?;
+        let record = owner.sign(Record {
+            item,
+            schema: Self::SCHEMA.into(),
+            revision: expected_revision
+                .checked_add(1)
+                .ok_or_else(|| anyhow::anyhow!("revision exhausted"))?,
+            content: Content::Value(value),
+        })?;
+        Ok(Submission {
+            provider,
+            assignment_revision,
+            expected_revision,
+            record,
+        })
+    }
+
+    pub fn open(
+        record: &Signed<Record>,
+        credential: Credential,
+        profile: &str,
+    ) -> Result<Signed<Self>> {
+        Record::verify(
+            record,
+            credential,
+            Self::item(credential.id, profile),
+            Self::SCHEMA,
+        )?;
+        let Content::Value(bytes) = &record.body.content else {
+            anyhow::bail!("expected a descriptor value")
+        };
+        let descriptor: Signed<Self> = serde_json::from_slice(bytes)?;
+        descriptor.verify(credential)?;
+        ensure!(
+            descriptor.body.profile == profile,
+            "wrong descriptor profile"
+        );
+        Ok(descriptor)
+    }
+}

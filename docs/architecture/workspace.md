@@ -19,11 +19,11 @@ Cargo uses short local names for dependencies in the [workspace manifest](../../
 The [dependency check](../../tests/architecture/check.py) follows direct and indirect dependencies, including build and test dependencies.
 
 - Foundation crates use only other foundations within this workspace. The SDK uses foundations and excludes `trust-store`.
-- Services and capabilities can use foundations and one another. Payment, identity, directory and circuit must also stay independent of capabilities, archive contracts, archive hosting and tracking.
+- Services and capabilities can use foundations and one another. Payment, identity, directory and circuit must also stay independent of capabilities, archive contracts, archive hosting and tracking. Directory resolves credentials independently of identity storage.
 - Applications can use the SDK, foundations, services and capabilities. Tools can also use applications and other tools. The CLI stays independent of Kerux.
 - Only tests can depend on test support. The outside client has its own Cargo workspace and depends only on the SDK.
 
-Keep schema names, signed field order, enum tags, stream paths and projection names stable. The [archive vectors](../../tests/integration/archive_vectors.rs) exercise signed bytes and references. The [operator scenarios](../../features/applications/kerux_operators.feature) exercise projection recovery.
+Before independent deployment, [breaking changes are allowed](../decisions/0006-pre-release-compatibility.md). Update producers, consumers, fixtures and documentation together. Use fresh lab and operator homes when storage formats change. The [archive vectors](../../tests/integration/archive_vectors.rs) and [resource vectors](../../tests/integration/identity_resources.rs) check that independent implementations agree on signed bytes and references. The [operator scenarios](../../features/applications/kerux_operators.feature) exercise projection recovery.
 
 ## Where to document a service
 
@@ -31,10 +31,12 @@ Follow the [documentation map](../README.md) to place and name the service guide
 
 ## Follow a call
 
-1. A caller obtains a trusted public attachment and its own wallet. The [SDK example](../../tests/architecture/consumer) opens a subprocess channel to the pinned calculator. With a routed attachment, `Authority::channel` verifies the service credential against a fresh signed answer before opening the stream.
-2. The [endpoint](../../services/runtime/src/endpoint.rs) selects a service wallet locally. Circuit admission binds the request to that service. Every subsequent dispatch checks permission again. The [calculator](../../applications/calculator/src/lib.rs) receives an authenticated caller and the two integers.
+1. A caller obtains a trusted public attachment and its own wallet. The [SDK example](../../tests/architecture/consumer) opens a subprocess channel to the pinned calculator. With a routed attachment, `Authority::channel` asks the [directory](../services/directory.md) for the service key and its public collection assignment. It verifies the route from the assigned IDS against the recognized service key before connecting.
+2. The [endpoint](../../services/runtime/src/endpoint.rs) selects a service wallet locally. Circuit admission binds the request to that service. Every subsequent dispatch checks both keys and the circuit permission again. The [calculator](../../applications/calculator/src/lib.rs) receives an authenticated caller and the two integers.
 3. In the [file application](../../applications/trust-share/src/sharing.rs), a publisher instead buys an inspection. The [runner](../../services/runner) enforces the grant. The [reader](../../applications/trust-share/src/reader.rs) verifies the output before signing the pickup. The [clearer](../../services/clearing) computes earnings. [Payment](../../services/payment) applies the instruction once against the original reservation.
 4. Kerux adds a [signed edition](../../applications/kerux/src/media/indexed.rs), a catalog and a playback cursor. The [membership exchange](../../capabilities/swarm/src/membership.rs) binds access to an edition reference, payment and issuer. The [tracker](../../services/tracking) works with keys and leases. It has no need to interpret a film.
+
+For a [private calendar](../services/directory.md#route-two-private-calendars), the application first selects a collection from its local catalog. The [SDK](../../crates/trust-client/src/routing.rs) asks the pinned IRS over an encrypted circuit for just that assignment. It connects directly to the returned IDS. The [handler](../../services/runtime/src/endpoint.rs) obtains a fresh signed resolution and the [IDS](../../services/identity/src/collections.rs) checks the target, signature, grant and expected revision before committing. A studio outage leaves the household source available. A disputed signing key blocks both.
 
 ## Build and verify
 
@@ -52,6 +54,7 @@ For the long experiments, build the release executables. Allow time for real pla
 
 ```sh
 cargo build --release --locked --offline
+cargo test --release --test spec --locked --offline -- --input experiments/identity/collection-cost.feature
 cargo test --test spec --locked --offline -- --input experiments/storage/cas-paid-swarm.feature
 cargo test --test spec --locked --offline -- --input experiments/kerux/kerux-performance.feature
 KERUX_REQUIRE_ISOLATION=1 cargo test --test spec --locked --offline -- --input experiments/kerux/kerux-exit.feature

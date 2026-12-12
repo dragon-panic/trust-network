@@ -1,0 +1,116 @@
+# Identity Data Service
+
+Mira keeps a film reference and a note in her watchlist. An edit to the note advances that entry by one revision. Her wallet signs the entry, the Identity Data Service (IDS) checks the signature and the [directory](directory.md) supplies the current key and placement. A reader can verify the saved edition reference without seeing Mira's pass, decryption key, media or playback checkpoint. The host sees the record contents.
+
+## Save and reopen a film
+
+Follow [Linux setup](../../README.md#build-and-test-on-linux) and run from the repository root. The lab assigns Mira's watchlist to the local IDS. Each command opens a fresh session. Keep the temporary directory private.
+
+```sh
+cargo build --locked --offline -p kerux -p trust-cli
+work=$(mktemp -d)
+v="$work/village"
+k=target/debug/kerux
+target/debug/trust-share init "$v"
+sh experiments/kerux/kerux-fixture.sh "$work/source"
+"$k" publish "$v" "$work/source/film.m3u8" 'Night screening' "$work/edition"
+key=$("$k" watchlist "$v" save "$work/edition" --note 'Friday')
+"$k" watchlist "$v" open "$key"
+"$k" watchlist "$v" save "$work/edition" --expected 1 --note 'Sunday'
+"$k" watchlist "$v" list --limit 1
+"$k" watchlist "$v" remove "$key" --expected 2
+"$k" watchlist "$v" list
+```
+
+The first read shows revision 1 and Friday. The schema query shows the same key at revision 2 and Sunday. Removal signs revision 3. The final list is empty. The archive still holds the film under its own agreement. [Playing the film](../../README.md#stream-a-kerux-film) requires separate authority.
+
+## What is signed
+
+The watchlist uses `Collection::named(owner, "media/watchlist/1")`. Take the first 16 bytes of SHA-256 of the UTF-8 name for the collection GUID. Keep the owner's GUID in the address. Kerux verifies the publisher's signature on the edition and uses the SHA-256 of its entire signed envelope as the 32-byte item key.
+
+The [fixed example](../../interop/identity_resources.json) includes a publisher-signed `edition`, a holder-signed `entry`, an exact `pin` and a signed `removal`. The value inside the entry is compact UTF-8 JSON with the following fields in order.
+
+| Field | Example |
+| --- | --- |
+| `edition_schema` | `kerux/vod-mpegts/1` |
+| `edition` | The same 32 bytes as the item key |
+| `note` | `"Watch on Sunday"` |
+
+The value travels as bytes inside the [signed record](../protocols/authorization.md#signed-bytes-and-references). A provider signs an `ids/accepted/1` receipt containing `record, resolution`, the digests of the two signed envelopes. The [SDK client](../../crates/trust-client/src/resources.rs) verifies the receipt, directory evidence, owner signature, item address and schema before returning the value. Kerux also checks the edition key inside the value. The lookup proves which key and provider the IRS recognized at admission. An older record can still verify after a rotation.
+
+## Open a collection
+
+Use `kerux serve-ids NETWORK_HOME` as a subprocess endpoint for `with_channel`. Select the IDS credential from the trusted lab attachment and pass the channel, network credential and provider credential to [`resource_channel`](../../crates/trust-client/src/resources.rs). The [runtime](../../services/runtime/src/endpoint.rs) checks the authenticated caller, addressed provider and interaction pattern. The service obtains fresh recognition for the owner and the exact assignment. A stale provider or placement revision cannot redirect a submission.
+
+| SDK call | Decision |
+| --- | --- |
+| `define(definition)` | The owner selects one to 32 distinct versioned schemas for this collection. An identical definition can be repeated. |
+| `submit(assignment_revision, record)` | The signed revision implies the expected revision immediately before it. The first value expects zero. A successful reply pins the accepted revision by digest. |
+| `read(item, schema)` | Return a verified current item. An absent or removed key is unavailable. |
+| `list(query)` | Filter the current entries by optional schema and [link target](../protocols/service-profiles.md#link-an-extension) and return up to six in bytewise key order. Pass the last returned key as `after` when `next` is present. |
+
+Queries use independent read snapshots. Current pages can change between requests. The maximum inline value is 32 KiB. A page of six maximum-size values including their signed receipts fits the 1 MiB transport frame. Each private collection has its own [event stream](../../services/identity/src/collections.rs) and a quota of up to 1,024 accepted revisions including removals. A provider can offer a lower limit. A full collection leaves the directory available.
+
+## Follow changes
+
+Use [separate grants](../protocols/authorization.md#delegate-access-to-identity-resources) for reading and subscribing. The [player example](../applications/first-application.md#open-one-film-in-another-application) gives one delegate access to a single item. A society following the list calls `snapshot(Target::Collection(list))`. The IDS returns one opaque cursor and, with list access, the first page as of that cursor. A notice-only subscriber gets no page. Use `continue_snapshot(target, cursor, after)` with each page's `next` key to complete the same view. A concurrent edit appears in the next poll.
+
+Call `poll(target, cursor)` for up to six notices in commit order. Each `ids/change/1` notice contains the item address, revision and change kind (`Created`, `Replaced` or `Removed`). Fetch current values separately with read authority. A poll with no changes returns the same cursor. Retrying from an older cursor can repeat notices. Deduplicate by item and revision, and store the returned cursor after processing the batch.
+
+A cursor belongs to the caller, network, host, assignment revision and target. Only changes to that target advance it. Resume across up to 64 matching changes, including removals. After expiry or a change of host, take a fresh authorized snapshot and reconcile local entries. The provider keeps older revisions for conditional retries. It exposes no journal positions or hidden counts in these replies.
+
+## Competing edits and lost replies
+
+When two signed edits both expect revision 3, the service checks each under the same collection lock. Exactly one becomes revision 4. Keep the signed record until the outcome is known. An identical retry returns its original exact reference without appending an event, even after a restart. Different contents at the same revision produce a conflict. Read the current entry before deciding whether to prepare another edit.
+
+A removal keeps the signed history and retires the address. A delayed edit cannot restore the record. The provider prevents schema substitution at an existing key.
+
+## Public descriptors
+
+The public collection uses the subject's own GUID as its collection GUID. A descriptor uses SHA-256 of the exact UTF-8 profile name as its key. A route uses `kerux/endpoint/1`. Its signed record contains the original signed `ids/descriptor/1` value. Publishing another route advances that key alone. Advertising two profiles keeps two further independent records. Discovery remains a separate opt-in service.
+
+## Choose a destination and combine results
+
+A collection definition lists the schemas that host accepts. The application keeps a local [`routing::Catalog`](../../crates/trust-client/src/routing.rs) of known definitions and their groups. This lets Mira choose a calendar before sending an event anywhere.
+
+* Register both calendars with `catalog.add(definition, "scheduling")`. Preview the group with `catalog.select(mira.id(), Some("scheduling"), None)`. For a schema group use `catalog.select(mira.id(), None, Some("calendar/event/1"))`. Each result is a concrete collection under Mira’s identity. Review each proposed placement separately. Adding a definition cannot change an existing assignment.
+* For an owner edit call `edit.save(&catalog, &authority, &mira, None)`. One eligible destination or a configured default selects the collection. Otherwise `Save::Choose` returns the candidates without a network call. An explicit selection such as `Some(studio)` takes precedence over a household default. An incompatible choice fails locally.
+* To follow both calendars, pass `[household, studio].map(|c| Target::schema(c, "calendar/event/1"))` to `authority.snapshots(&mira, targets)`. Each source retains its target and either a snapshot or an error. Mark a failed source incomplete. A notice-only snapshot carries no bodies. Keep each successful cursor with its own target and use it with [the same filter](#follow-changes) for subsequent pages and polls.
+* To read Jo's rating, select **Jo’s** ratings collection and use a [link filter](../protocols/service-profiles.md#link-an-extension). The photo provider learns nothing about that request. A photo viewer that needs no ratings can skip the lookup.
+
+Each snapshot has its own cutoff. No transaction spans the hosts. See the [routed calendar scenarios](directory.md#route-two-private-calendars).
+
+## Move a collection and reopen it
+
+Run this example from the repository root after [setup](../../README.md#build-and-test-on-linux). It creates a network and two IDS processes with separate homes. The [three scenarios](../../features/network/collection_exit.feature) run 19 steps. The first keeps a writer connected during a move and then rotates Mira’s key. The second moves only a photo recipe. The third restores a stale backup and reconciles it when the original host returns.
+
+```sh
+cargo test --locked --offline --test spec -- --input features/network/collection_exit.feature
+```
+
+The [operator fixture](../../tests/acceptance/resource_operators.rs) runs the commands below. In an existing installation use the exact collection name, such as `media/watchlist/1`. Mira needs her own attachment directory (`NETWORK`) and private wallet (`WALLET`). The network operator uses its own `HOME` and public credential files for Mira (`SUBJECT`) and the new IDS (`READER`). The replacement operator uses its own `IDS_HOME`. Share the package privately. It includes earlier values and signed removals, even for entries absent from the current list.
+
+1. **Check the destination first.** Agree on schemas, quota for all revisions and access terms. Enroll the replacement, authorize its circuits and verify its endpoint. The destination file is a JSON [locator](../protocols/authorization.md#directory-evidence) with the new IDS credential and absolute access point. Choose a provider with no previous copy of this collection or a compatible pending backup. A final export freezes the source even if the file transfer later fails. There is no automatic timeout or command to undo that choice.
+2. **Close the source.** Mira runs `kerux operator export-collection NETWORK WALLET NAME PACKAGE --destination LOCATOR`. The source orders the freeze against competing edits under the collection lock. A preceding edit enters the signed checkpoint. Later edits, normal reads and polls stop there, including requests on open circuits. The owner can repeat the export to the same destination while the assignment is current. The SDK's `export` reads history in pages of up to six records and verifies the [checkpoint](../protocols/authorization.md#verify-a-collection-handoff) before returning the package.
+3. **Stage and verify.** The network operator runs `kerux operator permit-lookup HOME SUBJECT NAME READER`. The replacement runs `kerux operator import-collection IDS_HOME PACKAGE > HANDOFF`. It checks the source against the current directory and verifies the complete history before installing it in one event. The network operator withdraws temporary lookup permission with `kerux operator permit-lookup HOME SUBJECT NAME READER --withdraw`, including on failure. Confirm the signed import reports `ReadyForSwitch` at the exported revision.
+4. **Switch one assignment.** The network operator runs `kerux operator switch HOME HANDOFF`. The IRS checks both provider signatures and the exact previous assignment, then advances that assignment alone. The new provider can now resolve it. If the reply is lost, resolve again before retrying. A stale handoff cannot advance it twice.
+5. **Reopen.** Resolve the original collection with `Authority::open_collection` and use its `client()` to verify earlier acceptances. Compare the signed record with the saved reference. Mira must issue new grants naming the replacement. Check network admission and lookup visibility for each reader. Subscribers start with a fresh [snapshot and cursor](#follow-changes). Other collections keep their grants and cursors. The [photo example](../../tests/acceptance/collection_exit.rs) keeps both the photo and rating feeds running while moving the adjustments.
+
+Kerux reports each live external edition reference on standard error during export. A saved entry identifies the edition. It carries no film, pass, decryption key, archive contract or output checkpoint. An unavailable archive can leave the film unplayable after a successful move. The provider signs custody evidence for the records alone.
+
+## Recover from a backup
+
+Omit `--destination` to create a backup while edits continue. A replacement can check this package with the same temporary lookup permission and import command. Read `import.body.verified_revision` and `import.body.status` in the output. A checkpoint through revision 8 proves the eight accepted record changes attested by the provider. In the [recovery case](../../tests/acceptance/collection_exit.rs), revision 9 removed an entry. The backup alone gives no warning that it happened.
+
+The replacement reports `PendingReconciliation` and suspends ordinary reads and writes. The IRS refuses a switch. Recover the source, obtain a final export to this provider and repeat the import. The definition must agree and the earlier records must be an exact prefix. If a final cutoff cannot be established or histories diverge, the operators must resolve the gap outside this procedure. No automatic merge or forced promotion is available. [Compare transfer and player costs](../experiments/identity-resources.md).
+
+## Run the checks
+
+```sh
+cargo test --locked --offline --test spec -- --input features/services/identity_resources.feature
+cargo test --locked --offline --test spec -- --input features/network/event_history.feature
+cargo test --locked --offline --test spec -- --input features/services/resource_access.feature
+cargo test --locked --offline --test identity_resources
+```
+
+The [resource cases](../../features/services/identity_resources.feature) exercise the schema filter, racing edits, restart, removal, independent advertisements, rotation on an open circuit, provider quota and a full page over a subprocess channel. The [history cases](../../features/network/event_history.feature) also cover partial event files and a missing revision.

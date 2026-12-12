@@ -59,6 +59,7 @@ pub trait Statement: Serialize {
     const SCHEMA: &'static str;
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Signed<T> {
     pub issuer: Credential,
     pub body: T,

@@ -22,7 +22,7 @@ fn command(w: &World, arguments: &[&OsStr]) -> Result<Output> {
         .args(arguments)
         .output()?)
 }
-fn cli(w: &World, args: &[&str]) -> Result<String> {
+pub(super) fn cli(w: &World, args: &[&str]) -> Result<String> {
     let args = args.iter().map(OsStr::new).collect::<Vec<_>>();
     let output = command(w, &args)?;
     ensure!(

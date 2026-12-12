@@ -14,7 +14,7 @@ This repository contains a Rust client library (SDK), service implementations, t
 
 A **trust network** is a group of participants who agree on whose credentials they recognize and who may contact which services. Two networks can recognize selected records from each other while keeping their own rules. The [network scenarios](features/network/networks.feature) show what happens when they disagree.
 
-1. **Identify the parties.** A participant starts with a trusted public file called an *attachment*. It lists credentials for roles such as the network and calculator. Each credential pairs an identity with a public signing key. Each participant keeps a private signing key in a *wallet*.
+1. **Identify the parties.** A participant starts with a trusted public file called an *attachment*. It lists credentials for roles such as the network and calculator. Each credential pairs an identity with a public signing key. Each participant keeps a private signing key in a *wallet*. The [network directory](docs/services/directory.md) recognizes the current signing key. A storage provider hosts signed records, including service routes. Mira can rotate her key while that provider is offline.
 2. **Open a circuit.** The network checks whether the caller may reach the service. The two endpoints establish an authenticated, encrypted conversation called a *circuit*. For example, once a reader reaches an archive, the archive checks its own grants to decide which files the reader may retrieve.
 3. **Exchange evidence.** Each provider makes its own decisions and signs records that others can check. A clearinghouse can establish that a worker earned 90 credits. Only the custodian holding the funds can pay them. If a reply disappears, the caller can retry the same payment instruction without paying twice.
 
@@ -38,6 +38,8 @@ The build puts `trust-share`, `trust-calculator` and `kerux` in `target/debug/` 
 ## Try the applications
 
 Each example starts in the repository root and creates its own temporary directory. Keep these directories private. The lab puts several participants’ wallets on one machine so you can play each role. The [independent operator guide](docs/applications/kerux-operators.md) shows how to run services with separate homes and wallets.
+
+To try identity resources, [save a film and edit the note](docs/services/identity.md#save-and-reopen-a-film), [open it in a different player](docs/applications/first-application.md#open-one-film-in-another-application) or [move the watchlist while a writer is connected](docs/services/identity.md#move-a-collection-and-reopen-it). Each example provisions its own installation.
 
 ### Ask the calculator
 
@@ -149,6 +151,8 @@ Start with a decision the application needs to make. For a film society with 42 
 
 [Build a screening room client](docs/applications/first-application.md) walks through a complete Rust example. You’ll create an application package, call the calculator through the SDK and add two scenarios for the last available seat and the first person over capacity.
 
+[Open one Kerux film in another player](docs/applications/first-application.md#open-one-film-in-another-application) with an item grant. The independent player can read the selected note. A separate society client can [follow the list](docs/applications/first-application.md#follow-the-societys-watchlist) and keep reading after Mira withdraws updates.
+
 - **For a standalone client**, depend on the [root SDK](src/lib.rs). The [outside client](tests/architecture/consumer/src/main.rs) shows how to load a trusted attachment, open a circuit with the caller’s wallet and send a query.
 - **For a workspace application**, put application-specific choices in `applications/<name>/`. Reuse [capabilities](capabilities) for tasks such as reading encrypted objects. The [lab](tools/trust-lab) provisions demonstration identities separately.
 - **For a new service**, identify who has authority to make the decision. A room operator accepting bookings must check capacity and claim the seats together. The [workspace guide](docs/architecture/workspace.md) maps those responsibilities to packages and explains dependency rules.
@@ -161,6 +165,7 @@ Each stateful Rust service keeps its own journal of committed events. In the lab
 | --- | --- |
 | Which package owns a decision? | [Workspace map](docs/architecture/workspace.md) and [dependency checks](tests/architecture) |
 | How can Mira withdraw Jo’s editorial permissions while letting him read? | [Authorization and service profiles](docs/protocols/authorization.md) and [collection scenarios](features/services/authorization.feature) |
+| How does the network find a participant’s signing key? | The [directory](services/directory/README.md) returns the recognized credential directly. The [identity data service](services/identity/README.md) supplies signed descriptors. |
 | What survives a crash or a lost reply? | [Event store](crates/trust-store), [recovery scenarios](features/network/event_history.feature) and [architecture decisions](docs/decisions/) |
 | How does an earned fee become a payment? | [How services work together on a file inspection](docs/architecture/service-composition.md) and [the Rust accounting scenarios](features/services/accounts.feature) |
 | How do households earn credits for storing and delivering files? | [Paid storage walkthrough](docs/architecture/cas-swarm-walkthrough.md) |

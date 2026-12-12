@@ -1,7 +1,7 @@
 use super::*;
 use anyhow::{Context, ensure};
 use {
-    ::directory::Binding,
+    ::directory::{Recognition, Registration},
     crypto::{Credential, Signed, Wallet},
     kerux::operators::{self, directory},
     store::atomic_write,
@@ -50,23 +50,60 @@ pub enum Operation {
     },
     /// Generate a participant wallet in its own directory and print its public credential.
     Create { home: PathBuf },
-    /// Provision a network or IDS with its operator's local decisions.
-    Enroll {
-        home: PathBuf,
-        role: String,
-        setup: PathBuf,
+    /// Sign an application naming a network and the agreed recovery authority.
+    Register {
+        wallet: PathBuf,
+        network: PathBuf,
+        recovery: PathBuf,
     },
+    /// Provision the network with signed applications and circuit permissions.
+    Enroll { home: PathBuf, setup: PathBuf },
+    /// Assign a named private collection to its first host.
+    Assign {
+        home: PathBuf,
+        subject: PathBuf,
+        name: String,
+        locator: PathBuf,
+    },
+    /// Control disclosure of one named collection's locator to a reader.
+    PermitLookup {
+        home: PathBuf,
+        subject: PathBuf,
+        name: String,
+        reader: PathBuf,
+        #[arg(long)]
+        withdraw: bool,
+    },
+    /// Back up a named collection. Supplying a destination freezes further edits.
+    ExportCollection {
+        network: PathBuf,
+        wallet: PathBuf,
+        name: String,
+        output: PathBuf,
+        #[arg(long)]
+        destination: Option<PathBuf>,
+    },
+    /// Verify and stage a private package at an IDS. Print its signed import evidence.
+    ImportCollection { home: PathBuf, package: PathBuf },
+    /// Switch one assignment after checking the two provider signatures.
+    Switch { home: PathBuf, handoff: PathBuf },
+    /// Export the network's current local recognition of one signing key.
+    ExportKey { home: PathBuf, subject: PathBuf },
+    /// Ask for a fresh key without contacting the subject's storage provider.
+    Resolve { network: PathBuf, subject: PathBuf },
     /// Recognize only the supplied bindings from a trusted network.
     Recognize {
         home: PathBuf,
         authority: PathBuf,
         bindings: PathBuf,
     },
-    /// Stop recognizing one imported subject.
+    /// Stop recognizing one imported key or collection assignment.
     Withdraw {
         home: PathBuf,
         authority: PathBuf,
         subject: PathBuf,
+        #[arg(long)]
+        collection: Option<PathBuf>,
     },
     /// Expose one operator over a local stream.
     Serve {
@@ -78,7 +115,7 @@ pub enum Operation {
     Advertise { home: PathBuf, endpoint: PathBuf },
     /// Resolve a public participant through a selected network.
     Locate { network: PathBuf, subject: PathBuf },
-    /// Prove possession of both credentials and rotate at the selected IDS.
+    /// Prove possession of both credentials and rotate at the selected IRS.
     Rotate {
         network: PathBuf,
         wallet: PathBuf,
@@ -189,8 +226,109 @@ impl Operation {
                 atomic_write(&home.join("wallet.json"), &serde_json::to_vec(&wallet)?)?;
                 println!("{}", serde_json::to_string(&wallet.credential())?);
             }
-            Self::Enroll { home, role, setup } => {
-                let bindings = directory::enroll(&home, &role, load(&setup)?)?;
+            Self::Register {
+                wallet,
+                network,
+                recovery,
+            } => {
+                let wallet: Wallet = load(&wallet)?;
+                let request = wallet.sign(Registration {
+                    network: load::<Credential>(&network)?.id,
+                    recovery: load(&recovery)?,
+                })?;
+                println!("{}", serde_json::to_string(&request)?);
+            }
+            Self::Resolve { network, subject } => {
+                let answer = Network::open(&network)?.resolve(load::<Credential>(&subject)?.id)?;
+                println!("{}", serde_json::to_string(&answer)?);
+            }
+            Self::Assign {
+                home,
+                subject,
+                name,
+                locator,
+            } => {
+                let lab = Network::open(&home)?;
+                let subject = load::<Credential>(&subject)?.id;
+                let collection = protocol::resources::Collection::named(subject, &name);
+                let record = lab.directory()?.assign(
+                    &lab.wallet("network")?,
+                    subject,
+                    collection.collection,
+                    0,
+                    load(&locator)?,
+                )?;
+                println!("{}", serde_json::to_string(&record)?);
+            }
+            Self::PermitLookup {
+                home,
+                subject,
+                name,
+                reader,
+                withdraw,
+            } => {
+                let lab = Network::open(&home)?;
+                let list =
+                    protocol::resources::Collection::named(load::<Credential>(&subject)?.id, &name);
+                lab.directory()?.permit_lookup(
+                    &lab.wallet("network")?,
+                    list,
+                    load::<Credential>(&reader)?.id,
+                    !withdraw,
+                )?;
+            }
+            Self::ExportCollection {
+                network,
+                wallet,
+                name,
+                output,
+                destination,
+            } => {
+                let actor: Wallet = load(&wallet)?;
+                let list = protocol::resources::Collection::named(actor.id(), &name);
+                let lab = Network::open(&network)?;
+                let mut route = lab.authority()?.open_collection(&actor, list)?;
+                let source = route
+                    .resolution()
+                    .body
+                    .assignment
+                    .clone()
+                    .context("missing assignment")?;
+                let package = route.client().export(
+                    list,
+                    &source,
+                    destination.as_deref().map(load).transpose()?,
+                )?;
+                store::install_or_compare(&output, &serde_json::to_vec(&package)?)?;
+                if name == media::watchlist::COLLECTION {
+                    for reference in media::watchlist::external_editions(&package)? {
+                        eprintln!(
+                            "Edition {reference} requires a separate archive and playback agreement"
+                        );
+                    }
+                }
+                println!("{}", package.checkpoint.reference()?);
+            }
+            Self::ImportCollection { home, package } => {
+                let evidence = directory::import(&Network::open(&home)?, load(&package)?)?;
+                println!("{}", serde_json::to_string(&evidence)?);
+            }
+            Self::Switch { home, handoff } => {
+                let lab = Network::open(&home)?;
+                let record = lab
+                    .directory()?
+                    .switch(&lab.wallet("network")?, load(&handoff)?)?;
+                println!("{}", serde_json::to_string(&record)?);
+            }
+            Self::ExportKey { home, subject } => {
+                let lab = Network::open(&home)?;
+                let record = lab
+                    .directory()?
+                    .local_record(load::<Credential>(&subject)?.id, None)?;
+                println!("{}", serde_json::to_string(&record)?);
+            }
+            Self::Enroll { home, setup } => {
+                let bindings = directory::enroll(&home, load(&setup)?)?;
                 println!("{}", serde_json::to_string(&bindings)?);
             }
             Self::Recognize {
@@ -201,7 +339,7 @@ impl Operation {
                 let lab = Network::open(&home)?;
                 let owner = lab.wallet("network")?;
                 let peer = load(&authority)?;
-                let records: Vec<Signed<Binding>> = load(&bindings)?;
+                let records: Vec<Signed<Recognition>> = load(&bindings)?;
                 for binding in records {
                     lab.directory()?.recognize(&owner, peer, binding)?;
                 }
@@ -210,12 +348,14 @@ impl Operation {
                 home,
                 authority,
                 subject,
+                collection,
             } => {
                 let lab = Network::open(&home)?;
                 lab.directory()?.withdraw(
                     &lab.wallet("network")?,
                     load::<Credential>(&authority)?.id,
                     load::<Credential>(&subject)?.id,
+                    collection.as_deref().map(load).transpose()?,
                 )?;
             }
             Self::Serve {
@@ -227,14 +367,13 @@ impl Operation {
                 let lab = Network::open(&home)?;
                 let result =
                     directory::advertise(&lab, &load(&home.join("wallet.json"))?, &endpoint)?;
-                ensure!(
-                    result.endpoint.as_ref() == Some(&endpoint),
-                    "service route differs"
-                );
+                ensure!(result.endpoint == endpoint, "service route differs");
                 println!("{}", serde_json::to_string(&result)?);
             }
             Self::Locate { network, subject } => {
-                let record = Network::open(&network)?.resolve(load::<Credential>(&subject)?.id)?;
+                let record = Network::open(&network)?
+                    .authority()?
+                    .locate(load::<Credential>(&subject)?.id)?;
                 println!("{}", serde_json::to_string(&record)?);
             }
             Self::Rotate {
@@ -248,7 +387,7 @@ impl Operation {
                     atomic_write(&next, &serde_json::to_vec(&candidate)?)?;
                 }
                 let result = directory::rotate(&Network::open(&network)?, &old, &load(&next)?)?;
-                println!("{}", serde_json::to_string(&result.credential)?);
+                println!("{}", serde_json::to_string(&result)?);
             }
             Self::Introduce {
                 network,

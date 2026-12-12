@@ -74,6 +74,7 @@ impl fmt::Display for Address {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Credential {
     pub id: Id,
     pub key: [u8; 32],

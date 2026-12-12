@@ -5,7 +5,6 @@ use trust_tests::{
     archive::{Archive, BLOCK, DeliveryGrant, Inventory, Parcel, Purpose, Share, pack, unpack},
     archive_client::ArchiveClient,
     crypto::{Address, Signed, Wallet},
-    identity::{IdentityData, Locator},
 };
 
 #[derive(Default)]
@@ -310,21 +309,7 @@ fn still_retained(w: &mut World) -> Result<()> {
 fn replicate(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let replica = Wallet::new()?;
-    let ids_admin = lab.wallet("ids")?;
-    IdentityData::at(&lab.providers, ids_admin.credential()).associate(
-        &ids_admin,
-        None,
-        replica.credential(),
-    )?;
-    lab.directory()?.assign(
-        &lab.wallet("network")?,
-        replica.id(),
-        None,
-        Locator {
-            ids: ids_admin.credential(),
-            access_point: "local".into(),
-        },
-    )?;
+    lab.register(&replica)?;
     for role in ["mira", "reader"] {
         lab.ncs()?.permit(
             &lab.wallet("ncs")?,

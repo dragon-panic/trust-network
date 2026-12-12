@@ -135,10 +135,11 @@ def decide(db, actor, request):
                 if row[1] and json.loads(row[0]) == grant:
                     record(db, "Revoked", grant)
             return None
-        require(op in ("ReadBlock", "ReadBlockMeasured"), "unknown archive operation")
+        require(op in ("ReadBlock", "ReadBlockMeasured", "AuditBlock"), "unknown archive operation")
         address = octets(payload["address"], 32)
-        row = db.execute("SELECT terms,spent FROM grants WHERE root=? AND reader=? AND purpose='Retrieval' AND active=1",
-                         (root, actor)).fetchone()
+        purpose = "Audit" if op == "AuditBlock" else "Retrieval"
+        row = db.execute("SELECT terms,spent FROM grants WHERE root=? AND reader=? AND purpose=? AND active=1",
+                         (root, actor, purpose)).fetchone()
         require(row is not None, "no delivery grant")
         grant, spent = json.loads(row[0]), row[1]
         require(int(time.time()) <= grant["through"], "delivery grant expired")

@@ -74,7 +74,7 @@ impl Catalog {
         let operator = operator(lab, name)?;
         let pin = lab.attachment.role(publisher)?;
         ensure!(
-            directory::resolve_credential(&lab.providers, &lab.directory()?, pin.id)? == pin,
+            lab.directory()?.credential(pin.id)? == pin,
             "publisher identity conflict"
         );
         edition.verify(pin)?;

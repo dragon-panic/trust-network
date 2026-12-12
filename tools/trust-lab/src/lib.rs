@@ -3,7 +3,7 @@ use anyhow::{Result, ensure};
 use archive::{Archive, BLOCK, MAX_FILE};
 use crypto::{Id, Signed, Wallet};
 use custody::Provider;
-use directory::Locator;
+use directory::{ChangeProof, KeyChange, Locator, Registration};
 use identity::{Descriptor, IdentityData};
 use payment::Payment;
 pub use runtime::Attachment;
@@ -11,8 +11,18 @@ use runtime::Network;
 use std::{collections::BTreeMap, fs, os::unix::fs::DirBuilderExt, path::Path};
 use store::atomic_write;
 
-const VILLAGE: &[&str] = &["network", "ids", "ncs", "mira", "calculator", "observer"];
+const VILLAGE: &[&str] = &[
+    "network",
+    "ids",
+    "ncs",
+    "mira",
+    "calculator",
+    "observer",
+    "player",
+    "society",
+];
 const APPLICATION: &[&str] = &[
+    "auditor",
     "jo",
     "reader",
     "archive",
@@ -89,6 +99,43 @@ impl Lab {
         }
         Self::open(path)
     }
+    pub fn register(&self, participant: &Wallet) -> Result<()> {
+        let network = self.wallet("network")?;
+        let proof = participant.sign(Registration {
+            network: network.id(),
+            recovery: network.credential(),
+        })?;
+        self.directory()?.register(
+            &network,
+            proof,
+            Locator {
+                ids: self.attachment.role("ids")?,
+                access_point: "local".into(),
+            },
+        )?;
+        Ok(())
+    }
+
+    pub fn rotate(&self, old: &Wallet, next: &Wallet) -> Result<()> {
+        let network = self.wallet("network")?;
+        let directory = self.directory()?;
+        let current = directory.answer(&network, &directory::Lookup::new(old.id(), None)?)?;
+        let change = KeyChange {
+            network: network.id(),
+            previous: old.credential(),
+            next: next.credential(),
+            expected_revision: current.body.credential_revision,
+        };
+        directory.change(
+            &network,
+            ChangeProof {
+                approval: old.sign(change.clone())?,
+                possession: next.sign(change)?,
+            },
+        )?;
+        Ok(())
+    }
+
     fn bootstrap(&self, application: bool) -> Result<()> {
         let admin = self.wallet("network")?;
         let ids_admin = self.wallet("ids")?;
@@ -101,9 +148,15 @@ impl Lab {
             access_point: "local".into(),
         };
         for (role, credential) in &self.attachment.roles {
-            ids.associate(&ids_admin, None, *credential)?;
-            directory.assign(&admin, credential.id, None, locator.clone())?;
             let owner = self.wallet(role)?;
+            directory.register(
+                &admin,
+                owner.sign(Registration {
+                    network: admin.id(),
+                    recovery: admin.credential(),
+                })?,
+                locator.clone(),
+            )?;
             let profile = match role.as_str() {
                 "catalog-a" | "catalog-b" => "kerux/catalog/1",
                 "runner" => "file-inspection/1",
@@ -111,10 +164,16 @@ impl Lab {
                 "calculator" => "addition/1",
                 other => other,
             };
-            ids.publish(owner.sign(Descriptor {
-                profile: profile.into(),
-                description: role.clone(),
-            })?)?;
+            ids.publish(
+                &ids_admin,
+                admin.credential(),
+                Descriptor {
+                    profile: profile.into(),
+                    description: role.clone(),
+                }
+                .submission(&owner, ids_admin.id(), 1, 0)?,
+                |q| directory.answer(&admin, q),
+            )?;
             for bootstrap in [admin.id(), ids_admin.id()] {
                 ncs.permit(&ncs_admin, credential.id, bootstrap, true)?;
             }
@@ -128,7 +187,13 @@ impl Lab {
             )
         };
         connect("mira", "calculator")?;
+        let owner = self.attachment.role("mira")?.id;
+        let watchlist = protocol::resources::Collection::named(owner, "media/watchlist/1");
+        directory.assign(&admin, owner, watchlist.collection, 0, locator.clone())?;
         if application {
+            let receipts = protocol::resources::Collection::named(owner, "cas/inventories/1");
+            directory.assign(&admin, owner, receipts.collection, 0, locator)?;
+            connect("auditor", "archive")?;
             for actor in ["mira", "jo", "reader", "observer"] {
                 for service in [
                     "runner",
@@ -176,23 +241,18 @@ pub fn enroll(lab: &Network, provider: &Signed<Provider>, callers: &[Id]) -> Res
     provider.verify(provider.issuer)?;
     let admin = lab.wallet("network")?;
     let ids_admin = lab.wallet("ids")?;
-    let ids = IdentityData::at(&lab.providers, ids_admin.credential());
     let dir = lab.directory()?;
     let locator = Locator {
         ids: ids_admin.credential(),
         access_point: "local".into(),
     };
-    if ids.credential(provider.issuer.id).ok() != Some(provider.issuer) {
-        ids.associate(&ids_admin, None, provider.issuer)?;
+    if dir.local_record(provider.issuer.id, None).is_err() {
+        dir.register_service(&admin, provider, locator)?;
     }
-    if dir
-        .local_record(provider.issuer.id)
-        .ok()
-        .map(|b| b.body.locator)
-        != Some(locator.clone())
-    {
-        dir.assign(&admin, provider.issuer.id, None, locator)?;
-    }
+    ensure!(
+        dir.credential(provider.issuer.id)? == provider.issuer,
+        "unrecognized provider key"
+    );
     let ncs = lab.ncs()?;
     let controller = lab.wallet("ncs")?;
     for actor in callers {

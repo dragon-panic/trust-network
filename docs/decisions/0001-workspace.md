@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-12.
 
+[ADR 0006](0006-pre-release-compatibility.md) supersedes the requirement to preserve formats, switches and test vectors across builds.
+
 A file reader needed to link a package containing all provider implementations and Kerux. A household renewing delivery imported a media module. The original lab also combined network access with the ability to create every participant's wallet. This made it difficult to tell whether an ostensibly independent client actually depended on the demonstration.
 
 ## Decisions

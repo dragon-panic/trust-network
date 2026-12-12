@@ -16,10 +16,10 @@ Feature: A useful network can govern its own relationships
     And the hill can still resolve it
 
   Scenario: Overlapping directory authority can produce a local conflict
-    Given two independent directories assign different IDS providers to one GUID
-    When one directory also recognizes the other's binding
-    Then resolution reports conflicting authorities in the importing network
-    And the other network keeps its own binding
+    Given two networks assign different providers to the calculator descriptor collection
+    When one network recognizes the other's collection assignment
+    Then the importing network refuses that collection lookup and still admits the calculator
+    And the other network keeps its own assignment
 
   Scenario: An application establishes its own network
     Given a village with a client and a calculator
@@ -28,13 +28,14 @@ Feature: A useful network can govern its own relationships
     And the village still decides its own circuit permissions
 
   Scenario: An identity can move between independently operated identity providers
-    Given a village with a client and a calculator
-    When the directory authorizes an IDS migration for the client
-    Then a fresh circuit recognizes the same client GUID through the new IDS
+    Given Mira keeps a production calendar beside her household calendar
+    When the network moves only the production calendar during an open session
+    Then its original event verifies at the replacement and the stale writer is refused
+    And her signing key and household calendar stay fixed
 
   Scenario: Credential rotation keeps relationships and historical signatures
     Given a village with a client and a calculator
-    When the IDS replaces the client's credential under its recovery rule
+    When the IRS replaces the client's credential under its recovery rule
     Then the replacement credential can open the existing relationship
     And the former credential cannot open a fresh circuit
     And the earlier signed descriptor verifies against the retained credential
@@ -72,5 +73,5 @@ Feature: A useful network can govern its own relationships
 
   Scenario: An application provider cannot appoint the authoritative IDS
     Given a village with a client and a calculator
-    When the calculator attempts to reassign the client's IDS
-    Then the directory refuses the change and preserves the original locator
+    When the calculator attempts to reassign the client's watchlist
+    Then the directory refuses the change and preserves the watchlist and descriptor assignments

@@ -1,90 +1,86 @@
-//! The identity data service associates credentials with a GUID and hosts signed descriptors.
-use anyhow::{Context, Result, ensure};
-use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, path::Path};
-use {
-    crypto::{Credential, Id, Signed, Wallet},
-    store::{Aggregate, Stream},
-};
+//! Public descriptors share the conditional record store with private collections.
+pub mod collections;
 
+use anyhow::{Context, Result, ensure};
+use collections::Collections;
+use crypto::{Credential, Id, Signed, Statement, Wallet};
 pub use protocol::Descriptor;
-#[derive(Serialize, Deserialize)]
-pub enum IdentityEvent {
-    CredentialAssociated(Credential),
-    DescriptorPublished(Signed<Descriptor>),
+use protocol::{
+    resolution::{Lookup, Resolution},
+    resources::{Request, Stored, Submission},
+};
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Debug)]
+pub struct Publication {
+    pub stored: Stored,
+    pub descriptor: Signed<Descriptor>,
 }
-#[derive(Default)]
-struct IdentityState {
-    current: BTreeMap<Id, Credential>,
-    descriptors: BTreeMap<Id, Signed<Descriptor>>,
-}
-impl Aggregate for IdentityState {
-    type Event = IdentityEvent;
-    fn apply(&mut self, event: &IdentityEvent) {
-        match event {
-            IdentityEvent::CredentialAssociated(credential) => {
-                self.current.insert(credential.id, *credential);
-            }
-            IdentityEvent::DescriptorPublished(claim) => {
-                self.descriptors.insert(claim.issuer.id, claim.clone());
-            }
-        }
+
+impl Publication {
+    pub fn verify(&self, network: Credential, provider: Credential, subject: Id) -> Result<()> {
+        let profile = &self.descriptor.body.profile;
+        self.stored.verify(
+            network,
+            provider,
+            Descriptor::item(subject, profile),
+            Descriptor::SCHEMA,
+        )?;
+        let descriptor = Descriptor::open(
+            &self.stored.record,
+            self.stored.resolution.body.credential,
+            profile,
+        )?;
+        ensure!(descriptor == self.descriptor, "unrelated descriptor");
+        Ok(())
     }
 }
+
 pub struct IdentityData {
+    root: PathBuf,
     pub authority: Credential,
-    stream: Stream<IdentityState>,
 }
+
 impl IdentityData {
     pub fn at(root: &Path, authority: Credential) -> Self {
         Self {
+            root: root.into(),
             authority,
-            stream: Stream::new(root.join(authority.id.to_string()).join("ids")),
         }
     }
-    /// This provider's recovery rule requires its administrator and the
-    /// expected current association. Other IDS operators may choose differently.
-    pub fn associate(
+
+    pub fn publish(
         &self,
-        admin: &Wallet,
-        previous: Option<Credential>,
-        next: Credential,
+        provider: &Wallet,
+        network: Credential,
+        submission: Submission,
+        resolve: impl FnOnce(&Lookup) -> Result<Signed<Resolution>>,
     ) -> Result<()> {
         ensure!(
-            admin.credential() == self.authority,
-            "IDS authority required"
+            provider.credential() == self.authority,
+            "wrong IDS authority"
         );
-        self.stream.decide(|state, _| {
-            ensure!(
-                state.current.get(&next.id).copied() == previous,
-                "credential association conflict"
-            );
-            Ok((Some(IdentityEvent::CredentialAssociated(next)), ()))
-        })
+        let subject = submission.record.issuer;
+        ensure!(
+            submission.record.body.item.collection.collection == subject.id,
+            "expected public collection"
+        );
+        Collections::new(&self.root, provider, network).handle(
+            subject,
+            Request::Submit(Box::new(submission)),
+            resolve,
+        )?;
+        Ok(())
     }
-    pub fn credential(&self, id: Id) -> Result<Credential> {
-        self.stream
-            .state()?
-            .current
-            .get(&id)
-            .copied()
-            .context("unrecognized credential")
+
+    pub fn find(&self, id: Id, profile: &str) -> Result<Option<Stored>> {
+        collections::public_record(&self.root, self.authority, Descriptor::item(id, profile))
     }
-    pub fn publish(&self, claim: Signed<Descriptor>) -> Result<()> {
-        self.stream.decide(|state, _| {
-            let credential = state
-                .current
-                .get(&claim.issuer.id)
-                .context("unknown descriptor issuer")?;
-            claim.verify(*credential)?;
-            Ok((Some(IdentityEvent::DescriptorPublished(claim)), ()))
-        })
-    }
-    pub fn descriptor(&self, id: Id) -> Result<Signed<Descriptor>> {
-        self.stream
-            .state()?
-            .descriptors
-            .remove(&id)
-            .context("no service descriptor")
+
+    pub fn publication(&self, id: Id, profile: &str) -> Result<Publication> {
+        let stored = self.find(id, profile)?.context("no service descriptor")?;
+        let descriptor =
+            Descriptor::open(&stored.record, stored.resolution.body.credential, profile)?;
+        Ok(Publication { stored, descriptor })
     }
 }

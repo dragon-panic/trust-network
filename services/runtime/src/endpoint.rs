@@ -34,7 +34,7 @@ pub fn serve<I: DeserializeOwned, O: Serialize>(
 pub fn serve_endpoint<I: DeserializeOwned, O: Serialize>(
     lab: &Network,
     mut input: impl Read,
-    mut output: impl Write,
+    output: impl Write,
     select: impl FnOnce(Credential) -> Result<(String, Wallet)>,
     mut handle: impl FnMut(&str, &Wallet, &Caller, I) -> Result<O>,
 ) -> Result<()> {
@@ -46,12 +46,22 @@ pub fn serve_endpoint<I: DeserializeOwned, O: Serialize>(
             let authority = access.authority(request.body.network)?;
             Circuit::accept_remote(authority, &service, &request)?
         } else {
-            lab.ncs()?
-                .accept(&lab.providers, &lab.directory()?, &service, &request)?
+            lab.ncs()?.accept(&lab.directory()?, &service, &request)?
         };
-        Ok((name, service, circuit, welcome))
+        Ok(((name, service), circuit, welcome))
     })();
-    let hello = open.as_ref().map(|(_, _, _, w)| w).map_err(|e| {
+    serve_session(input, output, open, |(role, service), caller, request| {
+        handle(role, service, caller, request)
+    })
+}
+
+pub(super) fn serve_session<S, I: DeserializeOwned, O: Serialize>(
+    mut input: impl Read,
+    mut output: impl Write,
+    session: Result<(S, Circuit, Signed<circuit::Welcome>)>,
+    mut handle: impl FnMut(&S, &Caller, I) -> Result<O>,
+) -> Result<()> {
+    let hello = session.as_ref().map(|(_, _, w)| w).map_err(|e| {
         if e.is::<std::io::Error>() {
             "service unavailable".to_owned()
         } else {
@@ -59,13 +69,46 @@ pub fn serve_endpoint<I: DeserializeOwned, O: Serialize>(
         }
     });
     send(&mut output, &serde_json::to_vec(&hello)?)?;
-    let (role, service, mut circuit, _) = open?;
+    let (service, mut circuit, _) = session?;
     while let Some(frame) = packet(&mut input)? {
         let reply = circuit.dispatch(&frame, |caller, request| {
-            Ok(handle(&role, &service, caller, request).map_err(|e| format!("{e:#}")))
+            Ok(handle(&service, caller, request).map_err(|e| format!("{e:#}")))
         })?;
         send(&mut output, &reply)?;
     }
     circuit.close();
     Ok(())
+}
+
+/// Resolve the requested collection again on every call, including on an open circuit.
+pub fn resources(
+    lab: &Network,
+    provider: &Wallet,
+    caller: &Caller,
+    request: protocol::resources::Request,
+) -> Result<protocol::resources::Reply> {
+    let actor = caller.for_service(provider.credential(), request.pattern())?;
+    let network = lab.attachment.role("network")?;
+    identity::collections::Collections::new(&lab.providers, provider, network).handle(
+        actor,
+        request,
+        |lookup| {
+            if lab.access.is_some() {
+                lab.authority()?.private_lookup(provider, lookup)
+            } else {
+                lab.directory()?
+                    .answer_for(&lab.wallet("network")?, provider.credential(), lookup)
+            }
+        },
+    )
+}
+
+pub fn serve_resources(lab: &Network, input: impl Read, output: impl Write) -> Result<()> {
+    serve(
+        lab,
+        input,
+        output,
+        &["ids"],
+        |_, provider, caller, request| resources(lab, provider, caller, request),
+    )
 }

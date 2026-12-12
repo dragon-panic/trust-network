@@ -175,17 +175,7 @@ fn replace(w: &mut World) -> Result<()> {
     earn(w)?;
     let lab = w.lab()?;
     let next = Wallet::new()?;
-    let ids = lab.wallet("ids")?;
-    trust_tests::identity::IdentityData::at(&lab.providers, ids.credential()).associate(
-        &ids,
-        None,
-        next.credential(),
-    )?;
-    let locator = lab
-        .directory()?
-        .resolve(lab.attachment.role("payment")?.id)?;
-    lab.directory()?
-        .assign(&lab.wallet("network")?, next.id(), None, locator)?;
+    lab.register(&next)?;
     let clearer = lab.wallet("clearer")?;
     lab.ncs()?
         .permit(&lab.wallet("ncs")?, clearer.id(), next.id(), true)?;

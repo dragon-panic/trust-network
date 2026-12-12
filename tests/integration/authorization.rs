@@ -2,7 +2,8 @@
 use trust_network::{
     Address, Descriptor, Id, Result, Signed, Statement, Wallet,
     authorization::{
-        Grant, Operation, Permission, Resource, Revoke, Rights, Role, Scope, ServiceProfile,
+        Grant, KeyRule, Operation, Permission, Resource, ResourceDefinition, Revoke, Rights, Role,
+        Scope, ServiceProfile,
     },
     profiles,
 };
@@ -73,14 +74,38 @@ fn independent_profile_can_define_an_exact_reference_scope() -> Result<()> {
     let permission = Permission::Query("ViewProof".into());
     let profile = provider.sign(ServiceProfile {
         name: "printer/proofs/1".into(),
+        resources: vec![ResourceDefinition {
+            resource: Resource::Reference("Proof".into()),
+            key: KeyRule::Sha256Raw {
+                input_schema: "printer/proof-bytes/1".into(),
+            },
+        }],
         operations: vec![Operation {
             permission: permission.clone(),
             resource: Resource::Reference("Proof".into()),
             event_schema: None,
+            requires: vec![],
+            optional: vec![],
+            produces: vec!["printer/proof-bytes/1".into()],
         }],
     })?;
     profile.verify(provider.credential())?;
-    let scope = Scope::Reference("Proof".into(), Address::of(b"first proof"));
+    profile.body.validate()?;
+    let scope = profile.body.resources[0].raw_scope(b"first proof")?;
+    assert_eq!(
+        scope,
+        Scope::Reference("Proof".into(), Address::of(b"first proof"))
+    );
+    let mut altered = profile.clone();
+    altered.body.resources[0].key = KeyRule::Address;
+    assert!(altered.verify(provider.credential()).is_err());
+    altered.body.resources.clear();
+    assert!(altered.body.validate().is_err());
+    let mut invalid = profile.body.clone();
+    invalid.operations[0]
+        .optional
+        .push("printer/unversioned".into());
+    assert!(invalid.validate().is_err());
     let grant = owner.sign(Grant {
         issuance: Id::new()?,
         subject: Id::new()?,
@@ -96,6 +121,7 @@ fn independent_profile_can_define_an_exact_reference_scope() -> Result<()> {
             .verify_grant(&grant, owner.credential(), provider.id(), target)
     };
     check(&scope)?;
+    assert!(check(&profile.body.resources[0].raw_scope(br#""first proof""#)?).is_err());
     assert!(check(&Scope::Reference("Proof".into(), Address::of(b"revision"))).is_err());
     assert!(check(&Scope::Service).is_err());
     Ok(())

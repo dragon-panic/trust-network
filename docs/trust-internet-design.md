@@ -42,12 +42,14 @@ Authority operates through two institutional services:
 
 | Authority | Responsibility |
 | --- | --- |
-| Identity Resolution Service (IRS) | Determines which IDS is authoritative for an identity within a network. |
-| Identity Data Service (IDS) | Maintains authoritative identity records and establishes the mechanisms for credential association, rotation, recovery and continuity. |
+| Identity Resolution Service (IRS) | Recognizes the signing key, administers rotation and recovery, and assigns each collection to a storage provider. |
+| Identity Data Service (IDS) | Hosts signed records and retains evidence of the key and assignment it checked when it accepted a publication. |
 
-The network directory ultimately controls IDS reassignment within its network. The network publishes its registration, reassignment and dispute-resolution rules and assurances out of band, providing a basis on which actors can decide whether to attach and accept its terms. The IDS provider establishes and administers its own credential and recovery mechanisms under the applicable arrangements.
+The network publishes its registration, recovery, reassignment and dispute-resolution rules out of band. The [reference directory](services/directory.md) asks both the previous and replacement keys to sign a routine change. For a lost key it accepts approval from the recovery signer agreed at enrollment, together with proof of control of the new key. A change affects every collection in that network. It leaves the assignments alone.
 
-An IDS need not possess an identity's private keys. Nevertheless, participants trust it to supply correct credential associations and authoritative records. The directory is trusted to identify the correct IDS. Cryptography authenticates interactions based on those associations; it does not independently establish which institution ought to have authority.
+When Mira [moves one collection](services/identity.md#move-a-collection-and-reopen-it), the old host freezes it, the replacement verifies the signed history and the network checks both attestations before changing the assignment. Her signing credential stays the same. A backup without a final cutoff leaves writes suspended because a later edit or removal could be missing. A storage outage can leave records inaccessible while key lookup and rotation continue. A directory outage stops fresh authentication. Each verifier relies on the selected network's recognition decision. A storage provider can supply historical evidence of acceptance but cannot decide which key the network recognizes today.
+
+For [private collections](services/directory.md#route-two-private-calendars), even the association with a host can be sensitive. The reference client chooses a destination locally and requests one assignment over an encrypted circuit. The [combined view](services/identity.md#choose-a-destination-and-combine-results) retains separate cursors and reports unavailable sources. A grant to discover the provider confers no access to the records.
 
 Networks and IDS providers can compete on reputation, collateral, insurance, independent audits, transparency logs, replication, recovery procedures and other assurances. A logically authoritative system of record may be operated by multiple parties or implemented across many machines. Authenticated third-party claims remain attributable to their original issuers; neither hosting nor authenticating an assertion makes its substantive content true.
 
@@ -59,7 +61,7 @@ An IDS or network directory may employ cryptographic inception records, Bitcoin-
 
 GUIDs are intended to be globally unique, but their authority and discoverability are network-scoped. An actor or service may maintain several identities, or seek recognition of the same GUID in multiple networks. Resolution therefore occurs in the context of a network or a recognized federation.
 
-A GUID can be deliberately reproduced elsewhere. Two networks may recognize incompatible claims to the same GUID, and absent a mutually recognized rule, no mathematical property of the GUID establishes which network's recognition is legitimate. Signed records and historical evidence can inform the dispute; institutional conflict-resolution mechanisms and relying parties' trust policies determine its outcome.
+Conflicting recognized keys block fresh authentication of the subject. Conflicting collection assignments stop lookup of the disputed collection alone. A GUID can be deliberately reproduced elsewhere. Two networks may recognize incompatible claims to the same GUID, and absent a mutually recognized rule, no mathematical property of the GUID establishes which network's recognition is legitimate. Signed records and historical evidence can inform the dispute; institutional conflict-resolution mechanisms and relying parties' trust policies determine its outcome.
 
 Identity conflicts need not be prevented or resolved universally. They become economically relevant when previously independent relationships intersect, creating incompatible claims that affect cooperation. Resolution occurs among affected participants and the institutions whose authority they recognize. The costs of investigation and reconciliation can be incurred where the value of the affected relationships justifies them.
 
@@ -126,13 +128,13 @@ To make its trust domain operational, a network supplies or arranges access to t
 
 | Profile | Responsibility |
 | --- | --- |
-| IRS — Identity Resolution Service | Maintain network-scoped directory records mapping known identity GUIDs to their authoritative IDS and authorized access points. |
-| IDS — Identity Data Service | Provide authoritative identity claims, credential associations and identity-specific recovery and continuity mechanisms. |
+| IRS — Identity Resolution Service | Resolve signing credentials and individual collection assignments, with independent revisions. |
+| IDS — Identity Data Service | Host signed identity records, verify publications against fresh directory evidence and retain acceptance history. |
 | NCS — Network Circuit Service | Facilitate the authorization, establishment, coordination and management of circuits. |
 
-These are interfaces, not required server processes. A single executable may implement all three; a network may instead procure them from independent providers. The IDS can be external to the network operator. Multiple access points or replicas may expose one logically authoritative IDS for an identity.
+These are interfaces, not required server processes. A single executable may implement all three; a network may instead procure them from independent providers. The IDS can be external to the network operator. Multiple access points or replicas may expose one logically authoritative IDS for a collection.
 
-An IRS record is analogous to an MX-style locator: it identifies where the authoritative identity information can be obtained. Resolution of a known identity is distinct from searching for services by their attributes, which can be offered by competitive discovery services. Actor, service and network descriptors are claims available through their respective IDS providers. Federation extends resolution according to the participating networks' agreements.
+A credential lookup reveals only the recognized key and its revision for a subject. An authorized collection lookup also includes the selected provider and assignment revision from the same snapshot. Resolution of a known identity is distinct from searching for services by their attributes, which can be offered by competitive discovery services. Actor, service and network descriptors are claims available through their respective IDS providers. Federation extends resolution according to the participating networks' agreements.
 
 Applications choose any additional services they need. For example, a file-sharing client can use the [Archive service](services/archive.md) to retrieve encrypted blocks from different hosts. Its profile defines when a read consumes the caller’s allowance. That rule applies only to participants who adopt the profile.
 
@@ -184,7 +186,7 @@ A network can facilitate discovery, introductions, authorization, negotiation, r
 
 ### Cryptography and security
 
-Identity credentials are obtained and evaluated through the applicable IRS and IDS trust relationships. Messages are cryptographically authenticated and encrypted for their authorized participants. Participants may establish shared session keys for efficient subsequent communication using authenticated encryption. Delegated participants act under explicitly granted authority.
+The selected IRS supplies the current credential. The IDS checks the recognized signer before accepting a publication. Messages are cryptographically authenticated and encrypted for their authorized participants. Participants may establish shared session keys for efficient subsequent communication using authenticated encryption. Delegated participants act under explicitly granted authority.
 
 Circuit message authentication and portable claim authentication serve different purposes. Session authentication can establish that a message originated with an authorized session participant and has not been altered; portable claims require authentication that remains verifiable independently of the session through which they were received.
 
@@ -198,7 +200,7 @@ A minimal interoperable implementation needs common semantics and representation
 
 The protocol does not require a global ledger, global directory, universal addressing system, monetary system, governance model, particular transport, database, replication algorithm or fixed cryptographic algorithm.
 
-The institutional choices above are established design decisions. Remaining work concerns interoperable semantics: claim schemas and references; credential freshness and revocation; historical credential verification; directory registration and reassignment records; federation and identity conflicts; circuit establishment, negotiation, correlation and reestablishment; service descriptors and discovery; and the consistency guarantees exposed by authoritative IDS providers. The protocol should describe the relevant observable behavior and assurance mechanisms while leaving providers free to choose their implementations.
+The [reference contracts](protocols/authorization.md) specify signed references, lookup freshness, acceptance history and handoff evidence. The [directory guide](services/directory.md) describes how this network handles enrollment, conflicts and recovery. Independent networks still have to agree on which evidence they accept from each other and how to resolve a disputed history.
 
 ## 3. Distributed applications and architectural fitness tests
 

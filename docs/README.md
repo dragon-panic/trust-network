@@ -8,10 +8,10 @@
 | --- | --- | --- |
 | [`protocols/`](protocols/) | What must independent participants agree on to interoperate? | [Service profiles](protocols/service-profiles.md) and [authorization](protocols/authorization.md) |
 | [`architecture/`](architecture/) | How do the parts fit together? | [Follow a file inspection](architecture/service-composition.md) or [explore the Rust workspace](architecture/workspace.md) |
-| [`services/`](services/) | What does a particular service provide and guarantee? | [Archive](services/archive.md) |
+| [`services/`](services/) | What does a particular service provide and guarantee? | [Directory](services/directory.md), [identity data](services/identity.md) and [Archive](services/archive.md) |
 | [`applications/`](applications/) | How does someone use these services to accomplish something? | [Build a screening room client](applications/first-application.md) or [stream a film with Kerux](applications/kerux-streaming.md) |
-| [`decisions/`](decisions/) | Why did we choose this architecture? | [Workspace boundaries](decisions/0001-workspace.md), [DDD and CQRS](decisions/0002-ddd-cqrs-event-sourcing.md) and [authorization intent](decisions/0003-authorization-intent.md) |
-| [`experiments/`](experiments/) | What have we tested, and what did we learn? | [A screening after the organizer leaves](experiments/kerux-exit.md) and [pricing experiments](experiments/kerux-experiments.md) |
+| [`decisions/`](decisions/) | Why did we choose this architecture? | [Workspace boundaries](decisions/0001-workspace.md), [DDD and CQRS](decisions/0002-ddd-cqrs-event-sourcing.md), [authorization intent](decisions/0003-authorization-intent.md), [typed resources and extensions](decisions/0004-profile-resources.md), [key recognition and collection assignments in the IRS](decisions/0005-collection-resolution.md) and [pre-release compatibility](decisions/0006-pre-release-compatibility.md). |
+| [`experiments/`](experiments/) | What have we tested, and what did we learn? | [Moving a watchlist](experiments/identity-resources.md), [a screening after the organizer leaves](experiments/kerux-exit.md) and [pricing experiments](experiments/kerux-experiments.md) |
 
 The [experiment guide](../experiments/README.md) explains how to reproduce the trials. See [Milestones](../MILESTONES.md) for acceptance criteria and results.
 
@@ -22,3 +22,9 @@ Choose the directory by the question the reader brings. For example, the protoco
 Name each service guide `docs/services/<name>.md` after its implementation in `services/<name>/`. For example, [`archive.md`](services/archive.md) covers [`services/archive/`](../services/archive/). Link to the guide from the service README.
 
 Keep current rules in the guide where readers need them. Record the reasons for lasting design choices in [architecture decisions](decisions/). Keep history and migration instructions in dedicated documents such as the [migration inventory](architecture/migration.md).
+
+### Working plans
+
+Keep a short task list with the work itself. When a plan needs to survive a handoff or span several changes, keep it in `plans/` at the repository root. Put the sequence of work, draft scenarios and completion criteria there. Keep `docs/architecture/` focused on how the running system fits together.
+
+As each part ships, update its guide and add runnable scenarios under [`features/`](../features/). Keep lasting decisions in [ADRs](decisions/) and verified results in [experiments](experiments/) or [milestones](../MILESTONES.md). Retire the plan when the work ends. Readers should be able to use the system without it.

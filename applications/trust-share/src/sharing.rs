@@ -320,6 +320,13 @@ pub fn serve(lab: &Network, input: impl Read, output: impl Write) -> Result<()> 
     serve_with_telemetry(lab, input, output, false)
 }
 
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Incoming {
+    Transfer(Box<Request>),
+    Resources(Box<protocol::resources::Request>),
+}
+
 pub fn serve_with_telemetry(
     lab: &Network,
     input: impl Read,
@@ -330,8 +337,23 @@ pub fn serve_with_telemetry(
         lab,
         input,
         output,
-        &["archive", "archive-b", "runner", "clearer", "collection"],
+        &[
+            "archive",
+            "archive-b",
+            "runner",
+            "clearer",
+            "collection",
+            "ids",
+        ],
         |role, service, caller, request| {
+            let request = match request {
+                Incoming::Resources(message) if role == "ids" => {
+                    let reply = runtime::endpoint::resources(lab, service, caller, *message)?;
+                    return Ok(serde_json::to_value(reply)?);
+                }
+                Incoming::Transfer(request) => *request,
+                _ => bail!("operation outside selected service"),
+            };
             let time = now()?;
             let result: Value = match (role, request) {
                 ("archive" | "archive-b", Request::StreamBalance { root, terms }) => {
@@ -378,11 +400,7 @@ pub fn serve_with_telemetry(
                     )?)?
                 }
                 ("collection", Request::StreamShare { root, grant }) => {
-                    let publisher = directory::resolve_credential(
-                        &lab.providers,
-                        &lab.directory()?,
-                        grant.issuer.id,
-                    )?;
+                    let publisher = lab.directory()?.credential(grant.issuer.id)?;
                     serde_json::to_value(
                         screening::access::KeyDesk::at(
                             &lab.providers,
@@ -403,6 +421,13 @@ pub fn serve_with_telemetry(
                 ("runner", Request::Collect(order)) => serde_json::to_value(
                     Function::at(&lab.providers, service).collect(caller, order, time)?,
                 )?,
+                ("archive" | "archive-b", Request::AuditBlock { root, address }) => {
+                    serde_json::to_value(
+                        Archive::at(&lab.providers, service)
+                            .dispatch(caller, root, address, Purpose::Audit, now)?
+                            .block,
+                    )?
+                }
                 ("archive" | "archive-b", Request::ReadBlock { root, address }) => {
                     serde_json::to_value(
                         Archive::at(&lab.providers, service)

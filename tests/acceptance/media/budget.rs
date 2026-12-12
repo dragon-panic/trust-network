@@ -122,13 +122,8 @@ fn rotate(w: &mut World) -> Result<()> {
         allow_posting: false,
     })?;
     fs::write(w.temp.0.join("ruling"), serde_json::to_vec(&ruling)?)?;
-    let ids = lab.wallet("ids")?;
     let replacement = Wallet::for_id(viewer.id())?;
-    trust_tests::identity::IdentityData::at(&lab.providers, ids.credential()).associate(
-        &ids,
-        Some(viewer.credential()),
-        replacement.credential(),
-    )?;
+    lab.rotate(&viewer, &replacement)?;
     fs::write(w.temp.0.join("new-jo"), serde_json::to_vec(&replacement)?)?;
     authorize(lab, &replacement, 1024)?;
     assert!(authorize(lab, &replacement, 2048).is_err());

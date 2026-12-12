@@ -1,10 +1,13 @@
 use super::World;
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 use cucumber::{given, then, when};
 use trust_tests::{
     circuit::{Ncs, Pattern},
-    crypto::{Credential, Id, Signed, Wallet},
-    identity::{Binding, Descriptor, Directory, IdentityData, Locator},
+    crypto::{Id, Signed, Wallet},
+    identity::{
+        ChangeProof, Directory, IdentityData, KeyChange, Locator, Publication, Recognition,
+        Registration,
+    },
 };
 
 #[derive(Default)]
@@ -12,10 +15,9 @@ pub(super) struct Case {
     answer: Option<i64>,
     hill: Option<Wallet>,
     coast: Option<Wallet>,
-    foreign: Option<Signed<Binding>>,
+    foreign: Option<Signed<Recognition>>,
     rotated: Option<Wallet>,
-    prior: Option<(Credential, Signed<Descriptor>)>,
-    migrated: Option<Credential>,
+    prior: Option<Publication>,
     denial: Option<String>,
     old_session: Option<Id>,
     new_session: Option<Id>,
@@ -44,7 +46,7 @@ fn hill(w: &mut World) -> Result<()> {
     let hill = Wallet::new()?;
     let record = lab
         .directory()?
-        .local_record(lab.attachment.role("calculator")?.id)?;
+        .local_record(lab.attachment.role("calculator")?.id, None)?;
     Directory::attach(&lab.providers, hill.credential()).recognize(
         &hill,
         lab.attachment.role("network")?,
@@ -84,7 +86,7 @@ fn unknown_on_coast(w: &mut World) -> Result<()> {
     );
     assert!(
         Directory::attach(&lab.providers, w.net.coast.as_ref().unwrap().credential())
-            .resolve(lab.attachment.role("calculator")?.id)
+            .credential(lab.attachment.role("calculator")?.id)
             .is_err()
     );
     Ok(())
@@ -92,37 +94,36 @@ fn unknown_on_coast(w: &mut World) -> Result<()> {
 #[then("the hill can still resolve it")]
 fn resolved_on_hill(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
-    let loc = Directory::attach(&lab.providers, w.net.hill.as_ref().unwrap().credential())
-        .resolve(lab.attachment.role("calculator")?.id)?;
-    assert_eq!(loc.ids, lab.attachment.role("ids")?);
+    let credential = Directory::attach(&lab.providers, w.net.hill.as_ref().unwrap().credential())
+        .credential(lab.attachment.role("calculator")?.id)?;
+    assert_eq!(credential, lab.attachment.role("calculator")?);
     Ok(())
 }
 
-#[given("two independent directories assign different IDS providers to one GUID")]
-fn two_bindings(w: &mut World) -> Result<()> {
+#[given("two networks assign different providers to the calculator descriptor collection")]
+fn two_assignments(w: &mut World) -> Result<()> {
     w.init(false)?;
     let lab = w.lab()?;
     let hill = Wallet::new()?;
-    let ids = Wallet::new()?;
     let d = Directory::attach(&lab.providers, hill.credential());
-    let record = d.assign(
+    let calculator = lab.wallet("calculator")?;
+    let registration = calculator.sign(Registration {
+        network: hill.id(),
+        recovery: hill.credential(),
+    })?;
+    d.register(
         &hill,
-        lab.attachment.role("calculator")?.id,
-        None,
+        registration,
         Locator {
-            ids: ids.credential(),
+            ids: Wallet::new()?.credential(),
             access_point: "local".into(),
         },
     )?;
-    ensure!(
-        record.body.locator != lab.directory()?.resolve(record.body.subject)?,
-        "fixture must conflict"
-    );
+    w.net.foreign = Some(d.local_record(calculator.id(), Some(calculator.id()))?);
     w.net.hill = Some(hill);
-    w.net.foreign = Some(record);
     Ok(())
 }
-#[when("one directory also recognizes the other's binding")]
+#[when("one network recognizes the other's collection assignment")]
 fn intersect(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     lab.directory()?.recognize(
@@ -131,29 +132,34 @@ fn intersect(w: &mut World) -> Result<()> {
         w.net.foreign.clone().unwrap(),
     )
 }
-#[then("resolution reports conflicting authorities in the importing network")]
+#[then("the importing network refuses that collection lookup and still admits the calculator")]
 fn conflict(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
+    let id = lab.attachment.role("calculator")?.id;
     assert!(
         lab.directory()?
-            .resolve(lab.attachment.role("calculator")?.id)
+            .placement(id, id)
             .unwrap_err()
             .to_string()
             .contains("conflicting")
     );
+    assert_eq!(lab.add(&lab.wallet("mira")?, 19, 23)?, 42);
     Ok(())
 }
-#[then("the other network keeps its own binding")]
+#[then("the other network keeps its own assignment")]
 fn independent(w: &mut World) -> Result<()> {
-    let r = &w.net.foreign.as_ref().unwrap().body;
-    assert_eq!(
-        Directory::attach(
-            &w.lab()?.providers,
-            w.net.hill.as_ref().unwrap().credential()
-        )
-        .resolve(r.subject)?,
-        r.locator
+    let Recognition::Placement {
+        subject,
+        assignment,
+    } = &w.net.foreign.as_ref().unwrap().body
+    else {
+        unreachable!()
+    };
+    let d = Directory::attach(
+        &w.lab()?.providers,
+        w.net.hill.as_ref().unwrap().credential(),
     );
+    assert_eq!(d.placement(*subject, *subject)?, *assignment);
     Ok(())
 }
 
@@ -165,7 +171,7 @@ fn emerge(w: &mut World) -> Result<()> {
     for name in ["mira", "calculator"] {
         let r = lab
             .directory()?
-            .local_record(lab.attachment.role(name)?.id)?;
+            .local_record(lab.attachment.role(name)?.id, None)?;
         d.recognize(&hill, lab.attachment.role("network")?, r)?;
     }
     Ncs::at(&lab.providers, hill.credential()).permit(
@@ -184,7 +190,6 @@ fn hill_add(w: &mut World) -> Result<()> {
     let (client, server) = (lab.wallet("mira")?, lab.wallet("calculator")?);
     let ncs = Ncs::at(&lab.providers, hill.credential());
     let mut c = ncs.establish(
-        &lab.providers,
         &Directory::attach(&lab.providers, hill.credential()),
         &client,
         &server,
@@ -206,7 +211,6 @@ fn local_governance(w: &mut World) -> Result<()> {
     ncs.permit(hill, client.id(), server.id(), false)?;
     assert!(
         ncs.establish(
-            &lab.providers,
             &Directory::attach(&lab.providers, hill.credential()),
             &client,
             &server
@@ -217,57 +221,26 @@ fn local_governance(w: &mut World) -> Result<()> {
     Ok(())
 }
 
-#[when("the directory authorizes an IDS migration for the client")]
-fn migrate(w: &mut World) -> Result<()> {
+#[when("the IRS replaces the client's credential under its recovery rule")]
+fn recover(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
-    let client = lab.wallet("mira")?;
-    let old = lab.directory()?.resolve(client.id())?;
-    let next = Wallet::new()?;
-    IdentityData::at(&lab.providers, next.credential()).associate(
-        &next,
-        None,
-        client.credential(),
-    )?;
-    lab.directory()?.assign(
-        &lab.wallet("network")?,
-        client.id(),
-        Some(&old),
-        Locator {
-            ids: next.credential(),
-            access_point: "local".into(),
-        },
-    )?;
-    let retired = Wallet::for_id(client.id())?;
-    IdentityData::at(&lab.providers, old.ids).associate(
-        &lab.wallet("ids")?,
-        Some(client.credential()),
-        retired.credential(),
-    )?;
-    w.net.migrated = Some(next.credential());
-    Ok(())
-}
-#[then("a fresh circuit recognizes the same client GUID through the new IDS")]
-fn migrated(w: &mut World) -> Result<()> {
-    let lab = w.lab()?;
-    let client = lab.wallet("mira")?;
-    assert_eq!(
-        Some(lab.directory()?.resolve(client.id())?.ids),
-        w.net.migrated
-    );
-    assert_eq!(lab.add(&client, 19, 23)?, 42);
-    Ok(())
-}
-
-#[when("the IDS replaces the client's credential under its recovery rule")]
-fn rotate(w: &mut World) -> Result<()> {
-    let lab = w.lab()?;
-    let old = lab.wallet("mira")?;
-    let ids_admin = lab.wallet("ids")?;
-    let ids = IdentityData::at(&lab.providers, ids_admin.credential());
-    let claim = ids.descriptor(old.id())?;
-    let new = Wallet::for_id(old.id())?;
-    ids.associate(&ids_admin, Some(old.credential()), new.credential())?;
-    w.net.prior = Some((old.credential(), claim));
+    let admin = lab.wallet("network")?;
+    let old = lab.attachment.role("mira")?;
+    let new = Wallet::for_id(old.id)?;
+    let claim = IdentityData::at(&lab.providers, lab.attachment.role("ids")?)
+        .publication(old.id, "mira")?;
+    let change = KeyChange {
+        network: admin.id(),
+        previous: old,
+        next: new.credential(),
+        expected_revision: 1,
+    };
+    let proof = ChangeProof {
+        approval: admin.sign(change.clone())?,
+        possession: new.sign(change)?,
+    };
+    lab.directory()?.change(&admin, proof)?;
+    w.net.prior = Some(claim);
     w.net.rotated = Some(new);
     Ok(())
 }
@@ -283,8 +256,12 @@ fn stale(w: &mut World) -> Result<()> {
 }
 #[then("the earlier signed descriptor verifies against the retained credential")]
 fn historical(w: &mut World) -> Result<()> {
-    let (key, claim) = w.net.prior.as_ref().unwrap();
-    claim.verify(*key)
+    let lab = w.lab()?;
+    w.net.prior.as_ref().unwrap().verify(
+        lab.attachment.role("network")?,
+        lab.attachment.role("ids")?,
+        lab.attachment.role("mira")?.id,
+    )
 }
 
 #[given("a registered observer with no circuit permission")]
@@ -431,12 +408,9 @@ fn unknown_profile(w: &mut World) -> Result<()> {
     )?;
     let mut request = opening.request.body;
     request.profile = "unknown/1".to_string();
-    let outcome = lab.ncs()?.accept(
-        &lab.providers,
-        &lab.directory()?,
-        &service,
-        &actor.sign(request)?,
-    );
+    let outcome = lab
+        .ncs()?
+        .accept(&lab.directory()?, &service, &actor.sign(request)?);
     w.net.denial = Some(
         outcome
             .err()
@@ -462,7 +436,7 @@ fn revoked(w: &mut World) -> Result<()> {
     let actor = lab.wallet("mira")?;
     let server = lab.wallet("calculator")?;
     let ncs = lab.ncs()?;
-    let mut session = ncs.establish(&lab.providers, &lab.directory()?, &actor, &server)?;
+    let mut session = ncs.establish(&lab.directory()?, &actor, &server)?;
     ncs.permit(&lab.wallet("ncs")?, actor.id(), server.id(), false)?;
     let mut operations = 0;
     let error = session
@@ -486,24 +460,31 @@ fn revoked_active(w: &mut World) {
             .contains("circuit permission denied")
     );
 }
-#[when("the calculator attempts to reassign the client's IDS")]
+#[when("the calculator attempts to reassign the client's watchlist")]
 fn wrong_registrar(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let actor = lab.wallet("mira")?;
     let d = lab.directory()?;
-    let old = d.resolve(actor.id())?;
+    let watchlist = trust_network::resources::Collection::named(actor.id(), "media/watchlist/1");
+    let old = d.placement(actor.id(), watchlist.collection)?;
     let fake = Locator {
         ids: Wallet::new()?.credential(),
         access_point: "local".into(),
     };
     w.net.denial = Some(
-        d.assign(&lab.wallet("calculator")?, actor.id(), Some(&old), fake)
-            .unwrap_err()
-            .to_string(),
+        d.assign(
+            &lab.wallet("calculator")?,
+            actor.id(),
+            watchlist.collection,
+            old.revision,
+            fake,
+        )
+        .unwrap_err()
+        .to_string(),
     );
     Ok(())
 }
-#[then("the directory refuses the change and preserves the original locator")]
+#[then("the directory refuses the change and preserves the watchlist and descriptor assignments")]
 fn unchanged(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     assert!(
@@ -513,8 +494,16 @@ fn unchanged(w: &mut World) -> Result<()> {
             .unwrap()
             .contains("directory authority required")
     );
+    let owner = lab.wallet("mira")?.id();
+    let list = trust_network::resources::Collection::named(owner, "media/watchlist/1");
+    let kept = lab.directory()?.placement(owner, list.collection)?;
+    assert_eq!(kept.revision, 1);
+    assert_eq!(kept.locator.ids, lab.attachment.role("ids")?);
     assert_eq!(
-        lab.directory()?.resolve(lab.wallet("mira")?.id())?.ids,
+        lab.directory()?
+            .placement(lab.wallet("mira")?.id(), lab.wallet("mira")?.id())?
+            .locator
+            .ids,
         lab.attachment.role("ids")?
     );
     Ok(())

@@ -1,6 +1,8 @@
 //! Signed introductions, service descriptors and encrypted request frames.
 pub mod authorization;
 pub mod profiles;
+pub mod resolution;
+pub mod resources;
 use anyhow::{Result, ensure};
 use crypto::{Address, Credential, EphemeralKey, Id, Signed, Statement, Wallet};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};

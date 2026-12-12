@@ -13,4 +13,6 @@ cargo run --locked --manifest-path tests/architecture/consumer/Cargo.toml -- \
   target/debug/trust-calculator "$work/home"
 ```
 
-The first two arguments belong to the client. The rest form the command that opens the provider stream. Only the calculator needs the home directory argument. Run `tests/architecture/verify.sh` to check both Mira’s result and the observer’s refusal.
+The first two arguments belong to the client. In calculator mode the rest form the command that opens the provider stream. Only the calculator needs the home directory argument. Run `tests/architecture/verify.sh` to check both Mira’s result and the observer’s refusal.
+
+In player mode, insert `--watchlist EDITION_KEY` before the provider command. The client reads one verified entry over a circuit to the IDS and checks its edition key, schema and note. [Run the complete example](../../../docs/applications/first-application.md#open-one-film-in-another-application), including the refusal after withdrawal.

@@ -81,12 +81,9 @@ fn setup(w: &mut World) -> Result<()> {
     })?;
     assert_eq!(submit(lab, &editor)?, editor.reference()?);
     assert_eq!(submit(lab, &editor)?, editor.reference()?);
-    let mut circuit = lab.ncs()?.establish(
-        &lab.providers,
-        &lab.directory()?,
-        &jo,
-        &lab.wallet("collection")?,
-    )?;
+    let mut circuit = lab
+        .ncs()?
+        .establish(&lab.directory()?, &jo, &lab.wallet("collection")?)?;
     assert!(
         circuit
             .call(Pattern::Query, &(), |c, ()| collection(lab)?.current(c))

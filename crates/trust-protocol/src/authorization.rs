@@ -1,6 +1,6 @@
 //! Signed authorization intent. The relying service selects the authority,
 //! derives the requested operation and resource, and orders uses against withdrawals.
-use crate::Pattern;
+use crate::{Pattern, resources::versioned};
 use anyhow::{Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement};
 use serde::{Deserialize, Serialize};
@@ -55,10 +55,64 @@ impl Scope {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub enum KeyRule {
+    Service,
+    Guid,
+    Address,
+    #[serde(rename = "sha256/raw-bytes/1")]
+    Sha256Raw {
+        input_schema: String,
+    },
+    #[serde(rename = "ids/item/1")]
+    Item,
+    #[serde(rename = "ids/collection/1")]
+    Collection,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResourceDefinition {
+    pub resource: Resource,
+    pub key: KeyRule,
+}
+
+impl ResourceDefinition {
+    pub fn raw_scope(&self, bytes: &[u8]) -> Result<Scope> {
+        let (Resource::Reference(kind), KeyRule::Sha256Raw { input_schema }) =
+            (&self.resource, &self.key)
+        else {
+            anyhow::bail!("expected a raw byte resource")
+        };
+        ensure!(versioned(input_schema), "invalid raw byte schema");
+        Ok(Scope::Reference(kind.clone(), Address::of(bytes)))
+    }
+
+    fn valid(&self) -> bool {
+        match (&self.resource, &self.key) {
+            (Resource::Service, KeyRule::Service) | (Resource::Id(_), KeyRule::Guid) => true,
+            (Resource::Reference(kind), rule) => match kind.as_str() {
+                "IdsItem" => rule == &KeyRule::Item,
+                "IdsCollection" => rule == &KeyRule::Collection,
+                _ => match rule {
+                    KeyRule::Address => true,
+                    KeyRule::Sha256Raw { input_schema } => versioned(input_schema),
+                    _ => false,
+                },
+            },
+            _ => false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Operation {
     pub permission: Permission,
     pub resource: Resource,
     pub event_schema: Option<String>,
+    pub requires: Vec<String>,
+    pub optional: Vec<String>,
+    pub produces: Vec<String>,
 }
 
 /// A versioned vocabulary. A service can publish its own signed profile.
@@ -66,6 +120,7 @@ pub struct Operation {
 #[serde(deny_unknown_fields)]
 pub struct ServiceProfile {
     pub name: String,
+    pub resources: Vec<ResourceDefinition>,
     pub operations: Vec<Operation>,
 }
 
@@ -141,13 +196,22 @@ impl Statement for Revoke {
 impl ServiceProfile {
     pub fn validate(&self) -> Result<()> {
         ensure!(
-            self.name
-                .rsplit_once('/')
-                .is_some_and(|(name, version)| !name.trim().is_empty()
-                    && version.parse::<u64>().is_ok_and(|v| v > 0))
-                && !self.operations.is_empty(),
+            versioned(&self.name) && !self.operations.is_empty(),
             "expected a versioned profile with operations"
         );
+        for (index, definition) in self.resources.iter().enumerate() {
+            ensure!(
+                definition.valid()
+                    && !self.resources[..index]
+                        .iter()
+                        .any(|r| r.resource == definition.resource)
+                    && self
+                        .operations
+                        .iter()
+                        .any(|op| op.resource == definition.resource),
+                "invalid, duplicate or unused resource definition"
+            );
+        }
         for (index, op) in self.operations.iter().enumerate() {
             ensure!(
                 !op.permission.name().trim().is_empty()
@@ -159,11 +223,28 @@ impl ServiceProfile {
             if let Resource::Id(kind) | Resource::Reference(kind) = &op.resource {
                 ensure!(!kind.trim().is_empty(), "missing resource kind");
             }
+            ensure!(
+                self.resources.iter().any(|r| r.resource == op.resource),
+                "undefined resource"
+            );
+            for schemas in [&op.requires, &op.optional, &op.produces] {
+                ensure!(
+                    schemas
+                        .iter()
+                        .enumerate()
+                        .all(|(i, s)| versioned(s) && !schemas[..i].contains(s)),
+                    "invalid or duplicate schema"
+                );
+            }
+            ensure!(
+                op.optional.iter().all(|s| !op.requires.contains(s)),
+                "required input declared optional"
+            );
             match op.permission {
                 Permission::Subscribe(_) => ensure!(
-                    op.event_schema
-                        .as_ref()
-                        .is_some_and(|s| !s.trim().is_empty()),
+                    op.event_schema.as_ref().is_some_and(
+                        |schema| op.produces.as_slice() == std::slice::from_ref(schema)
+                    ),
                     "subscription needs a public event schema"
                 ),
                 _ => ensure!(op.event_schema.is_none(), "unexpected event schema"),

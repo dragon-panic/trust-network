@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-use trust_tests::{crypto::Wallet, identity::IdentityData, lab::Lab, store::atomic_write};
+use trust_tests::{crypto::Wallet, lab::Lab, store::atomic_write};
 
 #[derive(Default)]
 pub(super) struct Case {
@@ -127,12 +127,7 @@ fn rotate(w: &mut World) -> Result<()> {
     )?;
     atomic_write(&base.join("rotated.wallet"), &serde_json::to_vec(&next)?)?;
     if w.interop.host == "rust" {
-        let ids = lab.wallet("ids")?;
-        IdentityData::at(&lab.providers, ids.credential()).associate(
-            &ids,
-            Some(prior.credential()),
-            next.credential(),
-        )?;
+        lab.rotate(&prior, &next)?;
     } else {
         let pin = base.join("rotated.pin");
         atomic_write(&pin, &serde_json::to_vec(&next.credential())?)?;

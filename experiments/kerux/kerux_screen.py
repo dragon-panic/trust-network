@@ -55,18 +55,17 @@ class Screening(Operators):
         public = [*VIEWERS, *SERVICES, *HOSTS, "mira"]
         if seed:
             public.append("seed")
-        self.enroll("ids", "ids", [*public, *CATALOGS, "observer"])
         view = [(v, s) for v in VIEWERS for s in [*SERVICES, *HOSTS]]
         policy = [*view, ("clearer", "payment"), ("mira", "collection"), ("mira", "payment")]
         policy += [("observer", "payment"), *[(name, "payment") for name in HOSTS]]
         if seed:
             policy += [(name, "seed") for name in ["seed", "jo", "reader"]]
         policy += [(v, h) for v in ["mira", "observer", *HOSTS] for h in HOSTS]
-        self.enroll("society", "network", [*public, "observer", "club"],
+        self.enroll("society", [*public, "observer", "club"],
                     policy + [(v, "club") for v in VIEWERS])
-        self.enroll("library", "network", ["shelves", "third"],
+        self.enroll("library", ["shelves", "third", *VIEWERS],
                     view + [(v, c) for v in VIEWERS for c in ["shelves", "third"]])
-        self.recognize("library", "society", public)
+        self.recognize("library", "society", [p for p in public if p not in VIEWERS])
         for name in ["ids", *networks]:
             self.start(name, "ids" if name == "ids" else "network")
         for name in [*SERVICES, *HOSTS, *CATALOGS]:
@@ -144,8 +143,15 @@ class Screening(Operators):
         return ["--", sys.executable, "-B", HERE / "kerux-link.py", "--drop-role", "clearer", "--drop-once", "jo/dropped",
                 network + "/attachment.json", self.kerux, "operator", "relay", network, self.key("clearer")]
 
+    def rotate_viewer(self, name):
+        # These are independent registrations. Both networks require a countersignature.
+        replacements = [json.loads(self.op("rotate", client, self.wallet(name), name + "/new"))
+                        for client in ("society-client", "library-client")]
+        assert replacements[0] == replacements[1]
+        return replacements[0]
+
     def rotate(self):
-        self.new = json.loads(self.op("rotate", "library-client", self.wallet("jo"), "jo/new"))
+        self.new = self.rotate_viewer("jo")
         assert self.new["id"] == self.keys["jo"]["id"] and self.new != self.keys["jo"]
         self.op("introduce", "library-client", self.wallet("jo"), self.key("shelves"),
                 refuse="unrecognized signer")
@@ -193,7 +199,7 @@ def trial(e):
     (e.root / "jo/key").unlink()
     e.start("collection", "collection", advertise=False)
     e.rotate()
-    e.op("rotate", "library-client", e.wallet("reader"), "reader/new")
+    e.rotate_viewer("reader")
     e.k("member-share", "library-client", "reader/new", "reader/pass", "reader/denied",
         refuse="publisher withheld delegation")
     e.open_film("library", "shelves", "jo/new")

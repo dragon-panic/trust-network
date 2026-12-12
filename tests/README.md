@@ -12,3 +12,18 @@ cargo test --locked --test spec -- --name 'The calculator works inside one villa
 `--name` matches scenario titles. Check the reported scenario count because a filter can select zero tests. The [long experiments](../experiments) require release binaries and explicit input paths.
 
 [Integration tests](integration) check archive ranges, [signed interoperability vectors](../interop/vectors.json) and [authorization claims and profiles](integration/authorization.rs). [Architecture checks](architecture) enforce dependency direction and exercise the public SDK from another workspace. The imports in [src/lib.rs](src/lib.rs) are shared by tests only.
+
+[Delegated access](../features/services/resource_access.feature) exercises the [separate client](architecture/consumer), a subscription on an open circuit, restart and refusal of a delegate-only signature. The [integration tests](integration/identity_resources.rs) check snapshot pagination, scoped cursors and expiry.
+
+## Reproduce the signed resource examples
+
+Run these commands from the repository root with Python 3 and libsodium installed.
+
+```sh
+python3 interop/identity_resources.py | cmp - interop/identity_resources.json
+cargo test --locked --offline --test identity_resources --test authorization --test archive_vectors
+cargo test --locked --offline --test spec -- --input features/services/resource_contracts.feature
+cargo test --locked --offline --test spec -- --input features/services/archive_interop.feature
+```
+
+The [Python client](../interop/identity_resources.py) uses public test seeds and the archive's original signed inventory. The [SDK test](integration/identity_resources.rs) checks the [fixed envelopes and scopes](../interop/identity_resources.json), including a watchlist entry, a bookmark pinned to that entry, its removal and the two kinds of directory answer. The [resource scenarios](../features/services/resource_contracts.feature) run two cases with eight steps. The [archive scenarios](../features/services/archive_interop.feature) run fourteen cases across the Rust and SQLite hosts.

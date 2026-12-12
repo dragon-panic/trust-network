@@ -1,5 +1,7 @@
 //! File publication, collection and verification.
 pub mod access;
+pub mod inventory;
+pub mod photo;
 pub mod reader;
 pub mod replica;
 pub mod sharing;

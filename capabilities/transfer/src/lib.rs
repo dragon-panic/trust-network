@@ -39,6 +39,10 @@ pub enum Request {
         root: Address,
         grant: Signed<screening::access::Membership>,
     },
+    AuditBlock {
+        root: Address,
+        address: Address,
+    },
     ReadBlock {
         root: Address,
         address: Address,

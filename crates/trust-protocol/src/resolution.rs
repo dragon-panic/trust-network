@@ -1,0 +1,134 @@
+//! Fresh, single-subject answers signed by the selected network.
+use anyhow::{Result, ensure};
+use crypto::{Address, Credential, Id, Signed, Statement};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Locator {
+    pub ids: Credential,
+    pub access_point: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Assignment {
+    pub collection: Id,
+    pub locator: Locator,
+    pub revision: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lookup {
+    pub nonce: Id,
+    pub subject: Id,
+    pub collection: Option<Id>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Resolution {
+    pub request: Address,
+    pub credential: Credential,
+    pub credential_revision: u64,
+    pub assignment: Option<Assignment>,
+}
+
+impl Statement for Resolution {
+    const SCHEMA: &'static str = "irs/resolution/1";
+}
+
+impl Lookup {
+    pub fn new(subject: Id, collection: Option<Id>) -> Result<Self> {
+        Ok(Self {
+            nonce: Id::new()?,
+            subject,
+            collection,
+        })
+    }
+
+    pub fn reference(&self) -> Result<Address> {
+        Ok(Address::of(&serde_json::to_vec(self)?))
+    }
+
+    pub fn verify(&self, reply: &Signed<Resolution>, network: Credential) -> Result<()> {
+        reply.verify(network)?;
+        let answer = &reply.body;
+        ensure!(
+            answer.request == self.reference()?
+                && answer.credential.id == self.subject
+                && answer.credential_revision > 0,
+            "wrong credential answer"
+        );
+        ensure!(
+            answer.assignment.as_ref().map(|a| a.collection) == self.collection
+                && answer.assignment.as_ref().is_none_or(
+                    |a| a.revision > 0 && (1..=1024).contains(&a.locator.access_point.len())
+                ),
+            "wrong collection answer"
+        );
+        Ok(())
+    }
+}
+
+/// Proof of control at enrollment. The network independently selects whom to admit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Registration {
+    pub network: Id,
+    pub recovery: Credential,
+}
+
+impl Statement for Registration {
+    const SCHEMA: &'static str = "irs/registration/1";
+}
+
+/// The proposed key must countersign even when the old wallet is lost.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeyChange {
+    pub network: Id,
+    pub previous: Credential,
+    pub next: Credential,
+    pub expected_revision: u64,
+}
+
+impl Statement for KeyChange {
+    const SCHEMA: &'static str = "irs/key-change/1";
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeProof {
+    pub approval: Signed<KeyChange>,
+    pub possession: Signed<KeyChange>,
+}
+
+impl ChangeProof {
+    pub fn verify(
+        &self,
+        network: Id,
+        current: Credential,
+        revision: u64,
+        recovery: Credential,
+    ) -> Result<Credential> {
+        let proposed = &self.possession.body;
+        ensure!(
+            self.approval.body == *proposed
+                && proposed.network == network
+                && proposed.previous == current
+                && proposed.next.id == current.id
+                && proposed.next != current
+                && proposed.expected_revision == revision,
+            "stale or unrelated key change"
+        );
+        self.possession.verify(proposed.next)?;
+        if self.approval.issuer == current {
+            self.approval.verify(current)?;
+        } else {
+            self.approval.verify(recovery)?;
+        }
+        Ok(proposed.next)
+    }
+}

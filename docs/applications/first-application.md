@@ -159,3 +159,69 @@ python3 tests/architecture/check.py
 Expect two scenarios and six passing steps. The only package directly below `trust-seating` in the tree should be `trust-network`. The [test harness](../../tests) also discovers this file in the default suite. Keep the package, guide, lockfile, feature and step definitions together.
 
 If the society starts taking bookings, two callers could both see the last seat. The service responsible for the room would need to check availability and record a reservation in one decision. The [last-credit scenario](../../features/services/accounts.feature) exercises that same problem for a payment custodian. See the [workspace guide](../architecture/workspace.md) for where to put a provider and its signed records.
+
+## Open one film in another application
+
+Mira wants a second player to open one film. Each lab participant has a wallet. Kerux runs with Mira's wallet, the player with its own. The [outside client](../../tests/architecture/consumer/src/main.rs) builds in a separate workspace with just the SDK. It gets the selected edition key from Mira. It knows the watchlist name and accepted edition schemas.
+
+From the repository root, start a fresh lab and publish the short fixture. The share expires in an hour. Keep the signed grant reference so Mira can withdraw it sooner.
+
+```sh
+cargo build --locked --offline -p kerux -p trust-cli
+cargo build --locked --offline --manifest-path tests/architecture/consumer/Cargo.toml --target-dir target/sdk-consumer
+work=$(mktemp -d)
+v="$work/village"
+k=target/debug/kerux
+player=target/sdk-consumer/debug/outside-client
+target/debug/trust-share init "$v"
+sh experiments/kerux/kerux-fixture.sh "$work/source"
+"$k" publish "$v" "$work/source/film.m3u8" 'Night screening' "$work/edition"
+key=$("$k" watchlist "$v" save "$work/edition" --note 'Friday')
+grant=$("$k" watchlist "$v" share "$key" player "$(( $(date +%s) + 3600 ))")
+open_film() {
+    "$player" "$v/attachment.json" "$v/wallets/player.json" --watchlist "$key" "$k" serve-ids "$v"
+}
+open_film
+"$k" watchlist "$v" withdraw "$grant"
+if open_film 2>"$work/refusal"; then exit 1; fi
+grep 'resource permission denied' "$work/refusal"
+```
+
+The player prints the edition reference and Friday, then receives a refusal. The IDS checks the caller before looking for the key. The player cannot enumerate other titles. Paid playback still needs a separate pass.
+
+## Follow the society's watchlist
+
+The [SDK](../../crates/trust-client/src/resources.rs) wraps a circuit with `resource_channel(network, provider, channel)`. Use credentials from the trusted attachment. Here `player`, `society` and `owner` are clients on three separate circuits. The owner accepts independent grants for listing and subscribing, each issued to the society's GUID.
+
+```rust
+let list = Collection::named(mira.id(), "media/watchlist/1");
+let film = player.read(list.item(key), "media/watchlist-entry/1")?;
+let target = Target::Collection(list);
+let mut grants = Vec::new();
+for permission in [target.read(), target.subscribe()] {
+    grants.push(owner.grant(target, mira.sign(Grant {
+        issuance: Id::new()?,
+        subject: society_id,
+        service: provider.id,
+        profile: "ids/1".into(),
+        scope: target.scope()?,
+        rights: Rights::Direct(vec![permission]),
+        through,
+    })?)?);
+}
+let initial = society.snapshot(target)?;
+let mut next = initial.page.and_then(|page| page.next);
+while let Some(after) = next {
+    next = society.continue_snapshot(target, initial.cursor, after)?.next;
+}
+let batch = society.poll(target, initial.cursor)?;
+let resumed = society.poll(target, batch.cursor)?;
+owner.withdraw(list, mira.sign(Revoke { grant: grants[1] })?)?;
+assert!(society.poll(target, resumed.cursor).is_err());
+```
+
+Process each page before following its continuation. Commit each batch with its cursor. The [runnable examples](../../tests/acceptance/resource_access.rs) edit an entry before the first poll and withdraw the subscription while the circuit stays open. Listing still works after restart. See [what each grant allows](../protocols/authorization.md#delegate-access-to-identity-resources).
+
+```sh
+cargo test --locked --offline --test spec -- --input features/services/resource_access.feature
+```

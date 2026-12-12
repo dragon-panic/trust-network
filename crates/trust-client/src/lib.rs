@@ -1,7 +1,13 @@
 //! Resolve public endpoints and verify challenge-bound decisions.
+mod resources;
+pub mod routing;
 use anyhow::{Context, Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement};
-use protocol::{Connect, Descriptor};
+use protocol::{
+    Connect, Descriptor,
+    resolution::{ChangeProof, Lookup, Resolution},
+};
+pub use resources::{ResourceClient, resource_channel};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -60,9 +66,9 @@ pub fn connect(path: &Path) -> Result<Pipe> {
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Record {
     pub credential: Credential,
-    pub endpoint: Option<PathBuf>,
-    pub identity: Authority,
+    pub endpoint: PathBuf,
 }
+
 #[derive(Serialize, Deserialize)]
 pub struct Question {
     pub nonce: Id,
@@ -70,27 +76,28 @@ pub struct Question {
 }
 #[derive(Serialize, Deserialize)]
 pub enum Decision {
-    Locate(Id),
+    Resolve(Lookup),
     Admit(Box<Signed<Connect>>),
-    Rotate {
-        from: Signed<Rotation>,
-        to: Box<Signed<Rotation>>,
+    Change(Box<ChangeProof>),
+    Route(Id),
+    Advertise {
+        network: Id,
+        submission: Box<protocol::resources::Submission>,
     },
-    Advertise(Signed<Descriptor>),
 }
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Rotation {
-    pub provider: Credential,
-    pub previous: Credential,
-    pub next: Credential,
+
+#[derive(Serialize, Deserialize)]
+pub enum Reply {
+    Resolution(Box<Signed<Resolution>>),
+    Changed(Credential),
+    Admitted,
+    Route(Option<Box<Signed<protocol::resources::Record>>>),
 }
-impl Statement for Rotation {
-    const SCHEMA: &'static str = "kerux/credential-change/1";
-}
+
 #[derive(Serialize, Deserialize)]
 pub struct Answer {
     pub question: Address,
-    pub record: Record,
+    pub reply: Reply,
 }
 impl Statement for Answer {
     const SCHEMA: &'static str = "kerux/directory-decision/1";
@@ -117,16 +124,16 @@ impl Authority {
         actor: &crypto::Wallet,
         service: Credential,
     ) -> Result<transport::Channel<Pipe, Pipe>> {
-        let record = self.resolve(service.id)?;
+        let record = self.locate(service.id)?;
         ensure!(
             record.credential == service,
             "service differs from attachment"
         );
-        let stream = connect(&record.endpoint.context("service has no route")?)?;
+        let stream = connect(&record.endpoint)?;
         transport::Channel::connect(stream.try_clone()?, stream, self.issuer.id, actor, service)
     }
 
-    pub fn ask(&self, decision: Decision) -> Result<Record> {
+    pub fn ask(&self, decision: Decision) -> Result<Reply> {
         let request = Question {
             nonce: Id::new()?,
             decision,
@@ -142,19 +149,84 @@ impl Authority {
             signed.body.question == Address::of(&bytes),
             "unrelated directory answer"
         );
-        Ok(signed.body.record)
+        Ok(signed.body.reply)
     }
-    pub fn resolve(&self, id: Id) -> Result<Record> {
-        let record = self.ask(Decision::Locate(id))?;
-        ensure!(record.credential.id == id, "wrong directory subject");
-        Ok(record)
+
+    pub fn lookup(&self, request: &Lookup) -> Result<Signed<Resolution>> {
+        let Reply::Resolution(answer) = self.ask(Decision::Resolve(request.clone()))? else {
+            anyhow::bail!("expected a signed directory resolution")
+        };
+        request.verify(&answer, self.issuer)?;
+        Ok(*answer)
     }
+
+    /// Keep private collection identifiers inside a circuit to the pinned IRS.
+    pub fn private_lookup(
+        &self,
+        actor: &crypto::Wallet,
+        request: &Lookup,
+    ) -> Result<Signed<Resolution>> {
+        let stream = connect(&self.endpoint)?;
+        let mut channel = transport::Channel::connect(
+            stream.try_clone()?,
+            stream,
+            self.issuer.id,
+            actor,
+            self.issuer,
+        )?;
+        let answer = channel.call(protocol::Pattern::Query, request)?;
+        request.verify(&answer, self.issuer)?;
+        Ok(answer)
+    }
+
+    pub fn resolve(&self, id: Id) -> Result<Resolution> {
+        Ok(self.lookup(&Lookup::new(id, None)?)?.body)
+    }
+
+    pub fn public_provider(&self, id: Id) -> Result<(Credential, Authority, u64)> {
+        let resolution = self.lookup(&Lookup::new(id, Some(id))?)?.body;
+        let assignment = resolution.assignment.context("missing public assignment")?;
+        let locator = assignment.locator;
+        Ok((
+            resolution.credential,
+            Authority {
+                issuer: locator.ids,
+                endpoint: locator.access_point.into(),
+            },
+            assignment.revision,
+        ))
+    }
+
+    /// Discover a public service endpoint separately from credential recognition.
+    pub fn locate(&self, id: Id) -> Result<Record> {
+        let (credential, provider, _) = self.public_provider(id)?;
+        let Reply::Route(route) = provider.ask(Decision::Route(id))? else {
+            anyhow::bail!("expected a signed route")
+        };
+        let route = Descriptor::open(
+            route.as_deref().context("missing service route")?,
+            credential,
+            Descriptor::ROUTE,
+        )?;
+        let endpoint = PathBuf::from(route.body.description);
+        ensure!(
+            route.body.profile == "kerux/endpoint/1" && endpoint.is_absolute(),
+            "invalid service route"
+        );
+        Ok(Record {
+            credential,
+            endpoint,
+        })
+    }
+
     pub fn admit(&self, opening: &Signed<Connect>) -> Result<()> {
         ensure!(self.issuer.id == opening.body.network, "wrong network");
-        let record = self.ask(Decision::Admit(Box::new(opening.clone())))?;
         ensure!(
-            record.credential == opening.issuer,
-            "caller differs from directory"
+            matches!(
+                self.ask(Decision::Admit(Box::new(opening.clone())))?,
+                Reply::Admitted
+            ),
+            "expected circuit admission"
         );
         Ok(())
     }

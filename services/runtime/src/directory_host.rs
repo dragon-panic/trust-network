@@ -1,147 +1,177 @@
 use super::*;
-use client::{Answer, Decision, Question, Rotation};
+use client::{Answer, Decision, Question, Reply};
 use crypto::{Address, Signed};
-use directory::{Binding, Locator};
-use identity::Descriptor;
+use directory::{ChangeProof, KeyChange, Locator, Recognition, Registration};
+use identity::{Descriptor, IdentityData};
 use serde::Deserialize;
-use store::load;
-fn locate(directory: &Directory, id: Id) -> Result<Record> {
-    let locator = directory.resolve(id)?;
-    let identity = Authority {
-        issuer: locator.ids,
-        endpoint: locator.access_point.into(),
-    };
-    let mut result = identity.resolve(id)?;
-    result.identity = identity;
-    Ok(result)
-}
 
-fn decide(lab: &Network, role: &str, owner: &Wallet, decision: Decision) -> Result<Record> {
+fn decide(lab: &Network, role: &str, owner: &Wallet, decision: Decision) -> Result<Reply> {
     if role == "network" {
         let dir = lab.directory()?;
         return match decision {
-            Decision::Locate(id) => locate(&dir, id),
+            Decision::Resolve(request) => {
+                cost::count("directory_calls", "public", 1);
+                ensure!(
+                    request.collection.is_none_or(|id| id == request.subject),
+                    "private assignment"
+                );
+                Ok(Reply::Resolution(Box::new(dir.answer(owner, &request)?)))
+            }
             Decision::Admit(opening) => {
+                cost::count("directory_calls", "admit", 1);
                 ensure!(
                     opening.body.network == owner.id() && opening.body.profile == circuit::PROFILE,
                     "wrong introduction"
                 );
                 let service = opening.body.service;
-                let actor = locate(&dir, opening.issuer.id)?;
-                opening.verify(actor.credential)?;
+                let actor = dir.credential(opening.issuer.id)?;
+                opening.verify(actor)?;
                 ensure!(
-                    locate(&dir, service.id)?.credential == service,
+                    dir.credential(service.id)? == service,
                     "unknown service credential"
                 );
-                Ncs::at(&lab.providers, owner.credential())
-                    .check(actor.credential.id, service.id)?;
-                Ok(actor)
+                Ncs::at(&lab.providers, owner.credential()).check(actor.id, service.id)?;
+                Ok(Reply::Admitted)
             }
-            _ => anyhow::bail!("network cannot change an identity"),
+            Decision::Change(proof) => {
+                let next = proof.possession.body.next;
+                dir.change(owner, *proof)?;
+                Ok(Reply::Changed(next))
+            }
+            _ => anyhow::bail!("routes belong to the IDS"),
         };
     }
+    ensure!(role == "ids", "expected an identity operator");
     let ids = IdentityData::at(&lab.providers, owner.credential());
-    let subject = match decision {
-        Decision::Locate(id) => id,
-        Decision::Rotate { from, to } => {
-            let change = &from.body;
+    match decision {
+        Decision::Route(id) => Ok(Reply::Route(
+            ids.find(id, Descriptor::ROUTE)?.map(|s| Box::new(s.record)),
+        )),
+        Decision::Advertise {
+            network,
+            submission,
+        } => {
+            let descriptor = Descriptor::open(
+                &submission.record,
+                submission.record.issuer,
+                Descriptor::ROUTE,
+            )?;
             ensure!(
-                change == &to.body
-                    && change.provider == owner.credential()
-                    && change.previous.id == change.next.id
-                    && change.previous != change.next,
-                "unrelated rotation"
-            );
-            from.verify(change.previous)?;
-            to.verify(change.next)?;
-            if ids.credential(change.previous.id)? != change.next {
-                ids.associate(owner, Some(change.previous), change.next)?;
-            }
-            change.next.id
-        }
-        Decision::Advertise(route) => {
-            let id = route.issuer.id;
-            ensure!(
-                route.body.profile == "kerux/endpoint/1"
-                    && Path::new(&route.body.description).is_absolute(),
+                descriptor.body.profile == "kerux/endpoint/1"
+                    && Path::new(&descriptor.body.description).is_absolute(),
                 "invalid service route"
             );
-            ids.publish(route)?;
-            id
+            let authority = lab
+                .access
+                .as_ref()
+                .context("missing directory attachment")?
+                .authority(network)?;
+            let record = submission.record.clone();
+            ids.publish(owner, authority.issuer, *submission, |q| {
+                authority.lookup(q)
+            })?;
+            Ok(Reply::Route(Some(Box::new(record))))
         }
-        _ => anyhow::bail!("only a network can admit a circuit"),
-    };
-    let credential = ids.credential(subject)?;
-    let endpoint = ids
-        .descriptor(subject)
-        .ok()
-        .filter(|r| r.issuer == credential && r.body.profile == "kerux/endpoint/1")
-        .map(|r| PathBuf::from(r.body.description));
-    Ok(Record {
-        credential,
-        endpoint,
-        identity: Authority {
-            issuer: owner.credential(),
-            endpoint: PathBuf::new(),
-        },
-    })
+        _ => anyhow::bail!("only a network can recognize a key or admit a circuit"),
+    }
 }
-pub fn serve(lab: &Network, role: &str, owner: &Wallet, mut stream: Pipe) -> Result<()> {
+
+// Count framed traffic at the server end only, after the FIFO rendezvous.
+struct Traffic<'a>(&'a str, Pipe);
+
+impl std::io::Read for Traffic<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.1.read(buf)?;
+        if n > 0 {
+            cost::count("operator_bytes", self.0, n as u64);
+        }
+        Ok(n)
+    }
+}
+
+impl std::io::Write for Traffic<'_> {
+    fn write_all(&mut self, buf: &[u8]) -> std::io::Result<()> {
+        // Record the reply before the client can receive it and finish a
+        // measurement. A failed send aborts the trial.
+        cost::count("operator_bytes", self.0, buf.len() as u64);
+        self.1.write_all(buf)
+    }
+
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let n = self.1.write(buf)?;
+        cost::count("operator_bytes", self.0, n as u64);
+        Ok(n)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.1.flush()
+    }
+}
+
+pub fn serve(lab: &Network, role: &str, owner: &Wallet, stream: Pipe) -> Result<()> {
+    let mut stream = Traffic(role, stream);
     let bytes = transport::packet(&mut stream)?.context("missing question")?;
-    let q: Question = serde_json::from_slice(&bytes)?;
+    let Ok(q) = serde_json::from_slice::<Question>(&bytes) else {
+        let request: Signed<circuit::Connect> = serde_json::from_slice(&bytes)?;
+        let input = Traffic(role, stream.1.try_clone()?);
+        if role == "network" {
+            let dir = lab.directory()?;
+            let ncs = Ncs::at(&lab.providers, owner.credential());
+            return endpoint::serve_session(
+                input,
+                stream,
+                ncs.accept(&dir, owner, &request)
+                    .map(|(c, w)| (owner, c, w)),
+                |owner, caller, lookup: Lookup| {
+                    cost::count("directory_calls", "private", 1);
+                    let reader = caller.for_service(owner.credential(), Pattern::Query)?;
+                    dir.answer_for(owner, reader, &lookup)
+                },
+            );
+        }
+        ensure!(role == "ids", "expected an identity operator");
+        let session = Circuit::accept_remote(lab.authority()?, owner, &request);
+        return endpoint::serve_session(
+            input,
+            stream,
+            session.map(|(c, w)| (owner, c, w)),
+            |owner, caller, request| endpoint::resources(lab, owner, caller, request),
+        );
+    };
     let result = decide(lab, role, owner, q.decision)
-        .and_then(|record| {
+        .and_then(|reply| {
             owner.sign(Answer {
                 question: Address::of(&bytes),
-                record,
+                reply,
             })
         })
         .map_err(|e| format!("{e:#}"));
     transport::send(&mut stream, &serde_json::to_vec(&result)?)
 }
 
-/// Initial operator decisions, applied locally before serving requests.
+/// The network operator selects signed applications and circuit permissions.
 #[derive(Deserialize)]
 pub struct Enrollment {
-    pub participants: Vec<Credential>,
+    pub participants: Vec<Signed<Registration>>,
     pub identity: Authority,
     pub permissions: Vec<(Id, Id)>,
 }
-pub fn enroll(path: &Path, role: &str, setup: Enrollment) -> Result<Vec<Signed<Binding>>> {
+pub fn enroll(path: &Path, setup: Enrollment) -> Result<Vec<Signed<Recognition>>> {
     let lab = Network::open(path)?;
-    let owner: Wallet = load(&path.join("wallet.json"))?;
-    ensure!(
-        lab.attachment.role(role)? == owner.credential(),
-        "wrong operator"
-    );
-    if role == "ids" {
-        let ids = IdentityData::at(&lab.providers, owner.credential());
-        for actor in setup.participants {
-            ids.associate(&owner, None, actor)?;
-        }
-        return Ok(vec![]);
-    }
-    ensure!(role == "network", "expected a network or identity operator");
+    let owner = lab.wallet("network")?;
     let dir = lab.directory()?;
     let ncs = Ncs::at(&lab.providers, owner.credential());
+    let locator = Locator {
+        ids: setup.identity.issuer,
+        access_point: setup
+            .identity
+            .endpoint
+            .to_str()
+            .context("expected UTF-8 path")?
+            .into(),
+    };
     let mut records = vec![];
-    for actor in setup.participants {
-        records.push(
-            dir.assign(
-                &owner,
-                actor.id,
-                None,
-                Locator {
-                    ids: setup.identity.issuer,
-                    access_point: setup
-                        .identity
-                        .endpoint
-                        .to_str()
-                        .context("expected UTF-8 path")?
-                        .into(),
-                },
-            )?,
-        );
+    for proof in setup.participants {
+        records.extend(dir.register(&owner, proof, locator.clone())?);
     }
     for (actor, service) in setup.permissions {
         ncs.permit(&owner, actor, service, true)?;
@@ -149,30 +179,68 @@ pub fn enroll(path: &Path, role: &str, setup: Enrollment) -> Result<Vec<Signed<B
     Ok(records)
 }
 
-pub fn rotate(lab: &Network, old: &Wallet, next: &Wallet) -> Result<Record> {
-    ensure!(old.id() == next.id(), "rotation must preserve identity");
-    let identity = lab.resolve(old.id())?.identity;
-    let change = Rotation {
-        provider: identity.issuer,
-        previous: old.credential(),
-        next: next.credential(),
-    };
-    let record = identity.ask(Decision::Rotate {
-        from: old.sign(change.clone())?,
-        to: Box::new(next.sign(change)?),
-    })?;
+pub fn rotate(lab: &Network, old: &Wallet, next: &Wallet) -> Result<Credential> {
+    let authority = lab.authority()?;
+    let current = authority.resolve(old.id())?;
     ensure!(
-        record.credential == next.credential(),
+        old.id() == next.id() && current.credential == old.credential(),
+        "invalid previous credential"
+    );
+    let change = KeyChange {
+        network: authority.issuer.id,
+        previous: current.credential,
+        next: next.credential(),
+        expected_revision: current.credential_revision,
+    };
+    let proof = ChangeProof {
+        approval: old.sign(change.clone())?,
+        possession: next.sign(change)?,
+    };
+    let Reply::Changed(credential) = authority.ask(Decision::Change(Box::new(proof)))? else {
+        anyhow::bail!("expected credential change")
+    };
+    ensure!(
+        credential == next.credential(),
         "wrong replacement credential"
     );
-    lab.resolve(old.id())
+    Ok(credential)
 }
+
 pub fn advertise(lab: &Network, operator: &Wallet, endpoint: &Path) -> Result<Record> {
-    let service = lab.resolve(operator.id())?;
-    let route = operator.sign(Descriptor {
-        profile: "kerux/endpoint/1".into(),
+    let authority = lab.authority()?;
+    let (credential, provider, revision) = authority.public_provider(operator.id())?;
+    ensure!(credential == operator.credential(), "unrecognized operator");
+    let Reply::Route(previous) = provider.ask(Decision::Route(operator.id()))? else {
+        anyhow::bail!("expected current route")
+    };
+    let expected = previous.map_or(0, |r| r.body.revision);
+    let submission = Descriptor {
+        profile: Descriptor::ROUTE.into(),
         description: endpoint.to_str().context("expected UTF-8 path")?.into(),
+    }
+    .submission(operator, provider.issuer.id, revision, expected)?;
+    let digest = submission.record.reference()?;
+    let reply = provider.ask(Decision::Advertise {
+        network: authority.issuer.id,
+        submission: Box::new(submission),
     })?;
-    service.identity.ask(Decision::Advertise(route))?;
-    lab.resolve(operator.id())
+    ensure!(
+        matches!(reply, Reply::Route(Some(route)) if route.reference()? == digest),
+        "wrong route published"
+    );
+    authority.locate(operator.id())
+}
+
+/// Intake is local to the selected IDS. It verifies a fresh source assignment
+/// over the network circuit before installing the package.
+pub fn import(
+    lab: &Network,
+    package: protocol::resources::transfer::Package,
+) -> Result<protocol::resources::transfer::Handoff> {
+    let provider = lab.wallet("ids")?;
+    let authority = lab.authority()?;
+    identity::collections::Collections::new(&lab.providers, &provider, authority.issuer)
+        .import(package, |lookup| {
+            authority.private_lookup(&provider, lookup)
+        })
 }

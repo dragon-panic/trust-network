@@ -27,9 +27,7 @@ Keep schema names, signed field order, enum tags, stream paths and projection na
 
 ## Where to document a service
 
-Put a dedicated service guide in `docs/services/<name>.md`, matching its `services/<name>/` directory. For example, the [Archive guide](../services/archive.md) describes [`services/archive/`](../../services/archive). Add the service’s permission vocabulary to the [reference catalog](../../crates/trust-protocol/src/profiles.rs) and test the outcomes callers can observe.
-
-Keep shared [protocol rules](../protocols/service-profiles.md) in `docs/protocols/`. Put walkthroughs that explain how services work together in `docs/architecture/`, such as [the file inspection example](service-composition.md). Application instructions belong in `docs/applications/` or the application’s README.
+Follow the [documentation map](../README.md) to place and name the service guide. Add the service’s permission vocabulary to the [reference catalog](../../crates/trust-protocol/src/profiles.rs) and test the outcomes callers can observe.
 
 ## Follow a call
 

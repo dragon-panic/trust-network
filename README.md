@@ -1,6 +1,6 @@
 # Trust Network
 
-Trust Network is a Rust reference implementation of [the Trust Internet](docs/README.md). The goal is to make it affordable for people and small organizations to build distributed applications from services they can choose, combine and replace.
+Trust Network is a Rust reference implementation of [the Trust Internet](docs/trust-internet-design.md). The goal is to make it affordable for people and small organizations to build distributed applications from services they can choose, combine and replace.
 
 A group can set its own rules for membership and access, hire an archive or a payment provider, and cooperate with other groups on agreed terms. The practical test is what people can keep doing when one of those providers leaves.
 
@@ -8,7 +8,7 @@ Consider a neighborhood film society. A filmmaker wants to sell access to a film
 
 This repository contains a Rust client library (SDK), service implementations, three example applications and a local lab. You can run the whole lab on one Linux machine. The experiments use real files and digital signatures. The lab issues its own test credits for payments.
 
-[Build and test](#build-and-test-on-linux) · [Try the applications](#try-the-applications) · [Run or write a scenario](#run-or-write-a-scenario) · [Create an application](#create-an-application)
+[Build and test](#build-and-test-on-linux) · [Try the applications](#try-the-applications) · [Run or write a scenario](#run-or-write-a-scenario) · [Create an application](#create-an-application) · [Documentation map](docs/README.md)
 
 ## How it works
 
@@ -18,7 +18,7 @@ A **trust network** is a group of participants who agree on whose credentials th
 2. **Open a circuit.** The network checks whether the caller may reach the service. The two endpoints establish an authenticated, encrypted conversation called a *circuit*. For example, once a reader reaches an archive, the archive checks its own grants to decide which files the reader may retrieve.
 3. **Exchange evidence.** Each provider makes its own decisions and signs records that others can check. A clearinghouse can establish that a worker earned 90 credits. Only the custodian holding the funds can pay them. If a reply disappears, the caller can retry the same payment instruction without paying twice.
 
-The [economic model](docs/README.md#the-economics-of-infrastructure-and-cooperation) looks at the costs of coordinating independent providers. The [protocol overview](docs/README.md#2-protocol-architecture) describes identity, claims and circuits. The [service profile guide](docs/protocols/service-profiles.md) explains how providers describe their operations, permissions and guarantees.
+The [economic model](docs/trust-internet-design.md#the-economics-of-infrastructure-and-cooperation) looks at the costs of coordinating independent providers. The [protocol overview](docs/trust-internet-design.md#2-protocol-architecture) describes identity, claims and circuits. The [service profile guide](docs/protocols/service-profiles.md) explains how providers describe their operations, permissions and guarantees.
 
 ## Build and test on Linux
 

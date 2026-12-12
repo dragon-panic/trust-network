@@ -31,7 +31,7 @@ The combined suite passed 72 Gherkin scenarios and 287 steps across nine feature
 
 ## How the documents map to the experiment
 
-The minimum protocol objects, administrative roles, private connectivity and voluntary federation come from [The Trust Internet](docs/README.md). The calculator tests network emergence. The file application exercises private reachability, delayed delivery, content verification and replica exit drawn from the Signal, Tailscale and BitTorrent comparisons. Their application protocols and business rules remain distinct.
+The minimum protocol objects, administrative roles, private connectivity and voluntary federation come from [The Trust Internet](docs/trust-internet-design.md). The calculator tests network emergence. The file application exercises private reachability, delayed delivery, content verification and replica exit drawn from the Signal, Tailscale and BitTorrent comparisons. Their application protocols and business rules remain distinct.
 
 The [service profile guide](docs/protocols/service-profiles.md) explains the authority, evidence and retry rules exercised by the [Friday editor scenario](features/services/production.feature). One order survives a lost reply, revocation and a new edition. One nine-credit posting closes the reservation.
 

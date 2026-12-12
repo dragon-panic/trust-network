@@ -2,7 +2,7 @@
 
 Planning notes from December 12, 2026. The observations and proposed work below describe the starting point for the [screening plan](kerux-screening-plan.md). For the running system see [recovery](kerux-hardening.md), [indexed playback](kerux-indexed.md) and [operator exit](../experiments/kerux-exit.md).
 
-The next demonstration should put a film society in charge of a screening while the studio is closed. Jo should be able to finish Mira's film, see what the interruption cost, and pay the households that served it. Count how often somebody has to call Mira or the network administrator. That is a direct test of the [project's economic objective](../README.md#architectural-fitness-criteria).
+The next demonstration should put a film society in charge of a screening while the studio is closed. Jo should be able to finish Mira's film, see what the interruption cost, and pay the households that served it. Count how often somebody has to call Mira or the network administrator. That is a direct test of the [project's economic objective](../trust-internet-design.md#architectural-fitness-criteria).
 
 ## What holds up
 

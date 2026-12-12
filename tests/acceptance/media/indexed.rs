@@ -3,7 +3,7 @@ use super::*;
 #[given("a forty-second indexed film in the publisher's private staging store")]
 fn prepare(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("experiments/kerux-indexed-film.sh");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("experiments/kerux/kerux-indexed-film.sh");
     r.ok("sh", &[script.to_str().unwrap(), "film"])?;
     r.ok(T, &["init", "village"])?;
     let args = [

@@ -14,7 +14,7 @@ cargo build --release --locked --offline
 k="$PWD/target/release/kerux"
 t="$PWD/target/release/trust-share"
 work=$(mktemp -d)
-sh experiments/kerux-indexed-film.sh "$work/source"
+sh experiments/kerux/kerux-indexed-film.sh "$work/source"
 cd "$work"
 "$t" init village
 "$k" index village/wallets/mira.json source/film.m3u8 'Night screening' staging edition
@@ -39,26 +39,26 @@ Publication scans the source to validate its framing and collect lengths and dig
 
 ## What the memory experiment measures
 
-The [release experiment](../experiments/kerux-indexed-memory.py) repeats one 1,050,168-byte segment to hold the buffer size fixed. Both runs use a four-address preparation window, read one segment at a time and use the filesystem for the persistent block cache. The script samples Linux process high-water memory and checks the full stdout digest. The cache can occupy roughly another copy of the encrypted film on disk. The measurements exclude the filesystem page cache and decoder. The separate forty-second fixture tests actual audio and video decoding.
+The [release experiment](../experiments/kerux/kerux-indexed-memory.py) repeats one 1,050,168-byte segment to hold the buffer size fixed. Both runs use a four-address preparation window, read one segment at a time and use the filesystem for the persistent block cache. The script samples Linux process high-water memory and checks the full stdout digest. The cache can occupy roughly another copy of the encrypted film on disk. The measurements exclude the filesystem page cache and decoder. The separate forty-second fixture tests actual audio and video decoding.
 
 | Media bytes | Publish peak KiB | Playback peak KiB | Source blocks |
 | ---: | ---: | ---: | ---: |
 | 33,605,376 | 7,120 | 6,536 | 130 |
 | 268,843,008 | 7,040 | 6,616 | 1,027 |
 
-[Recorded digests and measurements](../experiments/kerux-indexed-memory.json) · [Acceptance scenarios](../features/indexed_media.feature)
+[Recorded digests and measurements](../experiments/kerux/kerux-indexed-memory.json) · [Acceptance scenarios](../features/applications/indexed_media.feature)
 
 Run from the checkout to repeat the checks.
 
 ```sh
-cargo test --locked --offline --test spec -- --input features/indexed_media.feature
+cargo test --locked --offline --test spec -- --input features/applications/indexed_media.feature
 cargo build --release --locked --offline
-python3 experiments/kerux-indexed-memory.py
+python3 experiments/kerux/kerux-indexed-memory.py
 ```
 
 ## Buy access and play from households
 
-The [paid media scenarios](../features/paid_media.feature) exercise the following commands on a small indexed film. [The fixture](../tests/acceptance/media/purchase.rs) creates the village, funds Jo, obtains three signed household inventories through `trust-share swarm agree` and `place`, arranges delivery permits for Jo and announces the households to the trackers. It uses the same directory for the village and its household subdirectories as the commands below.
+The [paid media scenarios](../features/applications/paid_media.feature) exercise the following commands on a small indexed film. [The fixture](../tests/acceptance/media/purchase.rs) creates the village, funds Jo, obtains three signed household inventories through `trust-share swarm agree` and `place`, arranges delivery permits for Jo and announces the households to the trackers. It uses the same directory for the village and its household subdirectories as the commands below.
 
 ```sh
 kerux offer village staging access --credits 100 \
@@ -101,7 +101,7 @@ The first reservation still consumes capacity. With a 1,024-credit limit, adding
 
 `trust-share swarm exposure alice --bytes 262144` allows Alice to have one large block awaiting acknowledgment per viewer. Omit the byte option to inspect the configured limit, total dispatches and outstanding bytes. Zero pauses new deliveries. The household checks the limit when quoting and again under its journal lock when dispatching. The viewer stores verified ciphertext and signed evidence before returning the acknowledgment. A later reconciliation can repeat the acknowledgment even if clearing already succeeded.
 
-In the [second-member scenario](../features/paid_media.feature), Jo explicitly selects two ciphertext addresses from his cache, the index and first payload. His public credential is in `payout`, the two addresses are in `cached` one per line, and `root` names the signed edition’s index address. The lab operator enrolls the seed endpoint, and Jo grants the second member a permit. The seed advertises to its own tracker for this example.
+In the [second-member scenario](../features/applications/paid_media.feature), Jo explicitly selects two ciphertext addresses from his cache, the index and first payload. His public credential is in `payout`, the two addresses are in `cached` one per line, and `root` names the signed edition’s index address. The lab operator enrolls the seed endpoint, and Jo grants the second member a permit. The seed advertises to its own tracker for this example.
 
 ```sh
 trust-share swarm init seed --capacity 524288 --period-seconds 600 \

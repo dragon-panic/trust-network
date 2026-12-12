@@ -16,7 +16,7 @@ import time
 from kerux_operators import Operators
 from kerux_screen import Screening, HOSTS, HERE, write
 
-BIN = Path(os.environ.get("CARGO_TARGET_DIR", HERE.parent / "target")).resolve() / "release"
+BIN = Path(os.environ.get("CARGO_TARGET_DIR", HERE.parents[1] / "target")).resolve() / "release"
 CASES = ["swarm-interrupted", "swarm-healthy", "single-interrupted", "single-healthy"]
 SEED = 457
 

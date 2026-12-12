@@ -14,7 +14,7 @@ fn trial(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let script = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/experiments/kerux_operators.py"
+        "/experiments/kerux/kerux_operators.py"
     );
     let result = r.ok("python3", &[script, ".", K, T])?;
     fs::write(r.0.join("decisions.json"), result.stdout)?;
@@ -45,7 +45,7 @@ fn fresh(w: &mut World) -> Result<()> {
 )]
 fn screening(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/experiments/kerux_screen.py");
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/experiments/kerux/kerux_screen.py");
     let result = r.ok("python3", &[script, ".", K, T])?;
     fs::write(r.0.join("screen.json"), result.stdout)?;
     Ok(())

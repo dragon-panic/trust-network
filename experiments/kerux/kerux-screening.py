@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 RELEASE = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve() / "release"
 FRAME = re.compile(r"\bn:\s*(\d+)\s+pts:\s*-?\d+\s+pts_time:\s*(-?[\d.]+)")
 
@@ -28,14 +28,14 @@ def run(work, delay, paced=True):
         return subprocess.check_output(args, text=True).strip()
 
     if not source.exists():
-        command("sh", ROOT / "experiments/kerux-programme.sh", source)
+        command("sh", ROOT / "experiments/kerux/kerux-programme.sh", source)
     command(share, "init", village)
     command(kerux, "publish", village, source / "film.m3u8", "Ten minute screening", edition)
     for viewer in ["reader", "observer"]:
         command(kerux, "admit", village, edition, viewer, "--bytes", "16000000", work / viewer)
 
     def screen(viewer, selection, realtime):
-        peer = [sys.executable, ROOT / "experiments/kerux-link.py", "--delay-ms", str(delay),
+        peer = [sys.executable, ROOT / "experiments/kerux/kerux-link.py", "--delay-ms", str(delay),
                 attachment, share, "serve", village, "--measure-archive"]
         args = [kerux, "play", "--measure", *selection, edition, work / viewer, work / (viewer + "-receipts"),
                 attachment, village / "wallets" / (viewer + ".json"), "--", *peer]

@@ -2,11 +2,11 @@
 
 Jo has a half-watched film on his machine. Its publisher has gone home, the catalog he used is down, and the household about to sell him the next block has left. His old credential no longer works. The useful question is what Jo has to buy again.
 
-[The release trial](../experiments/kerux-exit.py) gives Jo a membership, a delivery ceiling and a local receipt journal. He pays once for access. His second purchase of any kind is delivery of the encrypted index. A second member later buys that same index and the opening payload from him. His earnings increase his balance. His delivery ceiling stays put.
+[The release trial](../experiments/kerux/kerux-exit.py) gives Jo a membership, a delivery ceiling and a local receipt journal. He pays once for access. His second purchase of any kind is delivery of the encrypted index. A second member later buys that same index and the opening payload from him. His earnings increase his balance. His delivery ceiling stays put.
 
 ## What happened
 
-In the [recorded runs](../experiments/kerux-exit-measurements.json), Jo paid 100 credits for membership and spent exactly 8,960 credits on 35 verified blocks of the paced edition. He earned 512 from the opening range. Bob disappeared after earning 768 of Jo's credits. Alice earned 2,048 and Carol 6,144. The custodian held Bob's separate 12-credit retention installment pending resolution of the inconclusive audit. There was no second membership fee, extra delivery, unacknowledged dispatch or call to the publisher or a fixture administrator.
+In the [recorded runs](../experiments/kerux/kerux-exit-measurements.json), Jo paid 100 credits for membership and spent exactly 8,960 credits on 35 verified blocks of the paced edition. He earned 512 from the opening range. Bob disappeared after earning 768 of Jo's credits. Alice earned 2,048 and Carol 6,144. The custodian held Bob's separate 12-credit retention installment pending resolution of the inconclusive audit. There was no second membership fee, extra delivery, unacknowledged dispatch or call to the publisher or a fixture administrator.
 
 | Paced case | Decoded video frames | First frame | Long gaps | Committed credits |
 | --- | ---: | ---: | ---: | ---: |
@@ -27,14 +27,14 @@ Run from the checkout on Linux with Rust, Python 3.11 or later, FFmpeg, libsodiu
 cargo build --release --locked --offline
 export KERUX_REQUIRE_ISOLATION=1
 work=$(mktemp -d)
-python3 experiments/kerux-exit.py "$work" --suite
-KERUX_EXIT_RUN="$work" cargo test --locked --offline --test spec -- --input experiments/kerux-exit.feature
-python3 experiments/kerux_verify.py "$work/swarm-interrupted/report"
+python3 experiments/kerux/kerux-exit.py "$work" --suite
+KERUX_EXIT_RUN="$work" cargo test --locked --offline --test spec -- --input experiments/kerux/kerux-exit.feature
+python3 experiments/kerux/kerux_verify.py "$work/swarm-interrupted/report"
 ```
 
-The suite launches five independent installations. The short film is about 20 MiB. The four paced runs play the same ten-minute programme in parallel. The retention periods are 45 and 700 seconds respectively. The trial waits for their actual close. To run just the short case, omit `--suite` and use a fresh directory. To run just the paced exit, add `--paced`. A single run places its report directly inside the specified work directory. The [Gherkin feature](../experiments/kerux-exit.feature) runs the full suite itself when `KERUX_EXIT_RUN` is absent.
+The suite launches five independent installations. The short film is about 20 MiB. The four paced runs play the same ten-minute programme in parallel. The retention periods are 45 and 700 seconds respectively. The trial waits for their actual close. To run just the short case, omit `--suite` and use a fresh directory. To run just the paced exit, add `--paced`. A single run places its report directly inside the specified work directory. The [Gherkin feature](../experiments/kerux/kerux-exit.feature) runs the full suite itself when `KERUX_EXIT_RUN` is absent.
 
-The summary goes to `measurements.json`. Each `report/` directory retains the public evidence for the [independent verifier](../experiments/kerux_verify.py). It uses the Python archive interoperability implementation of Ed25519 verification. It needs only that report and the repository code. It accepts the public credentials in the bundle as the trial's trust anchors. To check the media again, run the driver with `--suite --existing` on the complete work directory. The driver compares the retained output digest and decodes audio and video. The verifier checks the financial evidence independently of the media player.
+The summary goes to `measurements.json`. Each `report/` directory retains the public evidence for the [independent verifier](../experiments/kerux/kerux_verify.py). It uses the Python archive interoperability implementation of Ed25519 verification. It needs only that report and the repository code. It accepts the public credentials in the bundle as the trial's trust anchors. To check the media again, run the driver with `--suite --existing` on the complete work directory. The driver compares the retained output digest and decodes audio and video. The verifier checks the financial evidence independently of the media player.
 
 ## Sequence and checks
 
@@ -61,20 +61,20 @@ The command log distinguishes provisioning, viewer approvals, scheduled faults, 
 
 ## Four purchases and longer histories
 
-The [cost experiment](../experiments/kerux-cost.py) runs four cold purchases of identical 32 MiB input in each of four fresh networks. Each read opens a new viewer session. To separate the two histories, the driver adds either zero or 256 small credit issues to another account and independently adds zero or 256 changes to the household exposure setting. It sets the same effective byte ceiling in all runs. The prefixes measure additional event count. A credit issue is smaller than a signed delivery posting.
+The [cost experiment](../experiments/kerux/kerux-cost.py) runs four cold purchases of identical 32 MiB input in each of four fresh networks. Each read opens a new viewer session. To separate the two histories, the driver adds either zero or 256 small credit issues to another account and independently adds zero or 256 changes to the household exposure setting. It sets the same effective byte ceiling in all runs. The prefixes measure additional event count. A credit issue is smaller than a signed delivery posting.
 
 ```sh
 cost=$(mktemp -d)
 for mode in replay snapshot batch
 do
-  python3 experiments/kerux-cost.py "$cost" --mode "$mode"
+  python3 experiments/kerux/kerux-cost.py "$cost" --mode "$mode"
 done
-python3 experiments/kerux-cost.py "$cost" --summarize "$cost/summary.json"
+python3 experiments/kerux/kerux-cost.py "$cost" --summarize "$cost/summary.json"
 ```
 
 `KERUX_COUNTERS` collects stream-lock waits, replay counts, writes and circuit openings. Wait times are sums across workers and can overlap. The driver also counts the bytes occupied by verified evidence. `KERUX_REPLAY=1` disables projections. Normally payment and custody save a disposable projection every 64 committed events. A digest, file metadata for the covered prefix and event continuity checks guard reuse. Deleting or damaging the file forces replay. `kerux operator rebuild HOME payment` and `kerux operator rebuild HOME swarm` compare the current model to full replay and return the digest.
 
-`KERUX_BATCH=1` groups up to four fresh orders for the same host on one circuit. Each block still requires its own reservation, verification, acknowledgment and posting. Hosts retain their own unacknowledged-byte limits. Batching stays opt-in because it serializes those transfers within each group. See the [raw readings](../experiments/kerux-cost-measurements.json) and [exit measurements](../experiments/kerux-exit-measurements.json).
+`KERUX_BATCH=1` groups up to four fresh orders for the same host on one circuit. Each block still requires its own reservation, verification, acknowledgment and posting. Hosts retain their own unacknowledged-byte limits. Batching stays opt-in because it serializes those transfers within each group. See the [raw readings](../experiments/kerux/kerux-cost-measurements.json) and [exit measurements](../experiments/kerux/kerux-exit-measurements.json).
 
 ### Observed purchase costs
 

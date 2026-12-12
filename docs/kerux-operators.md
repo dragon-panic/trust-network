@@ -2,16 +2,16 @@
 
 Jo pays for a film through the society. Halfway through the transaction a disk error can leave him in an awkward position. A household sent a block, he could not save it, and neither side has proof of verification. Changing his credential at the library must preserve that uncertainty along with the membership he has already paid for.
 
-The [operator scenarios](../features/kerux_operators.feature) exercise two independent directories, an identity provider, catalogs, households, a custodian, a clearer, a key service and a delegate. Run the small cases from the repository root on Linux. The isolation check requires a version of `setpriv` with Landlock support. Without the environment variable the driver can also run on a system with only directory separation.
+The [operator scenarios](../features/applications/kerux_operators.feature) exercise two independent directories, an identity provider, catalogs, households, a custodian, a clearer, a key service and a delegate. Run the small cases from the repository root on Linux. The isolation check requires a version of `setpriv` with Landlock support. Without the environment variable the driver can also run on a system with only directory separation.
 
 ```sh
-KERUX_REQUIRE_ISOLATION=1 cargo test --locked --offline --test spec -- --input features/kerux_operators.feature
+KERUX_REQUIRE_ISOLATION=1 cargo test --locked --offline --test spec -- --input features/applications/kerux_operators.feature
 cargo build --locked --offline --release
 work=$(mktemp -d)
-KERUX_REQUIRE_ISOLATION=1 python3 experiments/kerux_screen.py "$work" target/release/kerux target/release/trust-share
+KERUX_REQUIRE_ISOLATION=1 python3 experiments/kerux/kerux_screen.py "$work" target/release/kerux target/release/trust-share
 ```
 
-The [launcher](../experiments/kerux_operators.py) starts each service in its own working directory. The [screening](../experiments/kerux_screen.py) creates participant wallets in place and exchanges public credentials. The viewer receives a wallet, a public attachment, the film reference and public contact information. Commands that handle the viewer's retained state use its own directory. With isolation enabled they can read the selected attachment and public files. Each daemon has its own writable installation. All processes also need their runtime files and the temporary transport directory. This is a single-machine demonstration. The test harness provisions the operators and stops processes to inject outages.
+The [launcher](../experiments/kerux/kerux_operators.py) starts each service in its own working directory. The [screening](../experiments/kerux/kerux_screen.py) creates participant wallets in place and exchanges public credentials. The viewer receives a wallet, a public attachment, the film reference and public contact information. Commands that handle the viewer's retained state use its own directory. With isolation enabled they can read the selected attachment and public files. Each daemon has its own writable installation. All processes also need their runtime files and the temporary transport directory. This is a single-machine demonstration. The test harness provisions the operators and stops processes to inject outages.
 
 ## Decisions during a handoff
 

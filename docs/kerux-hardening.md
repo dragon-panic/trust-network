@@ -47,11 +47,11 @@ pass="$work/primary"
 book="$work/receipts"
 cut="$work/edition"
 "$t" init "$v"
-sh experiments/kerux-fixture.sh "$work/source"
+sh experiments/kerux/kerux-fixture.sh "$work/source"
 "$k" publish "$v" "$work/source/film.m3u8" 'Night screening' "$cut"
 "$k" admit "$v" "$cut" reader --bytes 2000000 "$pass"
 if "$k" play "$cut" "$pass" "$book" "$a" "$wallet" -- \
-  python3 experiments/kerux-link.py --drop-role archive "$a" "$t" serve "$v" > "$work/interrupted.ts"
+  python3 experiments/kerux/kerux-link.py --drop-role archive "$a" "$t" serve "$v" > "$work/interrupted.ts"
 then exit 1
 fi
 test ! -s "$work/interrupted.ts"
@@ -105,10 +105,10 @@ The publisher can withdraw key issuance at the key service or delivery at one ar
 | Delivery only | Succeeds | Archive refuses dispatch |
 | Both | Refused | Archive refuses dispatch |
 
-The following checks exercise fresh introductions with both credentials, replay a historical receipt, kill the player as it starts emitting a verified segment, discard its first receipt filing before it reaches the clearer, and cut the final clearing reply before reconnecting. [Executable service specifications](../features/media.feature)
+The following checks exercise fresh introductions with both credentials, replay a historical receipt, kill the player as it starts emitting a verified segment, discard its first receipt filing before it reaches the clearer, and cut the final clearing reply before reconnecting. [Executable service specifications](../features/applications/media.feature)
 
 ```sh
-cargo test --locked --offline --test spec -- --input features/media.feature
+cargo test --locked --offline --test spec -- --input features/applications/media.feature
 ```
 
 ## Measure playback under delay
@@ -123,17 +123,17 @@ To capture the data and check the two signed archive balances against it, run th
 set -eu
 cargo build --locked --offline --release
 trial=$(mktemp -d)
-python3 experiments/kerux-screening.py "$trial"
-KERUX_SCREENING_RUN="$trial" cargo test --locked --offline --test spec -- --input experiments/kerux-performance.feature
+python3 experiments/kerux/kerux-screening.py "$trial"
+KERUX_SCREENING_RUN="$trial" cargo test --locked --offline --test spec -- --input experiments/kerux/kerux-performance.feature
 history=$(mktemp -d)
-python3 experiments/kerux-history.py "$history"
+python3 experiments/kerux/kerux-history.py "$history"
 ```
 
-`kerux play --measure` records the archive samples when its operator runs `trust-share serve --measure-archive`. The ordinary endpoint keeps its stream length private. The decision timer covers the archive lock, replay, reading and validating the retained blocks, and committing the dispatch. Introductions and network delay fall outside that timer. The history control issues nine identical one-block manifest reads early and nine late in the same archive, with 250 or more genuine delivery events between the groups. It keeps the signed offer, bytes, client, access pattern and release build fixed. [Screening driver](../experiments/kerux-screening.py) · [History control](../experiments/kerux-history.py) · [Long-form acceptance criteria](../experiments/kerux-performance.feature)
+`kerux play --measure` records the archive samples when its operator runs `trust-share serve --measure-archive`. The ordinary endpoint keeps its stream length private. The decision timer covers the archive lock, replay, reading and validating the retained blocks, and committing the dispatch. Introductions and network delay fall outside that timer. The history control issues nine identical one-block manifest reads early and nine late in the same archive, with 250 or more genuine delivery events between the groups. It keeps the signed offer, bytes, client, access pattern and release build fixed. [Screening driver](../experiments/kerux/kerux-screening.py) · [History control](../experiments/kerux/kerux-history.py) · [Long-form acceptance criteria](../experiments/kerux/kerux-performance.feature)
 
 In the controlled history run each sample read the same 1,242-byte encrypted manifest. Median decision time across the nine early reads was 0.205 ms at 3–19 prior events. The nine late reads took a median 3.042 ms at 271–287 prior events. This makes replay cost visible while holding the payload constant. For this size of journal I would keep the single locked decision that checks the budget and commits the debit. If the same read approaches one link round trip as history accumulates, repeat this control with a rebuildable snapshot and compare the recovered balances as well as the timings.
 
-In the first paced run the primary viewer decoded all 3,000 frames in 599.69 seconds, with a first frame at 0.568 seconds and zero stalls above the stated threshold. Its 62 batches carried 8,849,071 ciphertext bytes for 8,827,916 bytes of MPEG-TS. The concurrent viewer's four seeks each consumed 212,483 ciphertext bytes. Time to first frame ranged from 0.486 to 0.493 seconds. Each seek fetched the encrypted manifest and the data blocks for a single segment. The long-form test checked these totals against the archive's signed balance for each viewer. [Raw decision samples and measurements](../experiments/kerux-measurements.json)
+In the first paced run the primary viewer decoded all 3,000 frames in 599.69 seconds, with a first frame at 0.568 seconds and zero stalls above the stated threshold. Its 62 batches carried 8,849,071 ciphertext bytes for 8,827,916 bytes of MPEG-TS. The concurrent viewer's four seeks each consumed 212,483 ciphertext bytes. Time to first frame ranged from 0.486 to 0.493 seconds. Each seek fetched the encrypted manifest and the data blocks for a single segment. The long-form test checked these totals against the archive's signed balance for each viewer. [Raw decision samples and measurements](../experiments/kerux/kerux-measurements.json)
 
 The final release repeated the full run with operator-enabled telemetry. Startup was 0.576 seconds. All 3,000 frames decoded, with zero qualifying stalls. The primary viewer used 8,849,107 ciphertext bytes and the four seeks used 212,519 bytes each. Seek latency ranged from 0.488 to 0.503 seconds. Independent encryption on the two runs produced slightly different serialized manifest sizes. Both runs passed the same signed-balance checks.
 

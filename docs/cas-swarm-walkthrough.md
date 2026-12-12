@@ -1,6 +1,6 @@
 # Paid storage and retrieval in the CAS swarm
 
-Three independent households retained different parts of a 32 MiB file. With the publisher offline and one household unavailable, the reader recovered the complete file. The custodian posted 43,776 delivery credits to the three households and another 36 credits for audited retention. A reader then earned 1,024 credits serving its own cached ciphertext to a second viewer. These are locally issued credits on the Rust lab network. [Trial measurements](../experiments/cas-paid-swarm-measurements.json) · [Swarm implementation plan](paid-cas-swarm.md)
+Three independent households retained different parts of a 32 MiB file. With the publisher offline and one household unavailable, the reader recovered the complete file. The custodian posted 43,776 delivery credits to the three households and another 36 credits for audited retention. A reader then earned 1,024 credits serving its own cached ciphertext to a second viewer. These are locally issued credits on the Rust lab network. [Trial measurements](../experiments/storage/cas-paid-swarm-measurements.json) · [Swarm implementation plan](paid-cas-swarm.md)
 
 ## A verified indexed read
 
@@ -26,7 +26,7 @@ The writer spools ordered 32-byte addresses in an unlinked temporary file and se
 | 32 MiB | 129 | 4,144 | 5,408 | 5,516 |
 | 256 MiB | 1,025 | 32,816 | 5,268 | 5,480 |
 
-Each large-mode run needed one encrypted index block. Both decoded SHA-256 digests matched their source. The benchmark samples the Linux process high-water mark after exec and drains the reader through a pipe. The multipage test selects small mode to exercise continuation pages on a much smaller input. [Reproduction script](../experiments/cas-index.py) · [Indexed object and custody specifications](../features/cas_swarm.feature)
+Each large-mode run needed one encrypted index block. Both decoded SHA-256 digests matched their source. The benchmark samples the Linux process high-water mark after exec and drains the reader through a pipe. The multipage test selects small mode to exercise continuation pages on a much smaller input. [Reproduction script](../experiments/storage/cas-index.py) · [Indexed object and custody specifications](../features/services/cas_swarm.feature)
 
 ## Three independent households
 
@@ -36,8 +36,8 @@ The following command runs the three-node walkthrough through the release CLI. I
 set -eu
 cargo build --release --locked --offline
 trial=$(mktemp -d)
-python3 experiments/cas-discovery.py "$trial"
-cargo test --locked --offline --test spec -- --input features/cas_swarm.feature
+python3 experiments/storage/cas-discovery.py "$trial"
+cargo test --locked --offline --test spec -- --input features/services/cas_swarm.feature
 ```
 
 1. Each household creates its own wallet and publishes a signed offer with `trust-share swarm init`. The network operator uses `swarm enroll` to recognize the service and allow selected callers to establish a circuit. A node can join after the network starts.
@@ -45,7 +45,7 @@ cargo test --locked --offline --test spec -- --input features/cas_swarm.feature
 3. Bob joins Alice and Carol joins Bob using `swarm join`. A reader starts with one bootstrap offer. Each responding peer supplies nearby signed profiles, the reader verifies their identity bindings, and it follows bounded XOR-distance referrals. Announcements are copied to as many as three reachable neighbors closest to the lookup key. Signed lease revisions and withdrawals survive process restarts. A recovered peer can synchronize through `swarm sync`.
 4. `swarm announce` publishes a root lease. `swarm announce-blocks` groups up to 64 opted-in individual block records by destination peer. `swarm locate --measure` follows referrals, asks the candidates for fresh presence, and returns verified provider profiles with lookup and query counts. Presence can change before a subsequent transfer.
 
-An isolated tracker can temporarily be missing a withdrawal that reached other peers. Lookup chooses the highest signed revision it observes, and the provider checks current local holdings when answering presence. The outage scenario reconnects a peer, synchronizes the withdrawal, submits the earlier signed revision again, and observes its rejection. A separate short lease expires on the real clock. [Discovery experiment](../experiments/cas-discovery.py)
+An isolated tracker can temporarily be missing a withdrawal that reached other peers. Lookup chooses the highest signed revision it observes, and the provider checks current local holdings when answering presence. The outage scenario reconnects a peer, synchronizes the withdrawal, submits the earlier signed revision again, and observes its rejection. A separate short lease expires on the real clock. [Discovery experiment](../experiments/storage/cas-discovery.py)
 
 The three-household release contained nine distinct blocks. The encrypted root had three copies and the other eight blocks each had one. Both discovery paths identified the correct providers for every block.
 
@@ -54,7 +54,7 @@ The three-household release contained nine distinct blocks. The encrypted root h
 | One lease per release and provider | 3 | 9 | 9 | 27 | 27 |
 | Batched leases for individual ciphertext blocks | 11 | 9 | 33 | 27 | 11 |
 
-Batching kept the network registration count equal in this topology. The trackers still carried 33 signed lease copies for individual blocks. Root leases suit a participant retaining a known release inventory. The block path lets a cache with one useful block advertise it directly and spared this reader 16 presence queries across the nine lookups. This run used three reachable trackers and a separate lookup per block. [Discovery measurements](../experiments/cas-discovery-measurements.json) · [Memory and index measurements](../experiments/cas-index-measurements.json)
+Batching kept the network registration count equal in this topology. The trackers still carried 33 signed lease copies for individual blocks. Root leases suit a participant retaining a known release inventory. The block path lets a cache with one useful block advertise it directly and spared this reader 16 presence queries across the nine lookups. This run used three reachable trackers and a separate lookup per block. [Discovery measurements](../experiments/storage/cas-discovery-measurements.json) · [Memory and index measurements](../experiments/storage/cas-index-measurements.json)
 
 ## Paid recovery with the publisher offline
 
@@ -63,8 +63,8 @@ Run the experiment from the repository root. It creates independent participant 
 ```sh
 cargo build --release --locked --offline
 trial=$(mktemp -d)
-python3 experiments/cas-paid-swarm.py "$trial" --period-seconds 50
-cargo test --locked --offline --test spec -- --input experiments/cas-paid-swarm.feature
+python3 experiments/storage/cas-paid-swarm.py "$trial" --period-seconds 50
+cargo test --locked --offline --test spec -- --input experiments/storage/cas-paid-swarm.feature
 ```
 
 Alice, Bob and Carol each accepted 87 of the 130 stored blocks. The encrypted index had three copies and each data block had two. Alice and Bob charged one credit per stored KiB and Carol charged two. Each household quoted 12 credits per audited period. In the comparison, one provider held all 130 blocks and charged one credit per stored KiB.
@@ -81,7 +81,7 @@ Alice, Bob and Carol each accepted 87 of the 130 stored blocks. The encrypted in
 | Measured elapsed time | 1.003 s | 1.402 s plus 0.143 s to resume |
 | Logical throughput | 31.90 MiB/s | 20.71 MiB/s including the replay of cached bytes |
 
-Carol’s tracker went offline before the read and returned. Bob’s provider went offline after at least 1 MiB of plaintext had been written. The remaining hosts covered the file until the experiment deliberately withheld the final data block everywhere in the partial swarm. The reader reported its exact ciphertext address and left a verified 33,548,672-byte prefix. Restoring that block and reopening the same session produced the matching full-file SHA-256 with zero duplicate deliveries. A cross-block eight-byte range then needed zero network requests. These timings use release-mode subprocesses and pipes on one machine. The price difference reflects the selected households’ rates and the surviving inventory. [Experiment](../experiments/cas-paid-swarm.py) · [Recorded output](../experiments/cas-paid-swarm-measurements.json)
+Carol’s tracker went offline before the read and returned. Bob’s provider went offline after at least 1 MiB of plaintext had been written. The remaining hosts covered the file until the experiment deliberately withheld the final data block everywhere in the partial swarm. The reader reported its exact ciphertext address and left a verified 33,548,672-byte prefix. Restoring that block and reopening the same session produced the matching full-file SHA-256 with zero duplicate deliveries. A cross-block eight-byte range then needed zero network requests. These timings use release-mode subprocesses and pipes on one machine. The price difference reflects the selected households’ rates and the surviving inventory. [Experiment](../experiments/storage/cas-paid-swarm.py) · [Recorded output](../experiments/storage/cas-paid-swarm-measurements.json)
 
 | Provider | Delivery credits | Retention credits | Closing balance |
 | --- | ---: | ---: | ---: |
@@ -123,4 +123,4 @@ The publisher prepays up to 128 equal periods in one account transaction. Insuff
 
 The lab names one observer. Its signed random challenge selects one inventory block per period. The provider authenticates the observer and bounds the audit to one charge-free dispatch. The observer verifies the returned ciphertext address and length before signing a passing finding. One sample establishes possession of that block at the observation time. When the period closes, the clearer can file the finding and the custodian posts the installment even if the household had zero downloads. A failed or inconclusive sample holds that installment for the named arbiter. An award posts it, and a refund returns it to the publisher. Each decision and posting survives restart. An unused reservation has a one-day claim window after its period ends and can be returned with `swarm refund-expired`.
 
-The service scenarios cover a missing sample, an offline provider, a lost posting reply, a two-period schedule, an uncertain paid download, insufficient funds and a separate reader becoming a seed. [Executable scenarios](../features/cas_swarm.feature) · [Retention service](../src/swarm/retention.rs) · [Delivery evidence](../src/swarm/delivery.rs)
+The service scenarios cover a missing sample, an offline provider, a lost posting reply, a two-period schedule, an uncertain paid download, insufficient funds and a separate reader becoming a seed. [Executable scenarios](../features/services/cas_swarm.feature) · [Retention service](../src/swarm/retention.rs) · [Delivery evidence](../src/swarm/delivery.rs)

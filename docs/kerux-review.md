@@ -6,9 +6,9 @@ The next demonstration should put a film society in charge of a screening while 
 
 ## What holds up
 
-The strongest result is the distinction between what each party knows and what it can decide. A lost reply can consume the archive's final allowance, leave the viewer with no usable bytes and earn the host zero. All three records can be correct. Preserve that distinction through every change to billing and recovery. [Recovery scenarios](../features/media.feature) · [Signed observations](../src/media/meter.rs)
+The strongest result is the distinction between what each party knows and what it can decide. A lost reply can consume the archive's final allowance, leave the viewer with no usable bytes and earn the host zero. All three records can be correct. Preserve that distinction through every change to billing and recovery. [Recovery scenarios](../features/applications/media.feature) · [Signed observations](../src/media/meter.rs)
 
-The [Rust and Python archive trial](archive-read-profile.md) is the best test of replaceability so far. Two implementations make their own custody and delivery decisions, and the reader keeps the same ticket. The [calculator network](../features/networks.feature) demonstrates selective recognition and independent admission. The [swarm](cas-swarm-walkthrough.md) demonstrates a viewer earning and spending credits as a provider. Each result is worth preserving as a regression test.
+The [Rust and Python archive trial](archive-read-profile.md) is the best test of replaceability so far. Two implementations make their own custody and delivery decisions, and the reader keeps the same ticket. The [calculator network](../features/network/networks.feature) demonstrates selective recognition and independent admission. The [swarm](cas-swarm-walkthrough.md) demonstrates a viewer earning and spending credits as a provider. Each result is worth preserving as a regression test.
 
 ## Where the examples stop connecting
 
@@ -35,7 +35,7 @@ The two plays fetched 394,704 and 303,192 ciphertext bytes. One uninterrupted pl
 
 Each viewer session wrote 651 JSON files totaling about 1.56 MB before filesystem overhead. The [download journal](../src/swarm/download.rs) records one session opening and five events per purchase. Each purchase also adds a reservation and a posting to the [custodian's shared history](../src/payment.rs). The [store](../src/store.rs#L57) reads the entire stream under lock for each decision. Both histories grew together and concurrency varied. Isolate those costs before selecting an optimization.
 
-To repeat the timing check, follow the single-provider setup in the [paid trial](../experiments/cas-paid-swarm.py) with the release binary. Issue 500,000 credits to one reader. Use a 600-second term, zero retention installment, one credit per KiB and an 80,000-credit cap per session. Time each full CLI read from process launch through capture of stdout in memory. Compare the bytes and query spending outside the timer. Count JSON files under each new session directory. Reusing a session measures the cache instead.
+To repeat the timing check, follow the single-provider setup in the [paid trial](../experiments/storage/cas-paid-swarm.py) with the release binary. Issue 500,000 credits to one reader. Use a 600-second term, zero retention installment, one credit per KiB and an 80,000-credit cap per session. Time each full CLI read from process launch through capture of stdout in memory. Compare the bytes and query spending outside the timer. Count JSON files under each new session directory. Reusing a session measures the cache instead.
 
 ## Improvement plan in order
 

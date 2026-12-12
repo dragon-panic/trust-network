@@ -9,7 +9,7 @@ import statistics
 import subprocess
 import time
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 CLI = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve() / "release/trust-share"
 
 
@@ -20,7 +20,7 @@ def counters(path):
         counts[kind] += int(value)
         if kind in ("write", "projection"):
             counts[kind + "_files"] += 1
-        if aggregate.endswith("::payment::Accounts"):
+        if aggregate == "trust_payment::Accounts" or aggregate.endswith("::payment::Accounts"):
             counts["payment_" + kind] += int(value)
         if aggregate.endswith("::custody::State"):
             counts["custody_" + kind] += int(value)

@@ -14,7 +14,7 @@ t="$PWD/target/release/trust-share"
 work=$(mktemp -d)
 v="$work/village"
 "$t" init "$v"
-sh experiments/kerux-fixture.sh "$work/source"
+sh experiments/kerux/kerux-fixture.sh "$work/source"
 id=$("$k" publish "$v" "$work/source/film.m3u8" 'Night screening' "$work/edition")
 "$k" list "$v" catalog-a "$work/edition"
 "$k" list "$v" catalog-b "$work/edition"
@@ -57,7 +57,7 @@ The client inputs are its trusted public attachment, its own wallet, a signed li
 | Archive | The inventory owner grants one viewer a bounded delivery allowance tied to exact accounting terms. Each accepted signed batch commits one dispatch event, request reference and byte debit under the archive lock. | A copied pass, an ordinary unmetered read, a repeated batch or a batch exceeding the balance cannot spend that allowance. |
 | Viewer and clearer | Viewer signs a salted commitment to a block list, verifies the hashes it receives and keeps both signed reports. Clearing matches report positions, accrues the host fee and returns a signed cumulative statement. | Retrying reconciliation preserves the amount. The clearing evidence carries an opaque membership reference, identities and quantities. The private address list, decryption key and film title stay with the parties using them. |
 
-Listing and access have separate owners. `kerux unlist "$v" catalog-a "$id"` removes the film from the society's catalog; the library's copy remains usable. The executable exit test takes the first catalog wallet and Mira's signing wallet offline, then moves the library to an installation containing only its own wallet and journal. It uses the village's live identity and circuit-admission records and can still select and serve the same edition. To try a second publisher, the archive operator can grant Jo retention capacity with `kerux capacity "$v" jo --bytes 2000000`. Use `--publisher jo` with publish, list, admit and open. The operator and viewer each select the publisher they recognize. [Media scenarios](../features/media.feature)
+Listing and access have separate owners. `kerux unlist "$v" catalog-a "$id"` removes the film from the society's catalog; the library's copy remains usable. The executable exit test takes the first catalog wallet and Mira's signing wallet offline, then moves the library to an installation containing only its own wallet and journal. It uses the village's live identity and circuit-admission records and can still select and serve the same edition. To try a second publisher, the archive operator can grant Jo retention capacity with `kerux capacity "$v" jo --bytes 2000000`. Use `--publisher jo` with publish, list, admit and open. The operator and viewer each select the publisher they recognize. [Media scenarios](../features/applications/media.feature)
 
 ## What changed in the primitives
 
@@ -78,7 +78,7 @@ The importer accepts one local HLS VOD media playlist containing up to 512 indep
 Archive custody and membership run for up to seven days. A repeated publish to the same output recovers the original edition from the publisher's prepared upload. To publish a new edition or obtain a new retention term, use a fresh output path. The catalog's withdrawal affects discovery. Previously issued keys and already delivered copies stay with their holders.
 
 ```sh
-cargo test --locked --offline --test spec -- --input features/media.feature
+cargo test --locked --offline --test spec -- --input features/applications/media.feature
 cargo test --locked --offline --test archive_range
 ```
 

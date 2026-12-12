@@ -6,7 +6,7 @@ from pathlib import Path
 import statistics
 import subprocess
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 RELEASE = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve() / "release"
 
 
@@ -17,7 +17,7 @@ def measure(work):
     v = work / "village"
     edition = work / "edition"
     source = work / "source"
-    subprocess.run(["sh", ROOT / "experiments/kerux-fixture.sh", source], check=True)
+    subprocess.run(["sh", ROOT / "experiments/kerux/kerux-fixture.sh", source], check=True)
     for command in ([t, "init", v], [k, "publish", v, source / "film.m3u8", "History fixture", edition],
                     [k, "admit", v, edition, "reader", "--bytes", "60000000", work / "pass"]):
         subprocess.run(command, check=True, stdout=subprocess.DEVNULL)

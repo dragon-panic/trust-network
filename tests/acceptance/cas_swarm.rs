@@ -185,7 +185,7 @@ fn release_cli(w: &mut World) -> Result<()> {
 )]
 fn measured_swarm(w: &mut World) -> Result<()> {
     let trial = Command::new("python3")
-        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("experiments/cas-paid-swarm.py"))
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("experiments/storage/cas-paid-swarm.py"))
         .arg(w.temp.0.join("swarm"))
         .args(["--period-seconds", "60"])
         .output()?;

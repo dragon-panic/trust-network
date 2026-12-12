@@ -162,7 +162,7 @@ impl Run<'_> {
         boundary: &str,
         number: usize,
     ) -> Result<Output> {
-        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("experiments/kerux-link.py");
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("experiments/kerux/kerux-link.py");
         let result = Command::new(K)
             .args(args)
             .args(["--", "python3"])
@@ -198,7 +198,7 @@ impl Run<'_> {
 #[given("a four-second film listed by two catalogs")]
 fn published(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("experiments/kerux-fixture.sh");
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("experiments/kerux/kerux-fixture.sh");
     r.ok("sh", &[script.to_str().context("fixture path")?, "source"])?;
     r.ok(T, &["init", "village"])?;
     let publish = [

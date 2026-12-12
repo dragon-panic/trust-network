@@ -6,9 +6,11 @@ import os
 from pathlib import Path
 import tempfile
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "network"))
 import peak_memory
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 CLI = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")) / "release/trust-share"
 
 

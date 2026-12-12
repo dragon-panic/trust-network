@@ -74,7 +74,7 @@ Run a paced ten-minute screening with a concurrent seeker. Compare one host and 
 
 ## Final fitness test
 
-Build one release-mode driver and a long-running Gherkin scenario following the [paid swarm trial](../experiments/cas-paid-swarm.py) and [paced screening](../experiments/kerux-performance.feature). Run the following sequence against public commands. Use a short fixture over 16 MiB for fault injection and repeat with the paced film.
+Build one release-mode driver and a long-running Gherkin scenario following the [paid swarm trial](../experiments/storage/cas-paid-swarm.py) and [paced screening](../experiments/kerux/kerux-performance.feature). Run the following sequence against public commands. Use a short fixture over 16 MiB for fault injection and repeat with the paced film.
 
 | Step | Action | Evidence required |
 | --- | --- | --- |
@@ -97,4 +97,4 @@ For every run retain the fixture recipe, versions, clocks, fault log, public ref
 
 Start with the offline-status regression in [media hardening](../tests/acceptance/media/hardening.rs). Add each subsequent scenario with its Rust step definitions. Keep the production suite free of unbound future steps. Run `cargo test --locked --offline` after each stage and repeat the existing paid swarm and paced experiments before final acceptance.
 
-The final implementation should deliver `experiments/kerux-exit.py`, `experiments/kerux-exit.feature`, a sample measurements file and a walkthrough with reproduction commands. Record actual outcomes in [MILESTONES.md](../MILESTONES.md) only after the corresponding checks pass.
+The final implementation should deliver `experiments/kerux/kerux-exit.py`, `experiments/kerux/kerux-exit.feature`, a sample measurements file and a walkthrough with reproduction commands. Record actual outcomes in [MILESTONES.md](../MILESTONES.md) only after the corresponding checks pass.

@@ -50,7 +50,7 @@ Each bounded context owns a decision. Command handlers read their aggregate hist
 | Function orders | Accept exact terms within a delegate's scope and budget, bind one saved reference to one job, record the result | Signed grant cutoff, order acceptance and inspection for the booked edition |
 | Clearinghouse and payment custodian | Determine what was earned from matching evidence, then independently decide whether the instruction can draw on reserved funds | Signed calculation, posting and released surplus |
 
-The source of truth lives under `village/providers/<provider-guid>/`. A command locks its provider stream, replays committed events, checks the local invariant, then atomically installs its next numbered JSON event. A retry can return a previous receipt without appending. Queries fold committed events into read models. Ciphertext blocks live alongside the archive stream. Active session keys stay in memory. [Event store](src/store.rs) · [Recovery scenarios](features/event_history.feature)
+The source of truth lives under `village/providers/<provider-guid>/`. A command locks its provider stream, replays committed events, checks the local invariant, then atomically installs its next numbered JSON event. A retry can return a previous receipt without appending. Queries fold committed events into read models. Ciphertext blocks live alongside the archive stream. Active session keys stay in memory. [Event store](src/store.rs) · [Recovery scenarios](features/network/event_history.feature)
 
 A publication saves its order reference and prepared upload before committing to providers. Repeat the same `share` with the same source, recipient and ticket path to resume. Each provider owns its own commit. The client writes the destination after verifying the blocks and the inspection result, then acknowledges pickup. Existing files with different contents produce a conflict.
 
@@ -85,11 +85,11 @@ cmp "$work/source" "$work/restored"
 target/release/trust-share verify "$work/village/attachment.json" "$work/posting"
 ```
 
-For another implementation, use the signed examples, wire contract and black-box cases. The measured experiment includes a per-host comparison of fresh and reused circuits. [Archive read profile and conformance kit](docs/archive-read-profile.md) · [Gherkin scenarios](features/archive_interop.feature)
+For another implementation, use the signed examples, wire contract and black-box cases. The measured experiment includes a per-host comparison of fresh and reused circuits. [Archive read profile and conformance kit](docs/archive-read-profile.md) · [Gherkin scenarios](features/services/archive_interop.feature)
 
 ## Kerux screening experiments
 
-A fresh player can present a publisher-issued membership to recover a private share after the studio exits. The screening experiments also reconcile two signed delivery reports, attribute a catalog referral, price the same viewing month two ways and simulate a conditional film season. [Results and CLI walkthrough](docs/kerux-experiments.md) · [Executable screening specifications](features/screening.feature)
+A fresh player can present a publisher-issued membership to recover a private share after the studio exits. The screening experiments also reconcile two signed delivery reports, attribute a catalog referral, price the same viewing month two ways and simulate a conditional film season. [Results and CLI walkthrough](docs/kerux-experiments.md) · [Executable screening specifications](features/services/screening.feature)
 
 ## Stream a Kerux film
 

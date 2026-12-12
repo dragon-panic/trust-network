@@ -6,9 +6,11 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "network"))
 from peak_memory import measured
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 BIN = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve() / "release"
 
 
@@ -43,5 +45,5 @@ def run(root, count):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
         path = Path(temp)
-        subprocess.run(["sh", ROOT / "experiments/kerux-indexed-film.sh", path / "source"], check=True)
+        subprocess.run(["sh", ROOT / "experiments/kerux/kerux-indexed-film.sh", path / "source"], check=True)
         print(json.dumps([run(path, n) for n in (32, 256)], indent=2))

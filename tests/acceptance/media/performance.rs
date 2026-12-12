@@ -15,7 +15,7 @@ fn paced_measurement(w: &mut World) -> Result<()> {
         PathBuf::from(existing).canonicalize()?
     } else {
         let work = w.temp.0.join("programme");
-        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("experiments/kerux-screening.py");
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("experiments/kerux/kerux-screening.py");
         let run = Command::new("python3").arg(script).arg(&work).output()?;
         ensure!(
             run.status.success(),

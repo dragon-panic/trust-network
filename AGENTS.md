@@ -1,5 +1,14 @@
 # Trust Network
 
+## Keep main current and self-contained
+
+Always leave `main` in a state where someone new to the project can understand, build, run and test the system from the code and documentation alone. Treat both as the authoritative description of the system as it exists today. Keep them in sync.
+
+- Write READMEs, guides, code comments, examples and test descriptions in terms of current behavior, constraints and responsibilities. Update or remove stale explanations wherever they appear.
+- Confine phase numbers, progress reports, change summaries, former designs and migration instructions to dedicated plan or migration documents. Keep the rationale and history of architectural decisions in [ADRs](docs/decisions/).
+- Explain current rules and their practical consequences where readers need them. Never require someone to reconstruct the design from Git history, ADRs or plans to understand how the system works.
+- Before finishing, read the affected code and docs from a newcomer's perspective. Check that the instructions, examples and links work against the current tree.
+
 ## Architecture decision records
 
 Keep architecture decision records (ADRs) in [docs/decisions/](docs/decisions/). Read the relevant ADRs before proposing or changing the architecture.

@@ -1,6 +1,6 @@
 # The Trust Internet
 
-[Rust workspace](architecture/workspace.md) · [Migration inventory](architecture/migration.md) · [Architecture decision](decisions/0001-workspace.md) · [Experiment guide](../experiments) · [Verified milestones](../MILESTONES.md)
+[Rust workspace](architecture/workspace.md) · [Migration inventory](architecture/migration.md) · [Architecture decisions](decisions/) · [Experiment guide](../experiments) · [Verified milestones](../MILESTONES.md)
 
 ## Introduction
 

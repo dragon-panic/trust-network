@@ -54,7 +54,7 @@ The client verifies and decrypts the file on its own side of the connection. The
 
 ## Domain boundaries, CQRS and event sourcing
 
-Each bounded context owns a decision. Command handlers read their aggregate history and emit domain events. Query handlers can project the same history into a different shape, such as one participant’s balance or the archive’s audit traffic.
+Each bounded context owns a decision. Command handlers read their aggregate history and emit domain events. Query handlers can project the same history into a different shape, such as one participant’s balance or the archive’s audit traffic. [ADR 0002](docs/decisions/0002-ddd-cqrs-event-sourcing.md) follows one inspection fee from earned to paid and explains how a lost reply can be retried safely.
 
 | Bounded context | Decision it owns | Query or evidence |
 | --- | --- | --- |

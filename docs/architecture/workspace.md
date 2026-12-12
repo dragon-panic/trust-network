@@ -38,4 +38,4 @@ cargo test --test spec --locked --offline -- --input experiments/kerux/kerux-per
 KERUX_REQUIRE_ISOLATION=1 cargo test --test spec --locked --offline -- --input experiments/kerux/kerux-exit.feature
 ```
 
-See the [migration inventory](migration.md), [decision record](../decisions/0001-workspace.md), [experiment guide](../../experiments), and [milestones](../../MILESTONES.md).
+See the [migration inventory](migration.md), [decision record](../decisions/0001-workspace.md), [experiment guide](../../experiments), [verification results](../experiments/workspace-verification.md) and [milestones](../../MILESTONES.md).

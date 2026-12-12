@@ -1,0 +1,1565 @@
+{
+  "binary_sha256": "b58734e2f46cf5f35b49dbcfd86cce517d831d9ccc4ab3c8d819f55cab76b64d",
+  "version": "rustc 1.99.1 (58cf8f9c3 2026-10-13) (Arch Linux rust 1:1.99.1-1)",
+  "modes": {
+    "replay": {
+      "median_seconds": 2.3415999999999997,
+      "total_seconds": 35.9464,
+      "median_circuits": 425.0,
+      "median_events": 537798.0,
+      "median_wait_ms": 1246.527,
+      "trials": [
+        {
+          "mode": "replay",
+          "payment_prefix": 0,
+          "custody_prefix": 0,
+          "purchases": [
+            {
+              "purchase": 1,
+              "seconds": 1.2732,
+              "counters": {
+                "wait_ns": 210414113,
+                "events": 250826,
+                "write": 36159929,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 42062723,
+                "custody_events": 39136,
+                "payment_wait_ns": 143468205,
+                "payment_events": 34450
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 773867
+            },
+            {
+              "purchase": 2,
+              "seconds": 1.6513,
+              "counters": {
+                "wait_ns": 669484813,
+                "events": 394866,
+                "write": 36158981,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 91204316,
+                "custody_events": 115576,
+                "payment_wait_ns": 552076394,
+                "payment_events": 102050
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 773397
+            },
+            {
+              "purchase": 3,
+              "seconds": 2.2325,
+              "counters": {
+                "wait_ns": 1317977335,
+                "events": 538906,
+                "write": 36159368,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 296806815,
+                "custody_events": 192016,
+                "payment_wait_ns": 988718495,
+                "payment_events": 169650
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 773743
+            },
+            {
+              "purchase": 4,
+              "seconds": 2.8992,
+              "counters": {
+                "wait_ns": 1990769900,
+                "events": 682946,
+                "write": 36160471,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 553375963,
+                "custody_events": 268456,
+                "payment_wait_ns": 1411676763,
+                "payment_events": 237250
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 3,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 774047
+            }
+          ],
+          "source_sha256": "6702105a64d6bf8d60abc21f4a17f2532488cc6cf667e5abe926690e988da71b",
+          "projections_removed": 0,
+          "balances": [
+            {
+              "available": 866880,
+              "reserved": 0,
+              "postings": 520
+            },
+            {
+              "available": 133120,
+              "reserved": 0,
+              "postings": 0
+            }
+          ]
+        },
+        {
+          "mode": "replay",
+          "payment_prefix": 256,
+          "custody_prefix": 0,
+          "purchases": [
+            {
+              "purchase": 1,
+              "seconds": 1.3668,
+              "counters": {
+                "wait_ns": 328794427,
+                "events": 317386,
+                "write": 36166774,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 11720856,
+                "custody_events": 39136,
+                "payment_wait_ns": 292525877,
+                "payment_events": 101010
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 778011
+            },
+            {
+              "purchase": 2,
+              "seconds": 1.8742,
+              "counters": {
+                "wait_ns": 862157553,
+                "events": 461426,
+                "write": 36168553,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 120561335,
+                "custody_events": 115576,
+                "payment_wait_ns": 718714912,
+                "payment_events": 168610
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 779045
+            },
+            {
+              "purchase": 3,
+              "seconds": 2.4507,
+              "counters": {
+                "wait_ns": 1491561834,
+                "events": 605466,
+                "write": 36168364,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 339444346,
+                "custody_events": 192016,
+                "payment_wait_ns": 1126337660,
+                "payment_events": 236210
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 778855
+            },
+            {
+              "purchase": 4,
+              "seconds": 3.008,
+              "counters": {
+                "wait_ns": 2094921742,
+                "events": 749506,
+                "write": 36166537,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 440524102,
+                "custody_events": 268456,
+                "payment_wait_ns": 1627197548,
+                "payment_events": 303810
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 3,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 778148
+            }
+          ],
+          "source_sha256": "6702105a64d6bf8d60abc21f4a17f2532488cc6cf667e5abe926690e988da71b",
+          "projections_removed": 0,
+          "balances": [
+            {
+              "available": 866880,
+              "reserved": 0,
+              "postings": 520
+            },
+            {
+              "available": 133120,
+              "reserved": 0,
+              "postings": 0
+            }
+          ]
+        },
+        {
+          "mode": "replay",
+          "payment_prefix": 0,
+          "custody_prefix": 256,
+          "purchases": [
+            {
+              "purchase": 1,
+              "seconds": 1.3518,
+              "counters": {
+                "wait_ns": 299291957,
+                "events": 326090,
+                "write": 36144847,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 114354572,
+                "custody_events": 114400,
+                "payment_wait_ns": 159175223,
+                "payment_events": 34450
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 771318
+            },
+            {
+              "purchase": 2,
+              "seconds": 1.838,
+              "counters": {
+                "wait_ns": 753957670,
+                "events": 470130,
+                "write": 36146463,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 157698100,
+                "custody_events": 190840,
+                "payment_wait_ns": 572127206,
+                "payment_events": 102050
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 772031
+            },
+            {
+              "purchase": 3,
+              "seconds": 2.4941,
+              "counters": {
+                "wait_ns": 1497007651,
+                "events": 614170,
+                "write": 36145465,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 439066107,
+                "custody_events": 267280,
+                "payment_wait_ns": 1027048230,
+                "payment_events": 169650
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 771875
+            },
+            {
+              "purchase": 4,
+              "seconds": 3.0282,
+              "counters": {
+                "wait_ns": 2146886720,
+                "events": 758210,
+                "write": 36144777,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 691600473,
+                "custody_events": 343720,
+                "payment_wait_ns": 1426062151,
+                "payment_events": 237250
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 3,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 771525
+            }
+          ],
+          "source_sha256": "6702105a64d6bf8d60abc21f4a17f2532488cc6cf667e5abe926690e988da71b",
+          "projections_removed": 0,
+          "balances": [
+            {
+              "available": 866880,
+              "reserved": 0,
+              "postings": 520
+            },
+            {
+              "available": 133120,
+              "reserved": 0,
+              "postings": 0
+            }
+          ]
+        },
+        {
+          "mode": "replay",
+          "payment_prefix": 256,
+          "custody_prefix": 256,
+          "purchases": [
+            {
+              "purchase": 1,
+              "seconds": 1.4086,
+              "counters": {
+                "wait_ns": 359176781,
+                "events": 392650,
+                "write": 36165376,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 56193505,
+                "custody_events": 114400,
+                "payment_wait_ns": 274841150,
+                "payment_events": 101010
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 777237
+            },
+            {
+              "purchase": 2,
+              "seconds": 2.6538,
+              "counters": {
+                "wait_ns": 1175076201,
+                "events": 536690,
+                "write": 36164755,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 219296795,
+                "custody_events": 190840,
+                "payment_wait_ns": 922083892,
+                "payment_events": 168610
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 776892
+            },
+            {
+              "purchase": 3,
+              "seconds": 3.2754,
+              "counters": {
+                "wait_ns": 2082488455,
+                "events": 680730,
+                "write": 36165346,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 563952240,
+                "custody_events": 267280,
+                "payment_wait_ns": 1482207689,
+                "payment_events": 236210
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 3,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 777045
+            },
+            {
+              "purchase": 4,
+              "seconds": 3.1406,
+              "counters": {
+                "wait_ns": 2260225074,
+                "events": 824770,
+                "write": 36165705,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 653352942,
+                "custody_events": 343720,
+                "payment_wait_ns": 1577563849,
+                "payment_events": 303810
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 3,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 777182
+            }
+          ],
+          "source_sha256": "6702105a64d6bf8d60abc21f4a17f2532488cc6cf667e5abe926690e988da71b",
+          "projections_removed": 0,
+          "balances": [
+            {
+              "available": 866880,
+              "reserved": 0,
+              "postings": 520
+            },
+            {
+              "available": 133120,
+              "reserved": 0,
+              "postings": 0
+            }
+          ]
+        }
+      ]
+    },
+    "snapshot": {
+      "median_seconds": 1.7843,
+      "total_seconds": 28.6452,
+      "median_circuits": 425.0,
+      "median_events": 194502.0,
+      "median_wait_ms": 776.64,
+      "trials": [
+        {
+          "mode": "snapshot",
+          "payment_prefix": 0,
+          "custody_prefix": 0,
+          "purchases": [
+            {
+              "purchase": 1,
+              "seconds": 1.2462,
+              "counters": {
+                "wait_ns": 193335986,
+                "events": 194506,
+                "write": 36152272,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 20321503,
+                "custody_events": 9184,
+                "payment_wait_ns": 149173047,
+                "payment_events": 8082,
+                "projection": 1053818,
+                "projection_files": 8,
+                "payment_projection": 925580,
+                "custody_projection": 128238
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 771375
+            },
+            {
+              "purchase": 2,
+              "seconds": 1.5963,
+              "counters": {
+                "wait_ns": 563644489,
+                "events": 194418,
+                "write": 36152672,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 15356727,
+                "custody_events": 9080,
+                "payment_wait_ns": 521947395,
+                "payment_events": 8098,
+                "projection": 2605758,
+                "projection_files": 8,
+                "custody_projection": 187780,
+                "payment_projection": 2417978
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 771363
+            },
+            {
+              "purchase": 3,
+              "seconds": 1.8839,
+              "counters": {
+                "wait_ns": 925141974,
+                "events": 194586,
+                "write": 36151588,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 39613975,
+                "custody_events": 9232,
+                "payment_wait_ns": 856721314,
+                "payment_events": 8114,
+                "projection": 4165449,
+                "projection_files": 8,
+                "custody_projection": 247448,
+                "payment_projection": 3918001
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 770970
+            },
+            {
+              "purchase": 4,
+              "seconds": 2.2372,
+              "counters": {
+                "wait_ns": 1476042731,
+                "events": 194498,
+                "write": 36151799,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 50929242,
+                "custody_events": 9128,
+                "payment_wait_ns": 1400343136,
+                "payment_events": 8130,
+                "projection": 5716963,
+                "projection_files": 8,
+                "custody_projection": 306912,
+                "payment_projection": 5410051
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 3,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 771109
+            }
+          ],
+          "source_sha256": "6702105a64d6bf8d60abc21f4a17f2532488cc6cf667e5abe926690e988da71b",
+          "projections_removed": 2,
+          "balances": [
+            {
+              "available": 866880,
+              "reserved": 0,
+              "postings": 520
+            },
+            {
+              "available": 133120,
+              "reserved": 0,
+              "postings": 0
+            }
+          ]
+        },
+        {
+          "mode": "snapshot",
+          "payment_prefix": 256,
+          "custody_prefix": 0,
+          "purchases": [
+            {
+              "purchase": 1,
+              "seconds": 1.259,
+              "counters": {
+                "wait_ns": 224876900,
+                "events": 194506,
+                "write": 36159580,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 11453335,
+                "custody_events": 9184,
+                "payment_wait_ns": 191661712,
+                "payment_events": 8082,
+                "projection": 1053281,
+                "projection_files": 8,
+                "custody_projection": 129003,
+                "payment_projection": 924278
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 774828
+            },
+            {
+              "purchase": 2,
+              "seconds": 1.6149,
+              "counters": {
+                "wait_ns": 596469281,
+                "events": 194418,
+                "write": 36160446,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 10405424,
+                "custody_events": 9080,
+                "payment_wait_ns": 561574118,
+                "payment_events": 8098,
+                "projection": 2601572,
+                "projection_files": 8,
+                "custody_projection": 188589,
+                "payment_projection": 2412983
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 775532
+            },
+            {
+              "purchase": 3,
+              "seconds": 1.9571,
+              "counters": {
+                "wait_ns": 1044657565,
+                "events": 194586,
+                "write": 36159343,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 50235048,
+                "custody_events": 9232,
+                "payment_wait_ns": 969704901,
+                "payment_events": 8114,
+                "projection": 4156865,
+                "projection_files": 8,
+                "custody_projection": 248164,
+                "payment_projection": 3908701
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 774946
+            },
+            {
+              "purchase": 4,
+              "seconds": 2.3188,
+              "counters": {
+                "wait_ns": 1562703297,
+                "events": 194498,
+                "write": 36159943,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 37858361,
+                "custody_events": 9128,
+                "payment_wait_ns": 1498266166,
+                "payment_events": 8130,
+                "projection": 5704240,
+                "projection_files": 8,
+                "custody_projection": 307802,
+                "payment_projection": 5396438
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 3,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 775371
+            }
+          ],
+          "source_sha256": "6702105a64d6bf8d60abc21f4a17f2532488cc6cf667e5abe926690e988da71b",
+          "projections_removed": 2,
+          "balances": [
+            {
+              "available": 866880,
+              "reserved": 0,
+              "postings": 520
+            },
+            {
+              "available": 133120,
+              "reserved": 0,
+              "postings": 0
+            }
+          ]
+        },
+        {
+          "mode": "snapshot",
+          "payment_prefix": 0,
+          "custody_prefix": 256,
+          "purchases": [
+            {
+              "purchase": 1,
+              "seconds": 1.2592,
+              "counters": {
+                "wait_ns": 224041931,
+                "events": 194506,
+                "write": 36160539,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 55929974,
+                "custody_events": 9184,
+                "payment_wait_ns": 142847888,
+                "payment_events": 8082,
+                "projection": 1054672,
+                "projection_files": 8,
+                "payment_projection": 925783,
+                "custody_projection": 128889
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 775284
+            },
+            {
+              "purchase": 2,
+              "seconds": 1.6133,
+              "counters": {
+                "wait_ns": 551186320,
+                "events": 194418,
+                "write": 36159381,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 24584374,
+                "custody_events": 9080,
+                "payment_wait_ns": 499531472,
+                "payment_events": 8098,
+                "projection": 2606034,
+                "projection_files": 8,
+                "custody_projection": 188375,
+                "payment_projection": 2417659
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 774898
+            },
+            {
+              "purchase": 3,
+              "seconds": 1.9477,
+              "counters": {
+                "wait_ns": 965947393,
+                "events": 194586,
+                "write": 36159293,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 48507179,
+                "custody_events": 9232,
+                "payment_wait_ns": 889619589,
+                "payment_events": 8114,
+                "projection": 4164576,
+                "projection_files": 8,
+                "custody_projection": 247881,
+                "payment_projection": 3916695
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 774593
+            },
+            {
+              "purchase": 4,
+              "seconds": 2.3051,
+              "counters": {
+                "wait_ns": 1428729165,
+                "events": 194498,
+                "write": 36160113,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 68845537,
+                "custody_events": 9128,
+                "payment_wait_ns": 1330458135,
+                "payment_events": 8130,
+                "projection": 5716058,
+                "projection_files": 8,
+                "custody_projection": 307451,
+                "payment_projection": 5408607
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 3,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 775202
+            }
+          ],
+          "source_sha256": "6702105a64d6bf8d60abc21f4a17f2532488cc6cf667e5abe926690e988da71b",
+          "projections_removed": 2,
+          "balances": [
+            {
+              "available": 866880,
+              "reserved": 0,
+              "postings": 520
+            },
+            {
+              "available": 133120,
+              "reserved": 0,
+              "postings": 0
+            }
+          ]
+        },
+        {
+          "mode": "snapshot",
+          "payment_prefix": 256,
+          "custody_prefix": 256,
+          "purchases": [
+            {
+              "purchase": 1,
+              "seconds": 1.3384,
+              "counters": {
+                "wait_ns": 254298735,
+                "events": 194506,
+                "write": 36160788,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 31411146,
+                "custody_events": 9184,
+                "payment_wait_ns": 196572975,
+                "payment_events": 8082,
+                "projection": 1053523,
+                "projection_files": 8,
+                "payment_projection": 924991,
+                "custody_projection": 128532
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 775646
+            },
+            {
+              "purchase": 2,
+              "seconds": 1.6847,
+              "counters": {
+                "wait_ns": 628137412,
+                "events": 194418,
+                "write": 36160874,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 32861014,
+                "custody_events": 9080,
+                "payment_wait_ns": 571817548,
+                "payment_events": 8098,
+                "projection": 2602111,
+                "projection_files": 8,
+                "custody_projection": 187879,
+                "payment_projection": 2414232
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 775928
+            },
+            {
+              "purchase": 3,
+              "seconds": 2.0486,
+              "counters": {
+                "wait_ns": 1094483035,
+                "events": 194586,
+                "write": 36162658,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 62798140,
+                "custody_events": 9232,
+                "payment_wait_ns": 1005450379,
+                "payment_events": 8114,
+                "projection": 4159549,
+                "projection_files": 8,
+                "custody_projection": 247520,
+                "payment_projection": 3912029
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 4,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 776634
+            },
+            {
+              "purchase": 4,
+              "seconds": 2.3348,
+              "counters": {
+                "wait_ns": 1564394158,
+                "events": 194498,
+                "write": 36161412,
+                "write_files": 1431,
+                "circuit": 425,
+                "custody_wait_ns": 74525855,
+                "custody_events": 9128,
+                "payment_wait_ns": 1463208348,
+                "payment_events": 8130,
+                "projection": 5708849,
+                "projection_files": 8,
+                "custody_projection": 307115,
+                "payment_projection": 5401734
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 3,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 776218
+            }
+          ],
+          "source_sha256": "6702105a64d6bf8d60abc21f4a17f2532488cc6cf667e5abe926690e988da71b",
+          "projections_removed": 2,
+          "balances": [
+            {
+              "available": 866880,
+              "reserved": 0,
+              "postings": 520
+            },
+            {
+              "available": 133120,
+              "reserved": 0,
+              "postings": 0
+            }
+          ]
+        }
+      ]
+    },
+    "batch": {
+      "median_seconds": 3.45015,
+      "total_seconds": 55.0702,
+      "median_circuits": 329.0,
+      "median_events": 174054.0,
+      "median_wait_ms": 1.805,
+      "trials": [
+        {
+          "mode": "batch",
+          "payment_prefix": 0,
+          "custody_prefix": 0,
+          "purchases": [
+            {
+              "purchase": 1,
+              "seconds": 2.6392,
+              "counters": {
+                "wait_ns": 1650845,
+                "events": 174058,
+                "write": 36137601,
+                "write_files": 1431,
+                "circuit": 329,
+                "custody_wait_ns": 84882,
+                "custody_events": 9184,
+                "payment_wait_ns": 55502,
+                "payment_events": 8082,
+                "projection": 1036697,
+                "projection_files": 8,
+                "custody_projection": 123939,
+                "payment_projection": 912758
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 1,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 766323
+            },
+            {
+              "purchase": 2,
+              "seconds": 3.2239,
+              "counters": {
+                "wait_ns": 1814452,
+                "events": 173970,
+                "write": 36138490,
+                "write_files": 1431,
+                "circuit": 329,
+                "custody_wait_ns": 99183,
+                "custody_events": 9080,
+                "payment_wait_ns": 60225,
+                "payment_events": 8098,
+                "projection": 2577475,
+                "projection_files": 8,
+                "custody_projection": 183383,
+                "payment_projection": 2394092
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 1,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 766637
+            },
+            {
+              "purchase": 3,
+              "seconds": 3.6806,
+              "counters": {
+                "wait_ns": 1860417,
+                "events": 174138,
+                "write": 36138979,
+                "write_files": 1431,
+                "circuit": 329,
+                "custody_wait_ns": 104711,
+                "custody_events": 9232,
+                "payment_wait_ns": 59413,
+                "payment_events": 8114,
+                "projection": 4118381,
+                "projection_files": 8,
+                "custody_projection": 242901,
+                "payment_projection": 3875480
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 1,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 766929
+            },
+            {
+              "purchase": 4,
+              "seconds": 4.1847,
+              "counters": {
+                "wait_ns": 1956534,
+                "events": 174050,
+                "write": 36138173,
+                "write_files": 1431,
+                "circuit": 329,
+                "custody_wait_ns": 104351,
+                "custody_events": 9128,
+                "payment_wait_ns": 61097,
+                "payment_events": 8130,
+                "projection": 5659409,
+                "projection_files": 8,
+                "custody_projection": 302227,
+                "payment_projection": 5357182
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 1,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 766561
+            }
+          ],
+          "source_sha256": "6702105a64d6bf8d60abc21f4a17f2532488cc6cf667e5abe926690e988da71b",
+          "projections_removed": 2,
+          "balances": [
+            {
+              "available": 866880,
+              "reserved": 0,
+              "postings": 520
+            },
+            {
+              "available": 133120,
+              "reserved": 0,
+              "postings": 0
+            }
+          ]
+        },
+        {
+          "mode": "batch",
+          "payment_prefix": 256,
+          "custody_prefix": 0,
+          "purchases": [
+            {
+              "purchase": 1,
+              "seconds": 2.7101,
+              "counters": {
+                "wait_ns": 1736462,
+                "events": 174058,
+                "write": 36166190,
+                "write_files": 1431,
+                "circuit": 329,
+                "custody_wait_ns": 99641,
+                "custody_events": 9184,
+                "payment_wait_ns": 71231,
+                "payment_events": 8082,
+                "projection": 1054739,
+                "projection_files": 8,
+                "custody_projection": 124600,
+                "payment_projection": 930139
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 1,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 774908
+            },
+            {
+              "purchase": 2,
+              "seconds": 3.2149,
+              "counters": {
+                "wait_ns": 1748579,
+                "events": 173970,
+                "write": 36166502,
+                "write_files": 1431,
+                "circuit": 329,
+                "custody_wait_ns": 105822,
+                "custody_events": 9080,
+                "payment_wait_ns": 63717,
+                "payment_events": 8098,
+                "projection": 2621782,
+                "projection_files": 8,
+                "custody_projection": 184015,
+                "payment_projection": 2437767
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 1,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 775023
+            },
+            {
+              "purchase": 3,
+              "seconds": 3.6681,
+              "counters": {
+                "wait_ns": 1761012,
+                "events": 174138,
+                "write": 36166062,
+                "write_files": 1431,
+                "circuit": 329,
+                "custody_wait_ns": 106746,
+                "custody_events": 9232,
+                "payment_wait_ns": 71487,
+                "payment_events": 8114,
+                "projection": 4188241,
+                "projection_files": 8,
+                "custody_projection": 243473,
+                "payment_projection": 3944768
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 1,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 774890
+            },
+            {
+              "purchase": 4,
+              "seconds": 4.216,
+              "counters": {
+                "wait_ns": 1886940,
+                "events": 174050,
+                "write": 36166890,
+                "write_files": 1431,
+                "circuit": 329,
+                "custody_wait_ns": 104661,
+                "custody_events": 9128,
+                "payment_wait_ns": 69612,
+                "payment_events": 8130,
+                "projection": 5756081,
+                "projection_files": 8,
+                "custody_projection": 302998,
+                "payment_projection": 5453083
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 1,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 775148
+            }
+          ],
+          "source_sha256": "6702105a64d6bf8d60abc21f4a17f2532488cc6cf667e5abe926690e988da71b",
+          "projections_removed": 2,
+          "balances": [
+            {
+              "available": 866880,
+              "reserved": 0,
+              "postings": 520
+            },
+            {
+              "available": 133120,
+              "reserved": 0,
+              "postings": 0
+            }
+          ]
+        },
+        {
+          "mode": "batch",
+          "payment_prefix": 0,
+          "custody_prefix": 256,
+          "purchases": [
+            {
+              "purchase": 1,
+              "seconds": 2.65,
+              "counters": {
+                "wait_ns": 1760378,
+                "events": 174058,
+                "write": 36147326,
+                "write_files": 1431,
+                "circuit": 329,
+                "custody_wait_ns": 125918,
+                "custody_events": 9184,
+                "payment_wait_ns": 63664,
+                "payment_events": 8082,
+                "projection": 1037027,
+                "projection_files": 8,
+                "custody_projection": 124163,
+                "payment_projection": 912864
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 1,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 772789
+            },
+            {
+              "purchase": 2,
+              "seconds": 3.1619,
+              "counters": {
+                "wait_ns": 1813187,
+                "events": 173970,
+                "write": 36146957,
+                "write_files": 1431,
+                "circuit": 329,
+                "custody_wait_ns": 110035,
+                "custody_events": 9080,
+                "payment_wait_ns": 65120,
+                "payment_events": 8098,
+                "projection": 2576246,
+                "projection_files": 8,
+                "custody_projection": 183615,
+                "payment_projection": 2392631
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 1,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 772546
+            },
+            {
+              "purchase": 3,
+              "seconds": 3.6541,
+              "counters": {
+                "wait_ns": 1738364,
+                "events": 174138,
+                "write": 36147947,
+                "write_files": 1431,
+                "circuit": 329,
+                "custody_wait_ns": 99190,
+                "custody_events": 9232,
+                "payment_wait_ns": 59974,
+                "payment_events": 8114,
+                "projection": 4115876,
+                "projection_files": 8,
+                "custody_projection": 243056,
+                "payment_projection": 3872820
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 1,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 773138
+            },
+            {
+              "purchase": 4,
+              "seconds": 4.1434,
+              "counters": {
+                "wait_ns": 1882785,
+                "events": 174050,
+                "write": 36148222,
+                "write_files": 1431,
+                "circuit": 329,
+                "custody_wait_ns": 114525,
+                "custody_events": 9128,
+                "payment_wait_ns": 61701,
+                "payment_events": 8130,
+                "projection": 5655864,
+                "projection_files": 8,
+                "custody_projection": 302560,
+                "payment_projection": 5353304
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 1,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 773037
+            }
+          ],
+          "source_sha256": "6702105a64d6bf8d60abc21f4a17f2532488cc6cf667e5abe926690e988da71b",
+          "projections_removed": 2,
+          "balances": [
+            {
+              "available": 866880,
+              "reserved": 0,
+              "postings": 520
+            },
+            {
+              "available": 133120,
+              "reserved": 0,
+              "postings": 0
+            }
+          ]
+        },
+        {
+          "mode": "batch",
+          "payment_prefix": 256,
+          "custody_prefix": 256,
+          "purchases": [
+            {
+              "purchase": 1,
+              "seconds": 2.7857,
+              "counters": {
+                "wait_ns": 1696380,
+                "events": 174058,
+                "write": 36159000,
+                "write_files": 1431,
+                "circuit": 329,
+                "custody_wait_ns": 93568,
+                "custody_events": 9184,
+                "payment_wait_ns": 60843,
+                "payment_events": 8082,
+                "projection": 1045416,
+                "projection_files": 8,
+                "custody_projection": 124274,
+                "payment_projection": 921142
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 1,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 774759
+            },
+            {
+              "purchase": 2,
+              "seconds": 3.2462,
+              "counters": {
+                "wait_ns": 1797317,
+                "events": 173970,
+                "write": 36156361,
+                "write_files": 1431,
+                "circuit": 329,
+                "custody_wait_ns": 97559,
+                "custody_events": 9080,
+                "payment_wait_ns": 65594,
+                "payment_events": 8098,
+                "projection": 2597778,
+                "projection_files": 8,
+                "custody_projection": 183859,
+                "payment_projection": 2413919
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 1,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 773586
+            },
+            {
+              "purchase": 3,
+              "seconds": 3.6684,
+              "counters": {
+                "wait_ns": 1851976,
+                "events": 174138,
+                "write": 36158005,
+                "write_files": 1431,
+                "circuit": 329,
+                "custody_wait_ns": 100138,
+                "custody_events": 9232,
+                "payment_wait_ns": 63481,
+                "payment_events": 8114,
+                "projection": 4150136,
+                "projection_files": 8,
+                "custody_projection": 243483,
+                "payment_projection": 3906653
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 1,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 774323
+            },
+            {
+              "purchase": 4,
+              "seconds": 4.223,
+              "counters": {
+                "wait_ns": 1903095,
+                "events": 174050,
+                "write": 36157506,
+                "write_files": 1431,
+                "circuit": 329,
+                "custody_wait_ns": 92902,
+                "custody_events": 9128,
+                "payment_wait_ns": 72180,
+                "payment_events": 8130,
+                "projection": 5702586,
+                "projection_files": 8,
+                "custody_projection": 303041,
+                "payment_projection": 5399545
+              },
+              "network": {
+                "dispatches": 130,
+                "failed_queries": 0,
+                "lookup_hops": 1,
+                "peak_concurrent_gets": 1,
+                "peak_concurrent_providers": 1,
+                "quote_queries": 34
+              },
+              "evidence_bytes": 774134
+            }
+          ],
+          "source_sha256": "6702105a64d6bf8d60abc21f4a17f2532488cc6cf667e5abe926690e988da71b",
+          "projections_removed": 2,
+          "balances": [
+            {
+              "available": 866880,
+              "reserved": 0,
+              "postings": 520
+            },
+            {
+              "available": 133120,
+              "reserved": 0,
+              "postings": 0
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

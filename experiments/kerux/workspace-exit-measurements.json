@@ -1,0 +1,909 @@
+{
+  "cases": {
+    "short": {
+      "case": "swarm-interrupted",
+      "paced": false,
+      "seed": 457,
+      "isolated": true,
+      "utc_start": 1797097220.1478825,
+      "automated": true,
+      "manual_interventions": [],
+      "operator_minutes": 0,
+      "approvals": [
+        "Jo membership 100",
+        "Reader membership 100",
+        "Jo cap 20736",
+        "Reader cap 20736",
+        "Jo opts into a one-credit-per-KiB lease on the opening range",
+        "Jo changes credential"
+      ],
+      "recipe": "kerux-indexed-film.sh",
+      "script_sha256": "29df390a8bc954790260080f511b6fdbfa4b71bc765789d673747305c2a20b37",
+      "source_sha256": "877f3bc49495d0e61d04507266d29ecaf84fab1caf6ecd97c79cbc1ea6ef6b9a",
+      "size": 20942636,
+      "binaries": {
+        "kerux": "1ab21e73dd823ec84bea4a592e4e1e27f7f62aaa9f45329a0eca3cdec887cf89",
+        "trust-share": "b58734e2f46cf5f35b49dbcfd86cce517d831d9ccc4ab3c8d819f55cab76b64d"
+      },
+      "ffmpeg": "ffmpeg version n9.0.2 Copyright (c) 2000-2026 the FFmpeg developers",
+      "edition": "c4eaf74f7e59f7814962f7670ae33045674a7a89dc846b294361037e98c2f007",
+      "cap": 20736,
+      "setup_wall_s": 3.062,
+      "setup_commands": 61,
+      "seeks": [
+        {
+          "index": 10,
+          "ok": true,
+          "seconds": 0.164
+        },
+        {
+          "index": 2,
+          "ok": true,
+          "seconds": 0.176
+        },
+        {
+          "index": 10,
+          "ok": true,
+          "seconds": 0.025
+        }
+      ],
+      "first_frame_s": 0.163,
+      "frames": 1000,
+      "last_frame_s": 3.278,
+      "stall_seconds": [
+        0.6024
+      ],
+      "deliberate_pause_s": 0,
+      "completed": true,
+      "output_sha256": "877f3bc49495d0e61d04507266d29ecaf84fab1caf6ecd97c79cbc1ea6ef6b9a",
+      "output_bytes": 20942636,
+      "utc_end": 1797097267.336095,
+      "elapsed_s": 47.188,
+      "money": {
+        "verified": true,
+        "balances": {
+          "jo": 980444,
+          "reader": 996060,
+          "mira": 1000164,
+          "alice": 5644,
+          "bob": 15372,
+          "carol": 2304
+        },
+        "posted_orders": 100,
+        "membership_credits": 200,
+        "retention_paid": 24,
+        "retention_held": 12,
+        "audits": {
+          "alice": "Passed",
+          "bob": "Passed",
+          "carol": "Inconclusive"
+        },
+        "delivery": {
+          "jo": {
+            "bob": 13824,
+            "alice": 4608,
+            "carol": 2304
+          },
+          "reader": {
+            "seed": 1280,
+            "bob": 1536,
+            "alice": 1024
+          }
+        },
+        "posted": {
+          "jo": 20736,
+          "reader": 3840
+        },
+        "seed_income": 1280,
+        "repeated_bytes": 0,
+        "unpaid_dispatches": 0,
+        "dispatched_blocks": 96,
+        "total_paid": 24800,
+        "committed": 24812,
+        "posting_digest": "c1980f484013cd0fe3aa34e4d9c572b02fe27a279d0b09da5bb98e5dfe632b77"
+      },
+      "rebuild_verified": true,
+      "events": [
+        {
+          "at_s": 3.062,
+          "event": "published",
+          "blocks": 81,
+          "cap": 20736
+        },
+        {
+          "at_s": 4.003,
+          "event": "first third",
+          "sha256": "d14d5fff804e7b8a4b22b3f3fa22789a2e7bbf7cadb9d0e20e2ab39468be48cc",
+          "segments": 7
+        },
+        {
+          "at_s": 4.22,
+          "event": "seed sale",
+          "credits": 1280,
+          "blocks": 5
+        },
+        {
+          "at_s": 4.221,
+          "event": "studio offline",
+          "resources": [
+            "Mira wallet",
+            "staging",
+            "source",
+            "society catalog"
+          ]
+        },
+        {
+          "at_s": 4.222,
+          "event": "household offline",
+          "host": "carol",
+          "upcoming": "ceb6c130a9241095d5a55bdbbabc359c0e8bc8ea4d1fb183a203bcc0c5fffee3"
+        },
+        {
+          "at_s": 4.369,
+          "event": "posting reply lost",
+          "request": "71ac153ba6250d92cc67be78b674ff45db3e572fd360152171bbd51d935b0a6c",
+          "progress": 7288572
+        },
+        {
+          "at_s": 4.435,
+          "event": "library reissue",
+          "permits": [
+            "alice",
+            "bob"
+          ]
+        },
+        {
+          "at_s": 6.397,
+          "event": "suffix acquisition ended",
+          "seconds": 1.91
+        },
+        {
+          "at_s": 6.42,
+          "event": "decoder finished",
+          "complete": true
+        },
+        {
+          "at_s": 6.596,
+          "event": "reconciled twice after restarts"
+        },
+        {
+          "at_s": 6.641,
+          "event": "audits complete",
+          "seconds_to_close": 40
+        },
+        {
+          "at_s": 47.187,
+          "event": "projections rebuilt"
+        }
+      ],
+      "publisher_or_admin_calls": [],
+      "verification_binary": "b58734e2f46cf5f35b49dbcfd86cce517d831d9ccc4ab3c8d819f55cab76b64d"
+    },
+    "swarm-interrupted": {
+      "case": "swarm-interrupted",
+      "paced": true,
+      "seed": 457,
+      "isolated": true,
+      "utc_start": 1797097220.148708,
+      "automated": true,
+      "manual_interventions": [],
+      "operator_minutes": 0,
+      "approvals": [
+        "Jo membership 100",
+        "Reader membership 100",
+        "Jo cap 8960",
+        "Reader cap 8960",
+        "Jo opts into a one-credit-per-KiB lease on the opening range",
+        "Jo changes credential"
+      ],
+      "recipe": "kerux-programme.sh",
+      "script_sha256": "6931ba02799b076edcedbe8ffac14bc573a84650e96b5ed2d9fa3c0f6614157d",
+      "source_sha256": "56d88840ab14078d1091caa4f3cfd10d289d2e84eaff4dca16038393b20f7f95",
+      "size": 8827916,
+      "binaries": {
+        "kerux": "1ab21e73dd823ec84bea4a592e4e1e27f7f62aaa9f45329a0eca3cdec887cf89",
+        "trust-share": "b58734e2f46cf5f35b49dbcfd86cce517d831d9ccc4ab3c8d819f55cab76b64d"
+      },
+      "ffmpeg": "ffmpeg version n9.0.2 Copyright (c) 2000-2026 the FFmpeg developers",
+      "edition": "02d64be9e5d506f24185e93577d3cd583b69393bb9da35c8d53e3b99987d1c43",
+      "cap": 8960,
+      "setup_wall_s": 2.951,
+      "setup_commands": 61,
+      "seeks": [
+        {
+          "index": 40,
+          "ok": true,
+          "seconds": 18.389
+        },
+        {
+          "index": 12,
+          "ok": true,
+          "seconds": 17.81
+        },
+        {
+          "index": 40,
+          "ok": true,
+          "seconds": 0.018
+        },
+        {
+          "index": 40,
+          "ok": true,
+          "seconds": 0.022
+        }
+      ],
+      "first_frame_s": 19.064,
+      "frames": 3000,
+      "last_frame_s": 618.178,
+      "stall_seconds": [
+        0.4954
+      ],
+      "deliberate_pause_s": 0,
+      "completed": true,
+      "output_sha256": "56d88840ab14078d1091caa4f3cfd10d289d2e84eaff4dca16038393b20f7f95",
+      "output_bytes": 8827916,
+      "link": {
+        "bytes_per_second": 29426,
+        "seed": 457,
+        "messages": 232,
+        "bytes": 10485760,
+        "available_us": 1797097598389888
+      },
+      "utc_end": 1797097922.24832,
+      "elapsed_s": 702.1,
+      "money": {
+        "verified": true,
+        "balances": {
+          "jo": 991452,
+          "reader": 998620,
+          "mira": 1000164,
+          "alice": 5644,
+          "bob": 2048,
+          "carol": 2060
+        },
+        "posted_orders": 44,
+        "membership_credits": 200,
+        "retention_paid": 24,
+        "retention_held": 12,
+        "audits": {
+          "alice": "Passed",
+          "bob": "Inconclusive",
+          "carol": "Passed"
+        },
+        "delivery": {
+          "jo": {
+            "carol": 2048,
+            "alice": 4864,
+            "bob": 2048
+          },
+          "reader": {
+            "seed": 512,
+            "alice": 768
+          }
+        },
+        "posted": {
+          "jo": 8960,
+          "reader": 1280
+        },
+        "seed_income": 512,
+        "repeated_bytes": 0,
+        "unpaid_dispatches": 0,
+        "dispatched_blocks": 40,
+        "total_paid": 10464,
+        "committed": 10476,
+        "posting_digest": "c6c6138f5f81d7fb63ee980d00e784ff204ff1b20cd93eedb9d65932b209a9f3"
+      },
+      "rebuild_verified": true,
+      "events": [
+        {
+          "at_s": 2.951,
+          "event": "published",
+          "blocks": 35,
+          "cap": 8960
+        },
+        {
+          "at_s": 115.756,
+          "event": "first third",
+          "sha256": "6580b394c708dd9d00535ab82f7133a03aa92edcab590046ac1bd4f5744e563f",
+          "segments": 19
+        },
+        {
+          "at_s": 134.391,
+          "event": "seed sale",
+          "credits": 512,
+          "blocks": 2
+        },
+        {
+          "at_s": 134.393,
+          "event": "studio offline",
+          "resources": [
+            "Mira wallet",
+            "staging",
+            "source",
+            "society catalog"
+          ]
+        },
+        {
+          "at_s": 134.394,
+          "event": "household offline",
+          "host": "bob",
+          "upcoming": "2f8a81d7638cd793a030545300a82e573422fa351e1b875278778756c370dbdd"
+        },
+        {
+          "at_s": 143.899,
+          "event": "posting reply lost",
+          "request": "670f8390a8597952652f159a9539a08a3b3d54d7b092682cce6affab89055f1e",
+          "progress": 2854592
+        },
+        {
+          "at_s": 143.956,
+          "event": "library reissue",
+          "permits": [
+            "alice",
+            "carol"
+          ]
+        },
+        {
+          "at_s": 378.353,
+          "event": "suffix acquisition ended",
+          "seconds": 234.36
+        },
+        {
+          "at_s": 621.202,
+          "event": "decoder finished",
+          "complete": true
+        },
+        {
+          "at_s": 621.314,
+          "event": "reconciled twice after restarts"
+        },
+        {
+          "at_s": 621.347,
+          "event": "audits complete",
+          "seconds_to_close": 81
+        },
+        {
+          "at_s": 702.099,
+          "event": "projections rebuilt"
+        }
+      ],
+      "publisher_or_admin_calls": [],
+      "verification_binary": "b58734e2f46cf5f35b49dbcfd86cce517d831d9ccc4ab3c8d819f55cab76b64d"
+    },
+    "swarm-healthy": {
+      "case": "swarm-healthy",
+      "paced": true,
+      "seed": 457,
+      "isolated": true,
+      "utc_start": 1797097220.1483696,
+      "automated": true,
+      "manual_interventions": [],
+      "operator_minutes": 0,
+      "approvals": [
+        "Jo membership 100",
+        "Reader membership 100",
+        "Jo cap 8960",
+        "Reader cap 8960",
+        "Jo opts into a one-credit-per-KiB lease on the opening range",
+        "Jo changes credential"
+      ],
+      "recipe": "kerux-programme.sh",
+      "script_sha256": "6931ba02799b076edcedbe8ffac14bc573a84650e96b5ed2d9fa3c0f6614157d",
+      "source_sha256": "56d88840ab14078d1091caa4f3cfd10d289d2e84eaff4dca16038393b20f7f95",
+      "size": 8827916,
+      "binaries": {
+        "kerux": "1ab21e73dd823ec84bea4a592e4e1e27f7f62aaa9f45329a0eca3cdec887cf89",
+        "trust-share": "b58734e2f46cf5f35b49dbcfd86cce517d831d9ccc4ab3c8d819f55cab76b64d"
+      },
+      "ffmpeg": "ffmpeg version n9.0.2 Copyright (c) 2000-2026 the FFmpeg developers",
+      "edition": "8e8beef146d36d580f7e86dc82bd050ac6dfd5e2838b35fc7e692d22d5109a15",
+      "cap": 8960,
+      "setup_wall_s": 2.957,
+      "setup_commands": 61,
+      "seeks": [
+        {
+          "index": 40,
+          "ok": true,
+          "seconds": 18.57
+        },
+        {
+          "index": 12,
+          "ok": true,
+          "seconds": 17.812
+        },
+        {
+          "index": 40,
+          "ok": true,
+          "seconds": 0.016
+        },
+        {
+          "index": 40,
+          "ok": true,
+          "seconds": 0.015
+        }
+      ],
+      "first_frame_s": 19.058,
+      "frames": 3000,
+      "last_frame_s": 618.173,
+      "stall_seconds": [
+        0.4955
+      ],
+      "deliberate_pause_s": 0,
+      "completed": true,
+      "output_sha256": "56d88840ab14078d1091caa4f3cfd10d289d2e84eaff4dca16038393b20f7f95",
+      "output_bytes": 8827916,
+      "link": {
+        "bytes_per_second": 29426,
+        "seed": 457,
+        "messages": 216,
+        "bytes": 10485760,
+        "available_us": 1797097596446400
+      },
+      "utc_end": 1797097922.2448692,
+      "elapsed_s": 702.097,
+      "money": {
+        "verified": true,
+        "balances": {
+          "jo": 991452,
+          "reader": 998620,
+          "mira": 1000164,
+          "alice": 3084,
+          "bob": 12,
+          "carol": 6668
+        },
+        "posted_orders": 45,
+        "membership_credits": 200,
+        "retention_paid": 36,
+        "retention_held": 0,
+        "audits": {
+          "alice": "Passed",
+          "bob": "Passed",
+          "carol": "Passed"
+        },
+        "delivery": {
+          "jo": {
+            "carol": 6144,
+            "alice": 2816
+          },
+          "reader": {
+            "carol": 512,
+            "alice": 256,
+            "seed": 512
+          }
+        },
+        "posted": {
+          "jo": 8960,
+          "reader": 1280
+        },
+        "seed_income": 512,
+        "repeated_bytes": 0,
+        "unpaid_dispatches": 0,
+        "dispatched_blocks": 40,
+        "total_paid": 10476,
+        "committed": 10476,
+        "posting_digest": "23716d137c07ee302ca1008b472f455ae390ddb15f04e68efe790853a4226c3e"
+      },
+      "rebuild_verified": true,
+      "events": [
+        {
+          "at_s": 2.957,
+          "event": "published",
+          "blocks": 35,
+          "cap": 8960
+        },
+        {
+          "at_s": 115.755,
+          "event": "first third",
+          "sha256": "6580b394c708dd9d00535ab82f7133a03aa92edcab590046ac1bd4f5744e563f",
+          "segments": 19
+        },
+        {
+          "at_s": 134.392,
+          "event": "seed sale",
+          "credits": 512,
+          "blocks": 2
+        },
+        {
+          "at_s": 134.458,
+          "event": "library reissue",
+          "permits": [
+            "alice",
+            "bob",
+            "carol"
+          ]
+        },
+        {
+          "at_s": 376.396,
+          "event": "suffix acquisition ended",
+          "seconds": 241.92
+        },
+        {
+          "at_s": 621.202,
+          "event": "decoder finished",
+          "complete": true
+        },
+        {
+          "at_s": 621.319,
+          "event": "reconciled twice after restarts"
+        },
+        {
+          "at_s": 621.362,
+          "event": "audits complete",
+          "seconds_to_close": 80
+        },
+        {
+          "at_s": 702.096,
+          "event": "projections rebuilt"
+        }
+      ],
+      "publisher_or_admin_calls": [],
+      "verification_binary": "b58734e2f46cf5f35b49dbcfd86cce517d831d9ccc4ab3c8d819f55cab76b64d"
+    },
+    "single-interrupted": {
+      "case": "single-interrupted",
+      "paced": true,
+      "seed": 457,
+      "isolated": true,
+      "utc_start": 1797097220.1481326,
+      "automated": true,
+      "manual_interventions": [],
+      "operator_minutes": 0,
+      "approvals": [
+        "Jo membership 100",
+        "Reader membership 100",
+        "Jo cap 8960",
+        "Reader cap 8960",
+        "Jo opts into a one-credit-per-KiB lease on the opening range",
+        "Jo changes credential"
+      ],
+      "recipe": "kerux-programme.sh",
+      "script_sha256": "6931ba02799b076edcedbe8ffac14bc573a84650e96b5ed2d9fa3c0f6614157d",
+      "source_sha256": "56d88840ab14078d1091caa4f3cfd10d289d2e84eaff4dca16038393b20f7f95",
+      "size": 8827916,
+      "binaries": {
+        "kerux": "1ab21e73dd823ec84bea4a592e4e1e27f7f62aaa9f45329a0eca3cdec887cf89",
+        "trust-share": "b58734e2f46cf5f35b49dbcfd86cce517d831d9ccc4ab3c8d819f55cab76b64d"
+      },
+      "ffmpeg": "ffmpeg version n9.0.2 Copyright (c) 2000-2026 the FFmpeg developers",
+      "edition": "7110ba3b2e19780e3005b440e9919f4b6d3aeaff0bf5a5fc568d7d8cfc901f76",
+      "cap": 8960,
+      "setup_wall_s": 2.455,
+      "setup_commands": 55,
+      "seeks": [
+        {
+          "index": 40,
+          "ok": false,
+          "seconds": 0.015
+        },
+        {
+          "index": 12,
+          "ok": false,
+          "seconds": 0.015
+        },
+        {
+          "index": 40,
+          "ok": false,
+          "seconds": 0.015
+        },
+        {
+          "index": 40,
+          "ok": false,
+          "seconds": 0.015
+        }
+      ],
+      "first_frame_s": 18.772,
+      "frames": 1050,
+      "last_frame_s": 227.887,
+      "stall_seconds": [],
+      "deliberate_pause_s": 0,
+      "completed": false,
+      "output_sha256": "e53719545d09b13ce8bdeb315e766020d0a9ef1ea5ba94e31155c9ac7cb0b6c5",
+      "output_bytes": 3145052,
+      "link": {
+        "bytes_per_second": 29426,
+        "seed": 457,
+        "messages": 56,
+        "bytes": 3932160,
+        "available_us": 1797097361452700
+      },
+      "utc_end": 1797097922.2310617,
+      "elapsed_s": 702.083,
+      "money": {
+        "verified": true,
+        "balances": {
+          "jo": 997084,
+          "reader": 999388,
+          "mira": 1000164,
+          "alice": 3328,
+          "bob": 12,
+          "carol": 12
+        },
+        "posted_orders": 19,
+        "membership_credits": 200,
+        "retention_paid": 24,
+        "retention_held": 12,
+        "audits": {
+          "alice": "Inconclusive",
+          "bob": "Passed",
+          "carol": "Passed"
+        },
+        "delivery": {
+          "jo": {
+            "alice": 3328
+          },
+          "reader": {
+            "seed": 512
+          }
+        },
+        "posted": {
+          "jo": 3328,
+          "reader": 512
+        },
+        "seed_income": 512,
+        "repeated_bytes": 0,
+        "unpaid_dispatches": 0,
+        "dispatched_blocks": 15,
+        "total_paid": 4064,
+        "committed": 4076,
+        "posting_digest": "d6c73863f285be198494117d086d94a22bee3456034295fea6ee5a9a2a9afc47"
+      },
+      "rebuild_verified": true,
+      "events": [
+        {
+          "at_s": 2.455,
+          "event": "published",
+          "blocks": 35,
+          "cap": 8960
+        },
+        {
+          "at_s": 113.356,
+          "event": "first third",
+          "sha256": "6580b394c708dd9d00535ab82f7133a03aa92edcab590046ac1bd4f5744e563f",
+          "segments": 19
+        },
+        {
+          "at_s": 131.941,
+          "event": "seed sale",
+          "credits": 512,
+          "blocks": 2
+        },
+        {
+          "at_s": 131.943,
+          "event": "studio offline",
+          "resources": [
+            "Mira wallet",
+            "staging",
+            "source",
+            "society catalog"
+          ]
+        },
+        {
+          "at_s": 141.43,
+          "event": "posting reply lost",
+          "request": "8d94d47c91718bc9d880734709f04fff68f478bb27a0cee3519aeabb531d346a",
+          "progress": 2854592
+        },
+        {
+          "at_s": 141.432,
+          "event": "only delivery route offline",
+          "host": "alice"
+        },
+        {
+          "at_s": 141.465,
+          "event": "library reissue",
+          "permits": []
+        },
+        {
+          "at_s": 141.558,
+          "event": "suffix acquisition ended",
+          "seconds": 0.06
+        },
+        {
+          "at_s": 230.436,
+          "event": "decoder finished",
+          "complete": false
+        },
+        {
+          "at_s": 230.529,
+          "event": "reconciled twice after restarts"
+        },
+        {
+          "at_s": 230.566,
+          "event": "audits complete",
+          "seconds_to_close": 471
+        },
+        {
+          "at_s": 702.082,
+          "event": "projections rebuilt"
+        }
+      ],
+      "publisher_or_admin_calls": [],
+      "verification_binary": "b58734e2f46cf5f35b49dbcfd86cce517d831d9ccc4ab3c8d819f55cab76b64d"
+    },
+    "single-healthy": {
+      "case": "single-healthy",
+      "paced": true,
+      "seed": 457,
+      "isolated": true,
+      "utc_start": 1797097220.1489258,
+      "automated": true,
+      "manual_interventions": [],
+      "operator_minutes": 0,
+      "approvals": [
+        "Jo membership 100",
+        "Reader membership 100",
+        "Jo cap 8960",
+        "Reader cap 8960",
+        "Jo opts into a one-credit-per-KiB lease on the opening range",
+        "Jo changes credential"
+      ],
+      "recipe": "kerux-programme.sh",
+      "script_sha256": "6931ba02799b076edcedbe8ffac14bc573a84650e96b5ed2d9fa3c0f6614157d",
+      "source_sha256": "56d88840ab14078d1091caa4f3cfd10d289d2e84eaff4dca16038393b20f7f95",
+      "size": 8827916,
+      "binaries": {
+        "kerux": "1ab21e73dd823ec84bea4a592e4e1e27f7f62aaa9f45329a0eca3cdec887cf89",
+        "trust-share": "b58734e2f46cf5f35b49dbcfd86cce517d831d9ccc4ab3c8d819f55cab76b64d"
+      },
+      "ffmpeg": "ffmpeg version n9.0.2 Copyright (c) 2000-2026 the FFmpeg developers",
+      "edition": "ac19bc2878f7065d022702ec674d712de946a9a96fcec387a4b4eacb45d88999",
+      "cap": 8960,
+      "setup_wall_s": 2.518,
+      "setup_commands": 55,
+      "seeks": [
+        {
+          "index": 40,
+          "ok": true,
+          "seconds": 18.391
+        },
+        {
+          "index": 12,
+          "ok": true,
+          "seconds": 17.815
+        },
+        {
+          "index": 40,
+          "ok": true,
+          "seconds": 0.015
+        },
+        {
+          "index": 40,
+          "ok": true,
+          "seconds": 0.016
+        }
+      ],
+      "first_frame_s": 18.75,
+      "frames": 3000,
+      "last_frame_s": 617.865,
+      "stall_seconds": [],
+      "deliberate_pause_s": 0,
+      "completed": true,
+      "output_sha256": "56d88840ab14078d1091caa4f3cfd10d289d2e84eaff4dca16038393b20f7f95",
+      "output_bytes": 8827916,
+      "link": {
+        "bytes_per_second": 29426,
+        "seed": 457,
+        "messages": 136,
+        "bytes": 10485760,
+        "available_us": 1797097590317936
+      },
+      "utc_end": 1797097922.2534778,
+      "elapsed_s": 702.105,
+      "money": {
+        "verified": true,
+        "balances": {
+          "jo": 991452,
+          "reader": 998620,
+          "mira": 1000164,
+          "alice": 9740,
+          "bob": 12,
+          "carol": 12
+        },
+        "posted_orders": 45,
+        "membership_credits": 200,
+        "retention_paid": 36,
+        "retention_held": 0,
+        "audits": {
+          "alice": "Passed",
+          "bob": "Passed",
+          "carol": "Passed"
+        },
+        "delivery": {
+          "jo": {
+            "alice": 8960
+          },
+          "reader": {
+            "alice": 768,
+            "seed": 512
+          }
+        },
+        "posted": {
+          "jo": 8960,
+          "reader": 1280
+        },
+        "seed_income": 512,
+        "repeated_bytes": 0,
+        "unpaid_dispatches": 0,
+        "dispatched_blocks": 40,
+        "total_paid": 10476,
+        "committed": 10476,
+        "posting_digest": "eaef9d7de7fa0431c045ff2cc96a4c01cdea710f9020d0f0ee3085de75023aa8"
+      },
+      "rebuild_verified": true,
+      "events": [
+        {
+          "at_s": 2.518,
+          "event": "published",
+          "blocks": 35,
+          "cap": 8960
+        },
+        {
+          "at_s": 113.359,
+          "event": "first third",
+          "sha256": "6580b394c708dd9d00535ab82f7133a03aa92edcab590046ac1bd4f5744e563f",
+          "segments": 19
+        },
+        {
+          "at_s": 131.941,
+          "event": "seed sale",
+          "credits": 512,
+          "blocks": 2
+        },
+        {
+          "at_s": 131.986,
+          "event": "library reissue",
+          "permits": [
+            "alice"
+          ]
+        },
+        {
+          "at_s": 370.278,
+          "event": "suffix acquisition ended",
+          "seconds": 238.27
+        },
+        {
+          "at_s": 620.478,
+          "event": "decoder finished",
+          "complete": true
+        },
+        {
+          "at_s": 620.591,
+          "event": "reconciled twice after restarts"
+        },
+        {
+          "at_s": 620.637,
+          "event": "audits complete",
+          "seconds_to_close": 81
+        },
+        {
+          "at_s": 702.104,
+          "event": "projections rebuilt"
+        }
+      ],
+      "publisher_or_admin_calls": [],
+      "verification_binary": "b58734e2f46cf5f35b49dbcfd86cce517d831d9ccc4ab3c8d819f55cab76b64d"
+    }
+  },
+  "comparison": {
+    "single": {
+      "attempts": 2,
+      "completed": 1,
+      "completion_rate": 0.5,
+      "committed": 14552,
+      "paid": 14540,
+      "committed_per_completion": 14552.0,
+      "paid_per_completion": 14540.0
+    },
+    "swarm": {
+      "attempts": 2,
+      "completed": 2,
+      "completion_rate": 1.0,
+      "committed": 20952,
+      "paid": 20940,
+      "committed_per_completion": 10476.0,
+      "paid_per_completion": 10470.0
+    },
+    "additional_completions": 1,
+    "committed_difference": 6400,
+    "credits_per_additional_completion": 6400.0
+  }
+}

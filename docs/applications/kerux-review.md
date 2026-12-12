@@ -1,6 +1,6 @@
-# Trust Network and Kerux review
+# Kerux screening plan baseline
 
-December 12, 2026
+Planning notes from December 12, 2026. The observations and proposed work below describe the starting point for the [screening plan](kerux-screening-plan.md). For the running system see [recovery](kerux-hardening.md), [indexed playback](kerux-indexed.md) and [operator exit](../experiments/kerux-exit.md).
 
 The next demonstration should put a film society in charge of a screening while the studio is closed. Jo should be able to finish Mira's film, see what the interruption cost, and pay the households that served it. Count how often somebody has to call Mira or the network administrator. That is a direct test of the [project's economic objective](../README.md#architectural-fitness-criteria).
 
@@ -20,7 +20,7 @@ The [Rust and Python archive trial](../protocols/archive-read-profile.md) is the
 
 ## Two checks from this review
 
-**Archive handoff.** I used the [four-second fixture](kerux-hardening.md), arranged both offers before the first play, played two segments, then took the primary archive and publisher wallets offline. The fallback finished the cut. The joined 629,424 bytes matched the source and FFmpeg decoded both tracks. With the primary still offline, its [status query](../../applications/kerux/src/media/meter.rs#L245) exited with empty output. Reconciliation still matched 394,704 bytes at the primary. The archive query runs before the local receipt scan and clearer query, so its failure hides information that remains available.
+**Archive handoff.** I used the [four-second fixture](kerux-hardening.md), arranged both offers before the first play, played two segments, then took the primary archive and publisher wallets offline. The fallback finished the cut. The joined 629,424 bytes matched the source and FFmpeg decoded both tracks. With the primary still offline, its [status query](../../applications/kerux/src/media/meter.rs) exited with empty output. Reconciliation still matched 394,704 bytes at the primary. The archive query runs before the local receipt scan and clearer query, so its failure hides information that remains available.
 
 The two plays fetched 394,704 and 303,192 ciphertext bytes. One uninterrupted play of the same edition fetched 631,072. The extra 66,824 bytes equal a second manifest and a repeated boundary block. Both hosts did work. A viewer choosing a fallback should see the additional cost and how much of the original budget remains. This comparison measures bytes. The two offers charged different rates.
 
@@ -33,7 +33,7 @@ The two plays fetched 394,704 and 303,192 ciphertext bytes. One uninterrupted pl
 | 3 | 523 | 263 | 2.461, 2.319, 2.419 | 2.419 |
 | 4 | 783 | 393 | 3.019, 2.954, 2.987 | 2.987 |
 
-Each viewer session wrote 651 JSON files totaling about 1.56 MB before filesystem overhead. The [download journal](../../capabilities/swarm/src/download.rs) records one session opening and five events per purchase. Each purchase also adds a reservation and a posting to the [custodian's shared history](../../services/payment/src/lib.rs). The [store](../../crates/trust-store/src/lib.rs#L140) reads the entire stream under lock for each decision. Both histories grew together and concurrency varied. Isolate those costs before selecting an optimization.
+Each viewer session wrote 651 JSON files totaling about 1.56 MB before filesystem overhead. The [download journal](../../capabilities/swarm/src/download.rs) records one session opening and five events per purchase. Each purchase also adds a reservation and a posting to the [custodian's shared history](../../services/payment/src/lib.rs). The [store](../../crates/trust-store/src/lib.rs) reads the entire stream under lock for each decision. Both histories grew together and concurrency varied. Isolate those costs before selecting an optimization.
 
 To repeat the timing check, follow the single-provider setup in the [paid trial](../../experiments/storage/cas-paid-swarm.py) with the release binary. Issue 500,000 credits to one reader. Use a 600-second term, zero retention installment, one credit per KiB and an 80,000-credit cap per session. Time each full CLI read from process launch through capture of stdout in memory. Compare the bytes and query spending outside the timer. Count JSON files under each new session directory. Reusing a session measures the cache instead.
 
@@ -47,7 +47,7 @@ To repeat the timing check, follow the single-provider setup in the [paid trial]
 
 ## Who bears the cost of a lost acknowledgment?
 
-Today the host can send a block and earn nothing if the viewer disappears before acknowledging it. The viewer can have credits tied up until the claim expires. Neither party can infer intent from silence. Give each host a limit on outstanding unacknowledged bytes per viewer, and let it pause further delivery when it reaches that limit. Test the effect on honest viewers with intermittent connections. Measure unpaid traffic, temporarily unavailable credits and the cost of resolving disagreements. A larger batch saves paperwork at the price of more work at risk.
+In this baseline the host can send a block and earn nothing if the viewer disappears before acknowledging it. The viewer can have credits tied up until the claim expires. Neither party can infer intent from silence. Give each host a limit on outstanding unacknowledged bytes per viewer, and let it pause further delivery when it reaches that limit. Test the effect on honest viewers with intermittent connections. Measure unpaid traffic, temporarily unavailable credits and the cost of resolving disagreements. A larger batch saves paperwork at the price of more work at risk.
 
 For the first society trial, keep the offer simple. The [fictional season](../experiments/kerux-experiments.md#the-fictional-lake-street-film-society) attributed $70.40 of $74.58 in fallback cost to operator time. That assumption deserves a field measurement. Record how often a member needs help and who supplies it before adding referral disputes, subscription pools or more discovery machinery.
 

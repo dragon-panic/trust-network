@@ -33,4 +33,6 @@ The [experiment index](../../experiments) links to the relocated drivers. Previo
 
 ## Data compatibility
 
+With both releases on hand, run `tests/architecture/compatibility.sh OLD_BIN_DIR NEW_BIN_DIR` from the repository root. Each directory must contain `kerux` and `trust-share`. The script compares command help and exchanges a 45 KiB publication, receipt and journal across versions in each direction. It retries pickup and checks that the ledger and job status stay unchanged.
+
 There is no database conversion. The old and new versions use the same credential encoding, signed field order, schema constants, ledger events, stream paths and projection identities. [Two-way compatibility](../../tests/architecture/compatibility.sh) exercises publication, cross-version pickup, offline receipt verification, reopening and retry. The isolated exit trial separately checks the money against the retained signed observations and rebuilds projections from owner-local events.

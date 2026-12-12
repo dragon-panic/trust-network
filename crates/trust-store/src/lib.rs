@@ -36,7 +36,7 @@ pub mod pairs {
 
 pub trait Aggregate: Default {
     const PROJECT: bool = false;
-    /// A persisted projection must keep its original identity across Rust module moves.
+    /// The projection name participates in the prefix digest. Keep it stable across builds.
     fn projection_name() -> &'static str {
         std::any::type_name::<Self>()
     }

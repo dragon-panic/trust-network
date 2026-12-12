@@ -52,7 +52,7 @@ struct Claim {
 impl Claim {
     fn journal(self, dir: &Path, address: Address) -> Stream<Transfer> {
         let path = dir.join("orders").join(address.to_string());
-        // Original sessions put the first attempt directly under its address.
+        // The first attempt uses the block address. Each replacement has its own request subdirectory.
         Stream::new(if self.prior.is_some() {
             path.join(self.request.to_string())
         } else {

@@ -1,3 +1,4 @@
+//! Select a verified pickup acknowledgment from a witness the consumer recognizes.
 use anyhow::Result;
 use clearing::Pickup;
 use crypto::{Credential, Signed};

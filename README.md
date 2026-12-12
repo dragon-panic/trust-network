@@ -1,29 +1,61 @@
 # Trust Network
 
-Mira publishes a file for a named reader. The archive keeps encrypted blocks, a function provider inspects the pinned edition, and the reader signs what arrived. The clearinghouse can then calculate a fee. Only the custodian holding Mira's reservation can post it. Each decision leaves a record its issuer can stand behind.
+Trust Network is a Rust reference implementation of [the Trust Internet](docs/README.md). The goal is to make it affordable for people and small organizations to build distributed applications from services they can choose, combine and replace.
 
-The [milestones and service coverage](MILESTONES.md) connect the implementation to the [Trust Internet design](docs/README.md).
+A group can set its own rules for membership and access, hire an archive or a payment provider, and cooperate with other groups on agreed terms. The practical test is what people can keep doing when one of those providers leaves.
 
-## Start with the workspace
+Consider a neighborhood film society. A filmmaker wants to sell access to a film. The library wants to list it. Households can store encrypted copies and earn credits for delivery. Can a member finish watching if the filmmaker goes offline? Can the households show what they earned? [Kerux](applications/kerux) lets you run that experiment.
 
-The root Rust package is the [`trust-network` SDK](src/lib.rs). An [independent client](tests/architecture/consumer) uses it to call the calculator with a public attachment and its own wallet. Use the [workspace guide](docs/architecture/workspace.md) for dependency rules and the [migration inventory](docs/architecture/migration.md) to find a former module.
+This repository contains a Rust client library (SDK), service implementations, three example applications and a local lab. You can run the whole lab on one Linux machine. The experiments use real files and digital signatures. The lab issues its own test credits for payments.
 
-| To work on | Start here |
-| --- | --- |
-| Identity, signatures and client calls | [Foundations](crates) |
-| Provider decisions and journals | [Services](services) |
-| Content, custody and paid delivery | [Capabilities](capabilities) |
-| Applications | [Kerux](applications/kerux) · [File sharing](applications/trust-share) · [Calculator](applications/calculator) |
-| Setup and command-line entry points | [Lab](tools/trust-lab) · [CLI](tools/trust-cli) · [Benchmarks](tools/trust-bench) |
-| Verification | [Tests](tests) · [Experiments](experiments) · [Architecture checks](tests/architecture) |
+[Build and test](#build-and-test-on-linux) · [Try the applications](#try-the-applications) · [Run or write a scenario](#run-or-write-a-scenario) · [Create an application](#create-an-application)
 
-## Run a transfer
+## How it works
 
-Build on Linux with Rust 1.89 or later, Cargo and the libsodium development library. The cross-implementation test suite also uses Python 3.8 or later with its standard SQLite module. The store uses a local filesystem with file locks and hard links. On Debian and Ubuntu the native package is `libsodium-dev`. If your Cargo registry is populated, the commands also accept `--offline`.
+A **trust network** is a group of participants who agree on whose credentials they recognize and who may contact which services. Two networks can recognize selected records from each other while keeping their own rules. The [network scenarios](features/network/networks.feature) show what happens when they disagree.
+
+1. **Identify the parties.** A participant starts with a trusted public file called an *attachment*. It lists credentials for roles such as the network and calculator. Each credential pairs an identity with a public signing key. Each participant keeps a private signing key in a *wallet*.
+2. **Open a circuit.** The network checks whether the caller may reach the service. The two endpoints establish an authenticated, encrypted conversation called a *circuit*. For example, once a reader reaches an archive, the archive checks its own grants to decide which files the reader may retrieve.
+3. **Exchange evidence.** Each provider makes its own decisions and signs records that others can check. A clearinghouse can establish that a worker earned 90 credits. Only the custodian holding the funds can pay them. If a reply disappears, the caller can retry the same payment instruction without paying twice.
+
+The [economic model](docs/README.md#the-economics-of-infrastructure-and-cooperation) looks at the costs of coordinating independent providers. The [protocol overview](docs/README.md#2-protocol-architecture) describes identity, claims and circuits. The [service profiles](docs/services/trust-internet-appendix-service-profiles.md) explore what a receipt proves, who can delegate work and what survives a change of provider.
+
+## Build and test on Linux
+
+Use Rust 1.89 or later with Cargo, a linker and the libsodium development library. The lab uses local files, locks, hard links and named pipes. The full test suite also needs Python 3.8 or later with SQLite, GNU coreutils and FFmpeg with MPEG-2 video, MP2 audio and HLS support. On Debian or Ubuntu, install the native dependencies alongside Rust with `sudo apt install build-essential libsodium-dev python3 coreutils ffmpeg`.
+
+Run from the repository root. The tests inspect the workspace and a separate SDK client offline, so fetch dependencies for both on the first run.
 
 ```sh
-cargo test --locked
-cargo build --locked
+cargo fetch --locked
+cargo fetch --locked --manifest-path tests/architecture/consumer/Cargo.toml
+cargo build --workspace --locked
+cargo test --workspace --locked
+```
+
+The build puts `trust-share`, `trust-calculator` and `kerux` in `target/debug/` by default. You can try the applications as soon as the build finishes. The [default tests](tests) include file transfers and media decoding. The [longer experiments](experiments) run separately.
+
+## Try the applications
+
+Each example starts in the repository root and creates its own temporary directory. Keep these directories private. The lab puts several participants’ wallets on one machine so you can play each role. The [independent operator guide](docs/applications/kerux-operators.md) shows how to run services with separate homes and wallets.
+
+### Ask the calculator
+
+Start a small network called a village. The `trust-share` command sets up the lab and calls the [calculator](applications/calculator) as Mira, one of the participants it creates. This example needs no archive or payment account.
+
+```sh
+work=$(mktemp -d)
+target/debug/trust-share init "$work/village" --calculator-only
+target/debug/trust-share calc "$work/village" 19 23
+```
+
+Expect `42`. To see who can ask the question, run `tests/architecture/verify.sh`. It starts the calculator as a separate process. The [independent SDK client](tests/architecture/consumer) gets 42 for Mira and a circuit refusal for a registered observer.
+
+### Run a transfer
+
+Mira publishes a file for a named reader and hires an inspection service called the *runner* to report its size and digest. The archive holds encrypted blocks. The private ticket contains the decryption key. The reader checks the file against the runner’s signed result before acknowledging pickup.
+
+```sh
 bin=target/debug/trust-share
 work=$(mktemp -d)
 
@@ -39,55 +71,13 @@ cmp "$work/cut.bin" "$work/copy.bin"
 "$bin" verify "$work/village/attachment.json" "$work/receipt.json"
 ```
 
-After publication, the custodian has reserved 120 cooperative credits. The runner’s balance is still zero. After pickup, 45 eligible KiB at two credits each pay the runner 90 credits and release 30. Repeating the fetch returns the original posting. Trying the same ticket with `--as observer` exercises the denied-pickup path. The operator's `status` query replays the production and runner accounts, job count, and archive traffic.
+The offer reserves enough for at least 60 KiB of inspection. The first `status` shows 120 credits reserved and a runner balance of zero. After pickup, `cmp` succeeds silently. At two credits per started KiB, the 45 KiB inspection earns 90 credits. The second `status` shows one job and no outstanding reservation. `verify` checks the payment and the release of the remaining 30 credits using just the public attachment and receipt.
 
-To sample a retained block, run `"$bin" audit "$work/village" "$work/ticket.json"`. Mira signs the sample address, observed digest, byte count and deadline outcome. The host debits a separate audit allowance of 65,576 ciphertext bytes for that inventory. This operation leaves the runner’s fee alone.
+Repeat the `fetch` command with the same paths to recover the receipt without a second payment. See the [file-sharing guide](applications/trust-share) for interrupted uploads, audits and pickup from another machine. The `share` command accepts files up to 16 MiB. For larger files, try [indexed storage](docs/architecture/cas-swarm-walkthrough.md).
 
-The full lab provisions named wallets for the participants and providers on one machine. `fetch` selects a lab wallet and starts the provider as a separate process. For an independent client, take the reader's own wallet, the private ticket, and an independently trusted copy of the public attachment. `receive` takes a command that carries the provider's standard input and output. For example, a host with the binary and village installed can expose the same service through SSH.
+### Change archive hosts
 
-```sh
-trust-share receive attachment.json reader-wallet.json ticket.json copy.bin \
-  --receipt receipt.json -- ssh village.example trust-share serve /srv/village
-```
-
-The client verifies and decrypts the file on its own side of the connection. The archive gets block addresses. The authorized inspection worker also receives the share so it can do its job. The receipt bundle contains identifiers, terms, usage, a plaintext digest and signed observations. Its verification needs the public attachment and the bundle alone. Keep the ticket private because it includes the file decryption key.
-
-## Domain boundaries, CQRS and event sourcing
-
-Each bounded context owns a decision. Command handlers read their aggregate history and emit domain events. Query handlers can project the same history into a different shape, such as one participant’s balance or the archive’s audit traffic. [ADR 0002](docs/decisions/0002-ddd-cqrs-event-sourcing.md) follows one inspection fee from earned to paid and explains how a lost reply can be retried safely.
-
-| Bounded context | Decision it owns | Query or evidence |
-| --- | --- | --- |
-| Directory, identity data and circuits | Recognize an IDS in one network, associate a credential with a GUID, authorize an actor-service pair | Scoped locator, signed descriptor, active session |
-| Archive and publication | Commit to a ciphertext inventory, spend a delivery allowance, advance an edition at an expected revision | Signed retention receipt, traffic by purpose, current edition and subscription cursor |
-| Function orders | Accept exact terms within a delegate's scope and budget, bind one saved reference to one job, record the result | Signed grant cutoff, order acceptance and inspection for the booked edition |
-| Clearinghouse and payment custodian | Determine what was earned from matching evidence, then independently decide whether the instruction can draw on reserved funds | Signed calculation, posting and released surplus |
-
-The source of truth lives under `village/providers/<provider-guid>/`. A command locks its provider stream, replays committed events, checks the local invariant, then atomically installs its next numbered JSON event. A retry can return a previous receipt without appending. Queries fold committed events into read models. Ciphertext blocks live alongside the archive stream. Active session keys stay in memory. [Event store](crates/trust-store/src/lib.rs) · [Recovery scenarios](features/network/event_history.feature)
-
-A publication saves its order reference and prepared upload before committing to providers. Repeat the same `share` with the same source, recipient and ticket path to resume. Each provider owns its own commit. The client writes the destination after verifying the blocks and the inspection result, then acknowledges pickup. Existing files with different contents produce a conflict.
-
-## Experiments
-
-```sh
-"$bin" init "$work/small" --calculator-only
-"$bin" calc "$work/small" 19 23
-cargo test --test spec -- --name 'Friday editor'
-cargo test --test spec -- --name 'leave the first host'
-cargo test --test spec -- --name 'last available credits'
-```
-
-The calculator-only network works before anyone provisions an archive or issues credits. The production scenario follows one fixed-fee order through staff turnover and a recut. The exit scenario takes the original archive offline. The credit race makes two callers compete for the same remaining balance. Unbound Gherkin steps fail the suite.
-
-The lab chooses UUIDv4 identities, Ed25519 portable signatures, SHA-256 ciphertext addresses and libsodium authenticated encryption. A service signs its circuit introduction and seals a fresh session key to the actor's signed ephemeral key. The framing and claim schemas are versioned experimental choices. The signed evidence identifies who observed an event. A relying party still chooses which observers and institutions to recognize.
-
-Files are limited to 16 MiB in 64 KiB blocks. The offer gives the publisher one day to retry and the reader seven days to collect. Each named retrieval grant covers three inventory transfers. The inspection offer charges for input KiB rounded up. Replay reads a provider's history on every command, and the archive charges separately for each dispatched block. These costs are visible places to experiment with batching, snapshots and alternate providers. The shipped tests exercise local filesystems and subprocess streams. The archive profile also runs on a separately keyed Python/SQLite host over the same circuit protocol.
-
-## Change archive hosts
-
-The Rust reader can keep its original ticket when the ciphertext changes hands. The new host signs its own retention agreement. Mira opens a circuit to that host and grants delivery to the reader's GUID. The normal `receive` command accepts a locally configured `--archive-route` for this pickup. The runner, clearinghouse and custodian keep their original agreements.
-
-The experiment below generates a disposable network in an empty directory. The migration takes that fixture's original archive storage and signing wallet offline, attempts a read before Mira grants access, collects the file from the second host, and verifies its signed posting.
+The reader keeps the same ticket when the encrypted file moves to another archive. The new host decides whether to retain it and requires its own delivery grant. This experiment takes the first host offline, checks that pickup fails before Mira grants access, then recovers the file from a Python/SQLite host.
 
 ```sh
 cargo build --release --locked
@@ -98,22 +88,80 @@ cmp "$work/source" "$work/restored"
 target/release/trust-share verify "$work/village/attachment.json" "$work/posting"
 ```
 
-For another implementation, use the signed examples, wire contract and black-box cases. The measured experiment includes a per-host comparison of fresh and reused circuits. [Archive read profile and conformance kit](docs/protocols/archive-read-profile.md) · [Gherkin scenarios](features/services/archive_interop.feature)
+The [archive read profile](docs/protocols/archive-read-profile.md) includes the wire format, signed examples and conformance tests for both implementations.
 
-## Kerux screening experiments
+### Stream a Kerux film
 
-A fresh player can present a publisher-issued membership to recover a private share after the studio exits. The screening experiments also reconcile two signed delivery reports, attribute a catalog referral, price the same viewing month two ways and simulate a conditional film season. [Results and CLI walkthrough](docs/experiments/kerux-experiments.md) · [Executable screening specifications](features/services/screening.feature)
+Generate a four-second film, publish it and issue a viewing pass. Ask [Kerux](applications/kerux) for the third second alone. Segment numbering starts at zero.
 
-## Stream a Kerux film
+```sh
+work=$(mktemp -d)
+v="$work/village"
+k=target/debug/kerux
+t=target/debug/trust-share
+"$t" init "$v"
+sh experiments/kerux/kerux-fixture.sh "$work/source"
+"$k" publish "$v" "$work/source/film.m3u8" 'Night screening' "$work/edition"
+"$k" admit "$v" "$work/edition" reader --bytes 2000000 "$work/pass"
+"$k" play --start 2 --count 1 "$work/edition" "$work/pass" "$work/receipts" \
+  "$v/attachment.json" "$v/wallets/reader.json" -- "$t" serve "$v" > "$work/seek.ts"
+cmp "$work/seek.ts" "$work/source/cut-02.ts"
+```
 
-The Rust `kerux` CLI publishes signed video editions, serves two independently curated catalogs, and streams selected MPEG-TS segments through an authenticated archive circuit. A member can play through FFplay or pipe the stream to FFmpeg. The walkthrough includes a generated audiovisual fixture, a one-second seek and a replay-safe metered statement. The media acceptance suite uses FFmpeg. [Playable walkthrough and service boundaries](docs/applications/kerux-streaming.md)
+A silent `cmp` confirms the selected segment matches the source. Continue with [catalog browsing and playback](docs/applications/kerux-streaming.md), [recovery after a lost reply](docs/applications/kerux-hardening.md) or [buying delivery from households](docs/applications/kerux-indexed.md#buy-access-and-play-from-households). The [organizer exit trial](docs/experiments/kerux-exit.md) tests whether a member can finish the film after losing the studio, a catalog and a delivery provider.
 
-The hardening walkthrough follows a lost paid dispatch, resumes the same film at a second archive under a price ceiling, and exercises viewer credential rotation and independent grant withdrawal. It also reproduces a paced ten-minute screening with a concurrent seeker. [Recovery, archive exit and screening measurements](docs/applications/kerux-hardening.md)
+## Run or write a scenario
 
-## Participant-operated CAS
+A scenario describes an outcome in a plain-text file using a format called Gherkin. The [Cucumber test runner](tests/acceptance/main.rs) matches each `Given`, `When` and `Then` to a Rust function. Each scenario gets a fresh temporary directory. Select a file with `--input` or match a scenario title with `--name`.
 
-The file-sharing CLI streams Kerux indexed objects, discovers partial inventories through a peer-run DHT and buys verified ciphertext blocks under a reader-selected fee ceiling. Households receive posted lab credits for audited custody and acknowledged delivery. A participating reader can seed its cached blocks at its own price. [Run the three-household experiment](docs/architecture/cas-swarm-walkthrough.md) · [Paid swarm milestones](docs/architecture/paid-cas-swarm.md)
+```sh
+cargo test --locked --test spec -- --input features/applications/file_sharing.feature
+cargo test --locked --test spec -- --name 'Friday editor'
+cargo test --locked --test spec -- --name 'Reserving the last credits'
+```
 
-## Indexed Kerux screenings
+The [Friday editor](features/services/production.feature) collects the result for the cut that was ordered even after a new cut is published. The [credit race](features/services/accounts.feature) puts two callers in competition for the same funds.
 
-[Play a film larger than 16 MiB](docs/applications/kerux-indexed.md) or [purchase a membership and buy delivery from households](docs/applications/kerux-indexed.md#buy-access-and-play-from-households). The [independent operator guide](docs/applications/kerux-operators.md) covers credentials and household permissions. [Run the exit trial](docs/experiments/kerux-exit.md) to compare a single delivery route and a swarm, check signed payments and reproduce the [screening plan](docs/applications/kerux-screening-plan.md). [Milestones](MILESTONES.md) record verified outcomes.
+To write a scenario, combine [existing steps](tests/acceptance/file_sharing.rs) around a new question. Can the reader still collect after Mira spends bandwidth auditing the archive? Try it under `target/` before adding it to the suite.
+
+```sh
+trial=$(mktemp -d target/scenario.XXXXXX)
+cat > "$trial/audit.feature" <<'EOF'
+Feature: Auditing and pickup use separate allowances
+
+  Scenario: A reader can collect after Mira audits the file
+    Given a fresh file-sharing network and a binary file of 45 KiB
+    When Mira publishes it for the named reader
+    And Mira audits one block of her retained inventory
+    Then the audit consumed bandwidth with the full reservation still open
+    When the reader fetches the share after both clients restart
+    Then the destination file matches its source byte for byte
+    And the retained evidence accounts for a single 90 credit fee
+EOF
+cargo test --locked --test spec -- --input "$trial/audit.feature"
+```
+
+Check for **one scenario and seven passing steps**. Use paths relative to the repository root. An unmatched path can report success with zero scenarios. To include a scenario in the default run, save it in a `.feature` file under [features](features). A missing step definition fails the run.
+
+## Create an application
+
+Start with a decision the application needs to make. For a film society with 42 seats, the calculator can add two group sizes. The society decides whether everyone fits. A seating inquiry needs no access to the calculator’s keys or journals.
+
+[Build a screening room client](docs/applications/first-application.md) walks through a complete Rust example. You’ll create an application package, call the calculator through the SDK and add two scenarios for the last available seat and the first person over capacity.
+
+- **For a standalone client**, depend on the [root SDK](src/lib.rs). The [outside client](tests/architecture/consumer/src/main.rs) shows how to load a trusted attachment, open a circuit with the caller’s wallet and send a query.
+- **For a workspace application**, put application-specific choices in `applications/<name>/`. Reuse [capabilities](capabilities) for tasks such as reading encrypted objects. The [lab](tools/trust-lab) provisions demonstration identities separately.
+- **For a new service**, identify who has authority to make the decision. A room operator accepting bookings must check capacity and claim the seats together. The [workspace guide](docs/architecture/workspace.md) maps those responsibilities to packages and explains dependency rules.
+
+## Explore the implementation
+
+Each stateful Rust service keeps its own journal of committed events. In the lab, look under `village/providers/<provider-id>/`. A household stores its custody journal in its own home. A command checks current state under a lock and can append an event. A query reads that history to answer a question such as how much credit remains available. Payment and household custody can reuse a cached view and replay the remaining events. If the cache is missing or damaged, they rebuild from the journal.
+
+| Question | Further reading |
+| --- | --- |
+| Which package owns a decision? | [Workspace map](docs/architecture/workspace.md) and [dependency checks](tests/architecture) |
+| What survives a crash or a lost reply? | [Event store](crates/trust-store), [recovery scenarios](features/network/event_history.feature) and [architecture decisions](docs/decisions/) |
+| How does an earned fee become a payment? | [Storage, computation, clearing and payment](docs/services/trust-internet-appendix-application-services.md) and [the Rust accounting scenarios](features/services/accounts.feature) |
+| How do households earn credits for storing and delivering files? | [Paid storage walkthrough](docs/architecture/cas-swarm-walkthrough.md) |
+| What does a month of viewing cost under different offers? | [Screening and pricing experiments](docs/experiments/kerux-experiments.md) |
+| Which results can I reproduce? | [Experiment guide](experiments) and [milestones](MILESTONES.md) |

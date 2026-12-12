@@ -1,8 +1,9 @@
+//! Signed screening terms, batch commitments, delivery reports and catalog lookup evidence.
 use anyhow::{Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-/// Omitted on original signed terms so their claim references remain stable.
+/// Signed terms omit the default fixed-block profile. Including it changes the claim reference.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BlockProfile {
     #[default]

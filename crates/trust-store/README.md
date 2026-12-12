@@ -2,8 +2,10 @@
 
 Locked event streams, atomic file installation and disposable projections.
 
-Implement `Aggregate::apply` for replay. Decide under the stream lock and append one event. Projected aggregates retain a stable name for prefix checks. Preserve numbered event files when rebuilding.
+Implement `Aggregate::apply` for deterministic replay. `Stream::decide` holds the write lock and appends at most one event. `project` folds the full journal under a shared lock. A gap in the numbered JSON files fails the read.
+
+Payment and household custody opt into [projections](src/projection.rs). A missing or invalid cache falls back to the journal. Set `KERUX_REPLAY=1` to bypass the cache. `rebuild` checks current state against full replay and refreshes a nonempty stream’s cache. Preserve the numbered files.
 
 Run `cargo check -p trust-store --all-targets` from the workspace root.
 
-[Source](src/lib.rs) · [Scenarios](../../features/network/event_history.feature) · [Workspace guide](../../docs/architecture/workspace.md)
+[Source](src/lib.rs) · [Scenarios](../../features/network/event_history.feature) · [Run tests](../../tests) · [Workspace guide](../../docs/architecture/workspace.md)

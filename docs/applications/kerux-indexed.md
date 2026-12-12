@@ -1,12 +1,12 @@
 # A signed indexed film
 
-The indexed edition carries the publisher’s title, Kerux CAS v1 format, encrypted root, logical size and contiguous MPEG-TS segment ranges with durations. The signature schema is `kerux/vod-mpegts/2`. Hosts and prices can change without changing the edition. The [original archive commands](kerux-streaming.md) still use the first profile.
+The indexed edition carries the publisher’s title, Kerux CAS v1 format, encrypted root, logical size and contiguous MPEG-TS segment ranges with durations. The signature schema is `kerux/vod-mpegts/2`. Hosts and prices can change without changing the edition. The [archive commands](kerux-streaming.md) use a separate format limited to 16 MiB per edition.
 
 The commands below exercise local publisher preparation and a private preview. The staging directory contains the share needed to decrypt the film. Keep it private. An edition file alone identifies the cut. A public screening also needs custody, access and delivery arrangements.
 
 ## Publish, seek and resume
 
-Run from the checkout with FFmpeg installed.
+Run from the repository root after [setup](../../README.md#build-and-test-on-linux). The subshell keeps the working directory unchanged for the next example.
 
 ```sh
 set -eu
@@ -15,22 +15,24 @@ k="$PWD/target/release/kerux"
 t="$PWD/target/release/trust-share"
 work=$(mktemp -d)
 sh experiments/kerux/kerux-indexed-film.sh "$work/source"
-cd "$work"
-"$t" init village
-"$k" index village/wallets/mira.json source/film.m3u8 'Night screening' staging edition
-play_indexed_film() {
-    "$k" play-indexed edition staging/share.json staging/blocks session \
-      village/attachment.json village/wallets/reader.json "$@"
-}
-play_indexed_film --start 12 --count 1 > seek.ts
-cmp seek.ts source/cut-12.ts
-play_indexed_film --output movie.ts --count 7
-play_indexed_film --output movie.ts --resume
-cat source/cut-*.ts | cmp - movie.ts
-ffmpeg -v error -xerror -i movie.ts -map 0:v:0 -map 0:a:0 -f null -
-mv staging/blocks offline
-play_indexed_film > replay.ts
-cmp replay.ts movie.ts
+(
+  cd "$work"
+  "$t" init village
+  "$k" index village/wallets/mira.json source/film.m3u8 'Night screening' staging edition
+  play_indexed_film() {
+      "$k" play-indexed edition staging/share.json staging/blocks session \
+        village/attachment.json village/wallets/reader.json "$@"
+  }
+  play_indexed_film --start 12 --count 1 > seek.ts
+  cmp seek.ts source/cut-12.ts
+  play_indexed_film --output movie.ts --count 7
+  play_indexed_film --output movie.ts --resume
+  cat source/cut-*.ts | cmp - movie.ts
+  ffmpeg -v error -xerror -i movie.ts -map 0:v:0 -map 0:a:0 -f null -
+  mv staging/blocks offline
+  play_indexed_film > replay.ts
+  cmp replay.ts movie.ts
+)
 ```
 
 The final play reports zero fetched blocks. `session/blocks` retains verified ciphertext on disk. The player reopens the index from that cache for each segment and reuses the block shared by neighboring segments. The same [output recovery rules](kerux-hardening.md#recover-progress-during-an-outage) apply to file and pipe output. `--publisher` selects another trusted role from the attachment.
@@ -58,7 +60,68 @@ python3 experiments/kerux/kerux-indexed-memory.py
 
 ## Buy access and play from households
 
-The [paid media scenarios](../../features/applications/paid_media.feature) exercise the following commands on a small indexed film. [The fixture](../../tests/acceptance/media/purchase.rs) creates the village, funds Jo, obtains three signed household inventories through `trust-share swarm agree` and `place`, arranges delivery permits for Jo and announces the households to the trackers. It uses the same directory for the village and its household subdirectories as the commands below.
+Run the [paid media scenarios](../../features/applications/paid_media.feature) from the repository root for a complete example.
+
+```sh
+cargo test --locked --offline --test spec -- --input features/applications/paid_media.feature
+```
+
+For a hands-on run, start in the repository root after [setup](../../README.md#build-and-test-on-linux). Use one shell for the following blocks. The [four-second fixture](../../tests/acceptance/media/purchase.rs) fits in three data blocks and an index. Each household below stores the index and skips a different data block. Keep the working directory private. It contains wallets, keys and the publisher’s draft.
+
+```sh
+set -eu
+cargo build --release --locked --offline
+repo=$PWD
+export PATH="$repo/target/release:$PATH"
+work=$(mktemp -d)
+sh experiments/kerux/kerux-fixture.sh "$work/source"
+cd "$work"
+trust-share init village
+trust-share swarm issue village jo 10000
+kerux index village/wallets/mira.json source/film.m3u8 'Night screening' staging indexed
+python3 - <<'PYTHON'
+import json
+from pathlib import Path
+
+draft = json.loads(Path("staging/draft.json").read_text())
+for i, host in enumerate(["alice", "bob", "carol"]):
+    blocks = [b for n, b in enumerate(draft["data"]) if n % 3 != i]
+    addresses = [bytes(b).hex() for b in blocks + draft["index"]]
+    Path(host + ".inventory").write_text("\n".join(addresses))
+Path("root").write_text(bytes(draft["child"]["share"]["root"]).hex())
+PYTHON
+root=$(cat root)
+```
+
+Mira funds the storage agreements. Each household grants Jo permission to buy deliveries. The trackers advertise where to ask for blocks. Complete the screening within the 600-second custody term.
+
+```sh
+for host in alice bob carol
+do
+  offer="$host/offer.json"
+  trust-share swarm init "$host" --capacity 1048576 --period-seconds 600 \
+    --installment 12 --credits-per-kib 1
+  trust-share swarm enroll village "$offer" mira jo
+  trust-share swarm agree "$offer" village/wallets/mira.json "$root" \
+    staging/blocks "$host.inventory" "$host.agreement"
+  trust-share swarm place village "$offer" village/wallets/mira.json \
+    "$host.agreement" staging/blocks "$host.receipt"
+done
+for host in alice bob carol
+do
+  trust-share swarm enroll village "$host/offer.json" alice/offer.json bob/offer.json carol/offer.json
+  if [ "$host" != alice ]; then
+    trust-share swarm join village "$host" alice/offer.json
+  fi
+done
+for host in alice bob carol
+do
+  trust-share swarm permit village "$host" "$host.agreement" jo
+  trust-share swarm announce village "$host" alice/offer.json "$root"
+done
+```
+
+The publisher sets the membership price. Jo buys access, plays one segment and resumes the same output. Before resuming, save the two addresses in Jo’s cache for the optional seeding example. Check that the completed film matches the source.
 
 ```sh
 kerux offer village staging access --credits 100 \
@@ -68,24 +131,28 @@ kerux offer village staging access --credits 100 \
 kerux buy village village/wallets/jo.json access member --max-credits 100
 kerux screen village village/wallets/jo.json member indexed alice/offer.json session \
   --cap 1024 --count 1 --output paid.ts
+(cd session/blocks && printf '%s\n' *) > cached
 kerux screen village village/wallets/jo.json member indexed alice/offer.json session \
   --cap 1024 --resume --output paid.ts
-kerux bill village village/wallets/jo.json member
+cat source/cut-*.ts | cmp - paid.ts
+kerux bill village village/wallets/jo.json member > bill.json
 ```
 
-The publisher checks the inventory by walking the authenticated index. The household agreements must cover every index page three times and each payload block at least twice. The earliest custody expiry sets the membership deadline. The publisher deposits the private share with the collection service and signs the offer. Offer publication and membership activation use the lab service interfaces.
+In `bill.json`, expect `membership.body.paid` to be 100, `delivery.body.posted` to be 1,024 and `delivery.body.reserved` to be zero.
+
+The publisher checks the inventory by walking the authenticated index. The household agreements must cover every index page three times and each payload block at least twice. The inclusive membership deadline is one second before the earliest exclusive custody end. The publisher signs the offer and deposits it with the private share at the collection service.
 
 The buyer accepts the exact offer under a ceiling. If posting succeeds but activation cannot reach the collection service, repeat the same purchase command. Its reservation refers to the same viewer identity and signed offer. The collection service can activate the purchase from the original posting while the publisher remains offline.
 
 The second ceiling applies to delivery. In the four-second fixture, four 256 KiB blocks cost 1,024 credits at one credit per stored KiB. The custodian retains the ceiling for the viewer identity and signed edition across sessions. Use the original session to reuse cached blocks and output progress. A different session has no local cache and draws against the same remaining limit. A hold counts toward reserved credits. A confirmed refund restores capacity once. The signed delivery statement reports cumulative refunds separately from current usage.
 
-For this version, cached playback through `screen` still contacts the key service and custodian. A member can explicitly keep a private share with `kerux member-share village village/wallets/jo.json member private` and play from a populated local cache with `play-indexed`. The shared lab still provides identity lookup, clearing and payment. The later independent-operator trial will exercise those boundaries.
+Even with cached blocks, `screen` contacts the key service and custodian. To play offline, save a private share with `kerux member-share village village/wallets/jo.json member private` while the key service is available, then use `play-indexed` with the populated cache. The [operator walkthrough](kerux-operators.md) shows how lookup, clearing and payment work across separate installations.
 
 ### When a block goes missing
 
 `kerux screen-status session` reads the local checkpoints and spending journal offline. Each attempt has its own request reference, payee, fee and state. A verified block can still be awaiting a posting or acknowledgment. A missing payload stops output at a complete segment and the error names the address. Restore a copy or arrange another household's permission, then resume the same session. While running, the player queries trackers again if a provider disappears or no one quotes a required block.
 
-Use these operations separately. The first retries saved filings without a key, new reservation or delivery. The second authorizes an additional purchase for one uncertain dispatch. Replace the shell variable with the 64-digit request reference from the local report.
+Skip this block after a successful play. For a session with an uncertain dispatch, use these operations separately. The first retries saved filings without a key, new reservation or delivery. The second authorizes an additional purchase for one uncertain dispatch. Replace the shell variable with the 64-character hexadecimal request reference from the local report.
 
 ```sh
 kerux reconcile-screen village village/wallets/jo.json session
@@ -101,9 +168,17 @@ The first reservation still consumes capacity. With a 1,024-credit limit, adding
 
 `trust-share swarm exposure alice --bytes 262144` allows Alice to have one large block awaiting acknowledgment per viewer. Omit the byte option to inspect the configured limit, total dispatches and outstanding bytes. Zero pauses new deliveries. The household checks the limit when quoting and again under its journal lock when dispatching. The viewer stores verified ciphertext and signed evidence before returning the acknowledgment. A later reconciliation can repeat the acknowledgment even if clearing already succeeded.
 
-In the [second-member scenario](../../features/applications/paid_media.feature), Jo explicitly selects two ciphertext addresses from his cache, the index and first payload. His public credential is in `payout`, the two addresses are in `cached` one per line, and `root` names the signed edition’s index address. The lab operator enrolls the seed endpoint, and Jo grants the second member a permit. The seed advertises to its own tracker for this example.
+In the [second-member scenario](../../features/applications/paid_media.feature), Jo explicitly selects two ciphertext addresses from his cache, the index and first payload. Continue in the same working directory. The first play saved both addresses in `cached`. Extract Jo’s public payout credential from the attachment. The lab operator enrolls the seed endpoint, and Jo grants the second member a permit. The seed advertises to its own tracker for this example.
 
 ```sh
+python3 - <<'PYTHON'
+import json
+from pathlib import Path
+
+roles = json.loads(Path("village/attachment.json").read_text())["roles"]
+Path("payout").write_text(json.dumps(roles["jo"]))
+PYTHON
+trust-share swarm issue village reader 2000
 trust-share swarm init seed --capacity 524288 --period-seconds 600 \
   --installment 0 --credits-per-kib 2 --payout payout
 trust-share swarm enroll village seed/offer.json seed/offer.json jo reader
@@ -115,6 +190,18 @@ trust-share swarm permit village seed seed.agreement reader
 kerux buy village village/wallets/reader.json access second --max-credits 100
 kerux screen village village/wallets/reader.json second indexed seed/offer.json second-session \
   --cap 1024 --count 1 --output second.ts
+cmp second.ts source/cut-00.ts
+kerux bill village village/wallets/jo.json member > after-seeding.json
+python3 - <<'PYTHON'
+import json
+from pathlib import Path
+
+before = json.loads(Path("bill.json").read_text())
+after = json.loads(Path("after-seeding.json").read_text())
+assert before["delivery"]["body"] == after["delivery"]["body"]
+print([posting["body"]["paid"] for posting in after["lines"]["body"]["earnings"]])
+PYTHON
+cd "$repo"
 ```
 
-The second viewer pays 512 credits per block. Jo receives both postings in the earnings section of his bill. They increase his account balance and leave the delivery allowance on his own screening unchanged.
+Expect `[512, 512]`. The second viewer pays 512 credits per block. Jo receives both postings in the earnings section of his bill. They increase his account balance and leave the delivery allowance on his own screening unchanged.

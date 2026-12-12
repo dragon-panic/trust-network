@@ -241,7 +241,7 @@ fn visit_receipts(
 mod recovery;
 pub use recovery::{RecoveryReport, recovery_report};
 
-/// Callers requiring both current balances can retain the original strict result.
+/// Require both the archive and clearing balances to be available.
 pub fn status(reader: &Reader<'_>, pass: &Pass, dir: &Path) -> Result<Status> {
     let report = recovery_report(reader, pass, dir)?;
     Ok(Status {

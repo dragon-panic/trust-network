@@ -66,7 +66,7 @@ Feature: Participants exchange Kerux indexed CAS objects
     Then only that installment is held while the second period passes its audit
     And an arbitration award and the second installment each post once
 
-  Scenario: Resume an inventory accepted before paid custody was introduced
-    Given an unfinished historical custody journal with a priced offer and no funding record
+  Scenario: Resuming custody without a funding record creates no installment
+    Given an unfinished custody journal with a priced offer and no funding record
     When the publisher resumes and replays the original placement
-    Then the provider returns its historical receipt format and creates no installment
+    Then the provider omits prepayment from the receipt and creates no installment

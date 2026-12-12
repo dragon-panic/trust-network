@@ -2,8 +2,8 @@
 
 An auditor's sampled observations about a signed ciphertext inventory.
 
-Use `sample_inventory` with an independently selected archive pin. Preserve the signed report alongside the original inventory so a reviewer can check exactly what was sampled.
+Pass the selected archive credential and signed inventory to `sample_inventory` with a sample count, deadline, fetch function and clock. The auditor signs each sample’s outcome in one report. A late reply counts as late even when its digest matches. Keep the inventory with the report.
 
 Run `cargo check -p trust-audit --all-targets` from the workspace root.
 
-[Source](src/lib.rs) · [Scenarios](../../features/services/archive.feature) · [Workspace guide](../../docs/architecture/workspace.md)
+[Source](src/lib.rs) · [Scenarios](../../features/services/archive.feature) · [Run tests](../../tests) · [Workspace guide](../../docs/architecture/workspace.md)

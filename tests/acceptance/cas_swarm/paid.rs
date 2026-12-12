@@ -722,8 +722,8 @@ fn installments_post(w: &mut World) -> Result<()> {
     Ok(())
 }
 
-#[given("an unfinished historical custody journal with a priced offer and no funding record")]
-fn historic(w: &mut World) -> Result<()> {
+#[given("an unfinished custody journal with a priced offer and no funding record")]
+fn accepted_without_funding(w: &mut World) -> Result<()> {
     let d = &w.temp.0;
     let (root, items) = fixture(w, &[("old", "8192")])?;
     agree(d, "old", "mira", "old-term", &root, &items[..2])?;
@@ -736,15 +736,15 @@ fn historic(w: &mut World) -> Result<()> {
     Ok(())
 }
 #[when("the publisher resumes and replays the original placement")]
-fn replay_historic(w: &mut World) -> Result<()> {
+fn resume_without_funding(w: &mut World) -> Result<()> {
     for _ in 0..2 {
         let r = place(&w.temp.0, "old", "mira", "old-term")?;
         ensure!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
     }
     Ok(())
 }
-#[then("the provider returns its historical receipt format and creates no installment")]
-fn historical_receipt(w: &mut World) -> Result<()> {
+#[then("the provider omits prepayment from the receipt and creates no installment")]
+fn receipt_without_prepayment(w: &mut World) -> Result<()> {
     let d = &w.temp.0;
     let r: serde_json::Value = load(&d.join("old-term-receipt"))?;
     assert!(r["body"].get("prepayment").is_none());

@@ -1,8 +1,10 @@
-# A Kerux screening that survives the organizer’s exit
+# Kerux screening plan for organizer exit
 
-**Proposed next milestone.** Jo buys access to Mira’s film, starts watching through a film society and earns credits serving part of his cache. The studio closes, the first catalog goes offline and one household leaves. Jo rotates his credential, finds the same edition through the library and finishes the screening. Everyone can account for what they paid or earned without asking Mira or a network administrator for help.
+This plan records the proposed sequence and acceptance criteria. See the [operator guide](kerux-operators.md) for current behavior and the [exit experiment](../experiments/kerux-exit.md) for reproduction commands and results.
 
-The [review](kerux-review.md) identified the gap. The player can switch between two named archives. The paid swarm can recover an indexed file and post credits. This plan connects those paths and then tests whether a second community can operate its part independently.
+Jo buys access to Mira’s film, starts watching through a film society and earns credits serving part of his cache. The studio closes, the first catalog goes offline and one household leaves. Jo rotates his credential, finds the same edition through the library and finishes the screening. Everyone can account for what they paid or earned without asking Mira or a network administrator for help.
+
+The [review](kerux-review.md) identified the gap. At the start of the plan the player could switch between two named archives. The paid swarm could recover an indexed file and post credits. This plan connects those paths and then tests whether a second community can operate its part independently.
 
 ## Decisions for the first trial
 

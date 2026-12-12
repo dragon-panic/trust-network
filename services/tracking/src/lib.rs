@@ -1,4 +1,4 @@
-//! Root leases and opt-in block leases routed between authenticated participant endpoints.
+//! One tracker’s neighbors and signed leases. The swarm client follows referrals between trackers.
 use anyhow::{Context, Result, ensure};
 use custody::Provider;
 use serde::{Deserialize, Serialize};

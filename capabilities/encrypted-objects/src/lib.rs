@@ -1,5 +1,4 @@
-//! Content addressing belongs to stored ciphertext. The client owns the key and
-//! reads the encrypted manifest. The archive knows inventory and delivery terms.
+//! Pack a bounded file as an encrypted manifest and chunks. Only the private share contains the key.
 use anyhow::{Result, ensure};
 use crypto::Address;
 use serde::{Deserialize, Serialize};

@@ -78,10 +78,10 @@ Feature: Kerux streams a member's chosen edition
     When a funded member loses a dispatch reply with enough allowance left to retry
     Then the member sees the outstanding debit and must accept the cost ceiling for a fresh paid play
 
-  Scenario: Old archive history still accounts for spend and supports viewer filings
+  Scenario: A dispatch without the signed order counts toward spend and permits viewer filing
     Given a four-second film listed by two catalogs
-    When the restarted host has one older dispatch event that retained only the signed order reference
-    Then it identifies that legacy order and files all newer observations while viewer reconciliation still matches every byte
+    When one dispatch in the restarted host’s journal has an order reference but no signed order
+    Then the host lists the missing order and files other reports while viewer reconciliation matches every byte
 
   Scenario: A missing service cannot hide independent screening evidence
     Given a four-second film listed by two catalogs

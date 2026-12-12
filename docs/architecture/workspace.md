@@ -11,10 +11,19 @@ Start with the person who can make the decision. When a reader acknowledges a de
 | [services](../../services) | Decisions under the selected authority and any provider-local state | [Directory](../../services/directory), [identity](../../services/identity), [circuit](../../services/circuit), [payment](../../services/payment) |
 | [capabilities](../../capabilities) | Reusable object formats, evidence and multi-provider operations | [Custody](../../capabilities/custody), [swarm](../../capabilities/swarm), [archive transfer](../../capabilities/transfer) |
 | [applications](../../applications) | Choices specific to a caller's job | [Calculator](../../applications/calculator), [file sharing](../../applications/trust-share), [Kerux](../../applications/kerux) |
-| [tools](../../tools) | Command compatibility, demonstration setup and measurement | [CLI](../../tools/trust-cli), [laboratory](../../tools/trust-lab), [benchmark](../../tools/trust-bench) |
+| [tools](../../tools) | Command-line entry points, demonstration setup and measurement | [CLI](../../tools/trust-cli), [laboratory](../../tools/trust-lab), [benchmark](../../tools/trust-bench) |
 | [tests](../../tests) | Cross-package behavior, fixtures and architectural checks | [Acceptance](../../tests/acceptance), [integration](../../tests/integration), [architecture](../../tests/architecture) |
 
-Cargo uses short local names for dependencies in the [workspace manifest](../../Cargo.toml). For example, the local name `funding` means the package `trust-payment-contracts`. Cargo package selectors use the package name.
+Cargo uses short local names for dependencies in the [workspace manifest](../../Cargo.toml). For example, the local name `funding` means the package `trust-payment-contracts`. Cargo package selectors use the package name. In particular, `cargo build -p trust-share` builds the file-sharing library. Use `cargo build -p trust-cli` to build the executable named `trust-share`.
+
+The [dependency check](../../tests/architecture/check.py) follows direct and indirect dependencies, including build and test dependencies.
+
+- Foundation crates use only other foundations within this workspace. The SDK uses foundations and excludes `trust-store`.
+- Services and capabilities can use foundations and one another. Payment, identity, directory and circuit must also stay independent of capabilities, archive contracts, archive hosting and tracking.
+- Applications can use the SDK, foundations, services and capabilities. Tools can also use applications and other tools. The CLI stays independent of Kerux.
+- Only tests can depend on test support. The outside client has its own Cargo workspace and depends only on the SDK.
+
+Keep schema names, signed field order, enum tags, stream paths and projection names stable. The [archive vectors](../../tests/integration/archive_vectors.rs) exercise signed bytes and references. The [operator scenarios](../../features/applications/kerux_operators.feature) exercise projection recovery.
 
 ## Follow a call
 
@@ -25,13 +34,19 @@ Cargo uses short local names for dependencies in the [workspace manifest](../../
 
 ## Build and verify
 
-Run from the repository root after fetching dependencies. The exit trial additionally needs FFmpeg, the Linux isolation support described in the [operator guide](../applications/kerux-operators.md), and time for real playback.
+Follow the [Linux setup and dependency fetch](../../README.md#build-and-test-on-linux) first. Run from the repository root with rustfmt and Clippy installed.
 
 ```sh
+cargo doc --workspace --no-deps --locked --offline
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --offline --locked -- -D warnings
 cargo test --workspace --locked --offline
 tests/architecture/verify.sh
+```
+
+For the long experiments, build the release executables. Allow time for real playback. The [exit trial](../experiments/kerux-exit.md) uses Python 3.11 or later and the Linux isolation support described in the [operator guide](../applications/kerux-operators.md).
+
+```sh
 cargo build --release --locked --offline
 cargo test --test spec --locked --offline -- --input experiments/storage/cas-paid-swarm.feature
 cargo test --test spec --locked --offline -- --input experiments/kerux/kerux-performance.feature

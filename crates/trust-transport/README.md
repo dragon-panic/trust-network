@@ -2,8 +2,8 @@
 
 Length-bounded packets, encrypted channels, FIFO rendezvous and subprocess lifetime.
 
-Pass a transport command, caller wallet and pinned destination to `with_channel`. The callback owns the conversation. The helper closes its handles and waits for the child.
+Pass a command and arguments, network ID, caller wallet and pinned service credential to `with_channel`. It closes the pipes after the callback and waits for the child. Packets are limited to 1 MiB. A `Refusal` identifies an explicit rejection by the peer. See the [calculator client](../../tests/architecture/consumer/src/main.rs) and the [named-pipe transport](src/pipe.rs).
 
 Run `cargo check -p trust-transport --all-targets` from the workspace root.
 
-[Source](src/lib.rs) · [Scenarios](../../features/network/networks.feature) · [Workspace guide](../../docs/architecture/workspace.md)
+[Source](src/lib.rs) · [Scenarios](../../features/network/networks.feature) · [Run tests](../../tests) · [Workspace guide](../../docs/architecture/workspace.md)

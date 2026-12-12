@@ -1,5 +1,7 @@
 # Appendix B. Storage, computation, clearing, and payment
 
+This design example uses a captioning job. The Rust [production scenario](../../features/services/production.feature) exercises the same handoff with a [file inspection](../../services/runner).
+
 Mira is preparing a film for a screening. Her editor, Jo, needs timed captions for cut 7. The production has an account with a cooperative, the audio is at an archive, and an independent captioner can do the work. Jo would like to order it today and let another editor collect the result on Friday.
 
 Four services can fulfill that order. A **content-addressed storage service (CAS)** keeps and serves the bytes. A **function service** runs the captioning job. A **clearinghouse** determines what the captioner earned under the accepted offer. A **payment service** controls the balance from which the captioner will be paid. A **Trust Network** is a group of participants operating under shared rules for recognizing identities, credentials, and claims. A claim is an authenticated assertion, such as an editor’s signed acknowledgment that she received the captions. Participants can operate or procure each of the four services on terms they choose. One cooperative could supply all four. Hiring four operators works when each knows what it has promised, whose instructions it accepts, and what the next party needs from it.

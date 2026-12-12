@@ -1,5 +1,7 @@
 # Appendix A. What a service profile must make decidable
 
+This design example uses a captioning job. The Rust [production scenario](../../features/services/production.feature) exercises the same handoff with a [file inspection](../../services/runner).
+
 On Monday, Jo orders captions for a film on behalf of its director, Mira. The captioning service accepts the order just as Jo’s laptop loses its connection. On Tuesday, Jo leaves the production and Mira revokes Jo’s purchasing authority. On Friday, another editor needs the captions for the screening. Can she collect them? Which cut do they belong to? Does Mira owe the fee?
 
 The **Trust Internet** is a federation of independently governed networks. Each network decides which identities, credentials, and authorities it recognizes. A **circuit** gives an actor an authorized way to communicate with a service. A **claim** is an authenticated assertion that can be attributed to its issuer. A **service profile** gives the parties a common account of what a request means, what effects it can have, and how someone can determine the outcome. Two independent captioning services could adopt the same profile, charge different prices, and use different software. Whichever provider accepted Monday’s order, the editor should be able to recover it by following the published rules.

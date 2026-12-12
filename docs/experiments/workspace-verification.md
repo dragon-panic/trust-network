@@ -59,4 +59,4 @@ The short and interrupted swarm outputs matched their original source hashes. Th
 
 In the two scheduled paced conditions, the swarm finished twice and the single route once. The single route preserved the prefix when its only seller disappeared. The extra completion cost 6,400 additional committed credits across the two attempts. These are outcomes for one fault schedule.
 
-The generated public evidence is available locally under `target/workspace-exit-evidence/<case>/` until Cargo artifacts are cleaned. Run `python3 experiments/kerux/kerux_verify.py target/workspace-exit-evidence/swarm-interrupted` to verify that case. The operator homes and wallets are excluded.
+To generate the public evidence locally, follow the [exit reproduction commands](kerux-exit.md#reproduce-the-trials). The verifier reads `$work/swarm-interrupted/report`. The tracked measurements contain summaries. Keep the generated operator homes and wallets private.

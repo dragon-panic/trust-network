@@ -1,3 +1,5 @@
+//! Match dispatch and receipt positions once per request and project delivery fees,
+//! creator earnings and catalog referrals from the signed evidence.
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{

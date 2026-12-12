@@ -1,5 +1,4 @@
-//! Two authorities. A network selects a locator. Its selected IDS associates
-//! credentials with a GUID and hosts claims under their original signatures.
+//! The network selects an identity provider for each subject. Conflicting locators stop resolution.
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::Path};

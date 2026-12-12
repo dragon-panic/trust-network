@@ -8,7 +8,7 @@ use anyhow::Result;
 use clearing::Parties;
 use runtime::Attachment;
 
-/// Participant choices in the original file-sharing profile.
+/// Roles used to verify the file inspection and payment evidence.
 pub trait FileRoles {
     fn parties(&self) -> Result<Parties>;
 }

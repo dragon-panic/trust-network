@@ -1,5 +1,4 @@
-//! Two authorities. A network selects a locator. Its selected IDS associates
-//! credentials with a GUID and hosts claims under their original signatures.
+//! The identity data service associates credentials with a GUID and hosts signed descriptors.
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::Path};

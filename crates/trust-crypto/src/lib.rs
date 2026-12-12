@@ -1,4 +1,5 @@
-//! A concrete lab profile. Signing credentials can change independently of GUIDs.
+//! Wallets sign typed statements and verify them against independently selected credentials.
+//! The encryption helpers seal data and deliver session keys.
 use anyhow::{Context, Result, ensure};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};

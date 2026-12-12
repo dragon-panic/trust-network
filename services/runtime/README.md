@@ -2,8 +2,8 @@
 
 Service hosting, existing installation access and the local or routed circuit adapters.
 
-Open an existing home with `Network::open`. Use `endpoint::serve` to expose an explicit list of roles. An operator home reads its own wallet and checks it against the role. Lab provisioning lives in the tools tree.
+`Network::open` reads an existing installation. [`endpoint::serve`](src/endpoint.rs) exposes only the specified roles. An operator home checks its own wallet against the selected role. A [lab](../../tools/trust-lab) selects from named wallets. The [directory host](src/directory_host.rs) handles routed decisions.
 
 Run `cargo check -p trust-runtime --all-targets` from the workspace root.
 
-[Source](src/lib.rs) · [Scenarios](../../features/applications/kerux_operators.feature) · [Workspace guide](../../docs/architecture/workspace.md)
+[Source](src/lib.rs) · [Scenarios](../../features/applications/kerux_operators.feature) · [Run tests](../../tests) · [Workspace guide](../../docs/architecture/workspace.md)

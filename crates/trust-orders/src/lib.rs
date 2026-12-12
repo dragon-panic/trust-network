@@ -1,3 +1,4 @@
+//! Signed terms, delegation and evidence for a function order. The runner records acceptance.
 use anyhow::{Context, Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement};
 use serde::{Deserialize, Serialize};
@@ -124,6 +125,8 @@ pub enum HistoricalAuthority {
     Undetermined,
 }
 
+/// Verify the delegate’s scope at the time recorded by the runner.
+/// Without a signed acceptance record, valid signatures alone leave authority undetermined.
 pub fn historical_authority(
     offer: &Signed<Terms>,
     grant: &Signed<Grant>,

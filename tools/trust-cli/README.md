@@ -1,9 +1,9 @@
 # trust-cli
 
-The original `trust-share` command surface and selection of application or provisioning code.
+The `trust-share` executable for provisioning a lab, sharing files and operating storage participants.
 
-Use `cargo run --bin trust-share -- --help`. The wrapper delegates publication to the file app, calculation to the calculator and setup to the laboratory.
+Run `cargo run --locked -p trust-cli -- --help` from the repository root. `init` provisions a [lab](../trust-lab), `calc` calls the [calculator](../../applications/calculator) and `share` runs the [file application](../../applications/trust-share). The [CAS](src/cas_cli.rs) and [swarm](src/swarm_cli.rs) commands support [indexed storage and paid delivery](../../docs/architecture/cas-swarm-walkthrough.md).
 
 Run `cargo check -p trust-cli --all-targets` from the workspace root.
 
-[Source](src/main.rs) · [Scenarios](../../features/applications/file_sharing.feature) · [Workspace guide](../../docs/architecture/workspace.md)
+[Source](src/main.rs) · [Scenarios](../../features/applications/file_sharing.feature) · [Run tests](../../tests) · [Workspace guide](../../docs/architecture/workspace.md)

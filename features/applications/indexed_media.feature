@@ -1,4 +1,4 @@
-Feature: A signed indexed film can outgrow the original archive
+Feature: A signed indexed film can exceed the 16 MiB archive limit
 
   Scenario: Seek, resume and replay an indexed film from a verified cache
     Given a forty-second indexed film in the publisher's private staging store

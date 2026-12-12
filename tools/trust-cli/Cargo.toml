@@ -25,3 +25,5 @@ types.workspace = true
 [[bin]]
 name = "trust-share"
 path = "src/main.rs"
+# The trust-share library owns the trust_share rustdoc path. See the CLI's --help for commands.
+doc = false

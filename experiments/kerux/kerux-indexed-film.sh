@@ -1,5 +1,5 @@
 #!/bin/sh
-# Constant-rate MPEG-2 makes the fixture reliably larger than the legacy 16 MiB limit.
+# Constant-rate MPEG-2 makes the fixture reliably larger than the 16 MiB archive profile limit.
 set -eu
 dir=${1:?usage: kerux-indexed-film.sh NEW_DIRECTORY}
 mkdir "$dir"

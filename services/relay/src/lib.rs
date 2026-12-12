@@ -1,3 +1,4 @@
+//! One outstanding frame per route. A pull leaves it queued until the receiver acknowledges it.
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::Path};

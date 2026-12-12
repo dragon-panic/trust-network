@@ -1,3 +1,4 @@
+//! Household storage offers, agreements and receipts for sorted inventories of ciphertext blocks.
 use anyhow::{Result, ensure};
 use crypto::{Address, Credential, Id, Statement};
 use serde::{Deserialize, Serialize};

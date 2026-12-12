@@ -1,4 +1,4 @@
-//! A concrete lab profile. Signing credentials can change independently of GUIDs.
+//! UUIDs, SHA-256 addresses and public credentials. A principal keeps its ID across key changes.
 use anyhow::{Result, anyhow, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

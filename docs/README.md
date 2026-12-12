@@ -1,5 +1,7 @@
 # The Trust Internet
 
+This document describes the design and its open questions. For the Rust implementation, start with the [build and transfer walkthrough](../README.md) and [workspace boundaries](architecture/workspace.md). The [service profile](services/trust-internet-appendix-service-profiles.md) and [application service](services/trust-internet-appendix-application-services.md) examples use captioning to illustrate an order. The [runner](../services/runner) performs a reproducible file inspection.
+
 [Rust workspace](architecture/workspace.md) · [Migration inventory](architecture/migration.md) · [Architecture decisions](decisions/) · [Experiment guide](../experiments) · [Verified milestones](../MILESTONES.md)
 
 ## Introduction

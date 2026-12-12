@@ -2,8 +2,8 @@
 
 The selected identity provider's current credentials and signed descriptors.
 
-Use `IdentityData::at` with the provider root and credential. `associate` requires the expected previous credential. `publish` retains the owner's original signature.
+Open `IdentityData::at` for the provider selected by the [directory](../directory). `associate` checks the administrator and expected current credential. `publish` verifies a descriptor against the subject’s credential and retains its signature.
 
 Run `cargo check -p trust-identity --all-targets` from the workspace root.
 
-[Source](src/lib.rs) · [Scenarios](../../features/network/networks.feature) · [Workspace guide](../../docs/architecture/workspace.md)
+[Source](src/lib.rs) · [Scenarios](../../features/network/networks.feature) · [Run tests](../../tests) · [Workspace guide](../../docs/architecture/workspace.md)

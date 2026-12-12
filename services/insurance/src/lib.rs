@@ -1,3 +1,4 @@
+//! Check a loss against the policy’s reservation and assessor, then sign a capped indemnity.
 use anyhow::{Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement, Wallet};
 use serde::{Deserialize, Serialize};

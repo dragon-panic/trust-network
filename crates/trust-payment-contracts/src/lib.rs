@@ -1,3 +1,5 @@
+//! A reservation names the parties and limit. The clearer signs an instruction and
+//! the custodian signs a posting that accounts for both paid and released funds.
 use anyhow::Result;
 use crypto::{Address, Credential, Id, Signed, Statement};
 use orders::{OrderId, Terms};

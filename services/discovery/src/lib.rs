@@ -1,4 +1,4 @@
-//! Small optional application profiles used to exercise independent policies.
+//! Index owner-signed service descriptors by profile. The circuit service controls admission.
 use anyhow::Result;
 use std::{collections::BTreeMap, path::Path};
 use {

@@ -226,7 +226,7 @@ pub fn renew(
     Ok(permit)
 }
 
-/// Only this variant of the original file-service protocol is sent by a swarm client.
+/// The swarm client sends only the `ClearDelivery` variant of the file service request.
 #[derive(Serialize)]
 enum Filing {
     ClearDelivery(Box<Evidence>),

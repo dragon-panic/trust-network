@@ -4,7 +4,7 @@ Three independent households retained different parts of a 32 MiB file. With the
 
 ## A verified indexed read
 
-Run from the checkout with a fresh working directory. The private share file contains the root and its decryption key. Give a storage provider only the ciphertext and its chosen inventory. The existing private tickets continue to use the original archive profile.
+Run from the checkout with a fresh working directory. The private share file contains the root and its decryption key. Give a storage provider only the ciphertext and its chosen inventory. The [file-sharing ticket](../../applications/trust-share) uses a separate encrypted manifest. Use `cas pack` for the indexed share below.
 
 ```sh
 set -eu
@@ -97,7 +97,7 @@ The comparison provider’s total includes 512 credits for a separate two-block 
 
 An operator enrolls the viewer for a circuit and issues a delivery grant for a particular inventory with `swarm permit`. The grant binds the provider offer, custody agreement, release root, viewer credential and expiry. A reader presents a signed order for the exact block and a custodian-signed reservation. The provider checks the grant against its own live custody journal at dispatch. It sends ciphertext under that order at most once. Only the private share holder needs the file key.
 
-A household can spend earned credits using the wallet that owns its payout account. The network operator can use `swarm admit-payer NETWORK OFFER` to admit that participant to the custodian, and a serving household can name the participant’s offer in `swarm permit`. A role name works for the built-in viewers. On a lab created before paid delivery, `swarm admit-payer NETWORK reader` grants that existing viewer its payment circuit. The seed scenario earns eight credits under an independent wallet and spends four of them on another household’s index.
+A household can spend earned credits using the wallet that owns its payout account. The network operator can use `swarm admit-payer NETWORK OFFER` to admit that participant to the custodian, and a serving household can name the participant’s offer in `swarm permit`. A role name works for the built-in viewers. For example, `swarm admit-payer NETWORK reader` grants the reader a payment circuit. The seed scenario earns eight credits under an independent wallet and spends four of them on another household’s index.
 
 The CLI reads the encrypted index in order and schedules up to four data blocks at a time. An authenticated quote identifies an available block under the viewer’s grant. The viewer allocates the quoted amount under a single spending-session lock before requesting delivery. The clearer matches the provider’s signed dispatch to the viewer’s signed acknowledgment of the same verified ciphertext. The custodian posts the exact integer amount to the payout credential named in the offer. The viewer can opt into per-block DHT queries with `--isolated-fallback` when root advertisements yield no eligible host.
 
@@ -119,7 +119,7 @@ If a reply is lost after dispatch and before verification, that reservation rema
 
 ### What earns a retention installment
 
-The publisher prepays up to 128 equal periods in one account transaction. Insufficient funds leave the full balance available. Each installment binds one agreement, period, observer and payout credential. Only the provider’s signed receipt over a completed inventory makes it eligible for an audit. Existing inventories accepted under the earlier unfunded format retain their original terms when replayed.
+The publisher prepays up to 128 equal periods in one account transaction. Insufficient funds leave the full balance available. Each installment binds one agreement, period, observer and payout credential. Only the provider’s signed receipt over a completed inventory makes it eligible for an audit. When an acceptance has no funding record, replay creates no installment and the upload receipt omits prepayment.
 
 The lab names one observer. Its signed random challenge selects one inventory block per period. The provider authenticates the observer and bounds the audit to one charge-free dispatch. The observer verifies the returned ciphertext address and length before signing a passing finding. One sample establishes possession of that block at the observation time. When the period closes, the clearer can file the finding and the custodian posts the installment even if the household had zero downloads. A failed or inconclusive sample holds that installment for the named arbiter. An award posts it, and a refund returns it to the publisher. Each decision and posting survives restart. An unused reservation has a one-day claim window after its period ends and can be returned with `swarm refund-expired`.
 

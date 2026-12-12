@@ -626,10 +626,8 @@ fn funded_retry(w: &mut World) -> Result<()> {
     Ok(())
 }
 
-#[when(
-    "the restarted host has one older dispatch event that retained only the signed order reference"
-)]
-fn legacy_dispatch(w: &mut World) -> Result<()> {
+#[when("one dispatch in the restarted host’s journal has an order reference but no signed order")]
+fn dispatch_without_signed_order(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     r.admit("2000000")?;
     r.open("catalog-a")?;
@@ -666,9 +664,9 @@ fn legacy_dispatch(w: &mut World) -> Result<()> {
 }
 
 #[then(
-    "it identifies that legacy order and files all newer observations while viewer reconciliation still matches every byte"
+    "the host lists the missing order and files other reports while viewer reconciliation matches every byte"
 )]
-fn legacy_files(w: &mut World) -> Result<()> {
+fn file_available_reports(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let result = r.ok(
         crate::kerux_bin(),

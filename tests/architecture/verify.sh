@@ -1,0 +1,26 @@
+#!/bin/sh
+# Run from anywhere with the workspace dependencies cached.
+set -eu
+cd "$(dirname "$0")/../.."
+python3 tests/architecture/check.py
+for package in trust-network trust-identity trust-payment trust-archive trust-tracking trust-swarm trust-calculator trust-share kerux; do
+    cargo build --locked --offline -p "$package"
+done
+cargo build --locked --offline --bin trust-share
+target=$(cargo metadata --locked --offline --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+"$target/debug/trust-share" init "$work/home" --calculator-only
+manifest=tests/architecture/consumer/Cargo.toml
+cargo build --locked --offline --manifest-path "$manifest" --target-dir "$target/sdk-consumer"
+client="$target/sdk-consumer/debug/outside-client"
+query() {
+    "$client" "$work/home/attachment.json" "$work/home/wallets/$1.json" "$target/debug/trust-calculator" "$work/home"
+}
+test "$(query mira)" = 42
+if query observer >"$work/denied" 2>&1; then
+    echo "observer unexpectedly admitted" >&2
+    exit 1
+fi
+grep -q 'circuit permission denied' "$work/denied"
+echo "Outside client received 42 for Mira and an explicit refusal for the observer"

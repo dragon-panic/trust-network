@@ -31,7 +31,7 @@ Run from the repository root after fetching dependencies. The exit trial additio
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --offline --locked -- -D warnings
 cargo test --workspace --locked --offline
-python3 tests/architecture/check.py
+tests/architecture/verify.sh
 cargo build --release --locked --offline
 cargo test --test spec --locked --offline -- --input experiments/storage/cas-paid-swarm.feature
 cargo test --test spec --locked --offline -- --input experiments/kerux/kerux-performance.feature

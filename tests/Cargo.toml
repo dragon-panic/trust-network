@@ -51,3 +51,7 @@ path = "integration/archive_vectors.rs"
 [[test]]
 name = "archive_range"
 path = "integration/archive_range.rs"
+
+[[test]]
+name = "architecture"
+path = "architecture/dependencies.rs"

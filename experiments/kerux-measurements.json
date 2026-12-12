@@ -1,0 +1,1132 @@
+{
+  "units": {
+    "decision_us": "microseconds inside archive dispatch",
+    "history_events": "committed events before the command",
+    "first_frame_s": "seconds from launch to decoded frame",
+    "ciphertext_bytes": "stored content bytes"
+  },
+  "paced_trial": {
+    "added_rtt_ms": 80,
+    "paced": true,
+    "programme": {
+      "first_frame_s": 0.5677064780029468,
+      "elapsed_s": 599.6878379409973,
+      "decoded_frames": 3000,
+      "stall_count": 0,
+      "stall_s": 0,
+      "decisions": [
+        {
+          "history_events": 4,
+          "decision_us": 166,
+          "blocks": 1,
+          "bytes": 15755
+        },
+        {
+          "history_events": 5,
+          "decision_us": 270,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 6,
+          "decision_us": 223,
+          "blocks": 1,
+          "bytes": 65576
+        },
+        {
+          "history_events": 9,
+          "decision_us": 311,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 10,
+          "decision_us": 285,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 11,
+          "decision_us": 376,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 14,
+          "decision_us": 466,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 15,
+          "decision_us": 378,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 16,
+          "decision_us": 388,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 17,
+          "decision_us": 628,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 18,
+          "decision_us": 413,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 19,
+          "decision_us": 358,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 20,
+          "decision_us": 404,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 21,
+          "decision_us": 394,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 22,
+          "decision_us": 408,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 23,
+          "decision_us": 409,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 24,
+          "decision_us": 424,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 25,
+          "decision_us": 529,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 26,
+          "decision_us": 504,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 27,
+          "decision_us": 448,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 28,
+          "decision_us": 454,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 29,
+          "decision_us": 459,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 30,
+          "decision_us": 471,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 31,
+          "decision_us": 709,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 32,
+          "decision_us": 600,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 33,
+          "decision_us": 769,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 34,
+          "decision_us": 705,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 35,
+          "decision_us": 581,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 36,
+          "decision_us": 562,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 37,
+          "decision_us": 570,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 38,
+          "decision_us": 695,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 39,
+          "decision_us": 685,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 40,
+          "decision_us": 578,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 43,
+          "decision_us": 580,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 44,
+          "decision_us": 601,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 45,
+          "decision_us": 628,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 46,
+          "decision_us": 681,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 47,
+          "decision_us": 854,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 48,
+          "decision_us": 991,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 49,
+          "decision_us": 957,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 50,
+          "decision_us": 703,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 51,
+          "decision_us": 719,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 52,
+          "decision_us": 608,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 53,
+          "decision_us": 685,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 54,
+          "decision_us": 703,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 55,
+          "decision_us": 737,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 56,
+          "decision_us": 713,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 57,
+          "decision_us": 870,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 58,
+          "decision_us": 714,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 59,
+          "decision_us": 1050,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 60,
+          "decision_us": 987,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 61,
+          "decision_us": 701,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 62,
+          "decision_us": 1087,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 63,
+          "decision_us": 753,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 64,
+          "decision_us": 1239,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 65,
+          "decision_us": 793,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 66,
+          "decision_us": 850,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 67,
+          "decision_us": 797,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 68,
+          "decision_us": 1376,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 69,
+          "decision_us": 821,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 70,
+          "decision_us": 823,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 73,
+          "decision_us": 821,
+          "blocks": 2,
+          "bytes": 111708
+        }
+      ],
+      "batches": 62,
+      "segments": 60,
+      "media_bytes": 8827916,
+      "ciphertext_bytes": 8849071,
+      "block_requests": 136,
+      "duration_us": 600000000
+    },
+    "seeks": [
+      {
+        "segment": 40,
+        "first_frame_s": 0.4894609940020018,
+        "elapsed_s": 0.49848716799897375,
+        "decoded_frames": 50,
+        "stall_count": 0,
+        "stall_s": 0,
+        "decisions": [
+          {
+            "history_events": 7,
+            "decision_us": 512,
+            "blocks": 1,
+            "bytes": 15755
+          },
+          {
+            "history_events": 8,
+            "decision_us": 415,
+            "blocks": 3,
+            "bytes": 196728
+          }
+        ],
+        "batches": 2,
+        "segments": 1,
+        "media_bytes": 145700,
+        "ciphertext_bytes": 212483,
+        "block_requests": 4,
+        "duration_us": 10000000
+      },
+      {
+        "segment": 12,
+        "first_frame_s": 0.485897095000837,
+        "elapsed_s": 0.4962267039954895,
+        "decoded_frames": 50,
+        "stall_count": 0,
+        "stall_s": 0,
+        "decisions": [
+          {
+            "history_events": 12,
+            "decision_us": 267,
+            "blocks": 1,
+            "bytes": 15755
+          },
+          {
+            "history_events": 13,
+            "decision_us": 405,
+            "blocks": 3,
+            "bytes": 196728
+          }
+        ],
+        "batches": 2,
+        "segments": 1,
+        "media_bytes": 143444,
+        "ciphertext_bytes": 212483,
+        "block_requests": 4,
+        "duration_us": 10000000
+      },
+      {
+        "segment": 40,
+        "first_frame_s": 0.49112209000304574,
+        "elapsed_s": 0.4997272039981908,
+        "decoded_frames": 50,
+        "stall_count": 0,
+        "stall_s": 0,
+        "decisions": [
+          {
+            "history_events": 41,
+            "decision_us": 499,
+            "blocks": 1,
+            "bytes": 15755
+          },
+          {
+            "history_events": 42,
+            "decision_us": 910,
+            "blocks": 3,
+            "bytes": 196728
+          }
+        ],
+        "batches": 2,
+        "segments": 1,
+        "media_bytes": 145700,
+        "ciphertext_bytes": 212483,
+        "block_requests": 4,
+        "duration_us": 10000000
+      },
+      {
+        "segment": 40,
+        "first_frame_s": 0.49300178800331196,
+        "elapsed_s": 0.5018551550019765,
+        "decoded_frames": 50,
+        "stall_count": 0,
+        "stall_s": 0,
+        "decisions": [
+          {
+            "history_events": 71,
+            "decision_us": 1060,
+            "blocks": 1,
+            "bytes": 15755
+          },
+          {
+            "history_events": 72,
+            "decision_us": 1260,
+            "blocks": 3,
+            "bytes": 196728
+          }
+        ],
+        "batches": 2,
+        "segments": 1,
+        "media_bytes": 145700,
+        "ciphertext_bytes": 212483,
+        "block_requests": 4,
+        "duration_us": 10000000
+      }
+    ]
+  },
+  "controlled_manifest_reads": {
+    "early": [
+      {
+        "history_events": 3,
+        "decision_us": 67,
+        "blocks": 1,
+        "bytes": 1242
+      },
+      {
+        "history_events": 5,
+        "decision_us": 123,
+        "blocks": 1,
+        "bytes": 1242
+      },
+      {
+        "history_events": 7,
+        "decision_us": 117,
+        "blocks": 1,
+        "bytes": 1242
+      },
+      {
+        "history_events": 9,
+        "decision_us": 240,
+        "blocks": 1,
+        "bytes": 1242
+      },
+      {
+        "history_events": 11,
+        "decision_us": 195,
+        "blocks": 1,
+        "bytes": 1242
+      },
+      {
+        "history_events": 13,
+        "decision_us": 235,
+        "blocks": 1,
+        "bytes": 1242
+      },
+      {
+        "history_events": 15,
+        "decision_us": 205,
+        "blocks": 1,
+        "bytes": 1242
+      },
+      {
+        "history_events": 17,
+        "decision_us": 284,
+        "blocks": 1,
+        "bytes": 1242
+      },
+      {
+        "history_events": 19,
+        "decision_us": 305,
+        "blocks": 1,
+        "bytes": 1242
+      }
+    ],
+    "late": [
+      {
+        "history_events": 271,
+        "decision_us": 2120,
+        "blocks": 1,
+        "bytes": 1242
+      },
+      {
+        "history_events": 273,
+        "decision_us": 2119,
+        "blocks": 1,
+        "bytes": 1242
+      },
+      {
+        "history_events": 275,
+        "decision_us": 3113,
+        "blocks": 1,
+        "bytes": 1242
+      },
+      {
+        "history_events": 277,
+        "decision_us": 2205,
+        "blocks": 1,
+        "bytes": 1242
+      },
+      {
+        "history_events": 279,
+        "decision_us": 3042,
+        "blocks": 1,
+        "bytes": 1242
+      },
+      {
+        "history_events": 281,
+        "decision_us": 2167,
+        "blocks": 1,
+        "bytes": 1242
+      },
+      {
+        "history_events": 283,
+        "decision_us": 3137,
+        "blocks": 1,
+        "bytes": 1242
+      },
+      {
+        "history_events": 285,
+        "decision_us": 3066,
+        "blocks": 1,
+        "bytes": 1242
+      },
+      {
+        "history_events": 287,
+        "decision_us": 3068,
+        "blocks": 1,
+        "bytes": 1242
+      }
+    ]
+  },
+  "final_release": {
+    "added_rtt_ms": 80,
+    "paced": true,
+    "programme": {
+      "first_frame_s": 0.5758829719998175,
+      "elapsed_s": 599.6927994930011,
+      "decoded_frames": 3000,
+      "stall_count": 0,
+      "stall_s": 0,
+      "decisions": [
+        {
+          "history_events": 4,
+          "decision_us": 243,
+          "blocks": 1,
+          "bytes": 15791
+        },
+        {
+          "history_events": 5,
+          "decision_us": 602,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 6,
+          "decision_us": 218,
+          "blocks": 1,
+          "bytes": 65576
+        },
+        {
+          "history_events": 9,
+          "decision_us": 294,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 10,
+          "decision_us": 317,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 11,
+          "decision_us": 374,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 14,
+          "decision_us": 373,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 15,
+          "decision_us": 358,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 16,
+          "decision_us": 375,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 17,
+          "decision_us": 424,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 18,
+          "decision_us": 410,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 19,
+          "decision_us": 505,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 20,
+          "decision_us": 532,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 21,
+          "decision_us": 590,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 22,
+          "decision_us": 447,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 23,
+          "decision_us": 603,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 24,
+          "decision_us": 421,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 25,
+          "decision_us": 436,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 26,
+          "decision_us": 996,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 27,
+          "decision_us": 442,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 28,
+          "decision_us": 727,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 29,
+          "decision_us": 693,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 30,
+          "decision_us": 463,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 31,
+          "decision_us": 575,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 32,
+          "decision_us": 475,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 33,
+          "decision_us": 522,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 34,
+          "decision_us": 519,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 35,
+          "decision_us": 573,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 36,
+          "decision_us": 572,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 37,
+          "decision_us": 520,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 38,
+          "decision_us": 1017,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 39,
+          "decision_us": 623,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 40,
+          "decision_us": 570,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 43,
+          "decision_us": 599,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 44,
+          "decision_us": 606,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 45,
+          "decision_us": 619,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 46,
+          "decision_us": 677,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 47,
+          "decision_us": 637,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 48,
+          "decision_us": 638,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 49,
+          "decision_us": 568,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 50,
+          "decision_us": 592,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 51,
+          "decision_us": 713,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 52,
+          "decision_us": 667,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 53,
+          "decision_us": 886,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 54,
+          "decision_us": 812,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 55,
+          "decision_us": 976,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 56,
+          "decision_us": 870,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 57,
+          "decision_us": 914,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 58,
+          "decision_us": 726,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 59,
+          "decision_us": 1136,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 60,
+          "decision_us": 1024,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 61,
+          "decision_us": 1296,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 62,
+          "decision_us": 743,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 63,
+          "decision_us": 741,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 64,
+          "decision_us": 801,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 65,
+          "decision_us": 795,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 66,
+          "decision_us": 793,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 67,
+          "decision_us": 793,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 68,
+          "decision_us": 851,
+          "blocks": 3,
+          "bytes": 196728
+        },
+        {
+          "history_events": 69,
+          "decision_us": 818,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 70,
+          "decision_us": 812,
+          "blocks": 2,
+          "bytes": 131152
+        },
+        {
+          "history_events": 73,
+          "decision_us": 805,
+          "blocks": 2,
+          "bytes": 111708
+        }
+      ],
+      "batches": 62,
+      "segments": 60,
+      "media_bytes": 8827916,
+      "ciphertext_bytes": 8849107,
+      "block_requests": 136,
+      "duration_us": 600000000
+    },
+    "seeks": [
+      {
+        "segment": 40,
+        "first_frame_s": 0.4992219470004784,
+        "elapsed_s": 0.5085821109969402,
+        "decoded_frames": 50,
+        "stall_count": 0,
+        "stall_s": 0,
+        "decisions": [
+          {
+            "history_events": 7,
+            "decision_us": 268,
+            "blocks": 1,
+            "bytes": 15791
+          },
+          {
+            "history_events": 8,
+            "decision_us": 725,
+            "blocks": 3,
+            "bytes": 196728
+          }
+        ],
+        "batches": 2,
+        "segments": 1,
+        "media_bytes": 145700,
+        "ciphertext_bytes": 212519,
+        "block_requests": 4,
+        "duration_us": 10000000
+      },
+      {
+        "segment": 12,
+        "first_frame_s": 0.4880519270009245,
+        "elapsed_s": 0.4969389499965473,
+        "decoded_frames": 50,
+        "stall_count": 0,
+        "stall_s": 0,
+        "decisions": [
+          {
+            "history_events": 12,
+            "decision_us": 567,
+            "blocks": 1,
+            "bytes": 15791
+          },
+          {
+            "history_events": 13,
+            "decision_us": 509,
+            "blocks": 3,
+            "bytes": 196728
+          }
+        ],
+        "batches": 2,
+        "segments": 1,
+        "media_bytes": 143444,
+        "ciphertext_bytes": 212519,
+        "block_requests": 4,
+        "duration_us": 10000000
+      },
+      {
+        "segment": 40,
+        "first_frame_s": 0.49069043399504153,
+        "elapsed_s": 0.5005089170008432,
+        "decoded_frames": 50,
+        "stall_count": 0,
+        "stall_s": 0,
+        "decisions": [
+          {
+            "history_events": 41,
+            "decision_us": 484,
+            "blocks": 1,
+            "bytes": 15791
+          },
+          {
+            "history_events": 42,
+            "decision_us": 623,
+            "blocks": 3,
+            "bytes": 196728
+          }
+        ],
+        "batches": 2,
+        "segments": 1,
+        "media_bytes": 145700,
+        "ciphertext_bytes": 212519,
+        "block_requests": 4,
+        "duration_us": 10000000
+      },
+      {
+        "segment": 40,
+        "first_frame_s": 0.5030043540027691,
+        "elapsed_s": 0.5117393150067073,
+        "decoded_frames": 50,
+        "stall_count": 0,
+        "stall_s": 0,
+        "decisions": [
+          {
+            "history_events": 71,
+            "decision_us": 1011,
+            "blocks": 1,
+            "bytes": 15791
+          },
+          {
+            "history_events": 72,
+            "decision_us": 1223,
+            "blocks": 3,
+            "bytes": 196728
+          }
+        ],
+        "batches": 2,
+        "segments": 1,
+        "media_bytes": 145700,
+        "ciphertext_bytes": 212519,
+        "block_requests": 4,
+        "duration_us": 10000000
+      }
+    ]
+  }
+}

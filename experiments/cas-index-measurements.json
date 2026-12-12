@@ -1,0 +1,34 @@
+[
+  {
+    "file_bytes": 33554432,
+    "pack_peak_kib": 5408,
+    "read_peak_kib": 5516,
+    "sha256": "83ee47245398adee79bd9c0a8bc57b821e92aba10f5f9ade8a5d1fae4d8c4302",
+    "packed": {
+      "data_blocks": 129,
+      "index_blocks": 1,
+      "spooled_index_bytes": 4144
+    },
+    "read": {
+      "index_blocks": 1,
+      "data_blocks": 129,
+      "returned_bytes": 33554432
+    }
+  },
+  {
+    "file_bytes": 268435456,
+    "pack_peak_kib": 5268,
+    "read_peak_kib": 5480,
+    "sha256": "a6d72ac7690f53be6ae46ba88506bd97302a093f7108472bd9efc3cefda06484",
+    "packed": {
+      "data_blocks": 1025,
+      "index_blocks": 1,
+      "spooled_index_bytes": 32816
+    },
+    "read": {
+      "index_blocks": 1,
+      "data_blocks": 1025,
+      "returned_bytes": 268435456
+    }
+  }
+]

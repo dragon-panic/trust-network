@@ -1,0 +1,13 @@
+host,fresh,trial,circuits,block_requests,ciphertext_bytes,archive_events_read,archive_events_written,verified_us
+rust,False,1,1,5,197327,90,5,16733
+rust,True,1,5,5,197327,120,5,26878
+rust,True,2,5,5,197327,150,5,27661
+rust,False,2,1,5,197327,180,5,18737
+rust,False,3,1,5,197327,210,5,17944
+rust,True,3,5,5,197327,240,5,28786
+sqlite,False,1,1,5,197327,0,5,67647
+sqlite,True,1,5,5,197327,0,5,287550
+sqlite,True,2,5,5,197327,0,5,292681
+sqlite,False,2,1,5,197327,0,5,67346
+sqlite,False,3,1,5,197327,0,5,64992
+sqlite,True,3,5,5,197327,0,5,267777

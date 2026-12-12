@@ -9,6 +9,7 @@ anyhow.workspace = true
 circuit.workspace = true
 crypto.workspace = true
 objects.workspace = true
+protocol.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 store.workspace = true

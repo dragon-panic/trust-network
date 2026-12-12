@@ -92,11 +92,21 @@ pub fn release(
     let draft: Draft = load(&staging.join("draft.json"))?;
     draft.edition.verify(publisher.credential())?;
     let (receipts, through) = custody(&draft, &Blocks::at(&staging.join("blocks")), terms, now()?)?;
+    let key_service = lab.attachment.role("collection")?;
+    if let Some(delegate) = delegate {
+        ensure!(
+            delegate.id != key_service.id
+                && terms.iter().all(|t| {
+                    t.offer.issuer.id != delegate.id && t.offer.issuer.id != key_service.id
+                }),
+            "expected distinct delegation recipients"
+        );
+    }
     let offer = publisher.sign(Offer {
         edition: draft.edition.reference()?,
         root: draft.edition.body.root,
         logical_bytes: draft.edition.body.logical_bytes,
-        key_service: lab.attachment.role("collection")?,
+        key_service,
         delegate,
         clearer: lab.attachment.role("clearer")?,
         custodian: lab.attachment.role("payment")?,

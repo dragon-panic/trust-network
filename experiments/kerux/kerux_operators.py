@@ -58,7 +58,7 @@ class Operators:
             return []
         if cmd[1] == "operator" and cmd[2] in ("rotate", "introduce", "renew", "open"):
             network, wallet = cmd[3:5]
-        elif cmd[1] in ("screen", "bill", "buy", "member-share", "reconcile-screen"):
+        elif cmd[1] in ("screen", "bill", "buy", "member-share", "reconcile-screen", "revoke-delegation"):
             network, wallet = cmd[2:4]
         elif cmd[1] == "play-indexed":
             network, wallet = Path(cmd[6]).parent, cmd[7]

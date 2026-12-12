@@ -112,7 +112,8 @@ impl Action {
                     println!("{}", client.grant(target, grant)?);
                 }
                 Self::Withdraw { grant } => {
-                    client.withdraw(collection, owner.sign(Revoke { grant })?)?;
+                    let receipt = client.withdraw(collection, owner.sign(Revoke { grant })?)?;
+                    println!("{}", serde_json::to_string(&receipt)?);
                 }
                 Self::Open { edition } => {
                     display(&client.read(collection.item(edition), Entry::SCHEMA)?)?

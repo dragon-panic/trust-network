@@ -14,6 +14,8 @@ Mira can let Jo announce the next edition of a film without letting him buy an i
 - The relying service selects issuers and acceptable evidence, derives the requested operation and scope, and defines when a withdrawal takes effect. It orders authorization and domain decisions consistently with [its aggregate rules](0002-ddd-cqrs-event-sourcing.md). A subscription exposes only its declared public events.
 - Keep the signed descriptor, circuit patterns, domain contracts and existing journal entries stable. Resolve known descriptor names to vocabularies separately. A specialized agreement can express additional conditions such as the runner's cumulative budget.
 
+[ADR 0007](0007-service-revocation.md) specifies delivery, enforcement and signed evidence of withdrawal.
+
 ## Consequences
 
 Two clients can describe the same permission independently. A valid signature alone cannot establish whether the recipient recognizes the grant or how much of a budget remains. Each profile must document the evidence its provider accepts and the effect of revocation on pending work.

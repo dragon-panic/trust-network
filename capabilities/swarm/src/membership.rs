@@ -1,6 +1,8 @@
 //! A publisher sells edition access once. The key desk can activate an accepted
 //! offer from its posting after the publisher has departed.
+mod revocation;
 use anyhow::{Context, Result, ensure};
+pub use revocation::{Report, Withdrawal, revoke_delegation};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use {
@@ -287,6 +289,7 @@ impl Pass {
 
 #[derive(Serialize, Deserialize)]
 pub(crate) enum Request {
+    RevokeDelegation(revocation::Recipient, Box<Withdrawal>),
     Deposit(Signed<Offer>, Child),
     Purchase(Signed<Offer>, Signed<Acceptance>, Box<Signed<Funding>>),
     Activate(Box<Purchase>),
@@ -299,6 +302,7 @@ impl Request {
     }
     pub(crate) fn target(&self) -> (&'static str, Pattern) {
         match self {
+            Self::RevokeDelegation(recipient, _) => (recipient.role(), Pattern::Command),
             Self::Purchase(..) => ("clearer", Pattern::Command),
             Self::Activate(..) | Self::Deposit(..) => ("collection", Pattern::Command),
             Self::Issue(..) => ("collection", Pattern::Query),
@@ -313,6 +317,13 @@ impl Request {
     ) -> Result<serde_json::Value> {
         use serde_json::{Value, to_value};
         Ok(match self {
+            Self::RevokeDelegation(recipient, withdrawal) => to_value(revocation::accept(
+                lab,
+                service,
+                actor,
+                *withdrawal,
+                recipient,
+            )?)?,
             Self::Deposit(offer, child) => {
                 offer.verify(actor)?;
                 ensure!(
@@ -348,10 +359,15 @@ impl Request {
                     pass.purchase.offer.body.delegate == Some(service.credential()),
                     "not delegated this edition"
                 );
-                to_value(service.sign(pass.confirmation(lab, actor)?)?)?
+                let confirmation = pass.confirmation(lab, actor)?;
+                revocation::check(lab, service, &pass.purchase.offer)?;
+                to_value(service.sign(confirmation)?)?
             }
             Self::Issue(pass, confirmation) => {
                 pass.verify_confirmation(lab, actor, confirmation.as_ref())?;
+                if confirmation.is_some() {
+                    revocation::check(lab, service, &pass.purchase.offer)?;
+                }
                 to_value(load::<Child>(&deposit_path(lab, &pass.purchase.offer)?)?)?
             }
         })

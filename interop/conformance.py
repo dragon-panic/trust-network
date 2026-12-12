@@ -49,7 +49,8 @@ def exercise(case, route, owner, reader, stranger):
         with Client(route, reader) as client:
             client.send_command("ReadBlock", req)
             delayed = packet(client.process.stdout)  # relay holds the committed, encrypted reply
-            call(owner, "RevokeDelivery", g)
+            receipt = call(owner, "RevokeDelivery", g)
+            assert call(owner, "RevokeDelivery", g) == receipt
             first = client.response(delayed)
             return ["verified" if digest(bytes(first)) == root else "incorrect bytes", result(client)]
 
@@ -80,6 +81,11 @@ def exercise(case, route, owner, reader, stranger):
 
     if case == "bounds":
         retrieval = install(size)
+        try:
+            call(owner, "RevokeDelivery", dict(retrieval, byte_limit=size + 1))
+            raise AssertionError("signed a withdrawal for altered terms")
+        except Denied:
+            pass
         call(owner, "RevokeDelivery", retrieval)
         call(owner, "GrantDelivery", dict(grant(route, reader["id"], size), purpose="Audit"))
         with Client(route, reader) as client:

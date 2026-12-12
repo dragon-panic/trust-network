@@ -114,6 +114,16 @@ enum Action {
         #[arg(long,num_args=3,required=true,value_names=["PROVIDER","AGREEMENT","RECEIPT"])]
         custody: Vec<PathBuf>,
     },
+    /// Withdraw rotation authority at the delegate, key service and each household. Retry with the same outbox.
+    RevokeDelegation {
+        network: PathBuf,
+        wallet: PathBuf,
+        offer: PathBuf,
+        outbox: PathBuf,
+        /// Repeat the same three custody terms used to publish the offer.
+        #[arg(long,num_args=3,required=true,value_names=["PROVIDER","AGREEMENT","RECEIPT"])]
+        custody: Vec<PathBuf>,
+    },
     /// Accept one membership under an explicit credit ceiling. Repeat to recover activation.
     Buy {
         network: PathBuf,
@@ -302,6 +312,21 @@ enum Authority {
     Delivery,
 }
 
+fn custody_terms(custody: &[PathBuf]) -> Result<Vec<swarm::retention::Term>> {
+    custody
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|paths| {
+            Ok(swarm::retention::Term {
+                offer: load(&paths[0])?,
+                agreement: load(&paths[1])?,
+                receipt: load(&paths[2])?,
+            })
+        })
+        .collect::<Result<Vec<_>>>()
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Action::Watchlist {
@@ -424,18 +449,7 @@ fn main() -> Result<()> {
             custody,
         } => {
             let lab = Network::open(&network)?;
-            let terms = custody
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .map(|paths| {
-                    Ok(swarm::retention::Term {
-                        offer: load(&paths[0])?,
-                        agreement: load(&paths[1])?,
-                        receipt: load(&paths[2])?,
-                    })
-                })
-                .collect::<Result<Vec<_>>>()?;
+            let terms = custody_terms(&custody)?;
             let released = membership::release(
                 &lab,
                 &lab.wallet(&publisher)?,
@@ -448,6 +462,27 @@ fn main() -> Result<()> {
             )?;
             media::save(&offer, &released)?;
             println!("{}", released.reference()?);
+        }
+        Action::RevokeDelegation {
+            network,
+            wallet,
+            offer,
+            outbox,
+            custody,
+        } => {
+            let report = membership::revoke_delegation(
+                &Network::open(&network)?,
+                &load(&wallet)?,
+                load(&offer)?,
+                &custody_terms(&custody)?,
+                &outbox,
+            )?;
+            println!("{}", serde_json::to_string(&report)?);
+            anyhow::ensure!(
+                report.pending.is_empty(),
+                "delegation withdrawal pending at {} service(s)",
+                report.pending.len()
+            );
         }
         Action::Buy {
             network,
@@ -607,15 +642,18 @@ fn main() -> Result<()> {
             pass,
             authority,
             publisher,
-        } => media::withdraw(
-            &Network::open(&network)?,
-            &publisher,
-            &load(&pass)?,
-            match authority {
-                Authority::Key => media::Authority::Key,
-                Authority::Delivery => media::Authority::Delivery,
-            },
-        )?,
+        } => println!(
+            "{}",
+            serde_json::to_string(&media::withdraw(
+                &Network::open(&network)?,
+                &publisher,
+                &load(&pass)?,
+                match authority {
+                    Authority::Key => media::Authority::Key,
+                    Authority::Delivery => media::Authority::Delivery,
+                },
+            )?)?
+        ),
         Action::Quote { attachment, pass } => println!(
             "{}",
             serde_json::to_string_pretty(&meter::quote(&load(&attachment)?, &load(&pass)?)?)?

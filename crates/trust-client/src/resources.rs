@@ -1,7 +1,7 @@
 //! A collection client over a selected circuit. The caller supplies the trust pins.
 use anyhow::{Result, ensure};
 use crypto::{Address, Credential, Signed};
-use protocol::authorization::{Grant, Revoke};
+use protocol::authorization::{Grant, RevocationReceipt, Revoke};
 use protocol::resolution::{Assignment, Locator};
 use protocol::resources::transfer::{Checkpoint, Package};
 use protocol::resources::{
@@ -187,18 +187,21 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
         Ok(reference)
     }
 
-    pub fn withdraw(&mut self, collection: Collection, claim: Signed<Revoke>) -> Result<()> {
+    pub fn withdraw(
+        &mut self,
+        collection: Collection,
+        claim: Signed<Revoke>,
+    ) -> Result<Signed<RevocationReceipt>> {
         let reference = claim.body.grant;
         ensure!(
             claim.issuer.id == collection.subject,
             "wrong withdrawal signer"
         );
-        ensure!(
-            matches!((self.call)(Request::Withdraw(collection, claim))?,
-            Reply::Withdrawn(id) if id == reference),
-            "unrelated withdrawal confirmation"
-        );
-        Ok(())
+        let Reply::Withdrawn(receipt) = (self.call)(Request::Withdraw(collection, claim))? else {
+            anyhow::bail!("expected signed withdrawal confirmation")
+        };
+        RevocationReceipt::verify(&receipt, self.provider, "ids/1", reference)?;
+        Ok(receipt)
     }
 
     /// A notification-only snapshot has a cursor and no page.

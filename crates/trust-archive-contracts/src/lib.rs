@@ -28,3 +28,10 @@ pub struct DeliveryGrant {
     pub through: u64,
     pub byte_limit: u64,
 }
+
+impl DeliveryGrant {
+    /// The archive receives unsigned terms on an authenticated owner circuit.
+    pub fn digest(&self) -> serde_json::Result<Address> {
+        Ok(Address::of(&serde_json::to_vec(self)?))
+    }
+}

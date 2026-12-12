@@ -136,8 +136,22 @@ fn selected(w: &mut World) -> Result<()> {
             )
             .is_err()
     );
-    ops.directory
-        .permit_lookup(&ops.network, studio, ops.jo.id(), false)?;
+    let withdraw = || {
+        ops.directory
+            .permit_lookup(&ops.network, studio, ops.jo.id(), false)
+    };
+    let receipt = withdraw()?;
+    receipt.verify(ops.network.credential())?;
+    assert_eq!(
+        receipt.body,
+        directory::LookupPermission {
+            collection: studio,
+            reader: ops.jo.id(),
+            allowed: false,
+            revision: 2,
+        }
+    );
+    assert_eq!(withdraw()?, receipt);
     assert!(ops.authority.private_lookup(&ops.jo, &request).is_err());
     Ok(())
 }

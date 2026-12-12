@@ -36,6 +36,20 @@ impl Statement for Welcome {
     const SCHEMA: &'static str = "ncs/established/1";
 }
 
+/// The network's decision for this actor/service pair. The revision counts
+/// changes to this pair alone, starting at zero for default denial.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConnectPermission {
+    pub actor: Id,
+    pub service: Id,
+    pub allowed: bool,
+    pub revision: u64,
+}
+impl Statement for ConnectPermission {
+    const SCHEMA: &'static str = "ncs/permission/1";
+}
+
 pub struct Opening {
     pub request: Signed<Connect>,
     ephemeral: EphemeralKey,

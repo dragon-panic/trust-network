@@ -297,10 +297,21 @@ fn withdraw(w: &mut World) -> Result<()> {
     let owner = lab.wallet("mira")?;
     let provider = lab.wallet("ids")?;
     let grant = w.access.subscription.as_ref().unwrap().reference()?;
-    lab.session(&owner, &provider, |c| {
-        runtime::resource_client(lab, &provider, c)?
-            .withdraw(collection(lab)?, owner.sign(Revoke { grant })?)
-    })
+    let withdraw = || {
+        lab.session(&owner, &provider, |c| {
+            runtime::resource_client(lab, &provider, c)?
+                .withdraw(collection(lab)?, owner.sign(Revoke { grant })?)
+        })
+    };
+    let receipt = withdraw()?;
+    trust_network::authorization::RevocationReceipt::verify(
+        &receipt,
+        provider.credential(),
+        "ids/1",
+        grant,
+    )?;
+    assert_eq!(withdraw()?, receipt);
+    Ok(())
 }
 #[then("the next poll on that circuit fails")]
 fn stopped(w: &mut World) -> Result<()> {

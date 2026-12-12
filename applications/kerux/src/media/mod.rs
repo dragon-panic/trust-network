@@ -365,21 +365,37 @@ pub enum Authority {
     Delivery,
 }
 
-pub fn withdraw(lab: &Network, publisher: &str, pass: &Pass, authority: Authority) -> Result<()> {
+pub fn withdraw(
+    lab: &Network,
+    publisher: &str,
+    pass: &Pass,
+    authority: Authority,
+) -> Result<Signed<protocol::authorization::RevocationReceipt>> {
+    use protocol::authorization::RevocationReceipt;
     meter::quote(&lab.attachment, pass)?;
     let owner = lab.wallet(publisher)?;
     pass.access.verify(owner.credential())?;
     match authority {
-        Authority::Key => lab.call(
-            &owner,
-            "collection",
-            Pattern::Command,
-            &pass.access,
-            |service, caller, membership| {
-                KeyDesk::at(&lab.providers, service.credential(), owner.credential())
-                    .withdraw(caller, &membership)
-            },
-        ),
+        Authority::Key => {
+            let receipt =
+                lab.call(
+                    &owner,
+                    "collection",
+                    Pattern::Command,
+                    &pass.access,
+                    |service, caller, membership| {
+                        KeyDesk::at(&lab.providers, service.credential(), owner.credential())
+                            .withdraw(service, caller, &membership)
+                    },
+                )?;
+            RevocationReceipt::verify(
+                &receipt,
+                lab.attachment.role("collection")?,
+                "keydesk/1",
+                pass.access.reference()?,
+            )?;
+            Ok(receipt)
+        }
         Authority::Delivery => {
             let (name, _) = lab
                 .attachment
@@ -395,7 +411,7 @@ pub fn withdraw(lab: &Network, publisher: &str, pass: &Pass, authority: Authorit
                 through: pass.access.body.through,
                 byte_limit: pass.terms.body.allowance,
             };
-            lab.call(
+            let receipt = lab.call(
                 &owner,
                 name,
                 Pattern::Command,
@@ -403,7 +419,14 @@ pub fn withdraw(lab: &Network, publisher: &str, pass: &Pass, authority: Authorit
                 |service, caller, grant| {
                     archive::Archive::at(&lab.providers, service).revoke(caller, &grant)
                 },
-            )
+            )?;
+            RevocationReceipt::verify(
+                &receipt,
+                pass.terms.body.providers[0],
+                "content-archive/1",
+                grant.digest()?,
+            )?;
+            Ok(receipt)
         }
     }
 }

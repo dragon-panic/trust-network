@@ -3,9 +3,9 @@
 use anyhow::{Result, ensure};
 use crypto::{Credential, Id, Signed, Wallet};
 use directory::Directory;
-pub use protocol::{Connect, Opening, PROFILE, Pattern, Session, Welcome};
+pub use protocol::{Connect, ConnectPermission, Opening, PROFILE, Pattern, Session, Welcome};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use std::{collections::BTreeSet, path::Path};
+use std::{collections::BTreeMap, path::Path};
 use store::{Aggregate, Stream};
 
 #[derive(Serialize, Deserialize)]
@@ -17,7 +17,12 @@ pub enum CircuitEvent {
     },
 }
 #[derive(Default)]
-struct Permissions(BTreeSet<(Id, Id)>);
+struct Permissions(BTreeMap<(Id, Id), (bool, u64)>);
+impl Permissions {
+    fn current(&self, actor: Id, service: Id) -> (bool, u64) {
+        self.0.get(&(actor, service)).copied().unwrap_or_default()
+    }
+}
 impl Aggregate for Permissions {
     type Event = CircuitEvent;
     fn apply(&mut self, event: &CircuitEvent) {
@@ -26,11 +31,8 @@ impl Aggregate for Permissions {
             service,
             allowed,
         } = *event;
-        if allowed {
-            self.0.insert((actor, service));
-        } else {
-            self.0.remove(&(actor, service));
-        }
+        let decision = self.0.entry((actor, service)).or_default();
+        *decision = (allowed, decision.1 + 1);
     }
 }
 
@@ -46,26 +48,39 @@ impl Ncs {
             permissions: Stream::new(root.join(authority.id.to_string()).join("ncs")),
         }
     }
-    pub fn permit(&self, admin: &Wallet, actor: Id, service: Id, allowed: bool) -> Result<()> {
+    pub fn permit(
+        &self,
+        admin: &Wallet,
+        actor: Id,
+        service: Id,
+        allowed: bool,
+    ) -> Result<Signed<ConnectPermission>> {
         ensure!(
             admin.credential() == self.authority,
             "NCS authority required"
         );
-        self.permissions.decide(|state, _| {
-            let changed = state.0.contains(&(actor, service)) != allowed;
+        let revision = self.permissions.decide(|state, _| {
+            let (prior, revision) = state.current(actor, service);
+            let changed = prior != allowed;
             Ok((
                 changed.then_some(CircuitEvent::PermissionChanged {
                     actor,
                     service,
                     allowed,
                 }),
-                (),
+                revision + u64::from(changed),
             ))
+        })?;
+        admin.sign(ConnectPermission {
+            actor,
+            service,
+            allowed,
+            revision,
         })
     }
     pub fn check(&self, actor: Id, service: Id) -> Result<()> {
         ensure!(
-            self.permissions.state()?.0.contains(&(actor, service)),
+            self.permissions.state()?.current(actor, service).0,
             "circuit permission denied"
         );
         Ok(())

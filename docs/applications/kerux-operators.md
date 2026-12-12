@@ -38,6 +38,23 @@ kerux bill library-client jo/new jo/pass
 
 For [private collections](../services/directory.md#route-two-private-calendars), enroll the network and IDS credentials as participants. Permit the owner and any authorized readers to connect to both the network and their selected provider. Permit each IDS to connect to the network. Use a signed circuit introduction on the network endpoint, then send the lookup as an encrypted Query. Public `Resolve` refuses private assignments. The selected provider endpoint accepts a separate circuit for the resource commands. See the [provisioning example](../../tests/acceptance/resource_operators.rs) and [operator commands for moving a collection](../services/identity.md#move-a-collection-and-reopen-it).
 
+## Withdraw a paid delegation
+
+Keep the signed offer and all three custody triples used to publish it. Permit the publisher to connect to the delegate, key service and households. Each needs its own service identity. The publisher can then withdraw the delegate's authority for that offer, even if one household is unreachable. Run this from the [withdrawal fixture](../../experiments/kerux/kerux_revocation.py) root while the operators are running.
+
+```sh
+kerux revoke-delegation society-client mira/wallet.json public/access mira/withdrawal \
+  --custody public/alice.offer public/alice.agreement public/alice.receipt \
+  --custody public/bob.offer public/bob.agreement public/bob.receipt \
+  --custody public/carol.offer public/carol.agreement public/carol.receipt
+```
+
+The command verifies the signed terms and matches the complete receipt set before sending anything. It saves the signed request in `mira/withdrawal/withdrawal.json` and each verified [receipt](../protocols/authorization.md#deliver-a-withdrawal) in `mira/withdrawal/<service-guid>.json`. Use a separate outbox for each offer. Standard output lists the offer digest, acknowledged service GUIDs and pending pairs of GUID and error. The command exits unsuccessfully while any recipient is pending.
+
+**Retry the same command** when a recipient returns or a reply is lost. Valid receipts let the publisher skip recipients that are now offline. If a local receipt fails verification, preserve it elsewhere and retry with its path vacant. The command never overwrites conflicting evidence.
+
+Each cutoff is independent. The delegate stops signing confirmations. The key service refuses shares based on earlier confirmations. Each household refuses permit renewal under the withdrawn delegation. Until a household receives the command it may still honor an old confirmation. The withdrawal leaves an original buyer's direct access, already issued permits, cached keys and settled payments intact.
+
 ## Wire examples for the operator profile
 
 The attachment profile is `kerux/operators/1`. Its `roles` map pins credentials and its `networks` map contains network credentials and transport endpoints. The society and library maintain separate admission streams and recognize individual keys and assignments. Each lookup and admission includes a random nonce. The signed `kerux/directory-decision/1` answer has fields `question, reply`. The question digest covers the exact request. For an IRS resolution, the reply contains a second [signed statement](../protocols/authorization.md#directory-evidence) that a provider can retain as evidence.
@@ -58,6 +75,8 @@ The [local transport](../../crates/trust-transport/src/pipe.rs) uses a 36-byte r
 | Deposit a private share | `{"KeruxV1":{"Membership":{"Deposit":["OFFER","CHILD"]}}}` | `null` |
 | Pay for access | `{"KeruxV1":{"Membership":{"Purchase":["OFFER","ACCEPTANCE","FUNDING"]}}}` | Signed `payment/posting/1` |
 | Activate membership | `{"KeruxV1":{"Membership":{"Activate":"PURCHASE"}}}` | Signed `kerux/membership-activation/1` |
+| Withdraw at the delegate or key service | `{"KeruxV1":{"Membership":{"RevokeDelegation":["Delegate",{"offer":"OFFER","claim":"REVOKE"}]}}}` (use `"KeyService"` at the key service) | Signed `authorization/revoked/1` for `kerux/membership/1` and the signed offer reference |
+| Withdraw at each household | `{"RevokeDelegation":{"offer":"OFFER","claim":"REVOKE"}}` | The same receipt body signed by that household |
 | Confirm continuity | `{"KeruxV1":{"Membership":{"Confirm":"PASS"}}}` | Signed `kerux/continuing-membership/1` with `{"activation":"REF","viewer":"CURRENT","through":1900000000}` |
 | Obtain a share | `{"KeruxV1":{"Membership":{"Issue":["PASS","CONFIRMATION"]}}}` | Private CAS child. The original credential can supply `null` for the confirmation |
 | Renew a permit | `{"Renew":{"pass":"PASS","confirmation":"CONFIRMATION"}}` | Signed `swarm/delivery-grant/1` or an explicit household refusal |
@@ -66,5 +85,7 @@ The [local transport](../../crates/trust-transport/src/pipe.rs) uses a 36-byte r
 | Acknowledge verification | `{"Acknowledge":"SIGNED_ACK"}` | `null` |
 | File delivery evidence | `{"KeruxV1":{"ClearDelivery":"EVIDENCE"}}` | Signed `payment/posting/1` |
 | Inspect delivery | `{"KeruxV1":{"Statement":"EDITION"}}` | `["SIGNED_USAGE","SIGNED_LINES"]` at one revision |
+
+For withdrawal, send a Command as the publisher. `OFFER` is the signed `kerux/access-offer/1` and `REVOKE` is the publisher's signed `authorization/revoke/1` naming its reference. A household checks its own custody receipt against the offer. Each recipient verifies the caller and withdrawal locally.
 
 The [decision handlers](../../capabilities/swarm/src/decisions.rs) and [membership definitions](../../capabilities/swarm/src/membership.rs) define the serialized fields. A stored share, wallet or playable decryption key belongs in the participant's private directory.

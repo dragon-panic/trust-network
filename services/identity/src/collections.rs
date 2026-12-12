@@ -239,10 +239,18 @@ impl<'a> Collections<'a> {
             Request::Withdraw(_, claim) => {
                 owner_only()?;
                 claim.verify(owner)?;
+                let reference = claim.body.grant;
                 stream.decide(|state, _| {
                     state.active()?;
                     state.access.withdraw(claim)
-                })
+                })?;
+                Ok(Reply::Withdrawn(
+                    protocol::authorization::RevocationReceipt::sign(
+                        self.provider,
+                        "ids/1",
+                        reference,
+                    )?,
+                ))
             }
             Request::Snapshot(target) => feed(&stream.state()?, target)?.snapshot(None),
             Request::Continue(target, cursor, after) => {

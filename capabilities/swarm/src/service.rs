@@ -34,6 +34,7 @@ pub enum Request {
         addresses: Vec<Address>,
     },
     Renew(Box<super::delivery::Renewal>),
+    RevokeDelegation(Box<super::membership::Withdrawal>),
     Acknowledge(Signed<super::delivery::Ack>),
     Fetch(Box<super::delivery::FundedOrder>),
     Audit(super::retention::SignedChallenge),
@@ -74,6 +75,9 @@ pub fn serve(lab: &Network, dir: &Path, input: impl Read, output: impl Write) ->
             match request {
                 Request::Quotes { root, addresses } => Ok(serde_json::to_value(
                     service.quotes(caller, root, &addresses, now)?,
+                )?),
+                Request::RevokeDelegation(withdrawal) => Ok(serde_json::to_value(
+                    service.revoke_delegation(caller, *withdrawal)?,
                 )?),
                 Request::Renew(renewal) => Ok(serde_json::to_value(
                     service.renew(lab, caller, *renewal, now)?,

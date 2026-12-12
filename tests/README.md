@@ -15,6 +15,8 @@ cargo test --locked --test spec -- --name 'The calculator works inside one villa
 
 [Delegated access](../features/services/resource_access.feature) exercises the [separate client](architecture/consumer), a subscription on an open circuit, restart and refusal of a delegate-only signature. The [integration tests](integration/identity_resources.rs) check snapshot pagination, scoped cursors and expiry.
 
+The [authorization scenario](../features/services/authorization.feature) distinguishes filing a withdrawal in an IDS from delivering it to Collection. The [paid delegation scenario](../features/applications/kerux_operators.feature) checks five independent receipts, a household outage and a second grant for the same film. [Run with process isolation](../docs/applications/kerux-operators.md).
+
 ## Reproduce the signed resource examples
 
 Run these commands from the repository root with Python 3 and libsodium installed.

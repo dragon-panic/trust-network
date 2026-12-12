@@ -437,7 +437,22 @@ fn revoked(w: &mut World) -> Result<()> {
     let server = lab.wallet("calculator")?;
     let ncs = lab.ncs()?;
     let mut session = ncs.establish(&lab.directory()?, &actor, &server)?;
-    ncs.permit(&lab.wallet("ncs")?, actor.id(), server.id(), false)?;
+    let admin = lab.wallet("ncs")?;
+    let receipt = ncs.permit(&admin, actor.id(), server.id(), false)?;
+    receipt.verify(admin.credential())?;
+    assert_eq!(
+        receipt.body,
+        trust_network::ConnectPermission {
+            actor: actor.id(),
+            service: server.id(),
+            allowed: false,
+            revision: 2,
+        }
+    );
+    assert_eq!(
+        lab.ncs()?.permit(&admin, actor.id(), server.id(), false)?,
+        receipt
+    );
     let mut operations = 0;
     let error = session
         .call(Pattern::Query, &(1u8, 2u8), |_, (a, b)| {

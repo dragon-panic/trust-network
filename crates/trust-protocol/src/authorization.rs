@@ -193,6 +193,41 @@ impl Statement for Revoke {
     const SCHEMA: &'static str = "authorization/revoke/1";
 }
 
+/// A relying service attests that it has retired this exact grant. The
+/// envelope issuer identifies the service. Never trust a caller-supplied pin.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RevocationReceipt {
+    pub profile: String,
+    pub grant: Address,
+}
+impl Statement for RevocationReceipt {
+    const SCHEMA: &'static str = "authorization/revoked/1";
+}
+impl RevocationReceipt {
+    pub fn sign(service: &crypto::Wallet, profile: &str, grant: Address) -> Result<Signed<Self>> {
+        ensure!(versioned(profile), "invalid receipt profile");
+        service.sign(Self {
+            profile: profile.into(),
+            grant,
+        })
+    }
+
+    pub fn verify(
+        receipt: &Signed<Self>,
+        service: Credential,
+        profile: &str,
+        grant: Address,
+    ) -> Result<()> {
+        receipt.verify(service)?;
+        ensure!(
+            receipt.body.profile == profile && receipt.body.grant == grant,
+            "unrelated revocation receipt"
+        );
+        Ok(())
+    }
+}
+
 impl ServiceProfile {
     pub fn validate(&self) -> Result<()> {
         ensure!(

@@ -11,7 +11,7 @@ use {
     crypto::{Address, Credential, Id, Signed, Statement},
     orders::Completion,
     protocol::{
-        authorization::{Grant, Permission, Revoke, Scope},
+        authorization::{Grant, Permission, RevocationReceipt, Revoke, Scope},
         profiles,
     },
     store::{Aggregate, Stream},
@@ -138,7 +138,17 @@ impl Collection {
         })
     }
 
-    pub fn revoke(&self, caller: &Caller, claim: Signed<Revoke>) -> Result<()> {
+    pub fn revoke(
+        &self,
+        service: &crypto::Wallet,
+        caller: &Caller,
+        claim: Signed<Revoke>,
+    ) -> Result<Signed<RevocationReceipt>> {
+        ensure!(
+            service.credential() == self.service,
+            "wrong collection signer"
+        );
+        let reference = claim.body.grant;
         self.owner_command(caller)?;
         claim.verify(self.owner)?;
         self.stream.decide(|s, _| {
@@ -147,7 +157,8 @@ impl Collection {
             }
             ensure!(s.grants.contains_key(&claim.body.grant), "unknown grant");
             Ok((Some(PublicationEvent::Revoked(claim)), ()))
-        })
+        })?;
+        RevocationReceipt::sign(service, profiles::COLLECTION, reference)
     }
 
     fn authorize(

@@ -56,7 +56,7 @@ class Screening(Operators):
         if seed:
             public.append("seed")
         view = [(v, s) for v in VIEWERS for s in [*SERVICES, *HOSTS]]
-        policy = [*view, ("clearer", "payment"), ("mira", "collection"), ("mira", "payment")]
+        policy = [*view, ("clearer", "payment"), ("mira", "collection"), ("mira", "delegate"), ("mira", "payment")]
         policy += [("observer", "payment"), *[(name, "payment") for name in HOSTS]]
         if seed:
             policy += [(name, "seed") for name in ["seed", "jo", "reader"]]
@@ -108,6 +108,7 @@ class Screening(Operators):
                 if seeker:
                     self.swarm("permit", host, host, agreement, "reader")
                 self.swarm("announce", host, host, self.offer("alice"), self.root_id, "--ttl", 3600)
+        self.terms = terms
         self.k("offer", "mira", "staging", "public/access", "--credits", 100, "--delegate", *terms)
         if alternate:
             self.k("offer", "mira", "staging", "public/no-delegate", "--credits", 100, *terms)

@@ -235,7 +235,8 @@ fn worker_route(w: &World, allowed: bool) -> Result<()> {
         lab.attachment.role("runner")?.id,
         lab.attachment.role("archive")?.id,
         allowed,
-    )
+    )?;
+    Ok(())
 }
 #[when("the worker loses its archive circuit and Mira attempts publication")]
 fn interrupt_publication(w: &mut World) -> Result<()> {

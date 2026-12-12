@@ -498,7 +498,7 @@ pub enum Reply {
     Item(Box<Stored>),
     Page(Page),
     Granted(Address),
-    Withdrawn(Address),
+    Withdrawn(Signed<crate::authorization::RevocationReceipt>),
     Snapshot(Snapshot),
     Changes(Changes),
 }

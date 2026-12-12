@@ -42,6 +42,8 @@ For example, the following entry in `collection/1` permits a grant to name a sub
 
 The subscriber receives signed releases. Inspection attachments and permission changes stay in the provider's journal. Publishing a release requires separate authority. The [authorization specification](authorization.md) defines the signed representation, exact resource keys, role assignments and withdrawals.
 
+For each grant withdrawal, identify the [relying services and signed receipt](authorization.md#deliver-a-withdrawal). The command's `produces` list gives the receipt schema. For example, `RevokeDelegation` under `kerux/membership/1` produces `authorization/revoked/1` at each recipient.
+
 A profile may describe operator actions as well as remote requests. Say how each operation can be invoked and which evidence the service accepts. For example, Collection reserves grant administration for its owner even though the profile names the `Grant` command.
 
 ## Derive the resource key

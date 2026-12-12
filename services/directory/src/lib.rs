@@ -2,12 +2,12 @@
 use anyhow::{Context, Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement, Wallet};
 pub use protocol::resolution::{
-    Assignment, ChangeProof, KeyChange, Locator, Lookup, Registration, Resolution,
+    Assignment, ChangeProof, KeyChange, Locator, Lookup, LookupPermission, Registration, Resolution,
 };
 use protocol::resources::transfer::Handoff;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     path::{Path, PathBuf},
 };
 use store::{Aggregate, Stream};
@@ -89,12 +89,19 @@ enum Event {
 #[derive(Default)]
 struct State {
     recovery: Option<Credential>,
-    readers: BTreeSet<(Id, Id)>,
+    readers: BTreeMap<(Id, Id), (bool, u64)>,
     // None selects the signing credential. Each collection has a separate set of sources.
     records: BTreeMap<Option<Id>, BTreeMap<Id, Signed<Recognition>>>,
 }
 
 impl State {
+    fn visibility(&self, collection: Id, reader: Id) -> (bool, u64) {
+        self.readers
+            .get(&(collection, reader))
+            .copied()
+            .unwrap_or_default()
+    }
+
     fn insert(&mut self, record: &Signed<Recognition>) {
         self.records
             .entry(record.body.collection())
@@ -184,12 +191,8 @@ impl Aggregate for State {
                 reader,
                 allowed,
             } => {
-                let pair = (*collection, *reader);
-                if *allowed {
-                    self.readers.insert(pair);
-                } else {
-                    self.readers.remove(&pair);
-                }
+                let decision = self.readers.entry((*collection, *reader)).or_default();
+                *decision = (*allowed, decision.1 + 1);
             }
             Event::Changed { key, .. } => self.insert(key),
             Event::Assigned(record)
@@ -490,23 +493,30 @@ impl Directory {
         collection: protocol::resources::Collection,
         reader: Id,
         allowed: bool,
-    ) -> Result<()> {
+    ) -> Result<Signed<LookupPermission>> {
         self.authorize(admin)?;
-        self.stream(collection.subject).decide(|state, _| {
+        let revision = self.stream(collection.subject).decide(|state, _| {
             let collection = collection.collection;
             ensure!(
                 state.records.contains_key(&Some(collection)),
                 "unknown collection assignment"
             );
-            let changed = state.readers.contains(&(collection, reader)) != allowed;
+            let (prior, revision) = state.visibility(collection, reader);
+            let changed = prior != allowed;
             Ok((
                 changed.then_some(Event::Visibility {
                     collection,
                     reader,
                     allowed,
                 }),
-                (),
+                revision + u64::from(changed),
             ))
+        })?;
+        admin.sign(LookupPermission {
+            collection,
+            reader,
+            allowed,
+            revision,
         })
     }
 
@@ -530,7 +540,7 @@ impl Directory {
             && id != lookup.subject
             && caller != self.authority
             && caller != credential
-            && !state.readers.contains(&(id, caller.id))
+            && !state.visibility(id, caller.id).0
         {
             ensure!(
                 state

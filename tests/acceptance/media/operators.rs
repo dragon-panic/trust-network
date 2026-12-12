@@ -150,3 +150,38 @@ fn repaired(w: &mut World) -> Result<()> {
     );
     Ok(())
 }
+
+#[when("Mira retries the withdrawal while Jo presents a previously signed confirmation")]
+fn withdraw_delegation(w: &mut World) -> Result<()> {
+    let script = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../experiments/kerux/kerux_revocation.py"
+    );
+    let result = Run(&w.temp.0).ok(
+        "python3",
+        &["-B", script, ".", crate::kerux_bin(), crate::share_bin()],
+    )?;
+    fs::write(w.temp.0.join("withdrawal.json"), result.stdout)?;
+    Ok(())
+}
+
+#[then("the delegate, key service and all three households enforce and sign their own withdrawals")]
+fn delegation_receipts(w: &mut World) -> Result<()> {
+    use trust_network::{Credential, authorization::RevocationReceipt};
+    let dir = &w.temp.0;
+    let report: Value = load(&dir.join("withdrawal.json"))?;
+    let offer: Signed<trust_tests::media::membership::Offer> = load(&dir.join("public/access"))?;
+    let reference = offer.reference()?;
+    assert_eq!(report["offer"], serde_json::to_value(reference)?);
+    assert_eq!(report["pending"], serde_json::json!([]));
+    for (i, name) in ["delegate", "collection", "alice", "bob", "carol"]
+        .iter()
+        .enumerate()
+    {
+        let pin: Credential = load(&dir.join(format!("public/{name}.json")))?;
+        let receipt = load(&dir.join(format!("mira/withdrawal/{}.json", pin.id)))?;
+        RevocationReceipt::verify(&receipt, pin, "kerux/membership/1", reference)?;
+        assert_eq!(report["acknowledged"][i], serde_json::to_value(pin.id)?);
+    }
+    Ok(())
+}

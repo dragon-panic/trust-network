@@ -448,10 +448,9 @@ pub fn serve_with_telemetry(
                     Archive::at(&lab.providers, service).authorize(caller, grant)?;
                     Value::Null
                 }
-                ("archive" | "archive-b", Request::RevokeDelivery(grant)) => {
-                    Archive::at(&lab.providers, service).revoke(caller, &grant)?;
-                    Value::Null
-                }
+                ("archive" | "archive-b", Request::RevokeDelivery(grant)) => serde_json::to_value(
+                    Archive::at(&lab.providers, service).revoke(caller, &grant)?,
+                )?,
                 ("clearer", Request::Settle(evidence)) => {
                     let settlement =
                         Clearinghouse::at(&lab.providers, service, lab.attachment.parties()?)

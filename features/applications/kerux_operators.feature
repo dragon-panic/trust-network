@@ -15,3 +15,8 @@ Feature: Independent operators decide whom to serve
     Given a credit stream spanning two snapshot intervals
     When the custodian loses its projection and then reads a torn replacement
     Then fresh replay gives the same balance and projection digest without a new journal entry
+
+  Scenario: A publisher withdraws a paid delegation while one household is offline
+    Given an empty installation for an independent screening
+    When Mira retries the withdrawal while Jo presents a previously signed confirmation
+    Then the delegate, key service and all three households enforce and sign their own withdrawals

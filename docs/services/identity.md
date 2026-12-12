@@ -46,6 +46,7 @@ Use `kerux serve-ids NETWORK_HOME` as a subprocess endpoint for `with_channel`. 
 | --- | --- |
 | `define(definition)` | The owner selects one to 32 distinct versioned schemas for this collection. An identical definition can be repeated. |
 | `submit(assignment_revision, record)` | The signed revision implies the expected revision immediately before it. The first value expects zero. A successful reply pins the accepted revision by digest. |
+| `withdraw(collection, claim)` | Send the owner's signed withdrawal to this IDS. Return the [verified receipt](../protocols/authorization.md#deliver-a-withdrawal) for the exact grant. Retry the same claim after a lost reply. |
 | `read(item, schema)` | Return a verified current item. An absent or removed key is unavailable. |
 | `list(query)` | Filter the current entries by optional schema and [link target](../protocols/service-profiles.md#link-an-extension) and return up to six in bytewise key order. Pass the last returned key as `after` when `next` is present. |
 

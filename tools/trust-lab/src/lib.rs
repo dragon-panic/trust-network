@@ -184,7 +184,8 @@ impl Lab {
                 self.attachment.role(actor)?.id,
                 self.attachment.role(service)?.id,
                 true,
-            )
+            )?;
+            Ok(())
         };
         connect("mira", "calculator")?;
         let owner = self.attachment.role("mira")?.id;

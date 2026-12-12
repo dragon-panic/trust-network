@@ -20,6 +20,18 @@ pub struct Assignment {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct LookupPermission {
+    pub collection: crate::resources::Collection,
+    pub reader: Id,
+    pub allowed: bool,
+    pub revision: u64,
+}
+impl Statement for LookupPermission {
+    const SCHEMA: &'static str = "irs/lookup-permission/1";
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Lookup {
     pub nonce: Id,
     pub subject: Id,

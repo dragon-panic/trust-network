@@ -270,12 +270,13 @@ impl Operation {
                 let lab = Network::open(&home)?;
                 let list =
                     protocol::resources::Collection::named(load::<Credential>(&subject)?.id, &name);
-                lab.directory()?.permit_lookup(
+                let decision = lab.directory()?.permit_lookup(
                     &lab.wallet("network")?,
                     list,
                     load::<Credential>(&reader)?.id,
                     !withdraw,
                 )?;
+                println!("{}", serde_json::to_string(&decision)?);
             }
             Self::ExportCollection {
                 network,

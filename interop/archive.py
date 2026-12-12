@@ -111,7 +111,7 @@ def retain(db, wallet, package, source, through, capacity):
     return receipt
 
 
-def decide(db, actor, request):
+def decide(db, actor, request, wallet):
     require(isinstance(request, dict) and len(request) == 1, "expected one operation")
     op, payload = next(iter(request.items()))
     root = octets(payload["root"], 32)
@@ -131,9 +131,11 @@ def decide(db, actor, request):
                 else:
                     record(db, "Authorized", grant)
             else:
-                require(row is not None, "unknown grant")
-                if row[1] and json.loads(row[0]) == grant:
+                require(row is not None and json.loads(row[0]) == grant, "unknown grant")
+                if row[1]:
                     record(db, "Revoked", grant)
+                return sign(wallet, "authorization/revoked/1", {
+                    "profile": "content-archive/1", "grant": digest(compact(grant))})
             return None
         require(op in ("ReadBlock", "ReadBlockMeasured", "AuditBlock"), "unknown archive operation")
         address = octets(payload["address"], 32)
@@ -177,7 +179,7 @@ def serve(db, config):
         require(db.execute("SELECT 1 FROM peers WHERE id=?", (actor,)).fetchone(), "route withdrawn")
         try:
             require(frame["pattern"] == "Command", "archive requires Command")
-            reply = {"Ok": decide(db, actor, frame["body"])}
+            reply = {"Ok": decide(db, actor, frame["body"], config["wallet"])}
         except (ValueError, KeyError, TypeError) as error:
             reply = {"Err": str(error)}
         send(out, encrypt(key, dict(frame, reply=True, body=reply)))

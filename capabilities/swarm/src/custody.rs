@@ -18,6 +18,7 @@ pub use custody::{Agreement, UploadReceipt, inventory};
 enum Event {
     DeliveryPermitted(Signed<super::delivery::Permit>),
     Renewable(Address, Id),
+    DelegationRevoked(Signed<protocol::authorization::Revoke>),
     Dispatched(Address),
     ExposureLimit(u64),
     Sent {
@@ -42,6 +43,7 @@ enum Event {
 #[derive(Default, Serialize, Deserialize)]
 struct State {
     renewable: std::collections::BTreeSet<(Address, Id)>,
+    revoked_delegations: std::collections::BTreeSet<Address>,
     limit: Option<u64>,
     #[serde(with = "store::pairs")]
     awaiting: BTreeMap<Address, (Credential, Stored)>,
@@ -74,6 +76,9 @@ impl Aggregate for State {
     type Event = Event;
     fn apply(&mut self, e: &Event) {
         match e {
+            Event::DelegationRevoked(claim) => {
+                self.revoked_delegations.insert(claim.body.grant);
+            }
             Event::Renewable(agreement, viewer) => {
                 self.renewable.insert((*agreement, *viewer));
             }

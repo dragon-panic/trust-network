@@ -1,5 +1,6 @@
 //! A publisher can entrust reissuance of a private share to a surviving service.
 use anyhow::{Result, ensure};
+use protocol::authorization::RevocationReceipt;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -63,7 +64,16 @@ impl KeyDesk {
         Stream::new(self.directory.join("withdrawals"))
     }
 
-    pub fn withdraw(&self, caller: &Caller, grant: &Signed<Membership>) -> Result<()> {
+    pub fn withdraw(
+        &self,
+        service: &crypto::Wallet,
+        caller: &Caller,
+        grant: &Signed<Membership>,
+    ) -> Result<Signed<RevocationReceipt>> {
+        ensure!(
+            service.credential() == self.service,
+            "wrong key desk signer"
+        );
         ensure!(
             caller.for_service(self.service, Pattern::Command)? == self.publisher,
             "publisher required"
@@ -72,7 +82,8 @@ impl KeyDesk {
         ensure!(grant.body.service == self.service, "wrong key service");
         let reference = grant.reference()?;
         self.withdrawals()
-            .decide(|state, _| Ok(((!state.0.contains(&reference)).then_some(reference), ())))
+            .decide(|state, _| Ok(((!state.0.contains(&reference)).then_some(reference), ())))?;
+        RevocationReceipt::sign(service, "keydesk/1", reference)
     }
 
     pub fn issue(

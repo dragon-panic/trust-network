@@ -8,6 +8,8 @@ Build the player and the lab CLI from the repository root with `cargo build --lo
 - [Indexed playback](../../docs/applications/kerux-indexed.md) reads from a local cache or buys blocks from households. Keep the viewer’s session directory to resume.
 - [Independent operators](../../docs/applications/kerux-operators.md) run their own homes and choose which credentials and grants they accept.
 
+Use [`kerux revoke-delegation`](../../docs/applications/kerux-operators.md#withdraw-a-paid-delegation) to withdraw authority to confirm a paid member after rotation. Keep the outbox until each operator has acknowledged the withdrawal.
+
 ## Save a film for later
 
 After [publishing a film](../../README.md#stream-a-kerux-film), use the same lab and edition file to save a note and reopen it in another process.

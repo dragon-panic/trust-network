@@ -6,7 +6,7 @@ use cucumber::{given, then, when};
 use lab::Lab;
 use trust_network::{
     Address, Id, Signed, Wallet,
-    authorization::{Grant, Permission, Revoke, Rights, Role, Scope},
+    authorization::{Grant, Permission, RevocationReceipt, Revoke, Rights, Role, Scope},
 };
 
 #[derive(Default)]
@@ -117,6 +117,49 @@ fn follow(w: &mut World) -> Result<()> {
     Ok(())
 }
 
+#[when("Mira files the signed withdrawal in her IDS and Jo still receives the release")]
+fn file_withdrawal(w: &mut World) -> Result<()> {
+    use trust_network::resources::{Collection as Folder, Content, Definition, Record};
+    let lab = w.lab.as_ref().unwrap();
+    let owner = lab.wallet("mira")?;
+    let claim = owner.sign(Revoke {
+        grant: w.authorization.grant.as_ref().unwrap().reference()?,
+    })?;
+    let evidence = Folder::named(owner.id(), "media/watchlist/1");
+    let ids = lab.wallet("ids")?;
+    let schema = "authorization/revoke/1";
+    lab.session(&owner, &ids, |channel| {
+        let mut client = runtime::resource_client(lab, &ids, channel)?;
+        client.define(Definition {
+            collection: evidence,
+            schemas: vec![schema.into()],
+        })?;
+        let key = evidence.item(claim.reference()?);
+        let record = owner.sign(Record {
+            item: key,
+            revision: 1,
+            schema: schema.into(),
+            content: Content::Value(serde_json::to_vec(&claim)?),
+        })?;
+        client.submit(1, record.clone())?;
+        assert_eq!(client.read(key, schema)?.record, record);
+        assert!(
+            client
+                .withdraw(evidence, claim.clone())
+                .unwrap_err()
+                .to_string()
+                .contains("unknown grant")
+        );
+        Ok(())
+    })?;
+    let circuit = w.authorization.circuit.as_mut().unwrap();
+    let updates = circuit.call(Pattern::Subscribe, &0u64, |c, n| {
+        collection(lab)?.since(c, n)
+    })?;
+    assert_eq!(updates.len(), 1);
+    Ok(())
+}
+
 #[when("Mira revokes the editor grant while Jo stays connected")]
 fn revoke(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
@@ -124,15 +167,28 @@ fn revoke(w: &mut World) -> Result<()> {
     let revoke = owner.sign(Revoke {
         grant: w.authorization.grant.as_ref().unwrap().reference()?,
     })?;
-    for _ in 0..2 {
+    let deliver = || {
         lab.call(
             &owner,
             "collection",
             Pattern::Command,
             &revoke,
-            |_, c, r| collection(lab)?.revoke(c, r),
-        )?;
-    }
+            |service, c, r| collection(lab)?.revoke(service, c, r),
+        )
+    };
+    let ack = deliver()?;
+    let target = lab.attachment.role("collection")?;
+    RevocationReceipt::verify(&ack, target, "collection/1", revoke.body.grant)?;
+    assert_eq!(ack, deliver()?);
+    assert!(
+        RevocationReceipt::verify(&ack, owner.credential(), "collection/1", revoke.body.grant)
+            .is_err()
+    );
+    assert!(RevocationReceipt::verify(&ack, target, "ids/1", revoke.body.grant).is_err());
+    assert!(
+        RevocationReceipt::verify(&ack, target, "collection/1", Address::of(b"other grant"))
+            .is_err()
+    );
     Ok(())
 }
 
@@ -230,8 +286,11 @@ fn substitution(w: &mut World) -> Result<()> {
     })?;
     assert!(
         circuit
-            .call(Pattern::Command, &revoke, |c, r| collection(lab)?
-                .revoke(c, r))
+            .call(Pattern::Command, &revoke, |c, r| collection(lab)?.revoke(
+                &lab.wallet("collection")?,
+                c,
+                r
+            ))
             .is_err()
     );
     assert!(publish(lab, circuit, &jo, 1).is_err());

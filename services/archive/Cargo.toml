@@ -10,6 +10,7 @@ circuit.workspace = true
 crypto.workspace = true
 metering.workspace = true
 objects.workspace = true
+protocol.workspace = true
 serde.workspace = true
 inventory.workspace = true
 store.workspace = true

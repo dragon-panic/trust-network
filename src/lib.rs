@@ -67,7 +67,7 @@ pub use funding::{Funding, Instruction, Posting, Unit};
 pub use inventory::{DeliveryGrant, Inventory, Purpose};
 pub use orders::{OrderId, Price, Terms};
 pub use protocol::{
-    Connect, Descriptor, Opening, Pattern, Session, Welcome, authorization, profiles, resolution,
-    resources,
+    Connect, ConnectPermission, Descriptor, Opening, Pattern, Session, Welcome, authorization,
+    profiles, resolution, resources,
 };
 pub use transport::{Channel, Refusal, with_channel};

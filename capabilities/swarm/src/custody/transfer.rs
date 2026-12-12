@@ -109,6 +109,37 @@ impl Custody<'_> {
             ))
         })
     }
+    pub(crate) fn revoke_delegation(
+        &self,
+        caller: &Caller,
+        withdrawal: crate::membership::Withdrawal,
+    ) -> Result<Signed<protocol::authorization::RevocationReceipt>> {
+        let actor = caller.for_service(self.wallet.credential(), Pattern::Command)?;
+        let reference = withdrawal.verify(actor)?;
+        let offer = &withdrawal.offer;
+        self.stream.decide(|s, _| {
+            if s.revoked_delegations.contains(&reference) {
+                return Ok((None, ()));
+            }
+            ensure!(
+                s.receipts.iter().any(|(id, receipt)| {
+                    s.agreements[id].issuer == offer.issuer
+                        && s.agreements[id].body.root == offer.body.root
+                        && receipt
+                            .reference()
+                            .is_ok_and(|r| offer.body.receipts.contains(&r))
+                }),
+                "no matching custody receipt"
+            );
+            Ok((Some(Event::DelegationRevoked(withdrawal.claim)), ()))
+        })?;
+        protocol::authorization::RevocationReceipt::sign(
+            self.wallet,
+            "kerux/membership/1",
+            reference,
+        )
+    }
+
     pub(crate) fn renew(
         &self,
         lab: &Network,
@@ -121,6 +152,10 @@ impl Custody<'_> {
         pass.verify_confirmation(lab, viewer, Some(&renewal.confirmation))?;
         let offer = &pass.purchase.offer;
         self.stream.decide(|s, _| {
+            ensure!(
+                !s.revoked_delegations.contains(&offer.reference()?),
+                "membership delegation revoked"
+            );
             let (_, old) = s
                 .grants
                 .iter()

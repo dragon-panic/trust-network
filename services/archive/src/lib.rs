@@ -1,6 +1,7 @@
 //! Content addressing belongs to stored ciphertext. The client owns the key and
 //! reads the encrypted manifest. The archive knows inventory and delivery terms.
 use anyhow::{Context, Result, ensure};
+use protocol::authorization::RevocationReceipt;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -62,7 +63,7 @@ struct ArchiveState {
     requests: BTreeSet<Address>,
     dispatched: BTreeMap<(Address, Id, Address), u64>,
     metered: BTreeMap<GrantKey, Address>,
-    issued: BTreeSet<(GrantKey, Option<Id>)>,
+    issued: BTreeMap<(GrantKey, Option<Id>), DeliveryGrant>,
 }
 impl ArchiveState {
     fn delivery(
@@ -98,8 +99,7 @@ impl Aggregate for ArchiveState {
                 } else {
                     self.metered.remove(&key);
                 }
-                self.issued
-                    .insert(((grant.root, grant.reader, grant.purpose), grant.reference));
+                self.issued.insert((key, grant.reference), grant.clone());
                 self.deliveries.insert(
                     (grant.root, grant.reader, grant.purpose),
                     (grant.clone(), 0),
@@ -303,7 +303,7 @@ impl<'a> Archive<'a> {
                 return Ok((None, ()));
             }
             ensure!(
-                !state.issued.contains(&(key, grant.reference)),
+                !state.issued.contains_key(&(key, grant.reference)),
                 "delivery grant revoked, replaced or conflicting"
             );
             let event = match authorization {
@@ -316,7 +316,11 @@ impl<'a> Archive<'a> {
             Ok((Some(event), ()))
         })
     }
-    pub fn revoke(&self, caller: &Caller, grant: &DeliveryGrant) -> Result<()> {
+    pub fn revoke(
+        &self,
+        caller: &Caller,
+        grant: &DeliveryGrant,
+    ) -> Result<Signed<RevocationReceipt>> {
         let owner = caller
             .for_service(self.signer.credential(), Pattern::Command)?
             .id;
@@ -330,7 +334,7 @@ impl<'a> Archive<'a> {
             );
             let key = (grant.root, grant.reader, grant.purpose);
             ensure!(
-                state.issued.contains(&(key, grant.reference)),
+                state.issued.get(&(key, grant.reference)) == Some(grant),
                 "unknown delivery grant"
             );
             if !state
@@ -348,7 +352,8 @@ impl<'a> Archive<'a> {
                 }),
                 (),
             ))
-        })
+        })?;
+        RevocationReceipt::sign(self.signer, "content-archive/1", grant.digest()?)
     }
     pub fn fetch(
         &self,

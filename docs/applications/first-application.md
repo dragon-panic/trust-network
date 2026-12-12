@@ -216,9 +216,12 @@ while let Some(after) = next {
 }
 let batch = society.poll(target, initial.cursor)?;
 let resumed = society.poll(target, batch.cursor)?;
-owner.withdraw(list, mira.sign(Revoke { grant: grants[1] })?)?;
+let receipt = owner.withdraw(list, mira.sign(Revoke { grant: grants[1] })?)?;
+assert_eq!(receipt.body.grant, grants[1]);
 assert!(society.poll(target, resumed.cursor).is_err());
 ```
+
+The SDK checks the IDS signature, profile and grant before returning the receipt. Save it if you need evidence of the cutoff. The watchlist withdrawal command prints this receipt as JSON.
 
 Process each page before following its continuation. Commit each batch with its cursor. The [runnable examples](../../tests/acceptance/resource_access.rs) edit an entry before the first poll and withdraw the subscription while the circuit stays open. Listing still works after restart. See [what each grant allows](../protocols/authorization.md#delegate-access-to-identity-resources).
 

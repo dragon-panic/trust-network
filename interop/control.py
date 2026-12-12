@@ -24,7 +24,9 @@ def outcome(obj):
 
 
 class Client:
-    def __init__(self, route, wallet):
+    def __init__(self, route, wallet, pattern="Command"):
+        self.pattern = pattern
+        self.host = route["host"]
         self.process = subprocess.Popen(route["command"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.seq = 0
         try:
@@ -62,17 +64,23 @@ class Client:
     def send_command(self, name, body):
         self.seq += 1
         send(self.process.stdin, encrypt(self.key, {"circuit": self.circuit, "sequence": self.seq,
-            "pattern": "Command", "reply": False, "body": {name: body}}))
+            "pattern": self.pattern, "reply": False, "body": {name: body}}))
 
     def response(self, raw):
         result = decrypt(self.key, raw)
         require(result["circuit"] == self.circuit and result["sequence"] == self.seq and
-                result["pattern"] == "Command" and result["reply"] is True, "uncorrelated reply")
+                result["pattern"] == self.pattern and result["reply"] is True, "uncorrelated reply")
         return outcome(result["body"])
 
     def call(self, name, body):
         self.send_command(name, body)
-        return self.response(packet(self.process.stdout))
+        reply = self.response(packet(self.process.stdout))
+        if name == "RevokeDelivery":
+            terms = {k: body.get(k) for k in ("reference", "root", "reader", "purpose", "through", "byte_limit")}
+            checked = verify(reply, "authorization/revoked/1", self.host, {
+                "profile": "content-archive/1", "grant": digest(compact(terms))})
+            require(checked == reply, "unrelated revocation receipt")
+        return reply
 
 
 def grant(route, reader, limit):
@@ -95,5 +103,5 @@ if __name__ == "__main__":
     g = (grant(route, load(args.reader_pin)["id"], args.byte_limit) if args.op == "grant"
          else load(args.saved_grant))
     with Client(route, load(args.owner_wallet)) as client:
-        client.call("GrantDelivery" if args.op == "grant" else "RevokeDelivery", g)
-    print(json.dumps(g))
+        receipt = client.call("GrantDelivery" if args.op == "grant" else "RevokeDelivery", g)
+    print(json.dumps(g if args.op == "grant" else receipt))

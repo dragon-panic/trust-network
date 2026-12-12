@@ -57,13 +57,13 @@ impl Access {
         Ok((event, Reply::Granted(reference)))
     }
 
-    pub(super) fn withdraw(&self, claim: Signed<Revoke>) -> Result<(Option<Event>, Reply)> {
+    pub(super) fn withdraw(&self, claim: Signed<Revoke>) -> Result<(Option<Event>, ())> {
         let key = claim.body.grant;
         if self.withdrawn.contains(&key) {
-            return Ok((None, Reply::Withdrawn(key)));
+            return Ok((None, ()));
         }
         ensure!(self.live.contains_key(&key), "unknown grant");
-        Ok((Some(Event::Withdrawn(claim)), Reply::Withdrawn(key)))
+        Ok((Some(Event::Withdrawn(claim)), ()))
     }
 
     fn permits(

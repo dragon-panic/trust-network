@@ -85,6 +85,8 @@ The [authorization protocol](protocols/authorization.md) gives issuers a common 
 
 Every [service profile](protocols/service-profiles.md) declares its permission vocabulary. It identifies commands, queries, subscriptions, the resources they concern and the public events subscribers may receive. The receiving service decides whose authority it recognizes, which evidence it requires, when a withdrawal takes effect and whether its own rules permit the action. The network separately decides whether the actor can reach that service.
 
+The issuer [sends each withdrawal](protocols/authorization.md#deliver-a-withdrawal) to every service that can act on the grant. Each service enforces it locally from the point of acceptance and signs a receipt. Filing the claim in an IDS preserves evidence. Only a withdrawal addressed to that IDS as the relying service changes its own access decisions.
+
 ### The economics of infrastructure and cooperation
 
 Networks choose their own admission, resolution, connectivity and resource policies. They may provide infrastructure directly, purchase it from other providers, or share it through cooperative arrangements. The boundaries of a network, like those of a firm, can evolve in response to the relative costs of internal coordination and external procurement. A network may outsource its infrastructure without surrendering its governing authority, subject to its agreements with providers.

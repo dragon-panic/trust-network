@@ -1269,6 +1269,7 @@ dependencies = [
  "trust-crypto",
  "trust-encrypted-objects",
  "trust-metered-delivery",
+ "trust-protocol",
  "trust-store",
 ]
 
@@ -1277,6 +1278,7 @@ name = "trust-archive-contracts"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
  "trust-crypto",
 ]
 
@@ -1490,6 +1492,7 @@ dependencies = [
  "trust-circuit",
  "trust-crypto",
  "trust-encrypted-objects",
+ "trust-protocol",
  "trust-store",
 ]
 
@@ -1720,6 +1723,7 @@ dependencies = [
  "trust-metrics",
  "trust-orders",
  "trust-payment",
+ "trust-protocol",
  "trust-runtime",
  "trust-store",
  "trust-tracking",

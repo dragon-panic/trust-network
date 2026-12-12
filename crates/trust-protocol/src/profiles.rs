@@ -42,6 +42,13 @@ fn command(name: &str, resource: Resource) -> Operation {
     }
 }
 
+fn acknowledged(name: &str, resource: Resource, schema: &str) -> Operation {
+    Operation {
+        produces: vec![schema.into()],
+        ..command(name, resource)
+    }
+}
+
 fn query(name: &str, resource: Resource) -> Operation {
     Operation {
         permission: Permission::Query(name.into()),
@@ -81,7 +88,9 @@ pub const PUBLISHED: &str = "EditionPublished";
 
 /// One identity may provide several profiles, each with its own vocabulary.
 pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
+    use crate::authorization::RevocationReceipt;
     use Resource::Service;
+    use crypto::Statement;
     vec![
         profile(
             "directory/1",
@@ -90,7 +99,11 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
                 command("ChangeKey", id("Identity")),
                 command("Assign", reference("IdsCollection")),
                 command("Switch", reference("IdsCollection")),
-                command("PermitLookup", reference("IdsCollection")),
+                acknowledged(
+                    "PermitLookup",
+                    reference("IdsCollection"),
+                    crate::resolution::LookupPermission::SCHEMA,
+                ),
                 query("ResolveCollection", reference("IdsCollection")),
                 command("Recognize", id("Network")),
                 command("Withdraw", id("Network")),
@@ -108,7 +121,11 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
                 command("Submit", reference("IdsItem")),
                 command("SubmitAny", reference("IdsCollection")),
                 command("Grant", reference("IdsCollection")),
-                command("Withdraw", reference("IdsCollection")),
+                acknowledged(
+                    "Withdraw",
+                    reference("IdsCollection"),
+                    RevocationReceipt::SCHEMA,
+                ),
                 changes("ItemChanged", "IdsItem"),
                 changes("CollectionChanged", "IdsCollection"),
                 query("Read", reference("IdsItem")),
@@ -119,7 +136,7 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
         profile(
             "ncs/1",
             vec![
-                command("Permit", id("Endpoint")),
+                acknowledged("Permit", id("Endpoint"), crate::ConnectPermission::SCHEMA),
                 command("Connect", id("Endpoint")),
                 query("Check", id("Endpoint")),
             ],
@@ -129,7 +146,7 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
             COLLECTION,
             vec![
                 command("Grant", id("Collection")),
-                command("Revoke", id("Collection")),
+                acknowledged("Revoke", id("Collection"), RevocationReceipt::SCHEMA),
                 command("SetReadAccess", id("Collection")),
                 command(PUBLISH, id("Collection")),
                 command(ATTACH, id("Collection")),
@@ -148,7 +165,11 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
             "file-inspection/1",
             vec![
                 command("Grant", id("Collection")),
-                command("Revoke", reference("PurchaseGrant")),
+                acknowledged(
+                    "Revoke",
+                    reference("PurchaseGrant"),
+                    "function/revocation/1",
+                ),
                 command("AcceptOrder", id("Collection")),
                 command("Execute", reference("Order")),
                 query("Offer", id("Collection")),
@@ -161,7 +182,11 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
                 command("Provision", id("Owner")),
                 command("Retain", reference("Root")),
                 command("GrantDelivery", reference("Root")),
-                command("RevokeDelivery", reference("Root")),
+                acknowledged(
+                    "RevokeDelivery",
+                    reference("Root"),
+                    RevocationReceipt::SCHEMA,
+                ),
                 command("ReadBlock", reference("Root")),
                 command("AuditBlock", reference("Root")),
                 command("ReadBlockMeasured", reference("Root")),
@@ -178,7 +203,7 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
             "keydesk/1",
             vec![
                 command("Deposit", reference("Root")),
-                command("Withdraw", reference("Root")),
+                acknowledged("Withdraw", reference("Root"), RevocationReceipt::SCHEMA),
                 query("MemberShare", reference("Root")),
                 query("StreamShare", reference("Root")),
             ],
@@ -300,6 +325,11 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
             "kerux/membership/1",
             vec![
                 command("Deposit", reference("Offer")),
+                acknowledged(
+                    "RevokeDelegation",
+                    reference("Offer"),
+                    RevocationReceipt::SCHEMA,
+                ),
                 command("Purchase", reference("Offer")),
                 command("Activate", reference("Offer")),
                 query("Confirm", reference("Offer")),

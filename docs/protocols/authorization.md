@@ -38,7 +38,8 @@ Use the SDK's [`authorization` module](../../crates/trust-protocol/src/authoriza
 | `authorization/profile/1` | `name, resources, operations` |
 | `authorization/role/1` | `profile, name, version, permissions` |
 | `authorization/grant/1` | `issuance, subject, service, profile, scope, rights, through` |
-| `authorization/revoke/1` | `grant`, the exact signed grant reference |
+| `authorization/revoke/1` | `grant`, the exact signed grant or delegated offer reference |
+| `authorization/revoked/1` | `profile, grant`, signed by the service that committed the withdrawal |
 
 - A profile name ends with a slash and a positive integer version. Each operation has `permission, resource, event_schema, requires, optional, produces` in that order. A permission is a single tagged value such as `{"Command":"PublishEdition"}`, `{"Query":"GetEdition"}` or `{"Subscribe":"EditionPublished"}`. Match names exactly. Only subscriptions have a nonempty event schema. Encode the other entries with `null`.
 - A resource is `"Service"`, `{"Id":"Collection"}` or a typed reference such as `{"Reference":"Root"}`. A grant scope is `"Service"` or includes the exact key, as in `{"Id":["Collection",guid]}` or `{"Reference":["Root",address]}`, where the lowercase placeholders stand for byte arrays. Service scope matches only operations declared for the service itself. A root uses its content address. An order reference uses SHA-256 of the compact JSON `OrderId` with fields `production,reference`.
@@ -82,6 +83,21 @@ An assignment is null for a key lookup. Otherwise it carries `collection, locato
 ## Apply a grant or withdrawal
 
 Derive the caller from the authenticated circuit, the permission from the selected handler and the resource from the operation. Choose the recognized issuer and vocabulary for that resource independently. `ServiceProfile::verify_grant` checks the signatures, profile, service, exact scope and vocabulary. For a grant accepted and still active in that scope, `Grant::covers` checks the subject, permission and deadline. The service must still decide revocation, ownership, capacity, payment and any other conditions.
+
+### Deliver a withdrawal
+
+Send the withdrawal as an authenticated command to **each service that relies on the grant**. A service checks the issuer, target and exact authority. It records the withdrawal alongside the state it uses to decide future operations. It returns signed evidence only after commit. The cutoff is local to that service. A request authorized earlier may finish later.
+
+Track each recipient as pending until its receipt verifies. A lost reply can mean the withdrawal is already effective. Retry with the same terms. For the shared receipt call `RevocationReceipt::verify(&receipt, service, profile, grant)` with the expected credential from an independent attachment or signed agreement. A receipt for another service, profile or grant cannot settle the request. An IDS can retain the claim and receipt as ordinary values. That filing changes no service's permissions. No relying service needs to poll the issuer's IDS for withdrawals.
+
+| Recipient | Receipt profile | Value of `grant` |
+| --- | --- | --- |
+| Collection or IDS | `collection/1` or `ids/1` | Reference of the signed grant |
+| Key desk | `keydesk/1` | Reference of the signed membership |
+| [Archive](../services/archive.md) | `content-archive/1` | SHA-256 of the exact delivery terms in compact field order |
+| [Paid delegation recipients](../applications/kerux-operators.md#withdraw-a-paid-delegation) | `kerux/membership/1` | Reference of the signed access offer |
+
+The runner returns its own `function/revocation/1` with `grant, entry` for the purchase cutoff. The network signs a separate `ncs/permission/1` decision with `actor, service, allowed, revision`. The revision counts changes to that pair, starting at zero for default denial. Check the signer and pair and retain the latest revision. A later permission change can reopen connectivity. The [IRS signs a separate decision](../services/directory.md#route-two-private-calendars) for permission to locate a private collection.
 
 [Collection](../../services/collection/src/lib.rs) accepts grants and revocations signed and submitted by its configured owner. A grant follows the subject GUID across accepted key changes. The owner may use `set_read_access` to select `ReadAccess::Granted` before publishing private editions. The default `Admitted` allows any admitted caller to query or subscribe. In either mode the owner retains access and other writers need a grant.
 

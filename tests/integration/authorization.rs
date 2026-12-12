@@ -245,3 +245,31 @@ fn role_is_pinned_and_the_target_comes_from_the_relying_service() -> Result<()> 
     assert!(withdrawal.verify(owner.credential()).is_err());
     Ok(())
 }
+
+#[test]
+fn withdrawal_commands_advertise_the_signed_receipt() {
+    let receipt = trust_network::authorization::RevocationReceipt::SCHEMA;
+    for (profile, command, schema) in [
+        ("collection/1", "Revoke", receipt),
+        ("ids/1", "Withdraw", receipt),
+        ("keydesk/1", "Withdraw", receipt),
+        ("content-archive/1", "RevokeDelivery", receipt),
+        ("kerux/membership/1", "RevokeDelegation", receipt),
+        ("file-inspection/1", "Revoke", "function/revocation/1"),
+        (
+            "directory/1",
+            "PermitLookup",
+            trust_network::resolution::LookupPermission::SCHEMA,
+        ),
+        ("ncs/1", "Permit", trust_network::ConnectPermission::SCHEMA),
+    ] {
+        let permission = Permission::Command(command.into());
+        let op = profiles::find(profile)
+            .unwrap()
+            .operations
+            .iter()
+            .find(|op| op.permission == permission)
+            .unwrap();
+        assert_eq!(op.produces, [schema]);
+    }
+}

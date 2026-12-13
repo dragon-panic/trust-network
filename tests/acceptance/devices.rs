@@ -203,3 +203,153 @@ fn conflict(w: &mut World) -> Result<()> {
     }
     Ok(())
 }
+
+use super::{personal_network::launch, tn::client};
+fn restart(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    tn(root, &["stop"])?;
+    ensure!(w.personal.node.take().unwrap().0.wait()?.success());
+    w.personal.node = Some(launch(root, &"yes\n".repeat(32))?);
+    Ok(())
+}
+#[when("two new participants race to redeem the same one-use enrollment offer")]
+fn race(w: &mut World) -> Result<()> {
+    restart(w)?;
+    let root = &w.temp.0;
+    let invite = tn(
+        root,
+        &["network", "invite", "home", "--once", "--out", "single"],
+    )?;
+    let id = invite["offer"].as_str().unwrap();
+    let mut running = vec![];
+    let mut agents = vec![];
+    for alias in ["one", "two"] {
+        let dir = root.join(alias);
+        fs::DirBuilder::new().mode(0o700).create(&dir)?;
+        agents.push(start(&dir)?);
+        tn(
+            &dir,
+            &[
+                "network",
+                "join",
+                "../single",
+                "--name",
+                "home",
+                "--fingerprint",
+                invite["fingerprint"].as_str().unwrap(),
+            ],
+        )?;
+        tn(&dir, &["persona", "create", "reader"])?;
+    }
+    for alias in ["one", "two"] {
+        let mut cmd = client(&root.join(alias));
+        use std::process::Stdio;
+        running.push((
+            alias,
+            cmd.args([
+                "network",
+                "enroll",
+                "reader",
+                "--network",
+                "home",
+                "--offer",
+                id,
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?,
+        ));
+    }
+    let mut results = Vec::new();
+    for (alias, child) in running {
+        let out = child.wait_with_output()?;
+        if out.status.success() {
+            let value: Value = serde_json::from_slice(&out.stdout)?;
+            ensure!(value["receipt"]["signature"].is_array());
+            results.push((alias, value));
+        } else {
+            ensure!(
+                String::from_utf8_lossy(&out.stderr).contains("already claimed"),
+                "wrong refusal: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+    }
+    ensure!(results.len() == 1);
+    fs::write(
+        root.join("winner"),
+        serde_json::to_vec(&(results.pop().unwrap(), id))?,
+    )?;
+    Ok(())
+}
+#[then("one gets the same signed decision after restart and neither receives service access")]
+fn retry(w: &mut World) -> Result<()> {
+    restart(w)?;
+    let root = &w.temp.0;
+    let ((winner, first), id): ((String, Value), String) =
+        serde_json::from_slice(&fs::read(root.join("winner"))?)?;
+    for alias in ["one", "two"] {
+        let dir = root.join(alias);
+        let _agent = start(&dir)?;
+        denied(&dir, &["whoami"])?;
+        let args = [
+            "network",
+            "enroll",
+            "reader",
+            "--network",
+            "home",
+            "--offer",
+            &id,
+        ];
+        if alias == winner {
+            assert_eq!(tn(&dir, &args)?, first);
+            tn(&dir, &["persona", "use", "reader", "--network", "home"])?;
+            tn(&dir, &["whoami"])?;
+            denied(&dir, &["collections"])?;
+        } else {
+            denied(&dir, &args)?;
+            tn(&dir, &["persona", "use", "reader", "--network", "home"])?;
+            denied(&dir, &["whoami"])?;
+        }
+    }
+    denied(root, &["network", "withdraw", "home", &id])?;
+    Ok(())
+}
+#[then("an expired or withdrawn offer cannot enroll another participant")]
+fn closed(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let dir = root.join("one");
+    let _agent = start(&dir)?;
+    tn(&dir, &["persona", "create", "other"])?;
+    let offer = tn(root, &["network", "invite", "home", "--once"])?;
+    let closed = offer["offer"].as_str().unwrap();
+    let args = ["network", "withdraw", "home", closed];
+    assert_eq!(tn(root, &args)?, tn(root, &args)?);
+    let short = tn(
+        root,
+        &["network", "invite", "home", "--once", "--seconds", "1"],
+    )?;
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    for (id, reason) in [
+        (closed, "withdrawn"),
+        (short["offer"].as_str().unwrap(), "expired"),
+    ] {
+        let out = client(&dir)
+            .args([
+                "network",
+                "enroll",
+                "other",
+                "--network",
+                "home",
+                "--offer",
+                id,
+            ])
+            .output()?;
+        ensure!(
+            !out.status.success() && String::from_utf8_lossy(&out.stderr).contains(reason),
+            "{:?}",
+            out
+        );
+    }
+    Ok(())
+}

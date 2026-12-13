@@ -75,3 +75,93 @@ impl Invitation {
         Ok(authority)
     }
 }
+
+use crate::local_operator::{self, Request};
+use crypto::{Signed, Signer, Statement};
+use protocol::resolution::Registration;
+
+/// Public state signed by the network. The reference alone is never authority.
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Offer {
+    pub reference: Reference,
+    pub status: Status,
+}
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Status {
+    Available,
+    Reserved(Address),
+    Enrolled(Address),
+    Withdrawn,
+}
+impl Statement for Offer {
+    const SCHEMA: &'static str = "tn/enrollment-offer/1";
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Claim {
+    pub network: Credential,
+    pub offer: Id,
+    pub application: Signed<Registration>,
+}
+impl Statement for Claim {
+    const SCHEMA: &'static str = "tn/enrollment-claim/1";
+}
+impl Claim {
+    pub fn check(&self, actor: Credential, network: Credential) -> Result<()> {
+        self.application.verify(actor)?;
+        ensure!(
+            self.network == network
+                && self.application.body.network == network.id
+                && self.application.body.recovery == network,
+            "wrong enrollment terms"
+        );
+        Ok(())
+    }
+}
+fn decision(
+    network: &Authority,
+    request: Request,
+    id: Id,
+    status: Status,
+) -> Result<Signed<Offer>> {
+    let receipt: Signed<Offer> = local_operator::request(network, request)?;
+    receipt.verify(network.issuer)?;
+    ensure!(
+        receipt.body.reference.id == id && receipt.body.status == status,
+        "unrelated invitation decision"
+    );
+    Ok(receipt)
+}
+pub fn offer(network: &Authority, reference: Reference) -> Result<Signed<Offer>> {
+    let receipt = decision(
+        network,
+        Request::Offer(reference.clone()),
+        reference.id,
+        Status::Available,
+    )?;
+    ensure!(receipt.body.reference == reference, "changed offer terms");
+    Ok(receipt)
+}
+pub fn withdraw(network: &Authority, id: Id) -> Result<Signed<Offer>> {
+    decision(network, Request::WithdrawOffer(id), id, Status::Withdrawn)
+}
+pub fn redeem(network: &Authority, actor: &impl Signer, id: Id) -> Result<Signed<Offer>> {
+    let application = actor.sign(Registration {
+        network: network.issuer.id,
+        recovery: network.issuer,
+    })?;
+    let claim = actor.sign(Claim {
+        network: network.issuer,
+        offer: id,
+        application,
+    })?;
+    let status = Status::Enrolled(claim.reference()?);
+    let receipt = decision(network, Request::Redeem(Box::new(claim)), id, status)?;
+    ensure!(
+        network.resolve(actor.id())?.credential == actor.credential(),
+        "credential no longer recognized"
+    );
+    Ok(receipt)
+}

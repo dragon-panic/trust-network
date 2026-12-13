@@ -63,3 +63,5 @@ Run `~/.local/bin/tn-ipc-test spec features/applications/passwords.feature` for 
 Run `~/.local/bin/tn-ipc-test spec features/network/devices.feature`. The [IPC scenarios](../features/network/devices.feature) distinguish a signed unsupported route from an offline provider, an unavailable directory and a live refusal. The [outside client](architecture/consumer/src/main.rs) uses the public connection method with independently checked pins.
 
 The [invitation exercise](../tests/acceptance/devices.rs) round-trips a file, link and QR image and checks that a conflicting pin or location cannot displace the saved attachment.
+
+Two independent applications compete for a one-use offer. Check that restart returns the same signed receipt and that withdrawal and expiry prevent enrollment.

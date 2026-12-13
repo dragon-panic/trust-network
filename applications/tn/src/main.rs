@@ -337,8 +337,15 @@ enum Network {
     Invite(invitation::Invite),
     /// Inspect an invitation or attach without enrolling.
     Join(invitation::Join),
+    /// Ask the operator to withdraw an unused enrollment offer.
+    Withdraw {
+        network: String,
+        offer: trust_network::Id,
+    },
     /// Ask the local operator to enroll a persona with the network as recovery signer.
     Enroll {
+        #[arg(long)]
+        offer: Option<trust_network::Id>,
         identity: String,
         #[arg(long)]
         network: String,
@@ -518,7 +525,14 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
         Command::Network(action) => match action {
             Network::Invite(args) => invitation::invite(home, args),
             Network::Join(args) => invitation::join(home, args),
+            Network::Withdraw { network, offer } => {
+                return Response::signed(&trust_network::invitation::withdraw(
+                    &home.authority(&network)?,
+                    offer,
+                )?);
+            }
             Network::Enroll {
+                offer,
                 identity,
                 network,
                 key,
@@ -530,6 +544,12 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
                     authority.issuer.id,
                     Address::of(&authority.issuer.key)
                 );
+                if let Some(id) = offer {
+                    let receipt = trust_network::invitation::redeem(&authority, &signer, id)?;
+                    return Ok(Response::View(
+                        json!({"subject":signer.id().to_string(),"network":network,"receipt":receipt}),
+                    ));
+                }
                 trust_network::local_operator::enroll(&authority, &signer)?;
                 Ok(
                     json!({"subject":signer.id().to_string(),"network":network,"recovery":authority.issuer}),

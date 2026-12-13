@@ -11,3 +11,7 @@ Use [one public invitation](../../crates/trust-client/src/invitation.rs) for tex
 ## Consequences
 
 Another installation can join with an empty agent, or retain existing identities and a selected home. An operator cannot push keys to that installation. An existing credential works only where already recognized. Operators can issue an invitation without maintaining a device registry. The local method requires shared IPC access, including for a scanned invitation.
+
+## Enrollment evidence
+
+Serialize each offer's decisions in a [separate operator stream](../../tools/tn-node/src/requests/offers.rs). Bind the reservation to the signed application, public credential, issuer and offer ID. Only an unexpired available offer can be reserved. Withdrawal and reservation compete for the same decision. The reservation is the approval cutoff. Keep it across interruption, so a retry completes only the same registration. Return a signed decision. Admission remains separate from this restricted enrollment.

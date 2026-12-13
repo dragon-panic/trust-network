@@ -12,6 +12,9 @@ use std::{os::unix::net::UnixStream, time::Duration};
 /// Local requests carry no operator power or participant key material.
 #[derive(Serialize, Deserialize)]
 pub enum Request {
+    Offer(crate::invitation::Reference),
+    WithdrawOffer(Id),
+    Redeem(Box<Signed<crate::invitation::Claim>>),
     Enroll(Signed<Registration>),
     Host {
         registration: Signed<Registration>,
@@ -33,7 +36,13 @@ pub enum Request {
     },
 }
 
-pub fn apply(network: &Authority, request: Request) -> Result<()> {
+pub fn apply(network: &Authority, operation: Request) -> Result<()> {
+    request(network, operation)
+}
+pub(crate) fn request<R: serde::de::DeserializeOwned>(
+    network: &Authority,
+    request: Request,
+) -> Result<R> {
     ensure!(
         network.resolve(network.issuer.id)?.credential == network.issuer,
         "network pin mismatch"
@@ -44,7 +53,7 @@ pub fn apply(network: &Authority, request: Request) -> Result<()> {
     socket.set_write_timeout(Some(Duration::from_secs(5)))?;
     transport::send(&mut socket, &serde_json::to_vec(&request)?)?;
     let bytes = transport::packet(&mut socket)?.context("operator decision unknown")?;
-    let result: Result<(), String> = serde_json::from_slice(&bytes)?;
+    let result: Result<R, String> = serde_json::from_slice(&bytes)?;
     result.map_err(anyhow::Error::msg)
 }
 

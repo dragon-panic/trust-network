@@ -20,6 +20,7 @@ use trust_network::{
     Address, Connect, Signed, Statement,
     agent::{Key, Reply},
     audit::Audit,
+    invitation::Claim,
     resolution::{KeyChange, Registration},
     resources::{Content, Record, schema::Schema},
 };
@@ -331,6 +332,10 @@ impl Session<'_> {
                     ))
                 },
             ),
+            Claim::SCHEMA => self.sign(key,body,Register,|b:&Claim|{
+                b.check(issuer,b.network)?;
+                Ok((Target{network:Some(b.network.id),..Default::default()},format!("Redeem offer {} for application {} on {} with network recovery key {}. Enrollment only.",b.offer,b.application.reference()?,b.network.id,Address::of(&b.network.key))))
+            }),
             Registration::SCHEMA => self.sign(key, body, Register, |b: &Registration| {
                 Ok((
                     Target {

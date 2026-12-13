@@ -1,5 +1,6 @@
 //! Serialize decisions at the trusted local console. Registration and
 //! assignment are independent of the owner's subsequent IDS requests.
+mod offers;
 use super::Pins;
 use anyhow::{Context, Result, ensure};
 use client::local_operator::Request;
@@ -52,11 +53,14 @@ pub fn handle(
     pins: &Pins,
     lab: &Network,
     admin: &Wallet,
-) -> Result<()> {
+) -> Result<serde_json::Value> {
     let bytes = transport::packet(stream)?.context("missing application")?;
     let dir = lab.directory()?;
     let request = serde_json::from_slice(&bytes)?;
     match request {
+        Request::Offer(_) | Request::Redeem(_) | Request::WithdrawOffer(_) => {
+            return offers::decide(console, pins, lab, admin, request);
+        }
         Request::Host {
             registration,
             endpoint,
@@ -210,5 +214,5 @@ pub fn handle(
             }
         }
     }
-    Ok(())
+    Ok(serde_json::Value::Null)
 }

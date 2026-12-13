@@ -6,7 +6,7 @@ Mira uses an invitation to attach a second installation to her personal network.
 
 ### Resume
 
-[ADR 0023](../docs/decisions/0023-connection-methods.md) and the [transport guide](../docs/architecture/transport.md) cover bootstrap, signed service routes and private assignments. Offline focused suites pass devices 2/9, networks 13/47, key recognition 4/18, collection resolution 3/15 and Kerux operators 4/13 (scenarios/steps). QR code, link and file round trips pass. Continue with enrollment redemption and item grants, then federation.
+[ADR 0023](../docs/decisions/0023-connection-methods.md) and the [transport guide](../docs/architecture/transport.md) cover bootstrap, signed service routes and private assignments. Offline focused suites pass devices 3/14, networks 13/47, key recognition 4/18, collection resolution 3/15 and Kerux operators 4/13 (scenarios/steps). QR code, link and file round trips pass. One-use competition, restart, withdrawal and expiry pass. Continue with item grants, then federation.
 
 ## A. Keep transport choices in attachments and service routes
 
@@ -19,8 +19,8 @@ Mira uses an invitation to attach a second installation to her personal network.
 ## B. Join any network with a minimal invitation
 
 - [x] Write an invitation ADR covering personal and independently operated networks. Reuse ordinary attachment, registration, [IRS recognition](../docs/decisions/0005-collection-resolution.md) and circuit admission. A new installation may use a fresh local reader identity with separately revocable grants. No special membership registry for devices. Keep one authoritative home directory and circuit service. Hosting services requires separate provisioning.
-- [ ] Define one versioned invitation as a link, QR code or file. Include only the network identifier, authority pin, bootstrap method with its endpoint and required verification details, and optional expiring enrollment reference. A QR code can carry an attachment but cannot make a local pipe accessible from a different machine. Keep persona labels, inventories, private keys, recovery material and bearer secrets out of invitations. Verify the origin or compare fingerprints through a trusted channel before accepting a new pin. Refuse conflicting attachments. A public link alone grants nothing.
-- [ ] Add `tn network invite` and `tn network join`. Example commands follow. Allow a scan or pasted link through the local interface. Inspect the network and proposed terms, confirm attachment and offer enrollment separately. For a restricted invitation bind approval to the requesting public credential and transaction. Serialize redemption and withdrawal, expire unused offers and return signed evidence on retry. A join can finish with an attachment alone.
+- [x] Define one versioned invitation as a link, QR code or file. Include only the network identifier, authority pin, bootstrap method with its endpoint and required verification details, and optional expiring enrollment reference. A QR code can carry an attachment but cannot make a local pipe accessible from a different machine. Keep persona labels, inventories, private keys, recovery material and bearer secrets out of invitations. Verify the origin or compare fingerprints through a trusted channel before accepting a new pin. Refuse conflicting attachments. A public link alone grants nothing.
+- [x] Add `tn network invite` and `tn network join`. Example commands follow. Allow a scan or pasted link through the local interface. Inspect the network and proposed terms, confirm attachment and offer enrollment separately. For a restricted invitation bind approval to the requesting public credential and transaction. Serialize redemption and withdrawal, expire unused offers and return signed evidence on retry. A join can finish with an attachment alone.
 
 ```sh
 # On the inviting network

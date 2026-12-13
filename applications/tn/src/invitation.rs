@@ -13,6 +13,11 @@ use trust_network::{Address, Authority, invitation::Invitation};
 
 #[derive(Args)]
 pub struct Invite {
+    /// Ask the operator for a single enrollment opportunity.
+    #[arg(long)]
+    once: bool,
+    #[arg(long,requires="once",value_parser=clap::value_parser!(u64).range(1..=86400))]
+    seconds: Option<u64>,
     network: String,
     #[arg(long)]
     out: Option<PathBuf>,
@@ -66,7 +71,25 @@ fn create(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 pub fn invite(home: &Home, args: Invite) -> Result<Value> {
     let net = home.authority(&args.network)?;
-    let invitation = Invitation::new(&net)?;
+    let mut invitation = Invitation::new(&net)?;
+    if args.once {
+        use trust_network::{
+            Id,
+            invitation::{Reference, offer},
+        };
+        let expires = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_secs()
+            + args.seconds.unwrap_or(600);
+        let receipt = offer(
+            &net,
+            Reference {
+                id: Id::new()?,
+                expires,
+            },
+        )?;
+        invitation.enrollment = Some(receipt.body.reference);
+    }
     let link = invitation.link()?;
     let mut result = preview(&invitation)?;
     result["link"] = json!(link);
@@ -90,7 +113,7 @@ fn prompt(text: &str) -> Result<String> {
 }
 fn preview(invitation: &Invitation) -> Result<Value> {
     Ok(
-        json!({"network":invitation.issuer.id.to_string(),"authority":Address::of(&invitation.issuer.key).to_string(),"bootstrap":invitation.bootstrap,"enrollment":invitation.enrollment,"fingerprint":invitation.fingerprint()?.to_string(),"enrolled":false}),
+        json!({"network":invitation.issuer.id.to_string(),"authority":Address::of(&invitation.issuer.key).to_string(),"bootstrap":invitation.bootstrap,"enrollment":invitation.enrollment,"offer":invitation.enrollment.as_ref().map(|v|v.id.to_string()),"fingerprint":invitation.fingerprint()?.to_string(),"enrolled":false}),
     )
 }
 

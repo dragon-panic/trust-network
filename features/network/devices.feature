@@ -12,3 +12,10 @@ Feature: Access to other networks uses independently verified attachments
     And she publishes one home invitation as a file, link and QR code
     Then the three invitations attach empty clients without enrollment
     And a conflicting pin or unavailable endpoint cannot displace an attachment
+
+  Scenario: The operator can approve one credential for an offer
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And two new participants race to redeem the same one-use enrollment offer
+    Then one gets the same signed decision after restart and neither receives service access
+    And an expired or withdrawn offer cannot enroll another participant

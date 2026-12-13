@@ -35,3 +35,5 @@ Use [reader pairing](../../docs/applications/private-collections.md#pair-a-reade
 Check the [connection method](../../docs/architecture/transport.md) and authority pin before using a network. Unsupported methods have no fallback.
 
 [Join another network](../../docs/applications/invitations.md) by file, link or QR code. Check the fingerprint before installing the pin.
+
+An [expiring enrollment offer](../../docs/applications/invitations.md#offer-one-enrollment) needs a separate choice of credential and operator confirmation.

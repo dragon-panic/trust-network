@@ -33,3 +33,26 @@ Enrollment is a separate [operator decision](tn.md#attach-and-register). On your
 ## Wire example
 
 The text file is UTF-8 JSON. In field order the compact serialization of [Invitation](../../crates/trust-client/src/invitation.rs) has `format` equal to `tn/invitation/1`, `issuer` containing `id` and `key` byte arrays, `bootstrap` containing `method` and `endpoint`, and optional `enrollment`. The fingerprint is the address of these canonical bytes. A link uses the prefix `tn:join:1:` followed by the lowercase hexadecimal bytes. A QR code encodes that same link. An issuer pin is checked independently of every route and assignment.
+
+## Offer one enrollment
+
+An operator can consider one signed application through an expiring reference. The offer contains no bearer secret. The operator has to confirm the applicant's GUID, credential fingerprint and transaction on the trusted local console. On the inviting installation run the following.
+
+```sh
+tn network invite home --once --seconds 600 --out home-once.json
+```
+
+Verify and join as above. On the recipient, use the printed offer ID for a separate request. The operator is the recovery signer for this registration and can approve a replacement signing credential. Choose a fresh reader for independent withdrawal.
+
+```sh
+tn persona create reader
+tn network enroll reader --network home --offer OFFER_ID
+tn persona use reader --network home
+tn whoami
+```
+
+Confirm the registration and the claim binding it to this offer in the agent. An offer is valid for 1–86,400 seconds, default 600, until the indicated Unix second. Unused offers can be withdrawn with `tn network withdraw home OFFER_ID` at the inviting installation. Expiry and withdrawal affect the offer alone. A public attachment remains usable.
+
+On approval the operator records a reservation for the signed claim, registers the exact application and signs the enrollment decision. It can finish an interrupted reservation after a restart. Retry the same request with the same key to obtain the same receipt. A different claim cannot take over a reservation. An enrolled identity still needs separate introduction, assignment visibility and service permissions. A direct operator-approved enrollment without an offer is an independent decision.
+
+The [public client](../../crates/trust-client/src/invitation.rs) verifies `tn/enrollment-offer/1` signed by the pinned network. The body contains `reference` with the public ID and expiry, and `status`. The approved claim is the digest of a signed `tn/enrollment-claim/1` binding that offer ID, the network credential and the ordinary signed registration. The client also checks current recognition.

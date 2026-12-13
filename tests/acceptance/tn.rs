@@ -88,6 +88,15 @@ pub(super) fn tn(root: &Path, args: &[&str]) -> Result<Value> {
     let result: Value = serde_json::from_slice(&out.stdout)?;
     if result.get("signature").is_some() {
         let canonical = match args[0] {
+            "network" if args[1] == "withdraw" => {
+                let signed = serde_json::from_value::<Signed<trust_network::invitation::Offer>>(
+                    result.clone(),
+                )?;
+                let net: trust_network::Authority =
+                    serde_json::from_slice(&fs::read(root.join("client/networks").join(args[2]))?)?;
+                signed.verify(net.issuer)?;
+                serde_json::to_string(&signed)?
+            }
             "network" => serde_json::to_string(&serde_json::from_value::<
                 Signed<trust_network::resolution::Registration>,
             >(result.clone())?)?,

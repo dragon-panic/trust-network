@@ -15,7 +15,7 @@ Use the installed launcher from a host terminal or as a separately approved test
 ~/.local/bin/tn-ipc-test workspace
 ```
 
-Use repository-relative paths. Combine several features or unattended experiments in one invocation to share a build. The workspace command runs `cargo test --workspace --locked --offline`. Each run starts with an empty build directory and discards it at exit. Test output goes to the terminal. There is no interactive input from the host. The agent checks create their own controlling terminal.
+Use repository-relative paths. Combine several features or unattended experiments in one invocation to share a build. The workspace command copies the mounted source trees into `/work/target/checkout` before running `cargo test --workspace --locked --offline`. This keeps late documentation tests on the same sources as the initial build while you keep editing. Each run starts with an empty build directory and discards it at exit. Test output goes to the terminal. There is no interactive input from the host. The agent checks create their own controlling terminal.
 
 ## Install a trusted copy
 

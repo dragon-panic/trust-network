@@ -2,6 +2,7 @@
 import argparse
 import os
 from pathlib import Path
+import shutil
 import subprocess
 
 from probe import verify
@@ -31,6 +32,19 @@ def main():
     if args.suite in ("architecture", "ipc"):
         run("tests/architecture/verify.sh")
     if args.suite == "workspace":
+        # rustdoc rereads source long after Cargo compiled the dependencies.
+        # Keep the run independent of edits in the checkout during acceptance tests.
+        snapshot = Path("target/checkout").absolute()
+        snapshot.mkdir()
+        for source in Path.cwd().iterdir():
+            if source.name == "target":
+                continue
+            if source.is_dir():
+                shutil.copytree(source, snapshot / source.name, symlinks=True,
+                                ignore=shutil.ignore_patterns("target", "__pycache__"))
+            else:
+                shutil.copyfile(source, snapshot / source.name)
+        os.chdir(snapshot)
         run("cargo", "test", "--workspace", "--locked", "--offline")
     if args.suite in ("ipc", "spec"):
         for feature in args.paths or ["features/applications/tn.feature",

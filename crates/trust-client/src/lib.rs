@@ -2,6 +2,7 @@
 pub mod federation;
 pub mod invitation;
 pub mod local_operator;
+pub mod recovery;
 mod resources;
 pub mod routing;
 use anyhow::{Context, Result, ensure};

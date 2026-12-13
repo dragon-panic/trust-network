@@ -272,3 +272,5 @@ Each stateful Rust service keeps its own journal of committed events. In the lab
 | How do households earn credits for storing and delivering files? | [Paid storage walkthrough](docs/architecture/cas-swarm-walkthrough.md) |
 | What does a month of viewing cost under different offers? | [Screening and pricing experiments](docs/experiments/kerux-experiments.md) |
 | Which results can I reproduce? | [Experiment guide](experiments) and [milestones](MILESTONES.md) |
+
+[Operate a recovery service](docs/services/recovery.md) for a friend or [verify the independent implementations](features/services/recovery.feature) with opaque test data.

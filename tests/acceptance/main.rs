@@ -25,6 +25,7 @@ mod passwords;
 mod personal_network;
 mod personas;
 mod private_collections;
+mod recovery;
 mod resource_access;
 mod resource_actions;
 mod resource_contracts;
@@ -70,6 +71,7 @@ struct World {
     actions: resource_actions::Case,
     screening: screening::Case,
     interop: interop::Case,
+    recovery: Option<Box<recovery::Case>>,
     keys: key_recognition::Case,
     net: network::Case,
     archive: archive::Case,
@@ -135,6 +137,8 @@ fn main() {
         "tn-agent",
         "--bin",
         "tn-node",
+        "--bin",
+        "tn-recovery",
     ]);
     if !cfg!(debug_assertions) {
         build.arg("--release");

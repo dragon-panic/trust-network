@@ -19,3 +19,5 @@ For a [personal network](../../docs/applications/tn-node.md), `local_operator::e
 `Authority::bootstrap` combines an independently verified issuer with a [connection method](../../docs/architecture/transport.md). The same adapter opens a signed service route and an IDS locator. Unsupported methods fail before dialing.
 
 The [invitation client](src/invitation.rs) parses text and links without dialing. Compare fingerprints separately before verification.
+
+Use [recovery](../../docs/protocols/recovery.md) with a pinned signed endpoint. Keep the exact signed command for retries.

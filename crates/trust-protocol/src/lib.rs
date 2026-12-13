@@ -2,6 +2,7 @@
 pub mod authorization;
 pub mod federation;
 pub mod profiles;
+pub mod recovery;
 pub mod resolution;
 pub mod resources;
 use anyhow::{Result, ensure};

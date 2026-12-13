@@ -93,6 +93,20 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
     use crypto::Statement;
     vec![
         profile(
+            "recovery/1",
+            vec![
+                query("DescribeRecovery", Service),
+                command("EnrollRecovery", Service),
+                command("StoreSnapshot", id("RecoveryAgreement")),
+                query("GetStatus", id("RecoveryAgreement")),
+                command("BeginRecovery", id("RecoveryAgreement")),
+                command("SubmitEvidence", id("RecoveryAgreement")),
+                query("RetrieveSnapshot", id("RecoveryAgreement")),
+                command("RevokeRecovery", id("RecoveryAgreement")),
+                command("TerminateAgreement", id("RecoveryAgreement")),
+            ],
+        ),
+        profile(
             "directory/1",
             vec![
                 command("Register", id("Identity")),

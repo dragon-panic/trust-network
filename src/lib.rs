@@ -111,6 +111,7 @@
 #[cfg(target_os = "linux")]
 pub mod agent;
 pub use anyhow::{Error, Result};
+pub use client::recovery;
 pub use client::{
     Attachment, Authority, ConnectionMethod, Record, ResourceClient, federation, invitation,
     local_operator, resource_channel, routing,

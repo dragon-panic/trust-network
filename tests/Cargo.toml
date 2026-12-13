@@ -69,3 +69,7 @@ path = "integration/identity_resources.rs"
 [[test]]
 name = "private_envelope"
 path = "integration/private_envelope.rs"
+
+[[test]]
+name = "recovery_vectors"
+path = "integration/recovery_vectors.rs"

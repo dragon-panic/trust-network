@@ -1654,6 +1654,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "trust-recovery"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "serde",
+ "serde_json",
+ "trust-client",
+ "trust-crypto",
+ "trust-protocol",
+ "trust-store",
+ "trust-transport",
+]
+
+[[package]]
 name = "trust-relay"
 version = "0.1.0"
 dependencies = [

@@ -1,6 +1,7 @@
 """Publish selected preferences, disconnect and reconcile a disposable encrypted edit."""
 from pathlib import Path
 import secrets
+import subprocess
 import sys
 import tempfile
 
@@ -46,6 +47,27 @@ def trial(root, bins):
             assert marker.encode() not in raw
             assert ",".join(map(str, marker.encode())).encode() not in raw
     print("Verified selected preferences, private storage, offline read and committed revision 2.")
+    phone_dir = root / "phone"
+    phone_dir.mkdir(mode=0o700)
+    phone = Installation(phone_dir, bins)
+    subprocess.run(["tn-agent", "init", "--console-stdin"], env=phone.env,
+                   input=phone.password * 2, check=True)
+    phone.tn("network", "attach", "home", app.home / "operator/network/attachment.json")
+    with app.operator(), phone.agent(6):
+        assert phone.tn("persona", "list") == []
+        request = phone.tn("persona", "receive", phone.home / "request")
+        selection = b"personal\ninitial\nhome\nservices\norchard/1\nyes\nyes\n"
+        with app.console(["tn-agent", "serve"], app.password + selection, ["agent", "lock"]):
+            parcel = app.tn("persona", "send", phone.home / "request", phone.home / "package",
+                            "--fingerprint", request["fingerprint"])
+        phone.tn("persona", "accept", phone.home / "package", "--fingerprint", parcel["fingerprint"])
+        assert phone.tn("persona", "list") == ["personal"]
+        phone.tn("persona", "use", "personal", "--network", "home")
+        review = phone.tn("persona", "review")
+        phone.tn("persona", "review", "--apply", review["review"])
+        assert phone.tn("context", "show")["preferences"]["service_defaults"]["ids/1"] == "desk"
+        assert phone.tn(*get)["value"] == "next harvest"
+    print("Verified one selected persona, service preference and collection key on another installation.")
 
 
 if __name__ == "__main__":

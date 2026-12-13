@@ -1,7 +1,7 @@
 //! A transfer can be carried as an opaque file. Compare fingerprints
 //! separately on the two agents' trusted consoles.
 use super::{Agent, Reply, Request, private::Domain};
-use crate::{Address, Id, Result, Signed, authorization::Grant};
+use crate::{Address, Credential, Id, Result, Signed, authorization::Grant};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -27,6 +27,17 @@ pub fn fingerprint(value: &impl Serialize) -> Result<Address> {
 
 #[derive(Serialize, Deserialize)]
 pub enum Operation {
+    Select {
+        recipient: Recipient,
+        expected: Address,
+        choices: Vec<Persona>,
+    },
+    Install {
+        package: Package,
+        expected: Address,
+        pins: Vec<Credential>,
+        existing: Vec<(String, Id)>,
+    },
     Receive {
         seconds: u64,
     },
@@ -57,6 +68,7 @@ pub struct Shared {
 
 #[derive(Serialize, Deserialize)]
 pub enum Outcome {
+    Installed(Vec<Persona>),
     Request(Recipient),
     Cancelled,
     Sent(Package),
@@ -69,4 +81,30 @@ impl Agent {
         };
         Ok(*out)
     }
+}
+
+/// Display metadata for a selection. The receiving manager gets only the
+/// approved subset and no reusable secret.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct AccessKey {
+    pub name: String,
+    pub domain: Domain,
+    pub version: u32,
+}
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Context {
+    pub name: String,
+    pub issuer: crate::Credential,
+    pub preferences: serde_json::Value,
+    pub access: Vec<AccessKey>,
+}
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Persona {
+    pub name: String,
+    pub subject: Id,
+    pub keys: Vec<super::Key>,
+    pub contexts: Vec<Context>,
 }

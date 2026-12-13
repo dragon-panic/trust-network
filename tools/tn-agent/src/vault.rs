@@ -246,6 +246,18 @@ impl Vault {
             .filter(|w| w.credential() == key.credential)
     }
 
+    /// Installing a copy must never expand a program's prior approval.
+    pub fn install_copy(&mut self, key: &Key, wallet: Wallet) -> Result<()> {
+        self.insert(key, wallet)?;
+        for binding in self.bindings.values_mut() {
+            binding.subjects.retain(|s| *s != key.credential.id);
+            if binding.active == Some(key.credential.id) {
+                binding.active = None;
+            }
+        }
+        Ok(())
+    }
+
     pub fn insert(&mut self, key: &Key, wallet: Wallet) -> Result<()> {
         let wallets = self.ring.entry(key.identity.clone()).or_default();
         ensure!(!wallets.contains_key(&key.name), "duplicate key");

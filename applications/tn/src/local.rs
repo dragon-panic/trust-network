@@ -131,6 +131,7 @@ impl Home {
             .keys()?
             .into_iter()
             .map(|k| k.identity)
+            .chain(names(&self.path("received"))?)
             .collect())
     }
     pub fn signer(&self, name: &str, key: &str) -> Result<AgentSigner> {
@@ -152,15 +153,20 @@ impl Home {
         load(&self.network(net)?)
     }
     pub fn subject(&self, name: &str) -> Result<Id> {
-        label(name)?;
-        Ok(self
+        let path = self.path("received").join(label(name)?);
+        let local = self
             .agent()
             .keys()?
             .into_iter()
             .find(|k| k.identity == name)
-            .context("unknown persona")?
-            .credential
-            .id)
+            .map(|k| k.credential.id);
+        if path.try_exists()? {
+            let subject = load(&path)?;
+            ensure!(local.is_none_or(|id| id == subject), "conflicting persona");
+            Ok(subject)
+        } else {
+            local.context("unknown persona")
+        }
     }
     pub fn pin(&self, value: &str) -> Result<Pin> {
         let (name, net) = value.split_once('@').context("expected IDENTITY@NETWORK")?;

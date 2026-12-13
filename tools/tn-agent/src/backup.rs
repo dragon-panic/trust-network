@@ -110,7 +110,7 @@ impl Session<'_> {
                 if install {
                     compatible(&self.keys(), &key)?;
                     self.console.approve(&format!("Install only {}/{} under local protection. Every network recognizing {} with credential {expected} accepts signatures from this copy. Check recognition before use.",key.identity,key.name,key.credential.id),self.until)?;
-                    self.vault.insert(&key, wallet)?;
+                    self.vault.install_copy(&key, wallet)?;
                 }
                 Outcome::Verified(key)
             }

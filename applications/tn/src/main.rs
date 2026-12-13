@@ -10,6 +10,7 @@ mod node;
 mod preferences;
 mod private;
 mod records;
+mod transfer;
 use catalog::Session;
 use display::print_result;
 use records::{Get, Search, Watch};
@@ -248,6 +249,26 @@ enum App {
 
 #[derive(Subcommand)]
 enum Identity {
+    /// Choose a subset at the trusted source console.
+    Send {
+        request: PathBuf,
+        file: PathBuf,
+        #[arg(long)]
+        fingerprint: Address,
+    },
+    /// Install explicitly selected material after checking the sender's package digest.
+    Accept {
+        file: PathBuf,
+        #[arg(long)]
+        fingerprint: Address,
+    },
+    /// Preview received preferences for the selected context. Apply only after review.
+    Review {
+        #[arg(long)]
+        package: Option<Address>,
+        #[arg(long)]
+        apply: Option<Address>,
+    },
     /// Create a one-time transfer request and display its fingerprint.
     Receive {
         file: PathBuf,
@@ -446,6 +467,13 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             Ok(json!(agent.manage(&app, change)?))
         }
         Command::Persona(action) | Command::Identity(action) => match action {
+            Identity::Send {
+                request,
+                file,
+                fingerprint,
+            } => transfer::send(home, request, file, fingerprint),
+            Identity::Accept { file, fingerprint } => transfer::accept(home, file, fingerprint),
+            Identity::Review { package, apply } => transfer::review(home, ctx, package, apply),
             Identity::Receive { file, seconds } => private::receive(home, file, seconds),
             Identity::Cancel { transaction } => {
                 home.agent()
@@ -454,6 +482,13 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             }
             Identity::Use { name, network } => Ok(json!(home.select(&name, network.as_deref())?)),
             Identity::Create { name } => {
+                ensure!(
+                    !home
+                        .path("received")
+                        .join(local::label(&name)?)
+                        .try_exists()?,
+                    "received persona already exists"
+                );
                 Ok(json!(home.agent().create(&name, "initial")?.credential()))
             }
             Identity::Import { name, file, key } => {

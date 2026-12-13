@@ -9,3 +9,5 @@ Run `tests/architecture/verify.sh` to exercise independent executable checks, sw
 A manager with the `private` operation can [protect a collection](../../docs/applications/private-collections.md). Each release of a private value requires a separate console decision. Application bindings alone provide no data keys.
 
 [Back up a named software key](../../docs/applications/signing-agent.md#back-up-one-software-signing-key) with manager and terminal approval. Check a disposable copy and its credential before relying on it.
+
+The [source chooser](src/transfer/selection.rs) starts empty. The receiving agent installs the verified subset and consumes the request in one snapshot. [Review both consoles](../../docs/applications/tn.md#bring-a-selected-persona-to-another-installation) before releasing or accepting a parcel.

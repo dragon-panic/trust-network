@@ -4,6 +4,7 @@ use crate::{
     private::{Keys, Secret},
     sign::Session,
 };
+mod selection;
 use anyhow::{Context, Result, ensure};
 use crypto::{Address, EphemeralKey, Id};
 use serde::{Deserialize, Serialize};
@@ -17,12 +18,15 @@ const FORMAT: &str = "tn/recipient/1";
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Ledger {
+    #[serde(default)]
+    installed: std::collections::BTreeMap<String, Vec<trust_network::agent::transfer::Persona>>,
     pending: Vec<(Recipient, Secret)>,
     accepted: Vec<(Address, Shared)>,
 }
 
 #[derive(Serialize, Deserialize)]
 enum Payload {
+    Selection(selection::Bundle),
     Reader { info: Shared, key: Secret },
 }
 fn now() -> Result<u64> {
@@ -77,6 +81,17 @@ impl Session<'_> {
             "transfer denied"
         );
         let result = match op {
+            Operation::Select {
+                recipient,
+                expected,
+                choices,
+            } => self.select_personas(recipient, expected, choices)?,
+            Operation::Install {
+                package,
+                expected,
+                pins,
+                existing,
+            } => self.import_personas(package, expected, pins, existing)?,
             Operation::Receive { seconds } => {
                 ensure!((1..=900).contains(&seconds), "invalid lifetime");
                 let seed = Secret(crypto::random()?);
@@ -183,7 +198,10 @@ impl Session<'_> {
                     );
                     Outcome::Shared(prior.clone())
                 } else {
-                    let Payload::Reader { info, key } = open(&self.vault.transfers, &package)?;
+                    let Payload::Reader { info, key } = open(&self.vault.transfers, &package)?
+                    else {
+                        anyhow::bail!("expected reader package")
+                    };
                     let domain = info.domain;
                     ensure!(
                         info.reader == reader.id

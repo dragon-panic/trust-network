@@ -245,6 +245,24 @@ fn serve(
             vault
                 .save()
                 .context("vault update failed, restart and check keys and bindings")?;
+            match &result {
+                Ok(Reply::Transfer(out)) => {
+                    if let trust_network::agent::transfer::Outcome::Installed(people) = out.as_ref()
+                    {
+                        clients.retain(|(_, a)| {
+                            !people
+                                .iter()
+                                .any(|p| p.subject == a.subject && !p.keys.is_empty())
+                        });
+                    }
+                }
+                Ok(Reply::Backup(out)) => {
+                    if let trust_network::agent::backup::Outcome::Verified(key) = out.as_ref() {
+                        clients.retain(|(_, a)| a.subject != key.credential.id);
+                    }
+                }
+                _ => {}
+            }
             expires = Instant::now() + idle;
         }
         if let (Ok(Reply::Selected(subject)), Some(app)) = (&result, peer) {

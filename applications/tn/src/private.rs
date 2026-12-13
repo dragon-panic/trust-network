@@ -962,3 +962,49 @@ pub fn check_reader(s: &Session, name: &str, reference: Address, subject: Id) ->
         .open_collection_at(&s.signer, c, Some(details.provider))?;
     Ok(details.reader)
 }
+
+pub fn choices(dir: &Path, pin: &Pin) -> Result<Vec<transfer::AccessKey>> {
+    let directory = dir.join("private");
+    let mut result = vec![];
+    for name in names(&directory)? {
+        let state: State = load(&directory.join(&name))?;
+        state.verify(pin)?;
+        if state.domain.collection.subject == pin.subject && state.version > 0 {
+            result.push(transfer::AccessKey {
+                name,
+                domain: state.domain,
+                version: state.version,
+            });
+        }
+    }
+    Ok(result)
+}
+
+pub fn received(home: &Home, pin: &Pin, key: &transfer::AccessKey) -> Result<()> {
+    ensure!(
+        key.domain.collection.subject == pin.subject && key.domain.issuer == pin.issuer,
+        "wrong context"
+    );
+    let s = Session::open(home, Some(pin))?;
+    let path = s.dir.join("private").join(label(&key.name)?);
+    let mut state = if path.try_exists()? {
+        let mut state: State = load(&path)?;
+        ensure!(state.domain == key.domain, "conflicting local alias");
+        state.version = state.version.max(key.version);
+        state
+    } else {
+        State {
+            domain: key.domain,
+            writer: s.signer.credential(),
+            version: key.version,
+            cache: false,
+            host: None,
+            cursor: None,
+            records: vec![],
+            pending: vec![],
+            seen: Default::default(),
+        }
+    };
+    state.refresh(&s)?;
+    save(&path, &state, true)
+}

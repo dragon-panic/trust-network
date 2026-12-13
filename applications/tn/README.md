@@ -25,3 +25,5 @@ Use [private collections](../../docs/applications/private-collections.md) for en
 Use [reader pairing](../../docs/applications/private-collections.md#pair-a-reader-for-one-collection-key) to share one explicit key version after comparing both fingerprints. It copies no signing keys.
 
 [Back up and verify selected software keys](../../docs/applications/signing-agent.md#back-up-one-software-signing-key) with a separate passphrase. File and IDS copies require independent protection.
+
+[Bring selected personas to another installation](../../docs/applications/tn.md#bring-a-selected-persona-to-another-installation) with one-time recipient requests, independent terminal fingerprints and explicit preference review.

@@ -263,3 +263,52 @@ The result is a signed `cas/audit-sample/1` statement. Check each observation. A
 ## Private records
 
 [Keep selected preferences and notes private](private-collections.md) with `tn private`. Each encrypted collection uses its current assignment and a separate agent key. A generic IDS read returns ciphertext.
+
+## Bring a selected persona to another installation
+
+Mira keeps `personal` and `nightingale` on her laptop. She wants only `personal` on a phone. In this local exercise the phone is another private participant directory and a second agent on the same Linux host. Keep the original node running. Use short absolute paths. Share only the public attachment at `$TN_HOME/operator/network/attachment.json` as `home.json` and check it independently.
+
+In a separate terminal set a fresh `TN_HOME` and run the following.
+
+```sh
+export TN_HOME="$HOME/.tn-phone"
+tn-agent init
+tn-agent serve
+```
+
+Use that new home in another terminal. Attachment discloses no source inventory and imports no personas. The receiving agent generates a one-time recipient. Compare the request fingerprint between the trusted terminals.
+
+```sh
+export TN_HOME="$HOME/.tn-phone"
+tn network attach home home.json
+tn persona list
+tn persona receive "$TN_HOME/request"
+```
+
+In the **source** context, use the recipient's request file and verified fingerprint. Save the response to a new file in a private directory.
+
+```sh
+tn persona send REQUEST "$TN_HOME/parcel" --fingerprint REQUEST_DIGEST
+```
+
+The source agent presents a private chooser. Type comma-separated names, or press Enter to leave that choice empty. Check each prompt.
+
+1. Select `personal`. For a second exercise select `personal,nightingale` and review each separately.
+2. Choose each software key by name. For the [first note](../../README.md#start-a-personal-network) use `initial` if that is still the recognized key. A copied key can sign wherever it is recognized, including networks omitted from this exchange. Every attached network is listed for review. Rotate at every affected network to retire a lost copy. Use [reader pairing](private-collections.md#pair-a-reader-for-one-collection-key) for individual revocation.
+3. Choose contexts, such as `home`. Each destination needs its own matching network pin. For each context choose categories such as `services,apps`, then any specific collection keys, such as `orchard/1`. An empty answer copies none. Current collection versions are offered individually. A version opens **all** its records, including historical ones. Split or withhold a collection if that would include excluded information.
+4. Read the exact choices before approving. References to excluded local subjects in collection defaults, groups and bookmarks are omitted. Inspect free text and aliases for other associations. Approve release only to the matching recipient.
+
+Give the phone the encrypted parcel and compare its fingerprint on both agent terminals. Use the **phone** home for these commands.
+
+```sh
+tn persona accept PARCEL --fingerprint PACKAGE_DIGEST
+tn persona list
+tn persona use personal --network home
+tn whoami
+tn persona review
+tn persona review --apply REVIEW_DIGEST
+```
+
+The agent checks package integrity, credentials, pinned issuers, recipient, expiry and local conflicts. It shows the selection before import. The agent saves keys and transaction consumption together. The participant installs local context data afterward. Retry the same file and digest after an interruption. Choose `--package PACKAGE_DIGEST` for review when several proposals exist. A missing or unavailable service can prevent restoring a pinned preference. No application is installed or approved. Imported signing keys require fresh application bindings for their subject. The destination can keep an inactive persona without a signer. `tn whoami` and signed operations require a locally held key recognized by the selected network.
+
+To add another key later, repeat the request and choose only the new material. Unrelated local identities remain intact. A duplicate name with a different subject, an existing key version or conflicting key label stops installation. The source never exports an external signer, operator key, remembered application approval or future rotation. Network admission, enrollment and service permissions remain separate. For expiry, cancellation and the local trust boundary see [recipient checks](signing-agent.md#recipient-checks).

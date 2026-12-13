@@ -16,7 +16,7 @@ pub(super) struct Case {
     source: String,
     backup: String,
     fingerprint: String,
-    item: String,
+    pub(super) item: String,
     collection: String,
 }
 const INNER: &str = "orchard/private-link/1";

@@ -27,6 +27,7 @@ mod resource_actions;
 mod resource_contracts;
 mod resource_operators;
 mod screening;
+mod selective_transfer;
 mod tn;
 
 struct Sandbox(PathBuf);
@@ -53,6 +54,7 @@ struct World {
     agent: Option<tn::Agent>,
     personal: personal_network::Case,
     private: private_collections::Case,
+    transfers: selective_transfer::Case,
     temp: Sandbox,
     authorization: authorization::Case,
     contracts: resource_contracts::Case,

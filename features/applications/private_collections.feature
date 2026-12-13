@@ -59,3 +59,20 @@ Feature: A private collection uses ordinary signed records
     Then a wrong password or damaged key package never installs a key
     And an independent reader reopens just the selected signing key with separate approval
     And withdrawal leaves both signing copies recognized until the shared key rotates
+
+  Scenario: A phone receives one persona and a laptop receives two
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she stores an encrypted orchard entry in a local private collection
+    And three personas have several software keys while two empty installations attach
+    And the source selects a different subset for each one-time recipient
+    Then the phone has only personal and the approved preferences and collection key
+    And a laptop context without its signer remains inactive and the excluded persona stays private
+    And a later source rotation never expands either recipient inventory
+
+  Scenario: Cancelled requests and interrupted imports release no extra authority
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And three personas have several software keys while two empty installations attach
+    Then an empty choice, an expired request and a cancelled recipient cannot install any keys
+    And an interrupted local installation resumes without replacing an unrelated persona

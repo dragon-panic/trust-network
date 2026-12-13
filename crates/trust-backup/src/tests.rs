@@ -19,20 +19,40 @@ fn kit_and_envelope_match_an_independent_implementation() -> Result<()> {
     );
     let recipient = kit.recipient()?;
     assert_eq!(serde_json::to_value(recipient.public)?, v["public"]);
-    let mut wire: Vec<u8> = serde_json::from_value(v["sealed"].clone())?;
+    let wire: Vec<u8> = serde_json::from_value(v["sealed"].clone())?;
     let aad = binding(p.route.body.service, p.agreement, 1, None)?;
-    assert_eq!(&*open(&recipient, &aad, &wire)?, b"synthetic");
+    let bundle: Bundle = serde_json::from_slice(&open(&recipient, &aad, &wire)?)?;
+    bundle.verify(&card.body.minimum)?;
+    let cutoff: operator::Operator = serde_json::from_slice(&bundle.parts[0].1)?;
+    cutoff.verify(Some(&operator::Files::new()))?;
+    let different = binding(card.body.signer, p.agreement, 1, None)?;
+    assert!(open(&recipient, &different, &wire).is_err());
+    let different = binding(
+        p.route.body.service,
+        p.agreement,
+        2,
+        Some(Address::of(&wire)),
+    )?;
+    assert!(open(&recipient, &different, &wire).is_err());
+    assert_ne!(
+        kit.authority(card.body.signer, p.agreement)?.credential(),
+        proof.credential()
+    );
     assert!(open(&recipient, b"wrong", &wire).is_err());
-    wire[90] ^= 1;
+    let wire: Vec<u8> = serde_json::from_value(v["damaged_copy"].clone())?;
     assert!(open(&recipient, &aad, &wire).is_err());
-    let mut bad = card.clone();
-    bad.body.providers[0]
-        .route
-        .body
-        .connection
-        .endpoint
-        .push('x');
+    let bad: Card = serde_json::from_value(v["damaged_card"].clone())?;
     assert!(bad.unlock(&entropy).is_err());
+    let missing: Card = serde_json::from_value(v["unavailable"].clone())?;
+    missing.unlock(&entropy)?;
+    let connection = &missing.body.providers[0].route.body.connection;
+    assert!(
+        connection
+            .local_path()
+            .unwrap_err()
+            .to_string()
+            .contains("unavailable/1")
+    );
     assert!(card.unlock(&[12; 24]).is_err());
     Ok(())
 }

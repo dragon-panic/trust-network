@@ -15,6 +15,8 @@ Use [HKDF](https://www.rfc-editor.org/rfc/rfc5869.html) with SHA-256. Extract wi
 | identity | provider service credential, agreement GUID | First 16 bytes as possession credential GUID |
 | possession | provider service credential, agreement GUID | Ed25519 seed for that credential |
 
+The [schedule check](../../interop/check_schedule.py) uses OpenSSL 3 HKDF on the fixed public test input. It reconstructs the card tag, recipient and provider credential independently of the Python generator's HMAC expansion and the Rust implementation. It checks both provider and agreement changes. Reusing a provider credential across agreements would let that provider correlate proofs. Including the complete credential in both derivations binds a provider key change as well as an ID change. The card and recipient belong to the kit as a whole. Issuing another card under the same kit leaves previously encrypted copies readable. Replacing the kit requires new entropy. These checks cover the derivation and encoding only. Keep tests synthetic pending independent security review.
+
 The card has body then tag. Body order is format, salt, signer, minimum, providers. Minimum is a signed `tn/checkpoint/1` with generation and manifest (signed manifest reference). Each of one to eight providers carries route (signed endpoint), agreement and accepted terms. Verify the MAC before using any address. Verify the checkpoint against signer and each route against its network pin. The card permits offline checking of guesses. Keep it away from the words.
 
 ## Copies
@@ -25,7 +27,7 @@ An encrypted bundle contains manifest then parts. The backup signer signs `tn/ma
 
 ## Local owner components
 
-The participant tool requires exactly four parts. Each contains compact JSON. The [operator](../../crates/trust-backup/src/operator.rs) includes the directory files and the identical `tn/operator-cutoff/1` statement signed by both roles. The fields are network and IDS credentials, retired flag, SHA-256 references of the directory and IDS file maps, per-stream cutoffs and collection definitions. The ordered file maps preserve original event strings. Only owner processes interpret them. The inventory contains public signing references, sealed software and collection key packages and selections. The participant part carries pins, context choices, preferences when approved, rotation intents and delivery records. Archive is null or the SHA-256 address of the separate encrypted history file.
+The independent format example uses a one-part bundle with two signed cutoffs and empty file maps. The participant tool requires exactly four parts. Each contains compact JSON. The [operator](../../crates/trust-backup/src/operator.rs) includes the directory files and the identical `tn/operator-cutoff/1` statement signed by both roles. The fields are network and IDS credentials, retired flag, SHA-256 references of the directory and IDS file maps, per-stream cutoffs and collection definitions. The ordered file maps preserve original event strings. Only owner processes interpret them. The inventory contains public signing references, sealed software and collection key packages and selections. The participant part carries pins, context choices, preferences when approved, rotation intents and delivery records. Archive is null or the SHA-256 address of the separate encrypted history file.
 
 Use the envelope above with fresh keys for each local package. Associated data is a compact JSON array with the following elements in order.
 

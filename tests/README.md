@@ -74,7 +74,9 @@ Run `~/.local/bin/tn-ipc-test experiment experiments/network/personal.py` to ver
 
 Run `~/.local/bin/tn-ipc-test spec features/network/federation.feature` for the [one-way exchange](acceptance/federation.rs). The three cases cover the disclosed fields, third-party refusal, independent circuit and item grants, rotation, retry, disputes, expiry and withdrawal. The [personal journey](../experiments/network/personal.py) uses the installed CLI from separate homes.
 
-[Recovery conformance](acceptance/recovery.rs) has seven scenarios and 26 steps. Compare `python3 interop/recovery_vectors.py | cmp - interop/recovery_vectors.json` and run `cargo test --locked --offline --test recovery_vectors`. See the [wire contract](../docs/protocols/recovery.md).
+[Recovery conformance](acceptance/recovery.rs) has seven scenarios and 26 steps. Compare `python3 interop/recovery_vectors.py | cmp - interop/recovery_vectors.json` and run `cargo test --locked --offline --test recovery_vectors`. The 12 signed request/reply pairs include a refusal and a pending review. See the [wire contract](../docs/protocols/recovery.md).
+
+Run `python3 interop/check_schedule.py` with OpenSSL 3 to compare four HKDF outputs against the public example. The Rust backup tests open a signed manifest with two operator signatures, reject the corrupted card and ciphertext, and report an unavailable adapter before connecting.
 
 Run the complete loss drill under the [offline launcher](sandbox/README.md).
 

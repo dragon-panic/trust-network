@@ -1,5 +1,6 @@
 """Generate a synthetic, deterministic card, possession key and encrypted fixture."""
 import ctypes as c
+from copy import deepcopy
 from hashlib import blake2b, sha256
 import hmac
 from pathlib import Path
@@ -42,7 +43,15 @@ def main():
         return hmac.digest(prk, compact(["tn/kit/1", label, *context])+b"\x01", "sha256")
 
     signer, network, provider = [dict(id=[i]*16, seed=[50+i]*32) for i in (1, 2, 3)]
-    checkpoint = sign(signer, "tn/checkpoint/1", dict(generation=1, manifest=digest(b"manifest")))
+    storage = dict(id=[4]*16, seed=[54]*32)
+    cutoff = dict(network=identity(network), ids=identity(storage), retired=True,
+                  directory=digest(b"{}"), histories=digest(b"{}"), streams={}, definitions={})
+    operator = compact(dict(network=sign(network, "tn/operator-cutoff/1", cutoff),
+                            ids=sign(storage, "tn/operator-cutoff/1", cutoff), directory={}))
+    manifest = sign(signer, "tn/manifest/1", dict(generation=1, ancestors=[],
+                    components=[["operator", len(operator), digest(operator)]]))
+    bundle = compact(dict(manifest=manifest, parts=[["operator", list(operator)]]))
+    checkpoint = sign(signer, "tn/checkpoint/1", dict(generation=1, manifest=digest(compact(manifest))))
     service = identity(provider)
     route = sign(network, "recovery/endpoint/1", dict(service=service,
                  connection=dict(method="local-fifo/1", endpoint="/example/provider")))
@@ -51,13 +60,25 @@ def main():
     agreement = [8]*16
     body = dict(format="tn/kit/1", salt=list(salt), signer=identity(signer), minimum=checkpoint,
                 providers=[dict(route=route, agreement=agreement, terms=terms)])
-    card = dict(body=body, tag=list(hmac.digest(expand("card"), compact(body), "sha256")))
+    def authenticate(value):
+        return dict(body=value, tag=list(hmac.digest(expand("card"), compact(value), "sha256")))
+
+    card = authenticate(body)
+    damaged = deepcopy(card)
+    damaged["body"]["providers"][0]["agreement"][0] ^= 1
+    unavailable = deepcopy(body)
+    unavailable["providers"][0]["route"] = sign(network, "recovery/endpoint/1",
+        dict(service=service, connection=dict(method="unavailable/1", endpoint="/example/provider")))
     public, _ = pair(expand("recipient"))
     wallet = dict(id=list(expand("identity", service, agreement)[:16]),
                   seed=list(expand("possession", service, agreement)))
     ad = compact(["tn/copy/1", service, agreement, 1, None])
+    sealed = encrypt(public, ad, bundle)
+    corrupted = sealed.copy()
+    corrupted[-1] ^= 1
     print(compact(dict(words=phrase, public=list(public), credential=identity(wallet),
-                       card=card, sealed=encrypt(public, ad, b"synthetic"))).decode())
+                       card=card, sealed=sealed, damaged_card=damaged, damaged_copy=corrupted,
+                       unavailable=authenticate(unavailable))).decode())
 
 
 if __name__ == "__main__":

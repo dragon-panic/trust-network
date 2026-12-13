@@ -47,6 +47,16 @@ def transcript():
     exchange(admin, {"RevokeRecovery": authority}, {"Revoked": authority})
     exchange(recipient, {"RetrieveSnapshot": dict(attempt=attempt)}, "Refused")
     exchange(admin, "TerminateAgreement", {"Terminated": dict(retain_through=1831536000)})
+    # Optional review method, in a distinct agreement.
+    agreement = [22]*16
+    attempt = [23]*16
+    pending = dict(attempt=attempt, through=deadline)
+    reviewed = sign(service, "recovery/challenge/1",
+                    dict(agreement=agreement, attempt=attempt, authority=identity(reader),
+                         method="possession-and-review/1", **begin, through=deadline))
+    exchange(reader, {"BeginRecovery": begin}, {"ChallengeIssued": reviewed})
+    exchange(reader, {"SubmitEvidence": dict(challenge=digest(compact(reviewed)))},
+             {"Pending": pending})
     return rows
 
 

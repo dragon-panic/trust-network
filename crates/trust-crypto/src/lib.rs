@@ -1,5 +1,6 @@
 //! Wallets sign typed statements and verify them against independently selected credentials.
 //! The encryption helpers seal data and deliver session keys.
+pub mod aead;
 use anyhow::{Context, Result, ensure};
 use ed25519_dalek::{Signature, Signer as _, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
@@ -247,4 +248,9 @@ pub fn deliver_key(public: &[u8; 32], key: &[u8; 32]) -> Result<Vec<u8>> {
         "session key delivery failed"
     );
     Ok(sealed)
+}
+
+/// Erase temporary plaintext after use.
+pub fn wipe(bytes: &mut [u8]) {
+    zeroize::Zeroize::zeroize(bytes);
 }

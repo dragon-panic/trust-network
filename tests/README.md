@@ -35,6 +35,8 @@ The [authorization scenario](../features/services/authorization.feature) disting
 Run these commands from the repository root with Python 3 and libsodium installed.
 
 ```sh
+python3 interop/private_envelope.py | cmp - interop/private_envelope.json
+cargo test --locked --offline --test private_envelope
 python3 interop/identity_resources.py | cmp - interop/identity_resources.json
 cargo test --locked --offline --test identity_resources --test authorization --test archive_vectors
 cargo test --locked --offline --test spec -- --input features/services/resource_contracts.feature

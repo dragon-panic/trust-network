@@ -7,3 +7,5 @@ Sign a typed `Statement` through `Signer`. A [participant agent](../../docs/appl
 Run `cargo check -p trust-crypto --all-targets` from the workspace root.
 
 [Source](src/lib.rs) · [Scenarios](../../features/network/networks.feature) · [Run tests](../../tests) · [Workspace guide](../../docs/architecture/workspace.md)
+
+The [AEAD functions](src/aead.rs) use libsodium XChaCha20-Poly1305-IETF with associated data. Check the [private value encoding](../../docs/protocols/private-collections.md) with `cargo test --locked --offline --test private_envelope`.

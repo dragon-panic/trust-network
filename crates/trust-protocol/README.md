@@ -9,3 +9,5 @@ Use [`profiles::find`](src/profiles.rs) to inspect a reference vocabulary. Each 
 Run `cargo check -p trust-protocol --all-targets` from the workspace root.
 
 [Source](src/lib.rs) · [Scenarios](../../features/network/networks.feature) · [Run tests](../../tests) · [Workspace guide](../../docs/architecture/workspace.md)
+
+Use [private values](../../docs/protocols/private-collections.md) to authenticate a stable address, revision and version under a separate collection key.

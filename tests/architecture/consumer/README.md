@@ -20,3 +20,5 @@ In player mode, insert `--watchlist EDITION_KEY` before the provider command. Th
 The [agent walkthrough](../../../docs/applications/signing-agent.md#specify-applications-and-targets) installs separate calendar and publisher copies. Use `ATTACHMENT --persona SOCKET` for a local signing probe, `--different` to request another choice or `--network` with an operator attachment to check recognition. The program prints the selected GUID. Each input line names a service role from the attachment, and the client prints `signed` or `denied` for a circuit introduction. Type `close` to release the handle. The probe sends no introduction to a provider. The `--check-denials` test mode verifies that ordinary clients cannot use management or named-key APIs.
 
 The [personal network trial](../../../experiments/network/local.py) uses `ATTACHMENT --personal SUBJECT_GUID` to check the public placement, service profile and IDS route against a trusted attachment without a participant key.
+
+Run `outside-client --private` to check that a standalone application can sign and authenticate a private record with only the SDK.

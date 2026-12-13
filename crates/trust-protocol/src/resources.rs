@@ -1,5 +1,6 @@
 //! Portable owner-signed records. The destination belongs to a submission only.
 pub mod address;
+pub mod private;
 pub mod schema;
 pub mod transfer;
 use crate::authorization::{Grant, Permission, Revoke, Scope};

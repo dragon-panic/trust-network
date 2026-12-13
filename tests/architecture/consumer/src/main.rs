@@ -9,6 +9,18 @@ use trust_network::{
 };
 
 fn main() -> Result<()> {
+    if env::args_os().nth(1).is_some_and(|s| s == "--private") {
+        use trust_network::resources::{Record, private};
+        let owner = Wallet::new()?;
+        let item =
+            Collection::named(owner.id(), "sample").item(trust_network::Address::of(b"entry"));
+        let key = [42; 32];
+        let signed = owner.sign(private::encrypt(&key, 1, item, 0, "test/1", b"fruit")?)?;
+        Record::verify(&signed, owner.credential(), item, private::SCHEMA)?;
+        assert_eq!(private::decrypt(&key, &signed.body, "test/1")?, b"fruit");
+        println!("Verified private record with the public SDK");
+        return Ok(());
+    }
     let mut args = env::args_os().skip(1);
     let attachment = fs::read(args.next().expect("public attachment"))?;
     let pins = Attachment::from_json(&attachment)?;

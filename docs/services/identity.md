@@ -1,6 +1,6 @@
 # Identity Data Service
 
-Mira keeps a film reference and a note in her watchlist. An edit to the note advances that entry by one revision. Her wallet signs the entry, the Identity Data Service (IDS) checks the signature and the [directory](directory.md) supplies the current key and placement. A reader can verify the saved edition reference without seeing Mira's pass, decryption key, media or playback checkpoint. The host sees the record contents.
+Mira keeps a film reference and a note in her watchlist. An edit to the note advances that entry by one revision. Her wallet signs the entry, the Identity Data Service (IDS) checks the signature and the [directory](directory.md) supplies the current key and placement. A reader can verify the saved edition reference without seeing Mira's pass, decryption key, media or playback checkpoint. The host sees the record contents. With [private values](../protocols/private-collections.md) it sees ciphertext and the outer signed fields. Clients validate the inner schema.
 
 ## Verify a published service profile
 

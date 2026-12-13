@@ -14,6 +14,7 @@ trap 'rm -rf "$work"' EXIT
 manifest=tests/architecture/consumer/Cargo.toml
 cargo build --locked --offline --manifest-path "$manifest" --target-dir "$target/sdk-consumer"
 client="$target/sdk-consumer/debug/outside-client"
+"$client" --private
 query() {
     "$client" "$work/home/attachment.json" "$work/home/wallets/$1.json" "$target/debug/trust-calculator" "$work/home"
 }

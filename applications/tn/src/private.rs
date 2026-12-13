@@ -40,19 +40,7 @@ pub struct Edit {
 }
 
 #[derive(Subcommand)]
-pub enum Action {
-    #[command(skip)]
-    Deposit {
-        name: String,
-        schema: String,
-        value: Vec<u8>,
-    },
-    /// Assign a random collection on this network. Keep a local encrypted copy only on request.
-    Create {
-        name: String,
-        #[arg(long)]
-        cache: bool,
-    },
+pub enum Sharing {
     /// Freeze history for a verified provider or submit its signed handoff.
     Move {
         name: String,
@@ -70,15 +58,9 @@ pub enum Action {
         through: u64,
     },
     /// Revoke a specific previously issued grant at the current provider.
-    Withdraw {
-        name: String,
-        grant: Address,
-    },
+    Withdraw { name: String, grant: Address },
     /// Ask the operator to stop disclosing the assignment to this reader.
-    Hide {
-        name: String,
-        reader: Id,
-    },
+    Hide { name: String, reader: Id },
     /// Pair a reader for all records under one explicit key version.
     Share {
         name: String,
@@ -97,6 +79,26 @@ pub enum Action {
         file: PathBuf,
         #[arg(long)]
         fingerprint: Address,
+        #[arg(long)]
+        cache: bool,
+    },
+    /// Drop only a local pending revision.
+    Discard { name: String, item: Address },
+}
+
+#[derive(Subcommand)]
+pub enum Action {
+    #[command(flatten)]
+    Sharing(Sharing),
+    #[command(skip)]
+    Deposit {
+        name: String,
+        schema: String,
+        value: Vec<u8>,
+    },
+    /// Assign a random collection on this network. Keep a local encrypted copy only on request.
+    Create {
+        name: String,
         #[arg(long)]
         cache: bool,
     },
@@ -143,11 +145,6 @@ pub enum Action {
     },
     Sync {
         name: String,
-    },
-    /// Drop only a local pending revision.
-    Discard {
-        name: String,
-        item: Address,
     },
     /// Generate an independent key for future edits.
     Rotate {
@@ -395,13 +392,8 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
         action => (action, None),
     };
     let name = match &action {
-        Action::Accept {
-            name,
-            file,
-            fingerprint,
-            cache,
-        } => return accept_reader(home, &pin, name, file, *fingerprint, *cache),
-        Action::Deposit { name, .. } | Action::Share { name, .. } => name.clone(),
+        Action::Sharing(a) => return sharing(home, &pin, &dir, a, false),
+        Action::Deposit { name, .. } => name.clone(),
         Action::List => {
             let mut rows = vec![];
             for name in names(&dir)? {
@@ -415,16 +407,11 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
             let state = create(home, &pin, &dir.join(label(name)?), *cache, false)?;
             return Ok(state.view(&pin, name));
         }
-        Action::Grant { name, .. }
-        | Action::Withdraw { name, .. }
-        | Action::Hide { name, .. }
-        | Action::Move { name, .. }
-        | Action::Publish { name, .. }
+        Action::Publish { name, .. }
         | Action::Import { name, .. }
         | Action::Show { name }
         | Action::Rotate { name }
         | Action::Sync { name }
-        | Action::Discard { name, .. }
         | Action::Get { name, .. }
         | Action::Remove { name, .. }
         | Action::Submit { name, .. } => name.clone(),
@@ -439,100 +426,10 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
     let agent = home.agent();
     let prepare = matches!(action, Action::Prepare(_));
     let (record, offline) = match action {
-        Action::Share {
-            request,
-            file,
-            version,
-            grant,
-            fingerprint,
-            ..
-        } => {
-            state.owner()?;
-            let s = session()?;
-            let dir = s.dir.join("reader-grants");
-            ensure!(
-                !dir.join(format!("withdrawn-{grant}")).try_exists()?,
-                "withdrawn grant"
-            );
-            let (details, signed): (Reader, Signed<Grant>) = load(&dir.join(grant.to_string()))?;
-            ensure!(
-                details.grant()? == signed.body
-                    && signed.reference()? == grant
-                    && details.collection == c,
-                "wrong grant"
-            );
-            s.network
-                .open_collection_at(&s.signer, c, Some(details.provider))?;
-            let op = Operation::Share {
-                recipient: load(&request)?,
-                expected: fingerprint,
-                domain: state.domain,
-                version,
-                grant: Box::new(signed),
-            };
-            let Outcome::Sent(package) = agent.transfer(op)? else {
-                anyhow::bail!("expected encrypted package")
-            };
-            save_transfer(file, &package)?;
-            return Ok(json!({"fingerprint":transfer::fingerprint(&package)?.to_string()}));
-        }
-        Action::Accept { .. } | Action::Import { .. } | Action::List | Action::Create { .. } => {
+        Action::Sharing(_) | Action::Import { .. } | Action::List | Action::Create { .. } => {
             unreachable!()
         }
-        Action::Move {
-            service,
-            export,
-            handoff,
-            ..
-        } => {
-            state.owner()?;
-            ensure!(
-                state.pending.is_empty(),
-                "resolve pending edits before moving"
-            );
-            let s = session()?;
-            let switching = handoff.is_some();
-            let result = relocate(&s, c, &service, export, handoff)?;
-            if !switching {
-                return Ok(result);
-            }
-            state.refresh(&s)?;
-            save(&path, &state, true)?;
-            return Ok(result);
-        }
         Action::Show { .. } => return Ok(state.view(&pin, &name)),
-        Action::Grant {
-            reader, through, ..
-        } => {
-            state.owner()?;
-            return grant_reader(&session()?, c, reader, through);
-        }
-        Action::Withdraw { grant, .. } => {
-            state.owner()?;
-            return withdraw(&session()?, c, grant);
-        }
-        Action::Hide { reader, .. } => {
-            state.owner()?;
-            trust_network::local_operator::apply(
-                &session()?.network,
-                trust_network::local_operator::Request::Lookup {
-                    collection: c,
-                    reader,
-                    allowed: false,
-                },
-            )?;
-            return Ok(json!({"hidden":reader.to_string()}));
-        }
-        Action::Discard { item, .. } => {
-            let index = state
-                .pending
-                .iter()
-                .position(|r| r.body.item == c.item(item))
-                .context("no pending edit")?;
-            state.pending.remove(index);
-            save(&path, &state, true)?;
-            return Ok(state.view(&pin, &name));
-        }
         Action::Sync { .. } => {
             state.sync(&session()?, &path)?;
             return Ok(state.view(&pin, &name));
@@ -718,6 +615,121 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
     Ok(result)
 }
 
+fn sharing(home: &Home, pin: &Pin, dir: &Path, action: &Sharing, passwords: bool) -> Result<Value> {
+    let name = match action {
+        Sharing::Accept {
+            name,
+            file,
+            fingerprint,
+            cache,
+        } => return accept_reader(home, pin, name, file, *fingerprint, *cache, passwords),
+        Sharing::Share { name, .. }
+        | Sharing::Move { name, .. }
+        | Sharing::Grant { name, .. }
+        | Sharing::Hide { name, .. }
+        | Sharing::Withdraw { name, .. }
+        | Sharing::Discard { name, .. } => name,
+    };
+    let path = dir.join(label(name)?);
+    let mut state: State = load(&path)?;
+    state.verify(pin)?;
+    state.owner()?;
+    let c = state.domain.collection;
+    let agent = home.agent();
+    if passwords {
+        agent.secrets(
+            state.domain,
+            trust_network::agent::secrets::Operation::Status,
+        )?;
+    }
+    let session = || Session::open(home, Some(pin));
+    match action {
+        Sharing::Accept { .. } => unreachable!(),
+        Sharing::Share {
+            request,
+            file,
+            version,
+            grant,
+            fingerprint,
+            ..
+        } => {
+            let s = session()?;
+            let dir = s.dir.join("reader-grants");
+            ensure!(
+                !dir.join(format!("withdrawn-{grant}")).try_exists()?,
+                "withdrawn grant"
+            );
+            let (details, signed): (Reader, Signed<Grant>) = load(&dir.join(grant.to_string()))?;
+            ensure!(
+                details.grant()? == signed.body
+                    && signed.reference()? == *grant
+                    && details.collection == c,
+                "wrong grant"
+            );
+            s.network
+                .open_collection_at(&s.signer, c, Some(details.provider))?;
+            let op = Operation::Share {
+                recipient: load(request)?,
+                expected: *fingerprint,
+                passwords,
+                domain: state.domain,
+                version: *version,
+                grant: Box::new(signed),
+            };
+            let Outcome::Sent(package) = agent.transfer(op)? else {
+                anyhow::bail!("expected encrypted package")
+            };
+            save_transfer(file.clone(), &package)?;
+            Ok(json!({"fingerprint":transfer::fingerprint(&package)?.to_string()}))
+        }
+        Sharing::Move {
+            service,
+            export,
+            handoff,
+            ..
+        } => {
+            ensure!(
+                state.pending.is_empty(),
+                "resolve pending edits before moving"
+            );
+            let s = session()?;
+            let switching = handoff.is_some();
+            let result = relocate(&s, c, service, export.clone(), handoff.clone())?;
+            if !switching {
+                return Ok(result);
+            }
+            state.refresh(&s)?;
+            save(&path, &state, true)?;
+            Ok(result)
+        }
+        Sharing::Grant {
+            reader, through, ..
+        } => grant_reader(&session()?, c, *reader, *through),
+        Sharing::Withdraw { grant, .. } => withdraw(&session()?, c, *grant),
+        Sharing::Hide { reader, .. } => {
+            trust_network::local_operator::apply(
+                &session()?.network,
+                trust_network::local_operator::Request::Lookup {
+                    collection: c,
+                    reader: *reader,
+                    allowed: false,
+                },
+            )?;
+            Ok(json!({"hidden":reader.to_string()}))
+        }
+        Sharing::Discard { item, .. } => {
+            let index = state
+                .pending
+                .iter()
+                .position(|r| r.body.item == c.item(*item))
+                .context("no pending edit")?;
+            state.pending.remove(index);
+            save(&path, &state, true)?;
+            Ok(state.view(pin, name))
+        }
+    }
+}
+
 fn relocate(
     s: &Session,
     c: Collection,
@@ -896,9 +908,14 @@ fn accept_reader(
     file: &Path,
     expected: Address,
     cache: bool,
+    passwords: bool,
 ) -> Result<Value> {
+    ensure!(!passwords || !cache, "vault reads require live access");
     let s = Session::open(home, Some(pin))?;
-    let path = s.dir.join("private").join(label(name)?);
+    let path = s
+        .dir
+        .join(if passwords { "vaults" } else { "private" })
+        .join(label(name)?);
     let mut prior = path
         .try_exists()?
         .then(|| load::<State>(&path))
@@ -911,6 +928,7 @@ fn accept_reader(
         );
     }
     let op = Operation::Accept {
+        passwords,
         package: load(file)?,
         expected,
         reader: s.signer.credential(),

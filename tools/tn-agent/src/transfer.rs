@@ -125,6 +125,7 @@ impl Session<'_> {
                 Outcome::Cancelled
             }
             Operation::Share {
+                passwords,
                 recipient,
                 expected,
                 domain,
@@ -145,19 +146,28 @@ impl Session<'_> {
                             .covers(grant.body.subject, &target.read(), now()?),
                     "invalid reader grant"
                 );
-                let keys = self
-                    .vault
-                    .collections
-                    .iter()
-                    .find(|k| k.domain == domain)
-                    .context("missing collection")?;
-                let secret = keys.versions.get(&version).context("missing key")?;
                 let info = Shared {
+                    passwords,
                     domain,
                     version,
                     reader: grant.body.subject,
                 };
-                self.console.approve(&format!("Compare request {expected} expires {}\nSend reader {} the key for ALL records under network {} subject {} collection {} version {version}. No signing keys. Copies remain after withdrawal.",recipient.expires,info.reader,domain.issuer.id,c.subject,c.collection),self.until)?;
+                let kind = if passwords {
+                    "password vault"
+                } else {
+                    "private collection"
+                };
+                self.console.approve(&format!("Compare request {expected} expires {}\nSend reader {} the {kind} key for ALL records under network {} subject {} collection {} version {version}. No signing keys. Copies remain after withdrawal.",recipient.expires,info.reader,domain.issuer.id,c.subject,c.collection),self.until)?;
+                let keys = if passwords {
+                    self.password_keys(domain)?
+                } else {
+                    self.vault
+                        .collections
+                        .iter()
+                        .find(|k| k.domain == domain)
+                        .context("missing collection")?
+                };
+                let secret = keys.versions.get(&version).context("missing key")?;
                 let package = seal(
                     recipient,
                     Payload::Reader {
@@ -172,9 +182,14 @@ impl Session<'_> {
                     ),
                     self.until,
                 )?;
+                valid(&package.recipient)?;
+                if passwords {
+                    self.password_keys(domain)?;
+                }
                 Outcome::Sent(package)
             }
             Operation::Accept {
+                passwords,
                 package,
                 expected,
                 reader,
@@ -193,7 +208,9 @@ impl Session<'_> {
                     .find(|(id, _)| *id == expected)
                 {
                     ensure!(
-                        prior.reader == reader.id && prior.domain.issuer == issuer,
+                        prior.passwords == passwords
+                            && prior.reader == reader.id
+                            && prior.domain.issuer == issuer,
                         "different context"
                     );
                     Outcome::Shared(prior.clone())
@@ -204,15 +221,25 @@ impl Session<'_> {
                     };
                     let domain = info.domain;
                     ensure!(
-                        info.reader == reader.id
+                        info.passwords == passwords
+                            && info.reader == reader.id
                             && domain.issuer == issuer
                             && info.version > 0
                             && domain.collection.subject != reader.id,
                         "wrong destination"
                     );
-                    self.console.approve(&format!("Verify package {expected} with the source console\nRequest {}\nReader {} network {} owner {} collection {} key version {}. No signing keys.",fingerprint(&package.recipient)?,reader.id,issuer.id,domain.collection.subject,domain.collection.collection,info.version),self.until)?;
+                    let kind = if passwords {
+                        "password vault"
+                    } else {
+                        "private collection"
+                    };
+                    self.console.approve(&format!("Verify {kind} package {expected} with the source console\nRequest {}\nReader {} network {} owner {} collection {} key version {}. No signing keys.",fingerprint(&package.recipient)?,reader.id,issuer.id,domain.collection.subject,domain.collection.collection,info.version),self.until)?;
                     valid(&package.recipient)?;
-                    if let Some(keys) = self
+                    if passwords {
+                        self.receive_password_key(domain, info.version, key, || {
+                            valid(&package.recipient)
+                        })?;
+                    } else if let Some(keys) = self
                         .vault
                         .collections
                         .iter_mut()
@@ -273,6 +300,7 @@ mod tests {
             },
         };
         let info = Shared {
+            passwords: false,
             domain,
             version: 1,
             reader: Id::new()?,

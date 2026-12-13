@@ -45,6 +45,7 @@ pub enum Operation {
         transaction: Id,
     },
     Share {
+        passwords: bool,
         recipient: Recipient,
         expected: Address,
         domain: Domain,
@@ -52,6 +53,7 @@ pub enum Operation {
         grant: Box<Signed<Grant>>,
     },
     Accept {
+        passwords: bool,
         package: Package,
         expected: Address,
         reader: crate::Credential,
@@ -61,6 +63,8 @@ pub enum Operation {
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Shared {
+    #[serde(default)]
+    pub passwords: bool,
     pub domain: Domain,
     pub version: u32,
     pub reader: Id,

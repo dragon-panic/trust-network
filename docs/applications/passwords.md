@@ -43,3 +43,39 @@ Use `tn vault passwd personal` while unlocked to change the independent passphra
 The agent snapshot contains an independently protected keyring for each vault. The agent uses Argon2id with its own random salt, three passes and 64 MiB. XChaCha20-Poly1305 authenticates the pinned issuer, collection and version. The [private envelope](../protocols/private-collections.md) protects a password entry under an independent 32-byte random key. Ordinary signing and private record access cannot open it. Loss of every copy of these keys or their protection makes the entries unreadable.
 
 The [SDK](../../src/agent/secrets.rs) uses opaque references and typed requests. The peer must match the executable in the agent policy. The `vault` rule requires a manager and governs vault administration. The `store` rule allows metadata listing and requests to store or remove entries. The `reveal` rule permits requesting a terminal reveal of one selected entry. Scope the rules to a network and collection where possible. A reveal still requires independent approval. The sibling manager includes all three operations by default. Neither a read grant nor signing access implies any of them.
+
+## Move to a host and pair a reader
+
+Choose a second IDS explicitly. Follow the [private collection handoff](private-collections.md#move-encrypted-history-to-another-ids) to pin its descriptor as `barn`, start the host and exchange the frozen package and signed handoff. Substitute these commands for the two owner steps.
+
+```sh
+tn vault move personal barn --export /private/path/history
+tn vault move personal barn --handoff /private/path/handoff
+tn vault status personal
+```
+
+The replacement now holds the authoritative ciphertext. The previous host retains history. The local installation keeps the assignment, revision checks, encrypted pending writes and separately protected keys. Listing entries and requesting a reveal through `tn` need a live provider. Use `tn vault discard personal ENTRY` only after reviewing a conflict to abandon the local pending edit.
+
+Enroll a separate reader. Choose the expiry in Unix seconds. Each grant covers this collection at its current provider. Give the recipient a separate grant after a move.
+
+```sh
+tn vault grant personal READER_GUID --through 2100000000
+# On the reader
+tn persona receive request
+# On the owner after comparing request fingerprints
+tn vault share personal request sealed --version 1 --grant GRANT --fingerprint REQUEST_DIGEST
+# On the reader after comparing package fingerprints
+tn vault accept shared sealed --fingerprint PACKAGE_DIGEST
+tn vault unlock shared
+tn password list --vault shared
+```
+
+Use private directories to exchange the files. Confirm the password vault purpose, owner, reader, collection and version at both trusted terminals. The first import takes a new local vault passphrase. Unlock the receiving vault before importing further versions. Each version opens **all** entries protected by it. No approval or passphrase travels with the key. An ordinary private collection import cannot install that package. A reader can use the same one-entry terminal reveal and cannot sign owner changes.
+
+```sh
+tn vault withdraw personal GRANT
+tn vault hide personal READER_GUID
+tn vault rotate personal
+```
+
+Withdraw every applicable grant and close private lookup if no longer needed. Share the new version only with remaining readers. Previously disclosed entries and keys can survive withdrawal. Change exposed passwords at the affected sites, then update the vault.

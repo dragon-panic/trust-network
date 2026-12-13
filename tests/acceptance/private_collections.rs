@@ -10,9 +10,9 @@ use trust_network::resources::{Content, Stored};
 #[derive(Default)]
 pub(super) struct Case {
     host: Option<super::personal_network::Node>,
-    reader: Option<super::tn::Agent>,
-    grantee: String,
-    grant: String,
+    pub(super) reader: Option<super::tn::Agent>,
+    pub(super) grantee: String,
+    pub(super) grant: String,
     source: String,
     backup: String,
     fingerprint: String,
@@ -313,37 +313,8 @@ fn isolate(w: &mut World) -> Result<()> {
 
 #[when("she exports a final checkpoint to a separately enrolled storage operator")]
 fn stage(w: &mut World) -> Result<()> {
-    use std::{
-        io::{BufRead, BufReader},
-        process::{Command, Stdio},
-    };
+    host(w)?;
     let root = &w.temp.0;
-    tn(root, &["stop"])?;
-    ensure!(w.personal.node.take().unwrap().0.wait()?.success());
-    w.personal.node = Some(launch(root, &"yes\n".repeat(12))?);
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(root, fs::Permissions::from_mode(0o700))?;
-    let mut node = super::personal_network::Node(
-        Command::new(super::binary("tn-node"))
-            .current_dir(root)
-            .args([
-                "--home",
-                "second",
-                "host",
-                "--network",
-                "client/networks/home",
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()?,
-    );
-    let mut ready = String::new();
-    BufReader::new(node.0.stdout.take().unwrap()).read_line(&mut ready)?;
-    let info: serde_json::Value = serde_json::from_str(&ready)?;
-    let id = info["storage"].as_str().unwrap();
-    ensure!(tn(root, &["status"])?["storage"] != id);
-    tn(root, &["service", "add", "barn", id, "--profile", "ids/1"])?;
-    w.private.host = Some(node);
     let export = tn(
         root,
         &["private", "move", "harvest", "barn", "--export", "package"],
@@ -446,6 +417,12 @@ fn reader(w: &mut World) -> Result<()> {
     w.private.grantee = registration["subject"].as_str().unwrap().into();
     tn(&phone, &["persona", "use", "reader", "--network", "home"])?;
     let owner = tn(root, &["whoami"])?;
+    if w.private.collection.is_empty() {
+        w.private.collection = tn(root, &["vault", "status", "personal"])?["collection"]
+            .as_str()
+            .unwrap()
+            .into();
+    }
     w.private.source = format!(
         "{}/{}",
         owner["identity"].as_str().unwrap(),
@@ -806,5 +783,40 @@ fn shared(w: &mut World) -> Result<()> {
     tn(root, &["key", "rotate", "--to", "excluded"])?;
     denied(&phone, &["whoami"])?;
     tn(root, &["whoami"])?;
+    Ok(())
+}
+
+pub(super) fn host(w: &mut World) -> Result<()> {
+    use std::{
+        io::{BufRead, BufReader},
+        process::{Command, Stdio},
+    };
+    let root = &w.temp.0;
+    tn(root, &["stop"])?;
+    ensure!(w.personal.node.take().unwrap().0.wait()?.success());
+    w.personal.node = Some(launch(root, &"yes\n".repeat(12))?);
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(root, fs::Permissions::from_mode(0o700))?;
+    let mut node = super::personal_network::Node(
+        Command::new(super::binary("tn-node"))
+            .current_dir(root)
+            .args([
+                "--home",
+                "second",
+                "host",
+                "--network",
+                "client/networks/home",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?,
+    );
+    let mut ready = String::new();
+    BufReader::new(node.0.stdout.take().unwrap()).read_line(&mut ready)?;
+    let info: serde_json::Value = serde_json::from_str(&ready)?;
+    let id = info["storage"].as_str().unwrap();
+    ensure!(tn(root, &["status"])?["storage"] != id);
+    tn(root, &["service", "add", "barn", id, "--profile", "ids/1"])?;
+    w.private.host = Some(node);
     Ok(())
 }

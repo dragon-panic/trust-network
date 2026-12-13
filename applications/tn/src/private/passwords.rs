@@ -4,6 +4,8 @@ use trust_network::agent::secrets::{Operation, Outcome};
 
 #[derive(Subcommand)]
 pub enum Vault {
+    #[command(flatten)]
+    Sharing(Sharing),
     Create {
         name: String,
         #[arg(long,value_parser=["local"])]
@@ -92,6 +94,7 @@ pub fn vault(home: &Home, ctx: Option<&Pin>, action: Vault) -> Result<Value> {
     let pin = home.context(ctx)?.0;
     let (dir, _lock) = directory(home, &pin)?;
     let name = match &action {
+        Vault::Sharing(a) => return sharing(home, &pin, &dir, a, true),
         Vault::Create { name, .. } => {
             let node = crate::node::status(home, false)?;
             ensure!(
@@ -119,7 +122,7 @@ pub fn vault(home: &Home, ctx: Option<&Pin>, action: Vault) -> Result<Value> {
     let mut state: State = load(&path)?;
     state.verify(&pin)?;
     let op = match action {
-        Vault::Create { .. } | Vault::List => unreachable!(),
+        Vault::Sharing(_) | Vault::Create { .. } | Vault::List => unreachable!(),
         Vault::Unlock { idle_seconds, .. } => Operation::Unlock { idle: idle_seconds },
         Vault::Status { .. } => return status(home, &pin, &name, &state),
         Vault::Lock { .. } => Operation::Lock,

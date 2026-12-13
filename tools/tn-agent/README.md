@@ -12,4 +12,4 @@ A manager with the `private` operation can [protect a collection](../../docs/app
 
 The [source chooser](src/transfer/selection.rs) starts empty. The receiving agent installs the verified subset and consumes the request in one snapshot. [Review both consoles](../../docs/applications/tn.md#bring-a-selected-persona-to-another-installation) before releasing or accepting a parcel.
 
-[Password vaults](../../docs/applications/passwords.md) require a separate unlock. Sensitive fields stay in the trusted agent terminal.
+[Password vaults](../../docs/applications/passwords.md) require a separate unlock. Sensitive fields stay in the trusted agent terminal. Reader pairing grants access to one selected password key version after independent approval.

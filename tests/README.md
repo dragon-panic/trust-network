@@ -56,4 +56,4 @@ The [participant scenarios](../features/applications/private_collections.feature
 
 ## Password vaults
 
-Run `~/.local/bin/tn-ipc-test spec features/applications/passwords.feature` for [two scenarios](../features/applications/passwords.feature) and 12 steps covering storage, generation, private input, conflict, removal and idle expiry. The [controlling terminal test](architecture/passwords.py) runs with `~/.local/bin/tn-ipc-test architecture`. It verifies a single reveal and a refusal for an independently executable signing application.
+Run `~/.local/bin/tn-ipc-test spec features/applications/passwords.feature` for [three scenarios](../features/applications/passwords.feature) and 20 steps covering storage, generation, private input, conflict, removal, idle expiry, host migration and reader withdrawal. The [controlling terminal test](architecture/passwords.py) runs with `~/.local/bin/tn-ipc-test architecture`. It verifies a single reveal and a refusal for an independently executable signing application.

@@ -327,3 +327,64 @@ impl Session<'_> {
         )))
     }
 }
+
+impl Session<'_> {
+    fn vault_permission(&self, domain: Domain) -> Result<()> {
+        ensure!(
+            self.app.manager
+                && self.app.allows(
+                    Rule::Vault,
+                    "",
+                    "",
+                    &Target {
+                        network: Some(domain.issuer.id),
+                        collection: Some(domain.collection.collection),
+                        ..Default::default()
+                    }
+                ),
+            "vault management denied"
+        );
+        Ok(())
+    }
+    pub fn password_keys(&mut self, domain: Domain) -> Result<&Keys> {
+        self.vault_permission(domain)?;
+        Ok(&self.vault.active(domain)?.keys)
+    }
+    pub fn receive_password_key(
+        &mut self,
+        domain: Domain,
+        version: u32,
+        key: Secret,
+        confirm: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        self.vault_permission(domain)?;
+        if let Some(index) = self.vault.safes.iter().position(|v| v.domain == domain) {
+            confirm()?;
+            let salt = self.vault.safes[index].salt;
+            let open = self.vault.active(domain)?;
+            ensure!(
+                !open.keys.versions.contains_key(&version),
+                "key version conflict"
+            );
+            open.keys.versions.insert(version, key);
+            self.vault.safes[index] = wrap(&open.keys, salt, &open.wrapping.0)?;
+        } else {
+            let pass = self.console.new_password()?;
+            ensure!(
+                !self.vault.same_password(&pass)?,
+                "choose a separate passphrase"
+            );
+            let salt = crypto::random()?;
+            confirm()?;
+            let keys = Keys {
+                domain,
+                versions: [(version, key)].into(),
+            };
+            self.vault
+                .safes
+                .push(wrap(&keys, salt, &*derive(&pass, &salt)?)?);
+        }
+        self.vault.dirty = true;
+        Ok(())
+    }
+}

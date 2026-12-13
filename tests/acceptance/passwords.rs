@@ -202,3 +202,105 @@ fn passwd(w: &mut World) -> Result<()> {
     assert_eq!(tn(root, &["vault", "unlock", VAULT])?["locked"], false);
     inspect(root)
 }
+
+#[when("she moves the vault to an independent host and grants the reader access")]
+fn host(w: &mut World) -> Result<()> {
+    super::private_collections::host(w)?;
+    agent(w, &format!("yes\n{PASS}\n{}", "yes\n".repeat(20)))?;
+    let root = &w.temp.0;
+    tn(root, &["vault", "unlock", VAULT])?;
+    let export = tn(
+        root,
+        &["vault", "move", VAULT, "barn", "--export", "snapshot"],
+    )?;
+    assert_eq!(export["cutoff"], 2);
+    let command = std::process::Command::new(super::binary("tn-node"))
+        .current_dir(root)
+        .args(["--home", "second", "import", "snapshot"])
+        .output()?;
+    ensure!(command.status.success());
+    fs::write(root.join("proof"), command.stdout)?;
+    let result = tn(
+        root,
+        &["vault", "move", VAULT, "barn", "--handoff", "proof"],
+    )?;
+    let status = tn(root, &["vault", "status", VAULT])?;
+    assert_eq!(status["provider"], result["provider"]);
+    let grant = tn(
+        root,
+        &[
+            "vault",
+            "grant",
+            VAULT,
+            &w.private.grantee,
+            "--through",
+            "2100000000",
+        ],
+    )?;
+    w.private.grant = grant["grant"].as_str().unwrap().into();
+    inspect(root)
+}
+
+#[then("only a paired and separately unlocked reader can list the hosted vault")]
+fn pair(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let phone = root.join("phone");
+    let list = ["password", "list", "--vault", "shared"];
+    denied(&phone, &list)?;
+    let request = tn(&phone, &["persona", "receive", "request"])?;
+    let send = tn(
+        root,
+        &[
+            "vault",
+            "share",
+            VAULT,
+            "phone/request",
+            "phone/sealed",
+            "--version",
+            "1",
+            "--grant",
+            &w.private.grant,
+            "--fingerprint",
+            request["fingerprint"].as_str().unwrap(),
+        ],
+    )?;
+    let code = send["fingerprint"].as_str().unwrap();
+    denied(
+        &phone,
+        &[
+            "private",
+            "accept",
+            "shared",
+            "sealed",
+            "--fingerprint",
+            code,
+        ],
+    )?;
+    w.private.reader = None;
+    w.private.reader = Some(with_decisions(
+        &phone,
+        "yes\nindependent choice\nindependent choice\nyes\nindependent choice\n",
+    )?);
+    let receive = ["vault", "accept", "shared", "sealed", "--fingerprint", code];
+    tn(&phone, &receive)?;
+    tn(&phone, &receive)?;
+    denied(&phone, &list)?;
+    tn(&phone, &["vault", "unlock", "shared"])?;
+    assert_eq!(tn(&phone, &list)?.as_array().unwrap().len(), 2);
+    denied(&phone, &["password", "add", "--vault", "shared"])?;
+    inspect(root)
+}
+#[then("withdrawal and rotation exclude that reader from new entries")]
+fn withdraw(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    tn(root, &["vault", "withdraw", VAULT, &w.private.grant])?;
+    assert_eq!(tn(root, &["vault", "rotate", VAULT])?["version"], 2);
+    tn(root, &["password", "generate", "--vault", VAULT])?;
+    let list = ["password", "list", "--vault", VAULT];
+    assert_eq!(tn(root, &list)?.as_array().unwrap().len(), 3);
+    denied(
+        &root.join("phone"),
+        &["password", "list", "--vault", "shared"],
+    )?;
+    inspect(root)
+}

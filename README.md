@@ -67,7 +67,7 @@ tn private show orchard
 
 [Preview a restore and work offline](docs/applications/private-collections.md) or [back up one selected software key](docs/applications/signing-agent.md#back-up-one-software-signing-key). The provider can still see addresses, revision counts, times and sizes.
 
-For a disposable login, [create a separately locked password vault](docs/applications/passwords.md). Passwords stay in the trusted agent terminal and encrypted records.
+For a disposable login, [create a separately locked password vault](docs/applications/passwords.md). Passwords stay in the trusted agent terminal and encrypted records. You can [move a vault to another IDS and approve a reader](docs/applications/passwords.md#move-to-a-host-and-pair-a-reader).
 
 ```sh
 tn vault create personal --storage local

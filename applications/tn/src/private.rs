@@ -72,6 +72,27 @@ pub enum Action {
         name: String,
         reader: Id,
     },
+    /// Pair a reader for all records under one explicit key version.
+    Share {
+        name: String,
+        request: PathBuf,
+        file: PathBuf,
+        #[arg(long)]
+        version: u32,
+        #[arg(long)]
+        grant: Address,
+        #[arg(long)]
+        fingerprint: Address,
+    },
+    /// Accept a verified reader package into the current context.
+    Accept {
+        name: String,
+        file: PathBuf,
+        #[arg(long)]
+        fingerprint: Address,
+        #[arg(long)]
+        cache: bool,
+    },
     List,
     Show {
         name: String,
@@ -200,7 +221,7 @@ impl State {
         )
     }
 
-    fn refresh(&mut self, s: &Session) -> Result<()> {
+    fn refresh(&mut self, s: &Session) -> Result<Vec<Stored>> {
         let c = self.domain.collection;
         let mut route = s.network.open_collection(&s.signer, c)?;
         let host = route
@@ -243,11 +264,15 @@ impl State {
             next.entry(id.clone()).or_insert((*revision, None));
         }
         self.seen = next;
-        self.records = if self.cache { records } else { Vec::new() };
+        self.records = if self.cache {
+            records.clone()
+        } else {
+            Vec::new()
+        };
         self.host = Some(host);
         self.cursor = Some(snapshot.cursor);
         self.writer = s.signer.credential();
-        Ok(())
+        Ok(records)
     }
 
     fn sync(&mut self, s: &Session, path: &Path) -> Result<()> {
@@ -353,6 +378,13 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
         action => (action, None),
     };
     let name = match &action {
+        Action::Accept {
+            name,
+            file,
+            fingerprint,
+            cache,
+        } => return accept_reader(home, &pin, name, file, *fingerprint, *cache),
+        Action::Share { name, .. } => name.clone(),
         Action::List => {
             let mut rows = vec![];
             for name in names(&dir)? {
@@ -390,7 +422,46 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
     let agent = home.agent();
     let prepare = matches!(action, Action::Prepare(_));
     let (record, offline) = match action {
-        Action::Import { .. } | Action::List | Action::Create { .. } => unreachable!(),
+        Action::Share {
+            request,
+            file,
+            version,
+            grant,
+            fingerprint,
+            ..
+        } => {
+            state.owner()?;
+            let s = session()?;
+            let dir = s.dir.join("reader-grants");
+            ensure!(
+                !dir.join(format!("withdrawn-{grant}")).try_exists()?,
+                "withdrawn grant"
+            );
+            let (details, signed): (Reader, Signed<Grant>) = load(&dir.join(grant.to_string()))?;
+            ensure!(
+                details.grant()? == signed.body
+                    && signed.reference()? == grant
+                    && details.collection == c,
+                "wrong grant"
+            );
+            s.network
+                .open_collection_at(&s.signer, c, Some(details.provider))?;
+            let op = Operation::Share {
+                recipient: load(&request)?,
+                expected: fingerprint,
+                domain: state.domain,
+                version,
+                grant: Box::new(signed),
+            };
+            let Outcome::Sent(package) = agent.transfer(op)? else {
+                anyhow::bail!("expected encrypted package")
+            };
+            save_transfer(file, &package)?;
+            return Ok(json!({"fingerprint":transfer::fingerprint(&package)?.to_string()}));
+        }
+        Action::Accept { .. } | Action::Import { .. } | Action::List | Action::Create { .. } => {
+            unreachable!()
+        }
         Action::Move {
             service,
             export,
@@ -481,12 +552,12 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
                     .clone()
             } else {
                 let s = session()?;
-                state.refresh(&s)?;
+                let records = state.refresh(&s)?;
                 save(&path, &state, true)?;
-                s.network
-                    .open_collection(&s.signer, c)?
-                    .client()
-                    .read(c.item(item), SCHEMA)?
+                records
+                    .into_iter()
+                    .find(|r| r.record.body.item == c.item(item))
+                    .context("item unavailable")?
             };
             let verified = stored.verify_at(
                 state.domain.issuer,
@@ -771,4 +842,87 @@ fn withdraw(s: &Session, c: Collection, reference: Address) -> Result<Value> {
     let receipt = route.client().withdraw(c, claim)?;
     save(&dir.join(format!("withdrawn-{reference}")), &receipt, true)?;
     Ok(json!({"withdrawn":reference.to_string(),"receipt":receipt}))
+}
+
+use trust_network::agent::transfer::{self, Operation, Outcome};
+fn save_transfer(path: PathBuf, value: &impl Serialize) -> Result<()> {
+    let file = std::path::absolute(path)?;
+    let parent = file
+        .parent()
+        .context("invalid destination")?
+        .canonicalize()?;
+    save(
+        &parent.join(file.file_name().context("missing filename")?),
+        value,
+        false,
+    )
+}
+
+pub fn receive(home: &Home, path: PathBuf, seconds: u64) -> Result<Value> {
+    let Outcome::Request(request) = home.agent().transfer(Operation::Receive { seconds })? else {
+        anyhow::bail!("expected request")
+    };
+    save_transfer(path, &request)?;
+    Ok(
+        json!({"transaction":request.transaction.to_string(),"fingerprint":transfer::fingerprint(&request)?.to_string(),"expires":request.expires}),
+    )
+}
+
+fn accept_reader(
+    home: &Home,
+    pin: &Pin,
+    name: &str,
+    file: &Path,
+    expected: Address,
+    cache: bool,
+) -> Result<Value> {
+    let s = Session::open(home, Some(pin))?;
+    let path = s.dir.join("private").join(label(name)?);
+    let mut prior = path
+        .try_exists()?
+        .then(|| load::<State>(&path))
+        .transpose()?;
+    if let Some(state) = &prior {
+        state.verify(pin)?;
+        ensure!(
+            state.domain.collection.subject != pin.subject && state.cache == cache,
+            "conflicting alias or cache policy"
+        );
+    }
+    let op = Operation::Accept {
+        package: load(file)?,
+        expected,
+        reader: s.signer.credential(),
+        issuer: pin.issuer,
+    };
+    let Outcome::Shared(info) = home.agent().transfer(op)? else {
+        anyhow::bail!("wrong transfer type")
+    };
+    ensure!(
+        info.domain.issuer == pin.issuer && info.reader == pin.subject,
+        "wrong recipient"
+    );
+    let mut state = if let Some(mut state) = prior.take() {
+        ensure!(
+            state.domain == info.domain,
+            "different collection, choose another local name"
+        );
+        state.version = state.version.max(info.version);
+        state
+    } else {
+        State {
+            domain: info.domain,
+            writer: s.signer.credential(),
+            version: info.version,
+            cache,
+            host: None,
+            cursor: None,
+            records: vec![],
+            pending: vec![],
+            seen: Default::default(),
+        }
+    };
+    state.refresh(&s)?;
+    save(&path, &state, true)?;
+    Ok(state.view(pin, name))
 }

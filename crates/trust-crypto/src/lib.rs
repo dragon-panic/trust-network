@@ -191,6 +191,7 @@ pub fn open(key: &[u8; 32], ciphertext: &[u8]) -> Result<Vec<u8>> {
 
 #[link(name = "sodium")]
 unsafe extern "C" {
+    fn crypto_box_seed_keypair(pk: *mut u8, sk: *mut u8, seed: *const u8) -> i32;
     fn crypto_box_keypair(pk: *mut u8, sk: *mut u8) -> i32;
     fn crypto_box_seal(c: *mut u8, m: *const u8, len: u64, pk: *const u8) -> i32;
     fn crypto_box_seal_open(
@@ -206,7 +207,32 @@ pub struct EphemeralKey {
     pub public: [u8; 32],
     private: [u8; 32],
 }
+impl Drop for EphemeralKey {
+    fn drop(&mut self) {
+        wipe(&mut self.private)
+    }
+}
 impl EphemeralKey {
+    /// Reconstruct a recipient from an independently generated 32-byte random seed.
+    pub fn from_seed(seed: &[u8; 32]) -> Result<Self> {
+        sodium()?;
+        let mut key = Self {
+            public: [0; 32],
+            private: [0; 32],
+        };
+        // SAFETY: both outputs and the immutable random seed are 32-byte arrays.
+        ensure!(
+            unsafe {
+                crypto_box_seed_keypair(
+                    key.public.as_mut_ptr(),
+                    key.private.as_mut_ptr(),
+                    seed.as_ptr(),
+                )
+            } == 0,
+            "recipient generation failed"
+        );
+        Ok(key)
+    }
     pub fn generate() -> Result<Self> {
         sodium()?;
         let mut key = Self {

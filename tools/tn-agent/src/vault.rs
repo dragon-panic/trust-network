@@ -14,7 +14,8 @@ use zeroize::Zeroizing;
 
 const LEGACY: &str = "tn/argon2id13-m64-t3-secretbox/1";
 const BOUND: &str = "tn/argon2id13-m64-t3-secretbox/2";
-const FORMAT: &str = "tn/argon2id13-m64-t3-secretbox/3";
+const DATA: &str = "tn/argon2id13-m64-t3-secretbox/3";
+const FORMAT: &str = "tn/argon2id13-m64-t3-secretbox/4";
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(deny_unknown_fields)]
@@ -138,6 +139,7 @@ pub struct Vault {
     key: Secret,
     ring: Ring,
     bindings: Bindings,
+    pub transfers: crate::transfer::Ledger,
     pub collections: Vec<crate::private::Keys>,
     previous: Option<Address>,
     pub dirty: bool,
@@ -154,6 +156,7 @@ impl Vault {
             ring: Ring::new(),
             bindings: Bindings::new(),
             collections: Vec::new(),
+            transfers: Default::default(),
             previous: None,
             dirty: true,
         }
@@ -164,7 +167,7 @@ impl Vault {
         let encrypted = snapshot(&path)?;
         let envelope: Envelope = serde_json::from_slice(&encrypted).context("invalid vault")?;
         ensure!(
-            matches!(envelope.format.as_str(), LEGACY | BOUND | FORMAT),
+            matches!(envelope.format.as_str(), LEGACY | BOUND | DATA | FORMAT),
             "unsupported vault format"
         );
         let salt = envelope.salt;
@@ -172,10 +175,15 @@ impl Vault {
         let bytes = Zeroizing::new(
             crypto::open(&key, &envelope.sealed).context("wrong passphrase or damaged vault")?,
         );
-        let (ring, bindings, collections) = if envelope.format == LEGACY {
-            serde_json::from_slice::<Ring>(&bytes).map(|ring| (ring, Bindings::new(), Vec::new()))
+        let (ring, bindings, collections, transfers) = if envelope.format == LEGACY {
+            serde_json::from_slice::<Ring>(&bytes)
+                .map(|ring| (ring, Bindings::new(), Vec::new(), Default::default()))
         } else if envelope.format == BOUND {
-            serde_json::from_slice::<(Ring, Bindings)>(&bytes).map(|(r, b)| (r, b, Vec::new()))
+            serde_json::from_slice::<(Ring, Bindings)>(&bytes)
+                .map(|(r, b)| (r, b, Vec::new(), Default::default()))
+        } else if envelope.format == DATA {
+            serde_json::from_slice::<(Ring, Bindings, Vec<crate::private::Keys>)>(&bytes)
+                .map(|(r, b, c)| (r, b, c, Default::default()))
         } else {
             serde_json::from_slice(&bytes)
         }
@@ -187,6 +195,7 @@ impl Vault {
             ring,
             bindings,
             collections,
+            transfers,
             previous: Some(Address::of(&encrypted)),
             dirty: false,
         })
@@ -250,22 +259,27 @@ impl Vault {
                 "vault changed while unlocked"
             );
         }
-        // Bound the two 80-byte labels and the 48 decimal octets per wallet
-        // so Vec never reallocates and leaves an old plaintext buffer behind.
-        let entries: usize = self.ring.values().map(BTreeMap::len).sum();
-        let mut bytes = Zeroizing::new(Vec::with_capacity(
-            8 + self
-                .collections
-                .iter()
-                .map(|k| 1024 + 180 * k.versions.len())
-                .sum::<usize>()
-                + entries * 512
-                + serde_json::to_vec(&self.bindings)?.len(),
-        ));
-        serde_json::to_writer(
-            &mut *bytes,
-            &(&self.ring, &self.bindings, &self.collections),
-        )?;
+        // Count first so serialization never reallocates a plaintext snapshot.
+        struct Count(usize);
+        impl Write for Count {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0 += buf.len();
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let contents = (
+            &self.ring,
+            &self.bindings,
+            &self.collections,
+            &self.transfers,
+        );
+        let mut length = Count(0);
+        serde_json::to_writer(&mut length, &contents)?;
+        let mut bytes = Zeroizing::new(Vec::with_capacity(length.0));
+        serde_json::to_writer(&mut *bytes, &contents)?;
         let envelope = Envelope {
             format: FORMAT.into(),
             salt: self.salt,

@@ -112,3 +112,28 @@ tn private hide orchard READER
 ```
 
 Previously disclosed data may survive withdrawal. If the reader had a decryption key, rotate before writing future entries. Do not send that reader the new version.
+
+## Pair a reader for one collection key
+
+While the [reader grant](#give-a-separate-reader-access-to-ciphertext) is active, check which records the selected key can open. Each version covers **all** records encrypted with that version, including history. Withhold the key if that would disclose an excluded record. Give the reader an independent collection instead.
+
+On the receiving installation, use a private directory. The agent creates an expiring request. Keep the agent's secret local.
+
+```sh
+tn persona receive "$TN_HOME/request"
+```
+
+Give the owner the request file. Verify the printed request fingerprint in person or through a separate trusted channel. On the owner's installation substitute the received file, grant digest and verified fingerprint below. Compare both **agent terminals** before approving. The recipient request is valid for ten minutes by default.
+
+```sh
+tn private share orchard REQUEST "$TN_HOME/parcel" --version 1 --grant GRANT --fingerprint REQUEST_DIGEST
+```
+
+Deliver the parcel to the reader. Compare the package fingerprint displayed on the sending agent with the one on the receiving agent before approving import. Use the recipient's existing reader context.
+
+```sh
+tn private accept fruit PARCEL --cache --fingerprint PACKAGE_DIGEST
+tn private get fruit NOTE --schema personal/note/1
+```
+
+A retry of the same accepted parcel can complete local setup. The agent refuses a different parcel for an already consumed request. To cancel an outstanding request use `tn persona cancel TRANSACTION` at the receiving installation. Discard the files after use. The encrypted parcel carries a collection key, issuer, collection address, version and intended reader. It contains no signing authority. Losing this reader requires [withdrawing the grant](#give-a-separate-reader-access-to-ciphertext) and rotating any disclosed keys.

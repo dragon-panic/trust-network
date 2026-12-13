@@ -247,6 +247,14 @@ enum App {
 
 #[derive(Subcommand)]
 enum Identity {
+    /// Create a one-time transfer request and display its fingerprint.
+    Receive {
+        file: PathBuf,
+        #[arg(long, default_value_t = 600)]
+        seconds: u64,
+    },
+    /// Invalidate an outstanding transfer request.
+    Cancel { transaction: trust_network::Id },
     /// Select a network or resume this persona's last selection.
     Use {
         name: String,
@@ -429,6 +437,12 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             Ok(json!(agent.manage(&app, change)?))
         }
         Command::Persona(action) | Command::Identity(action) => match action {
+            Identity::Receive { file, seconds } => private::receive(home, file, seconds),
+            Identity::Cancel { transaction } => {
+                home.agent()
+                    .transfer(trust_network::agent::transfer::Operation::Cancel { transaction })?;
+                Ok(json!({"cancelled":transaction.to_string()}))
+            }
             Identity::Use { name, network } => Ok(json!(home.select(&name, network.as_deref())?)),
             Identity::Create { name } => {
                 Ok(json!(home.agent().create(&name, "initial")?.credential()))

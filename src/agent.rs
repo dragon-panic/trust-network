@@ -2,6 +2,7 @@
 //! statements cross this boundary. Applications never receive a signing seed.
 pub mod private;
 pub mod reader;
+pub mod transfer;
 use crate::{Authority, Credential, Id, Signed, Signer, Statement};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -26,6 +27,7 @@ pub struct Key {
 /// Choose, Activate, then any number of SignAs requests until disconnect.
 /// Only the agent can decide whether that statement is supported.
 pub enum Request {
+    Transfer(Box<transfer::Operation>),
     Reader {
         key: Key,
         details: Box<reader::Reader>,
@@ -96,6 +98,7 @@ pub struct Application {
 
 #[derive(Serialize, Deserialize)]
 pub enum Reply {
+    Transfer(Box<transfer::Outcome>),
     Private(private::Output),
     Applications(Vec<Application>),
     Selected(Id),

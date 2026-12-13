@@ -4,6 +4,7 @@ mod personas;
 mod policy;
 mod private;
 mod sign;
+mod transfer;
 mod vault;
 
 use anyhow::{Context, Result, ensure};
@@ -82,6 +83,7 @@ fn action(request: &Request) -> &'static str {
         resources::{Record, schema::Schema},
     };
     match request {
+        Request::Transfer(_) => "transfer",
         Request::Reader { previous, .. } => {
             if previous.is_some() {
                 "withdraw"

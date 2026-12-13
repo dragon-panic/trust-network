@@ -21,3 +21,5 @@ Use [private collections](../../docs/applications/private-collections.md) for en
 [Move a private collection](../../docs/applications/private-collections.md#move-encrypted-history-to-another-ids) with a final owner export, replacement verification and a directory switch.
 
 [Grant an enrolled reader a collection subscription](../../docs/applications/private-collections.md#give-a-separate-reader-access-to-ciphertext) and withdraw it by digest. Reader authorization is independent of key transfer.
+
+Use [reader pairing](../../docs/applications/private-collections.md#pair-a-reader-for-one-collection-key) to share one explicit key version after comparing both fingerprints. It copies no signing keys.

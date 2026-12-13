@@ -37,3 +37,13 @@ Feature: A private collection uses ordinary signed records
     And Mira approves a time-limited collection grant to the reader
     Then the reader can follow opaque revisions but cannot sign as Mira or decrypt
     And the provider refuses further access after Mira withdraws the grant
+
+  Scenario: An approved reader pairs for just one collection key
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she stores an encrypted orchard entry in a local private collection
+    And a second installation attaches and enrolls a separate reader
+    And Mira approves a time-limited collection grant to the reader
+    And both agents verify a fresh request for just the first orchard key
+    Then the reader can reopen it after restart without obtaining owner authority
+    And withdrawal and rotation leave only the old cached value on the phone

@@ -243,6 +243,7 @@ impl Session<'_> {
                 return Ok(Reply::Locked);
             }
             _ if !self.app.manager => anyhow::bail!("management denied"),
+            Request::Transfer(op) => return self.transfer(*op),
             Request::Reader {
                 key,
                 details,

@@ -175,3 +175,9 @@ The `private` policy operation is available to the sibling manager by default. A
 ## Collection reader approvals
 
 The manager-only `reader` operation can be scoped by identity, key, collection and service. It permits [one IDS list and subscription grant](private-collections.md#give-a-separate-reader-access-to-ciphertext) or withdrawal of an exact signed grant. The prompt includes the reader GUID, IDS credential fingerprint, owner, collection, direct rights and inclusive expiry. The agent derives the grant scope and checks the prior signature for withdrawal. Ordinary signing requests for arbitrary grants or withdrawals fail. The sibling manager has this rule by default. Explicit policies must opt in.
+
+## Recipient checks
+
+The manager-only `transfer` policy operation enables [reader pairing](private-collections.md#pair-a-reader-for-one-collection-key). Verify the request fingerprint before release and the package fingerprint before import. Read the values on the trusted terminals, independently of the file delivery path. Anyone can encrypt to a public recipient. The fingerprints bind your approval to the actual exchange.
+
+A request has a random transaction ID, an ephemeral Curve25519 public key, an expiry and format `tn/recipient/1`. Each package wraps a fresh 32-byte encryption key with a [libsodium sealed box](https://doc.libsodium.org/public-key_cryptography/sealed_boxes). XChaCha20-Poly1305 authenticates the compact JSON request as associated data with a fresh 24-byte nonce and encrypts the selected payload. Compute fingerprints over compact [SDK structure encodings](../../src/agent/transfer.rs) in declaration order with SHA-256. The agent records consumption and key installation together. The encrypted vault holds outstanding request secrets. Restoring an older agent snapshot can reintroduce unexpired requests. Cancel those requests before resuming.

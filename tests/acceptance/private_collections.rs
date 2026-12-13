@@ -423,7 +423,8 @@ fn reader(w: &mut World) -> Result<()> {
     ensure!(w.personal.node.take().unwrap().0.wait()?.success());
     w.personal.node = Some(launch(root, &"yes\n".repeat(24))?);
     let phone = root.join("phone");
-    fs::create_dir(&phone)?;
+    use std::os::unix::fs::DirBuilderExt;
+    fs::DirBuilder::new().mode(0o700).create(&phone)?;
     w.private.reader = Some(start(&phone)?);
     tn(
         &phone,
@@ -503,5 +504,163 @@ fn revoke(w: &mut World) -> Result<()> {
     let phone = root.join("phone");
     denied(&phone, &["watch", &w.private.source, "--once"])?;
     assert_eq!(tn(&phone, &["whoami"])?["identity"], w.private.grantee);
+    Ok(())
+}
+
+#[when("both agents verify a fresh request for just the first orchard key")]
+fn pair(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let phone = root.join("phone");
+    let request = tn(&phone, &["persona", "receive", "request"])?;
+    let sibling = tn(&phone, &["persona", "receive", "unrelated"])?;
+    let request_code = request["fingerprint"].as_str().unwrap();
+    let sibling_code = sibling["fingerprint"].as_str().unwrap();
+    let mut send = [
+        "private",
+        "share",
+        "harvest",
+        "phone/request",
+        "phone/package",
+        "--version",
+        "1",
+        "--grant",
+        &w.private.grant,
+        "--fingerprint",
+        sibling_code,
+    ];
+    denied(root, &send)?;
+    assert!(!phone.join("package").exists());
+    send[10] = request_code;
+    let package = tn(root, &send)?;
+    let code = package["fingerprint"].as_str().unwrap();
+    let raw = fs::read_to_string(phone.join("package"))?;
+    for word in [
+        "harvest",
+        "personal",
+        &w.private.collection,
+        VALUE,
+        "seed",
+        "reader",
+    ] {
+        ensure!(!raw.contains(word), "plaintext metadata in package");
+    }
+    for (path, needle) in [(root, request_code), (&phone, request_code), (root, code)] {
+        assert!(fs::read_to_string(path.join("console"))?.contains(needle));
+    }
+    denied(
+        &phone,
+        &[
+            "private",
+            "accept",
+            "fruit",
+            "package",
+            "--fingerprint",
+            sibling_code,
+        ],
+    )?;
+    w.private.reader = None;
+    w.private.reader = Some(start(&phone)?);
+    let args = [
+        "private",
+        "accept",
+        "fruit",
+        "package",
+        "--cache",
+        "--fingerprint",
+        code,
+    ];
+    let first = tn(&phone, &args)?;
+    assert!(fs::read_to_string(phone.join("console"))?.contains(code));
+    assert_eq!(first, tn(&phone, &args)?);
+    Ok(())
+}
+
+#[then("the reader can reopen it after restart without obtaining owner authority")]
+fn paired(w: &mut World) -> Result<()> {
+    let phone = w.temp.0.join("phone");
+    w.private.reader = None;
+    w.private.reader = Some(start(&phone)?);
+    assert_eq!(
+        tn(
+            &phone,
+            &[
+                "private",
+                "get",
+                "fruit",
+                &w.private.item,
+                "--schema",
+                INNER
+            ]
+        )?["value"],
+        VALUE
+    );
+    assert_eq!(
+        tn(&phone, &["persona", "list"])?,
+        serde_json::json!(["reader"])
+    );
+    denied(
+        &phone,
+        &[
+            "private",
+            "remove",
+            "fruit",
+            &w.private.item,
+            "--expected",
+            "1",
+        ],
+    )?;
+    denied(&phone, &["private", "rotate", "fruit"])?;
+    Ok(())
+}
+
+#[then("withdrawal and rotation leave only the old cached value on the phone")]
+fn old_copy(w: &mut World) -> Result<()> {
+    revoke(w)?;
+    let root = &w.temp.0;
+    tn(root, &["private", "rotate", "harvest"])?;
+    fs::write(root.join("entry"), "private new revision")?;
+    tn(
+        root,
+        &[
+            "private",
+            "put",
+            "harvest",
+            "entry",
+            "--schema",
+            INNER,
+            "--item",
+            &w.private.item,
+            "--expected",
+            "1",
+        ],
+    )?;
+    let phone = root.join("phone");
+    denied(&phone, &["private", "sync", "fruit"])?;
+    denied(
+        &phone,
+        &[
+            "private",
+            "get",
+            "fruit",
+            &w.private.item,
+            "--schema",
+            INNER,
+        ],
+    )?;
+    assert_eq!(
+        tn(
+            &phone,
+            &[
+                "private",
+                "get",
+                "fruit",
+                &w.private.item,
+                "--schema",
+                INNER,
+                "--offline"
+            ]
+        )?["value"],
+        VALUE
+    );
     Ok(())
 }

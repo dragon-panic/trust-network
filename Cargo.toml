@@ -24,6 +24,7 @@ futures = "0.3"
 arbitration = { package = "trust-arbitration", path = "services/arbitration" }
 archive = { package = "trust-archive", path = "services/archive" }
 audit = { package = "trust-audit", path = "services/audit" }
+backup = { package = "trust-backup", path = "crates/trust-backup" }
 calculator = { package = "trust-calculator", path = "applications/calculator" }
 cas = { package = "trust-content-addressing", path = "capabilities/content-addressing" }
 circuit = { package = "trust-circuit", path = "services/circuit" }

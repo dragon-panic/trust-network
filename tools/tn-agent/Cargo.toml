@@ -6,6 +6,7 @@ rust-version.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+backup.workspace = true
 clap.workspace = true
 crypto.workspace = true
 libc = "0.2"

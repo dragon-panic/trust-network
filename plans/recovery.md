@@ -10,7 +10,7 @@ Run the first drill on one machine. Keep the two provider networks alive in sepa
 
 ## Resume
 
-Service contract complete. The public SDK passed 7 scenarios with 26 steps against Rust and independent SQLite, including the reviewed method on Rust. Python transcript matches the Rust recovery_vectors test. Rust full-size staging and replay test passes. The reference engine rebuilds without projections. Continue with kit and snapshot vectors, trusted local ceremonies and loss drills.
+Service contract complete. The public SDK passed 7 scenarios with 26 steps against Rust and independent SQLite, including the reviewed method on Rust. Python transcript matches the Rust recovery_vectors test. Rust full-size staging and replay test passes. The reference engine rebuilds without projections. Kit, envelope and ancestry checks pass including independent Python generation. Continue with trusted local ceremonies and loss drills.
 
 ## Specify what every recovery provider must do
 

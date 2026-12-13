@@ -21,13 +21,13 @@ Read [AGENTS.md](../AGENTS.md), the [documentation map](../docs/README.md), [des
 
 - [x] Local network and context
 - [x] Private collections, keys and passwords
-- [ ] Attachments, invitations and federation
+- [x] Attachments, invitations and federation
 - [ ] Recovery and loss of all participant installations
 
 ### Resume and validation
 
 - Run all socket-dependent checks through the [offline launcher](../tests/sandbox/README.md). On this host use the installed absolute path `/home/dragon/.local/bin/tn-ipc-test` followed by `spec features/applications/personal_network.feature`, `experiment experiments/network/local.py`, `architecture` or `workspace`. The parent sandbox blocks binding Unix sockets. Do not enable IP networking.
-- Local operation and context pass 5 scenarios and 18 steps, zero skipped. The offline restart trial verifies the same receipt, note and signature with independent route verification. Formatting, workspace Clippy, rustdoc and guide links pass. The participant and persona regressions pass 7 and 8 scenarios. The independent SDK consumer and agent checks pass. The offline workspace run with local operation and the first two private collection cases passed all 172 scenarios and 679 steps, including the workspace unit, integration and documentation checks. The [private collection checklist](private-collections.md) has 12 passing private collection scenarios and 4 passing password scenarios. The independent consumer, terminal reveal and restore, both protocol vectors and all three local and identity walkthroughs pass. The offline workspace regression for deliverables 1 and 2 passed 28 features, 186 scenarios and 770 steps plus the unit, integration and documentation tests. Continue with [invitations and federation](devices-and-federation.md).
+- Local operation and context pass 5 scenarios and 18 steps, zero skipped. The offline restart trial verifies the same receipt, note and signature with independent route verification. Formatting, workspace Clippy, rustdoc and guide links pass. The participant and persona regressions pass 7 and 8 scenarios. The independent SDK consumer and agent checks pass. The offline workspace run with local operation and the first two private collection cases passed all 172 scenarios and 679 steps, including the workspace unit, integration and documentation checks. The [private collection checklist](private-collections.md) has 12 passing private collection scenarios and 4 passing password scenarios. The independent consumer, terminal reveal and restore, both protocol vectors and all three local and identity walkthroughs pass. The offline workspace regression for deliverables 1 and 2 passed 28 features, 186 scenarios and 770 steps plus the unit, integration and documentation tests. Invitations and federation pass 30 features, 195 scenarios and 823 steps in the full offline regression plus the architecture, SDK and personal walkthrough. Continue with [recovery](recovery.md).
 
 ### Agreed scope
 

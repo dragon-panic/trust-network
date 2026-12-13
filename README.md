@@ -119,7 +119,7 @@ The [economic model](docs/trust-internet-design.md#the-economics-of-infrastructu
 
 ## Build and test on Linux
 
-Use Rust 1.89 or later with Cargo, a linker and the libsodium development library. The lab uses local files, locks, hard links and named pipes. The full test suite also needs Python 3.8 or later with SQLite, GNU coreutils, qrencode, zbarimg and FFmpeg with MPEG-2 video, MP2 audio and HLS support. On Debian or Ubuntu, install the native dependencies alongside Rust with `sudo apt install build-essential libsodium-dev python3 coreutils qrencode zbar-tools ffmpeg`.
+Use Rust 1.89 or later with Cargo, a linker and the libsodium and zlib development libraries. The lab uses local files, locks, hard links and named pipes. The full test suite also needs Python 3.8 or later with SQLite, GNU coreutils, qrencode, zbarimg and FFmpeg with MPEG-2 video, MP2 audio and HLS support. On Debian or Ubuntu, install the native dependencies alongside Rust with `sudo apt install build-essential libsodium-dev zlib1g-dev python3 coreutils qrencode zbar-tools ffmpeg`.
 
 Run from the repository root. The tests inspect the workspace and a separate SDK client offline, so fetch dependencies for both on the first run.
 

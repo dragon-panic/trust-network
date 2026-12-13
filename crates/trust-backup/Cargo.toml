@@ -1,0 +1,13 @@
+[package]
+name = "trust-backup"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+client.workspace = true
+crypto.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zeroize = "1"

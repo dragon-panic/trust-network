@@ -860,3 +860,157 @@ fn resume(w: &mut World) -> Result<()> {
     assert_eq!(tn(root, &["persona", "use", "mira"])?, "mira@library");
     Ok(())
 }
+
+pub(super) fn installation(
+    root: &Path,
+    alias: &str,
+) -> Result<(super::personal_network::Node, Agent)> {
+    use std::io::Write;
+    use std::{os::unix::fs::DirBuilderExt, process::Stdio};
+    fs::DirBuilder::new().mode(0o700).create(root)?;
+    let mut child = client(root)
+        .args(["init", "--network", alias, "--console-stdin"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()?;
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"test fixture\ntest fixture\n")?;
+    ensure!(child.wait()?.success());
+    let node = super::personal_network::launch(root, &"yes\n".repeat(64))?;
+    let agent = start(root)?;
+    tn(root, &["persona", "create", "host"])?;
+    tn(root, &["network", "enroll", "host", "--network", alias])?;
+    tn(root, &["persona", "use", "host", "--network", alias])?;
+    Ok((node, agent))
+}
+pub(super) fn join_network(root: &Path, alias: &str, destination: &Path) -> Result<()> {
+    let file = root.join("invitation");
+    let result = tn(
+        root,
+        &["network", "invite", alias, "--out", file.to_str().unwrap()],
+    )?;
+    tn(
+        destination,
+        &[
+            "network",
+            "join",
+            file.to_str().unwrap(),
+            "--name",
+            alias,
+            "--fingerprint",
+            result["fingerprint"].as_str().unwrap(),
+        ],
+    )?;
+    Ok(())
+}
+pub(super) fn friday() -> String {
+    format!("notes/{}", Address::of(b"Friday"))
+}
+#[when("she checks the home note and service before joining an independent family network")]
+fn family(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let original = tn(root, &["describe", "item", &friday()])?;
+    assert_eq!(
+        tn(root, &["get", &friday()])?["value"],
+        "Meet at the orchard"
+    );
+    fs::write(root.join("original"), serde_json::to_vec(&original)?)?;
+    let status = tn(root, &["status"])?;
+    tn(
+        root,
+        &[
+            "service",
+            "add",
+            "desk",
+            status["storage"].as_str().unwrap(),
+            "--profile",
+            "ids/1",
+        ],
+    )?;
+    tn(root, &["service", "default", "desk", "--profile", "ids/1"])?;
+    let family = root.join("family");
+    w.family = Some(installation(&family, "family")?);
+    join_network(&family, "family", root)
+}
+#[then("attachment leaves home active and discloses no local persona to family")]
+fn independent(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let family = root.join("family");
+    assert_eq!(tn(root, &["whoami"])?["context"], "personal@home");
+    assert_eq!(tn(&family, &["persona", "list"])?, json!(["host"]));
+    denied(root, &["--context", "personal@family", "whoami"])?;
+    assert_eq!(tn(root, &["whoami"])?["context"], "personal@home");
+    Ok(())
+}
+pub(super) fn family_note(root: &Path, reader: &str) -> Result<String> {
+    tn(
+        root,
+        &[
+            "collection",
+            "create",
+            "notes",
+            "--schema",
+            "personal/note/1",
+        ],
+    )?;
+    tn(root, &["collections"])?;
+    fs::write(root.join("meal"), "Supper at seven")?;
+    tn(
+        root,
+        &[
+            "put",
+            &friday(),
+            "meal",
+            "--schema",
+            "personal/note/1",
+            "--expected",
+            "0",
+        ],
+    )?;
+    tn(root, &["access", "lookup", "notes", reader, "--allow"])?;
+    tn(
+        root,
+        &[
+            "access",
+            "grant",
+            &friday(),
+            reader,
+            "--through",
+            "2100000000",
+        ],
+    )?;
+    Ok(tn(root, &["address", &friday()])?.as_str().unwrap().into())
+}
+#[when("family enrolls her chosen persona and grants a single family note")]
+fn enroll_family(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let result = tn(
+        root,
+        &["network", "enroll", "personal", "--network", "family"],
+    )?;
+    let address = family_note(&root.join("family"), result["subject"].as_str().unwrap())?;
+    assert_eq!(tn(root, &["whoami"])?["context"], "personal@home");
+    tn(root, &["context", "use", "personal@family"])?;
+    assert_eq!(tn(root, &["get", &address])?["value"], "Supper at seven");
+    denied(root, &["service", "show", "desk"])?;
+    Ok(())
+}
+#[then("family can go offline while the same home note and preferred service remain available")]
+fn leave_family(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    tn(&root.join("family"), &["stop"])?;
+    ensure!(w.family.take().unwrap().0.0.wait()?.success());
+    let out = client(root).arg("whoami").output()?;
+    ensure!(!out.status.success() && String::from_utf8_lossy(&out.stderr).contains("unavailable"));
+    tn(root, &["context", "use", "personal@home"])?;
+    assert_eq!(
+        tn(root, &["service", "show", "desk", "--refresh"])?["status"],
+        "verified"
+    );
+    let original: Value = serde_json::from_slice(&fs::read(root.join("original"))?)?;
+    assert_eq!(tn(root, &["describe", "item", &friday()])?, original);
+    Ok(())
+}

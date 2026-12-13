@@ -56,3 +56,34 @@ Confirm the registration and the claim binding it to this offer in the agent. An
 On approval the operator records a reservation for the signed claim, registers the exact application and signs the enrollment decision. It can finish an interrupted reservation after a restart. Retry the same request with the same key to obtain the same receipt. A different claim cannot take over a reservation. An enrolled identity still needs separate introduction, assignment visibility and service permissions. A direct operator-approved enrollment without an offer is an independent decision.
 
 The [public client](../../crates/trust-client/src/invitation.rs) verifies `tn/enrollment-offer/1` signed by the pinned network. The body contains `reference` with the public ID and expiry, and `status`. The approved claim is the digest of a signed `tn/enrollment-claim/1` binding that offer ID, the network credential and the ordinary signed registration. The client also checks current recognition.
+
+## Share Friday's note with a separate reader
+
+The reader sends its public GUID. The owner and operator compare it with the intended participant. Use the network and storage GUIDs from `tn whoami` and `tn status` for a locally assigned note. For another IDS check the current assignment first. The owner can request each decision separately. A restricted enrollment starts without circuit admission.
+
+```sh
+tn network permit home READER NETWORK_GUID
+tn network permit home READER STORAGE_GUID
+tn access lookup notes READER --allow
+tn access grant notes/FRIDAY_KEY READER --through 2100000000
+tn access list
+tn address notes/FRIDAY_KEY
+```
+
+The first two commands ask the operator for permission to open circuits to the directory and IDS. The third asks the directory to reveal the collection's placement. The fourth asks the owner's agent to sign a read grant for one item through the chosen inclusive Unix second. Check its exact service credential, subject, collection, item, reader and expiry. It gives no list, subscription, signing or decryption rights. A successful read still requires all the independent decisions. Send the printed address to the reader. On that installation run `tn get ADDRESS` in the right context.
+
+## End access
+
+```sh
+tn access withdraw GRANT_DIGEST
+tn access list
+tn access lookup notes READER --deny
+tn network permit home READER STORAGE_GUID --deny
+tn network permit home READER NETWORK_GUID --deny
+```
+
+The list describes the local record of signed grants and withdrawal attempts. A pending withdrawal has no confirmed receipt. Retry with the same digest. Check every applicable grant. A provider withdrawal applies to subsequent checked requests, even on an existing circuit. A request already authorized can finish. Revoking a service introduction affects **all** use of that service by this reader. A lookup refusal alone cannot erase a known route. Keep admission or lookup if other grants still need it. Previously disclosed data can survive all three withdrawals.
+
+## Move the note
+
+Pin the replacement as `barn` and follow the [operator procedure](private-collections.md#move-encrypted-history-to-another-ids), substituting `tn access move notes barn --export FILE` and `tn access move notes barn --handoff HANDOFF` for the two owner commands. A frozen writer cannot accept new edits. Check the signed cutoff, destination credential, new assignment revision and original receipt. The owner's address still works after restarting the new IDS. A replacement requires new admission and service grants. If it goes offline the directory can still verify credentials. Losing the directory stops fresh introductions and directory-dependent service checks.

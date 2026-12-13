@@ -9,7 +9,7 @@ use std::{fs, path::Path};
 use trust_network::resources::{Content, Stored};
 #[derive(Default)]
 pub(super) struct Case {
-    host: Option<super::personal_network::Node>,
+    pub(super) host: Option<super::personal_network::Node>,
     pub(super) reader: Option<super::tn::Agent>,
     pub(super) grantee: String,
     pub(super) grant: String,
@@ -399,13 +399,18 @@ fn reader(w: &mut World) -> Result<()> {
     use std::os::unix::fs::DirBuilderExt;
     fs::DirBuilder::new().mode(0o700).create(&phone)?;
     w.private.reader = Some(start(&phone)?);
+    let invitation = tn(root, &["network", "invite", "home"])?;
     tn(
         &phone,
         &[
             "network",
-            "attach",
+            "join",
+            "--name",
             "home",
-            "../client/operator/network/attachment.json",
+            "--link",
+            invitation["link"].as_str().unwrap(),
+            "--fingerprint",
+            invitation["fingerprint"].as_str().unwrap(),
         ],
     )?;
     assert_eq!(tn(&phone, &["persona", "list"])?, serde_json::json!([]));
@@ -816,7 +821,14 @@ pub(super) fn host(w: &mut World) -> Result<()> {
     let info: serde_json::Value = serde_json::from_str(&ready)?;
     let id = info["storage"].as_str().unwrap();
     ensure!(tn(root, &["status"])?["storage"] != id);
-    tn(root, &["service", "add", "barn", id, "--profile", "ids/1"])?;
+    if tn(root, &["service", "list"])?["barn"].is_null() {
+        tn(root, &["service", "add", "barn", id, "--profile", "ids/1"])?;
+    } else {
+        assert_eq!(
+            tn(root, &["service", "show", "barn", "--refresh"])?["guid"],
+            id
+        );
+    }
     w.private.host = Some(node);
     Ok(())
 }

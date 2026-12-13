@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 pub struct Reader {
     pub collection: Collection,
+    #[serde(default)]
+    pub item: Option<crate::Address>,
     pub provider: Credential,
     pub reader: Id,
     pub issuance: Id,
@@ -21,7 +23,9 @@ pub struct Reader {
 
 impl Reader {
     pub fn grant(&self) -> Result<Grant> {
-        let target = Target::Collection(self.collection);
+        let target = self.item.map_or(Target::Collection(self.collection), |k| {
+            Target::Item(self.collection.item(k))
+        });
         ensure!(
             self.reader != self.collection.subject,
             "use a separate reader identity"
@@ -32,7 +36,11 @@ impl Reader {
             service: self.provider.id,
             profile: "ids/1".into(),
             scope: target.scope()?,
-            rights: Rights::Direct(vec![target.read(), target.subscribe()]),
+            rights: Rights::Direct(if self.item.is_some() {
+                vec![target.read()]
+            } else {
+                vec![target.read(), target.subscribe()]
+            }),
             through: self.through,
         })
     }

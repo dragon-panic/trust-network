@@ -103,6 +103,24 @@ pub fn handle(
                 },
             )?;
         }
+        Request::Permit {
+            actor,
+            service,
+            allowed,
+        } => {
+            if allowed {
+                dir.credential(actor)?;
+                dir.credential(service)?;
+            }
+            eprintln!(
+                "Set circuit permission for {actor} to {service} on {} to {allowed}?",
+                admin.id()
+            );
+            approve(console)?;
+            let decision = circuit::Ncs::at(&lab.providers, admin.credential())
+                .permit(admin, actor, service, allowed)?;
+            return Ok(serde_json::to_value(decision)?);
+        }
         Request::Admit { actor, provider } => {
             dir.credential(actor)?;
             ensure!(dir.credential(provider.id)? == provider, "unknown provider");

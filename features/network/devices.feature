@@ -19,3 +19,18 @@ Feature: Access to other networks uses independently verified attachments
     And two new participants race to redeem the same one-use enrollment offer
     Then one gets the same signed decision after restart and neither receives service access
     And an expired or withdrawn offer cannot enroll another participant
+
+  Scenario: A grant for one note ends at the next request
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she creates notes and signs the Friday note
+    And another installation joins home with an independent reader
+    Then an item grant still needs admission and private lookup and excludes another note
+    And withdrawal stops reads on the open circuit and leaves the owner working
+
+  Scenario: The signed note survives a verified change of provider
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she creates notes and signs the Friday note
+    And she moves the note after checking a frozen writer and a substituted provider
+    Then the independent IDS can restart without changing the note or its original signature

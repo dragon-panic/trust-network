@@ -65,7 +65,7 @@ tn network join family.json --name family --fingerprint DIGEST
 tn network list
 ```
 
-[Check or issue an invitation](docs/applications/invitations.md) and [choose whether to enroll](docs/applications/tn.md#attach-and-register). A [one-use offer](docs/applications/invitations.md#offer-one-enrollment) asks for separate confirmation. Joining alone adds no personas, permissions or federation agreement. You can keep using your home note when family is offline.
+[Check or issue an invitation](docs/applications/invitations.md) and [choose whether to enroll](docs/applications/tn.md#attach-and-register). A [one-use offer](docs/applications/invitations.md#offer-one-enrollment) asks for separate confirmation. Joining alone adds no personas, permissions or federation agreement. [Read one family note and return home](docs/applications/tn.md#read-a-family-note-and-return-home) even when family goes offline.
 
 ### Keep selected preferences private
 

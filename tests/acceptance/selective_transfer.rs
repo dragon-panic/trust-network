@@ -35,13 +35,18 @@ fn setup(w: &mut World) -> Result<()> {
         let dir = root.join(name);
         fs::DirBuilder::new().mode(0o700).create(&dir)?;
         *slot = Some(start(&dir)?);
+        let invitation = tn(root, &["network", "invite", "home"])?;
         tn(
             &dir,
             &[
                 "network",
-                "attach",
+                "join",
+                "--name",
                 "home",
-                "../client/operator/network/attachment.json",
+                "--link",
+                invitation["link"].as_str().unwrap(),
+                "--fingerprint",
+                invitation["fingerprint"].as_str().unwrap(),
             ],
         )?;
         assert_eq!(tn(&dir, &["persona", "list"])?, json!([]));

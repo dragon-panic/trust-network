@@ -216,3 +216,5 @@ Each backup is a single operation. After rotation, decide whether to back up the
 Use the [password policy](passwords.md#protection-and-permissions) to separate management, storage and terminal reveals. An idle password vault can lock while the signing agent stays active.
 
 Keep signing backups separate from [vault backups](passwords.md#back-up-and-restore-a-vault). The latter contain only the selected vault's protected keys and, for an export, signed encrypted history. A vault restore never installs a signer.
+
+The typed `reader` operation also supports an [individual item grant](invitations.md#share-fridays-note-with-a-separate-reader). For an item the only right is Read. For a collection the rights are List and Subscribe. The agent derives the exact scope and checks the original signed grant on withdrawal. A typed enrollment claim requires the registration policy and binds the offer to a registration signed by the selected key.

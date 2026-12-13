@@ -37,3 +37,5 @@ Check the [connection method](../../docs/architecture/transport.md) and authorit
 [Join another network](../../docs/applications/invitations.md) by file, link or QR code. Check the fingerprint before installing the pin.
 
 An [expiring enrollment offer](../../docs/applications/invitations.md#offer-one-enrollment) needs a separate choice of credential and operator confirmation.
+
+Use [item access](../../docs/applications/invitations.md#share-fridays-note-with-a-separate-reader) for a single note. [Read it in a family context](../../docs/applications/tn.md#read-a-family-note-and-return-home) and return to the original home.

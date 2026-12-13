@@ -51,6 +51,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Manage read grants and private lookup.
+    #[command(subcommand)]
+    Access(private::access::Action),
     /// Manage separately protected password collections.
     #[command(subcommand)]
     Vault(private::passwords::Vault),
@@ -333,6 +336,14 @@ enum Key {
 }
 #[derive(Subcommand)]
 enum Network {
+    /// Request an independent circuit admission decision.
+    Permit {
+        network: String,
+        actor: trust_network::Id,
+        service: trust_network::Id,
+        #[arg(long)]
+        deny: bool,
+    },
     /// Share public bootstrap data without credentials for any persona.
     Invite(invitation::Invite),
     /// Inspect an invitation or attach without enrolling.
@@ -409,6 +420,7 @@ impl Response {
 
 fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Result<Response> {
     let view = match command {
+        Command::Access(action) => private::access::run(home, ctx, action),
         Command::Vault(action) => private::passwords::vault(home, ctx, action),
         Command::Password(args) => private::passwords::password(home, ctx, args),
         Command::Private(action) => private::run(home, ctx, action),
@@ -523,6 +535,16 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             Identity::Show { name, key } => Ok(json!(home.signer(&name, &key)?.credential())),
         },
         Command::Network(action) => match action {
+            Network::Permit {
+                network,
+                actor,
+                service,
+                deny,
+            } => {
+                let net = home.authority(&network)?;
+                let receipt = trust_network::local_operator::permit(&net, actor, service, !deny)?;
+                Ok(json!({"allowed":!deny,"receipt":receipt}))
+            }
             Network::Invite(args) => invitation::invite(home, args),
             Network::Join(args) => invitation::join(home, args),
             Network::Withdraw { network, offer } => {

@@ -255,12 +255,16 @@ impl Session<'_> {
                 let c = details.collection;
                 ensure!(key.credential.id == c.subject, "wrong owner");
                 let info = format!(
-                    "reader {} IDS {} key {} collection {}/{} rights {:?} through {} inclusive",
+                    "reader {} IDS {} key {} collection {}/{} item {} rights {:?} through {} inclusive",
                     details.reader,
                     details.provider.id,
                     Address::of(&details.provider.key),
                     c.subject,
                     c.collection,
+                    details
+                        .item
+                        .map(|id| id.to_string())
+                        .unwrap_or_else(|| "all".into()),
                     grant.rights,
                     grant.through
                 );

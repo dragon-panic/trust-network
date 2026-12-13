@@ -65,3 +65,9 @@ Run `~/.local/bin/tn-ipc-test spec features/network/devices.feature`. The [IPC s
 The [invitation exercise](../tests/acceptance/devices.rs) round-trips a file, link and QR image and checks that a conflicting pin or location cannot displace the saved attachment.
 
 Two independent applications compete for a one-use offer. Check that restart returns the same signed receipt and that withdrawal and expiry prevent enrollment.
+
+The [participant journey](../features/applications/tn.feature) starts with a verified home note, reads an independently granted family note and returns home during a family outage. The device scenarios also keep an IDS circuit open across withdrawal and compare the signed evidence after a handoff and restart.
+
+Expect five device scenarios and 25 steps. The reader and persona selection cases in [private collections](../features/applications/private_collections.feature) use public invitations before applying any separate grants or packages.
+
+Run `~/.local/bin/tn-ipc-test experiment experiments/network/personal.py` to verify the phone's one-use enrollment, one authorized note, subsequent refusal and the unchanged owner signature.

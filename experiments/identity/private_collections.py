@@ -52,8 +52,10 @@ def trial(root, bins):
     phone = Installation(phone_dir, bins)
     subprocess.run(["tn-agent", "init", "--console-stdin"], env=phone.env,
                    input=phone.password * 2, check=True)
-    phone.tn("network", "attach", "home", app.home / "operator/network/attachment.json")
+    invitation = app.tn("network", "invite", "home")
     with app.operator(), phone.agent(6):
+        phone.tn("network", "join", "--name", "home", "--link", invitation["link"],
+                 "--fingerprint", invitation["fingerprint"])
         assert phone.tn("persona", "list") == []
         request = phone.tn("persona", "receive", phone.home / "request")
         selection = b"personal\ninitial\nhome\nservices\norchard/1\nyes\nyes\n"

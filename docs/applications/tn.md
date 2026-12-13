@@ -318,3 +318,20 @@ To add another key later, repeat the request and choose only the new material. U
 [Store a disposable login](passwords.md) using separate agent permissions and an independent vault passphrase. The CLI sees only opaque references and revisions.
 
 A selected collection key can arrive before its signer. Accepting the package stores the alias without contacting its provider. `tn private show NAME` reports no provider until the first successful sync or online read. Use `tn private sync NAME` after separately importing a recognized signer. Receiving a later key never changes the network's recognition decision.
+
+## Read a family note and return home
+
+After [joining family](invitations.md#attach-to-another-network), check that `tn whoami` still reports `personal@home`. Choose whether family should know the same identity. Direct enrollment of a fresh pen name avoids presenting the home credential. No federation agreement is required.
+
+```sh
+tn network enroll personal --network family
+tn whoami
+tn context use personal@family
+tn whoami
+tn get FAMILY_ADDRESS
+tn context use personal@home
+tn service show desk --refresh
+tn get notes/FRIDAY_KEY
+```
+
+Direct enrollment with this operator proposes the network as recovery signer and requests initial directory and IDS introductions. Use the [restricted enrollment flow](invitations.md#offer-one-enrollment) instead when given a one-use reference. Before the family read, give the family host the chosen subject GUID and request [access to the specific item](invitations.md#share-fridays-note-with-a-separate-reader). Use the address the host supplies. A family outage leaves home usable. Explicitly return to the home context. A failed family request cannot silently read a home record with the same local name.

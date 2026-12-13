@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-13.
 
+[ADR 0025](0025-item-readers.md) adds a separate single-item request.
+
 A reader needs circuit admission, private lookup and permission to read records. A key holder can still read disclosed ciphertext after a grant expires. A generic signing interface would let an application request unrelated authority.
 
 ## Decisions

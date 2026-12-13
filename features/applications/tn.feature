@@ -36,3 +36,12 @@ Feature: A participant uses the network through tn
     Given a new tn identity enrolled independently at two networks
     When Mira selects the library and checks the village for one call
     Then both persona use and the current context resume the library
+
+  Scenario: Attach to family and return to an independent working home
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she creates notes and signs the Friday note
+    And she checks the home note and service before joining an independent family network
+    Then attachment leaves home active and discloses no local persona to family
+    When family enrolls her chosen persona and grants a single family note
+    Then family can go offline while the same home note and preferred service remain available

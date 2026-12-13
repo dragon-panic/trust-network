@@ -12,6 +12,11 @@ use std::{os::unix::net::UnixStream, time::Duration};
 /// Local requests carry no operator power or participant key material.
 #[derive(Serialize, Deserialize)]
 pub enum Request {
+    Permit {
+        actor: Id,
+        service: Id,
+        allowed: bool,
+    },
     Offer(crate::invitation::Reference),
     WithdrawOffer(Id),
     Redeem(Box<Signed<crate::invitation::Claim>>),
@@ -85,4 +90,28 @@ pub fn assign(network: &Authority, actor: &impl Signer, collection: Collection) 
             collection,
         },
     )
+}
+
+pub fn permit(
+    network: &Authority,
+    actor: Id,
+    service: Id,
+    allowed: bool,
+) -> Result<Signed<protocol::ConnectPermission>> {
+    let receipt: Signed<protocol::ConnectPermission> = request(
+        network,
+        Request::Permit {
+            actor,
+            service,
+            allowed,
+        },
+    )?;
+    receipt.verify(network.issuer)?;
+    ensure!(
+        receipt.body.actor == actor
+            && receipt.body.service == service
+            && receipt.body.allowed == allowed,
+        "wrong admission decision"
+    );
+    Ok(receipt)
 }

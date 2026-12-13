@@ -168,7 +168,7 @@ struct State {
     #[serde(default)]
     retired_to: Option<Id>,
     domain: Domain,
-    writer: Credential,
+    writer: Option<Credential>,
     version: u32,
     cache: bool,
     host: Option<Assignment>,
@@ -190,7 +190,8 @@ impl State {
 
     fn verify(&self, pin: &Pin) -> Result<()> {
         ensure!(
-            self.domain.issuer == pin.issuer && self.writer.id == pin.subject,
+            self.domain.issuer == pin.issuer
+                && self.writer.map_or(self.domain.collection.subject, |c| c.id) == pin.subject,
             "wrong collection context"
         );
         Ok(())
@@ -202,7 +203,8 @@ impl State {
             "alias retired, inspect replacement"
         );
         ensure!(
-            self.writer.id == self.domain.collection.subject,
+            self.writer
+                .is_some_and(|c| c.id == self.domain.collection.subject),
             "reader cannot write"
         );
         Ok(())
@@ -291,7 +293,7 @@ impl State {
         };
         self.host = Some(host);
         self.cursor = Some(snapshot.cursor);
-        self.writer = s.signer.credential();
+        self.writer = Some(s.signer.credential());
         Ok(records)
     }
 
@@ -325,7 +327,7 @@ fn create(home: &Home, pin: &Pin, path: &Path, cache: bool, passwords: bool) -> 
         let state: State = load(path)?;
         state.verify(pin)?;
         ensure!(
-            state.cache == cache && state.host.is_none(),
+            state.cache == cache && state.host.is_none() && state.writer.is_some(),
             "name already in use"
         );
         state
@@ -339,7 +341,7 @@ fn create(home: &Home, pin: &Pin, path: &Path, cache: bool, passwords: bool) -> 
                     collection: Id::new()?,
                 },
             },
-            writer: session.signer.credential(),
+            writer: Some(session.signer.credential()),
             version: 0,
             cache,
             host: None,
@@ -438,7 +440,10 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
     let mut state: State = load(&path)?;
     state.verify(&pin)?;
     let c = state.domain.collection;
-    ensure!(state.host.is_some(), "creation incomplete, retry create");
+    ensure!(
+        state.host.is_some() || state.writer.is_none(),
+        "creation incomplete, retry create"
+    );
     let session = || Session::open(home, Some(&pin));
     let agent = home.agent();
     let prepare = matches!(action, Action::Prepare(_));
@@ -492,7 +497,7 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
             };
             let verified = stored.verify_at(
                 state.domain.issuer,
-                state.host.as_ref().unwrap(),
+                state.host.as_ref().context("missing placement")?,
                 c.item(item),
                 SCHEMA,
             )?;
@@ -611,7 +616,7 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
     };
     state.owner()?;
     let writer = if offline {
-        state.writer
+        state.writer.context("sync before editing offline")?
     } else {
         session()?.signer.credential()
     };
@@ -995,7 +1000,7 @@ fn accept_reader(
         State {
             retired_to: None,
             domain: info.domain,
-            writer: s.signer.credential(),
+            writer: Some(s.signer.credential()),
             version: info.version,
             cache,
             host: None,
@@ -1058,9 +1063,17 @@ pub fn received(home: &Home, pin: &Pin, key: &transfer::AccessKey) -> Result<()>
         key.domain.collection.subject == pin.subject && key.domain.issuer == pin.issuer,
         "wrong context"
     );
-    let s = Session::open(home, Some(pin))?;
-    let path = s.dir.join("private").join(label(&key.name)?);
-    let mut state = if path.try_exists()? {
+    let dir = pin.directory(home)?.join("private");
+    private_dir(&dir)?;
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(dir.join(".lock"))?;
+    lock.lock()?;
+    let path = dir.join(label(&key.name)?);
+    let state = if path.try_exists()? {
         let mut state: State = load(&path)?;
         ensure!(state.domain == key.domain, "conflicting local alias");
         state.version = state.version.max(key.version);
@@ -1069,7 +1082,7 @@ pub fn received(home: &Home, pin: &Pin, key: &transfer::AccessKey) -> Result<()>
         State {
             retired_to: None,
             domain: key.domain,
-            writer: s.signer.credential(),
+            writer: None,
             version: key.version,
             cache: false,
             host: None,
@@ -1079,6 +1092,5 @@ pub fn received(home: &Home, pin: &Pin, key: &transfer::AccessKey) -> Result<()>
             seen: Default::default(),
         }
     };
-    state.refresh(&s)?;
     save(&path, &state, true)
 }

@@ -152,7 +152,7 @@ pub(super) fn archive(home: &Home, pin: &Pin, dir: &Path, action: &Archive) -> R
         let state = State {
             retired_to: None,
             domain,
-            writer: s.signer.credential(),
+            writer: Some(s.signer.credential()),
             version,
             cache: false,
             host: None,

@@ -314,3 +314,5 @@ The agent checks package integrity, credentials, pinned issuers, recipient, expi
 To add another key later, repeat the request and choose only the new material. Unrelated local identities remain intact. A duplicate name with a different subject, an existing key version or conflicting key label stops installation. The source never exports an external signer, operator key, remembered application approval or future rotation. Network admission, enrollment and service permissions remain separate. For expiry, cancellation and the local trust boundary see [recipient checks](signing-agent.md#recipient-checks).
 
 [Store a disposable login](passwords.md) using separate agent permissions and an independent vault passphrase. The CLI sees only opaque references and revisions.
+
+A selected collection key can arrive before its signer. Accepting the package stores the alias without contacting its provider. `tn private show NAME` reports no provider until the first successful sync or online read. Use `tn private sync NAME` after separately importing a recognized signer. Receiving a later key never changes the network's recognition decision.

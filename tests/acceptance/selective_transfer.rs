@@ -273,3 +273,39 @@ fn resume(w: &mut World) -> Result<()> {
     );
     Ok(())
 }
+
+#[then("a collection key without a signer stays inactive until a separate approved transfer")]
+fn inactive(w: &mut World) -> Result<()> {
+    let dir = w.temp.0.join("phone");
+    let first = issue(w, "phone", "personal\n\nhome\n\nharvest/1\nyes\nyes\n")?;
+    accept(&dir, &first)?;
+    tn(&dir, &["persona", "use", "personal", "--network", "home"])?;
+    assert_eq!(tn(&dir, &["key", "list", "personal"])?, json!([]));
+    assert_eq!(
+        tn(&dir, &["private", "show", "harvest"])?["provider"],
+        Value::Null
+    );
+    let sync = ["private", "sync", "harvest"];
+    denied(&dir, &sync)?;
+    for file in ["request", "package"] {
+        fs::rename(dir.join(file), dir.join(format!("{file}-first")))?;
+    }
+    let second = issue(w, "phone", "personal\ninitial\n\nyes\nyes\n")?;
+    accept(&dir, &second)?;
+    assert!(tn(&dir, &sync)?["provider"].is_string());
+    assert_eq!(
+        tn(
+            &dir,
+            &[
+                "private",
+                "get",
+                "harvest",
+                &w.private.item,
+                "--schema",
+                "orchard/private-link/1"
+            ]
+        )?["value"],
+        "apricot-trial-9487"
+    );
+    Ok(())
+}

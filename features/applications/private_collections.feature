@@ -87,3 +87,10 @@ Feature: A private collection uses ordinary signed records
     Given Mira initializes home without an external operator
     When she starts the node before unlocking the agent and enrolls personal
     Then a refused backup leaves no package and losing a completed one leaves signing available
+
+  Scenario: Collection access can arrive before a signer
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she stores an encrypted orchard entry in a local private collection
+    And three personas have several software keys while two empty installations attach
+    Then a collection key without a signer stays inactive until a separate approved transfer

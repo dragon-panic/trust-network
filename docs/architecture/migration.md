@@ -48,3 +48,5 @@ Give each explicit policy entry a unique local `name`. Set `manager: true` only 
 An earlier context string and directories named only by aliases carry no subject or issuer evidence. Select explicitly with `tn persona use NAME --network NETWORK` after checking the agent and attachment. Run `tn collections` again. Recreate bookmarks, groups and defaults after checking each address. The client ignores the unverified directories. Keep existing rotation intents for safe retries. No network record or signature needs conversion.
 
 A private collection alias without `retired_to` remains active. Verified rollover sets this local field to the replacement GUID. Existing signed records and IDS journals keep their original addresses. A password export uses a separate [versioned format](../protocols/private-collections.md#password-vault-files) independent of the local agent snapshot.
+
+A received private collection alias can have a null writer until first sync. An existing writer credential continues to identify the last verified reader or owner. A new sync checks current recognition and placement.

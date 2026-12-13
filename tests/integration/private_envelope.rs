@@ -67,3 +67,28 @@ fn context_key_and_ciphertext_are_authenticated_even_if_resigned() -> Result<()>
     assert!(private::encrypt(&key, 1, item, u64::MAX, "note/1", b"").is_err());
     Ok(())
 }
+
+#[test]
+fn rollover_authenticates_the_source_and_rebinds_the_live_value() -> Result<()> {
+    let old = Collection {
+        subject: Id::new()?,
+        collection: Id::new()?,
+    };
+    let new = Collection {
+        collection: Id::new()?,
+        ..old
+    };
+    let id = Address::of(b"opaque item");
+    let record = private::encrypt(&[28; 32], 2, old.item(id), 7, "note/1", b"orchard")?;
+    let copy = |source, item, schema| private::copy_value(source, &record, &[99; 32], item, schema);
+    assert!(copy(&[27; 32], new.item(id), None).is_err());
+    assert!(copy(&[28; 32], old.item(id), None).is_err());
+    assert!(copy(&[28; 32], new.item(id), Some("tn/password/1")).is_err());
+    assert!(copy(&[28; 32], new.item(Address::of(b"substitute")), None).is_err());
+    let next = copy(&[28; 32], new.item(id), None)?;
+    assert_eq!(next.revision, 1);
+    assert_eq!(private::version(&next)?, 1);
+    assert_eq!(private::decrypt(&[99; 32], &next, "note/1")?, b"orchard");
+    assert!(private::decrypt(&[28; 32], &next, "note/1").is_err());
+    Ok(())
+}

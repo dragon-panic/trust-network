@@ -2,6 +2,14 @@
 
 [Start locally](../../README.md#start-a-personal-network) to create `personal@home` and verify a signed note. Run `tn init --network home` once, then keep the [operator](tn-node.md) and signing agent in separate terminals. Use `tn network enroll personal --network home` for operator approval. After selecting the persona, `tn collection create notes --schema personal/note/1` requests placement and defines the collection. Run `tn collections` to refresh names.
 
+## Read IDs and fingerprints
+
+`tn init` and `tn status` show the network authority and its storage service (IDS) separately. Each ID is a full lowercase UUID. Use the **IDS ID** when a command asks for the storage service GUID. The endpoint belongs to the network directory.
+
+The indented `Key SHA-256` line is the fingerprint of the public key for the ID immediately above it. Compare all 64 lowercase hexadecimal digits with a trusted source. The same convention applies to persona, enrollment, key, context and service summaries. A persona can keep its ID when its key changes. A descriptor digest identifies the signed service statement and can change independently of the key.
+
+Use `tn -o json status` for scripts and `tn -o json identity show NAME` for a complete public credential. JSON preserves the original ID and key byte arrays. A fingerprint alone cannot verify a signature. Commands that produce exchange files, such as `tn network register`, `tn sign-schema` and `tn context export`, emit JSON even in text mode.
+
 ## Remember services and applications
 
 Continue from [Mira's note](../../README.md#start-a-personal-network) with both consoles running. To choose the local IDS, [save it as desk](../../README.md#remember-your-storage-service). For any other provider, use `tn service add NAME GUID --profile PROFILE` with the specific service and versioned profile you intend to trust. The client checks the directory credential, the signed service statement with its receipt and the current signed route. It saves the credential and statement digest. It makes no discovery search.
@@ -52,12 +60,12 @@ export TN_HOME="$HOME/.tn-example"
 tn=target/debug/tn
 "$tn" agent status
 "$tn" identity create mira
-"$tn" identity show mira > "$TN_HOME/mira-public.json"
+"$tn" -o json identity show mira > "$TN_HOME/mira-public.json"
 "$tn" identity list
 "$tn" key list mira
 ```
 
-If you already have a wallet, use `tn identity import mira FILE` in place of creation. The agent reads it after confirmation and leaves the original file alone. The first key is called `initial`. Import additional keys for that identity with `--key NAME` or generate one with `tn key create mira winter`. Local names use letters, digits, hyphens and underscores. You can share the output of `identity show`. Keep your passphrase and [vault backup](signing-agent.md#backup-and-recovery) private.
+If you already have a wallet, use `tn identity import mira FILE` in place of creation. The agent reads it after confirmation and leaves the original file alone. The first key is called `initial`. Import additional keys for that identity with `--key NAME` or generate one with `tn key create mira winter`. Local names use letters, digits, hyphens and underscores. You can share the exported public credential. Keep your passphrase and [vault backup](signing-agent.md#backup-and-recovery) private.
 
 Use `--home`, `TN_HOME` or the default `~/.tn` for both processes. To end the session, run `tn agent lock`. The client needs an unlocked agent for identity and context operations.
 

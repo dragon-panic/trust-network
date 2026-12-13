@@ -1,7 +1,7 @@
 //! Exercise the installed participant and operator commands with disposable homes.
 use super::{
     World,
-    tn::{client, denied, start, tn},
+    tn::{client, denied, start, text_client, tn},
 };
 use anyhow::{Result, ensure};
 use cucumber::{given, then, when};
@@ -86,6 +86,79 @@ fn initialize(w: &mut World) -> Result<()> {
         assert_eq!(fs::metadata(dir.join("wallet.json"))?.mode() & 0o777, 0o600);
         assert!(!dir.join("wallets").exists());
     }
+    Ok(())
+}
+
+fn text(root: &Path, args: &[&str]) -> Result<String> {
+    let out = text_client(root).args(args).output()?;
+    ensure!(
+        out.status.success(),
+        "tn {args:?} failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    Ok(String::from_utf8(out.stdout)?)
+}
+
+fn check_pin(output: &str, pin: Credential) {
+    assert!(output.contains(&pin.id.to_string()), "{output}");
+    assert!(
+        output.contains(&Address::of(&pin.key).to_string()),
+        "{output}"
+    );
+    assert!(!output.contains(&json!(pin.id).to_string()));
+    assert!(!output.contains(&json!(pin.key).to_string()));
+}
+
+#[then("setup and status display the network and storage IDs and key fingerprints")]
+fn display_network(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let authority: Authority = serde_json::from_value(w.personal.pins["network"].clone())?;
+    let ids: Credential = serde_json::from_value(w.personal.pins["ids"].clone())?;
+    let init = text(root, &["init", "--network", "home"])?;
+    let status = text(root, &["status"])?;
+    assert!(status.contains("stopped"));
+    for output in [init, status] {
+        assert!(
+            output.contains("home") && output.contains("Network ID") && output.contains("IDS ID")
+        );
+        assert!(output.contains(authority.endpoint.to_str().unwrap()));
+        check_pin(&output, authority.issuer);
+        check_pin(&output, ids);
+    }
+    Ok(())
+}
+
+#[then("the displayed persona and service pins match their JSON credentials")]
+fn display_participant(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let persona: Credential = serde_json::from_value(tn(root, &["persona", "show", "personal"])?)?;
+    let ids: Credential = serde_json::from_value(w.personal.pins["ids"].clone())?;
+    let network: Credential = serde_json::from_value(w.personal.pins["network"]["issuer"].clone())?;
+    for args in [["persona", "show", "personal"], ["key", "list", "personal"]] {
+        check_pin(&text(root, &args)?, persona);
+    }
+    check_pin(&text(root, ENROLL)?, network);
+    let add = text(
+        root,
+        &[
+            "service",
+            "add",
+            "desk",
+            &ids.id.to_string(),
+            "--profile",
+            "ids/1",
+        ],
+    )?;
+    for output in [
+        add,
+        text(root, &["service", "list"])?,
+        text(root, &["service", "show", "desk"])?,
+        text(root, &["context", "show"])?,
+    ] {
+        assert!(output.contains("desk"));
+        check_pin(&output, ids);
+    }
+    check_pin(&text(root, &["stop"])?, ids);
     Ok(())
 }
 

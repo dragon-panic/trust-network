@@ -1,5 +1,11 @@
 Feature: A participant can run a network on one offline Linux host
 
+  Scenario: Compare credentials on screen and export their exact bytes
+    Given Mira initializes home without an external operator
+    Then setup and status display the network and storage IDs and key fingerprints
+    When she starts the node before unlocking the agent and enrolls personal
+    Then the displayed persona and service pins match their JSON credentials
+
   Scenario: A signed note survives shutdown of every local service
     Given Mira initializes home without an external operator
     When she starts the node before unlocking the agent and enrolls personal

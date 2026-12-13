@@ -14,7 +14,7 @@ mod private;
 mod records;
 mod transfer;
 use catalog::Session;
-use display::print_result;
+use display::{Summary, print_result};
 use records::{Get, Search, Watch};
 use trust_network::{
     Address,
@@ -44,6 +44,7 @@ struct Cli {
     /// Override the selected IDENTITY@NETWORK for this call.
     #[arg(long, global = true)]
     context: Option<String>,
+    /// Use json for scripts and complete public credentials.
     #[arg(short, long, global = true, value_enum, default_value = "text")]
     output: Output,
     #[command(subcommand)]
@@ -322,7 +323,7 @@ enum Identity {
     },
     /// List local identities.
     List,
-    /// Export a public credential as JSON.
+    /// Show the ID and key fingerprint. Use -o json to export the public credential.
     Show {
         name: String,
         #[arg(long, default_value = "initial")]
@@ -412,6 +413,7 @@ enum Context {
 // Signed envelopes must keep their protocol field order when redirected to a file.
 enum Response {
     View(Value),
+    Summary(Value, String),
     Signed(String),
 }
 
@@ -424,6 +426,13 @@ impl Response {
         match self {
             Self::Signed(bytes) => {
                 println!("{bytes}");
+                false
+            }
+            Self::Summary(value, summary) => {
+                match output {
+                    Output::Text => print!("{summary}"),
+                    Output::Json => println!("{value}"),
+                }
                 false
             }
             Self::View(value) => {
@@ -458,13 +467,13 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
         Command::Init {
             network,
             console_stdin,
-        } => node::init(home, &network, console_stdin),
+        } => return display::node(node::init(home, &network, console_stdin)?),
         Command::Start {
             console_stdin,
             revision_limit,
         } => node::start(home, console_stdin, revision_limit),
-        Command::Status => node::status(home, false),
-        Command::Stop => node::status(home, true),
+        Command::Status => return display::node(node::status(home, false)?),
+        Command::Stop => return display::node(node::status(home, true)?),
         Command::Collection(CollectionCommand::Create(args)) => {
             Session::open(home, ctx)?.define(args, true)
         }
@@ -490,7 +499,7 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             home.agent().lock()?;
             Ok(json!({"status":"locked"}))
         }
-        Command::Service(action) => preferences::service(home, ctx, action),
+        Command::Service(action) => return preferences::service(home, ctx, action),
         Command::App(action) => {
             let agent = home.agent();
             let (app, change) = match action {
@@ -557,13 +566,27 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
                         .try_exists()?,
                     "received persona already exists"
                 );
-                Ok(json!(home.agent().create(&name, "initial")?.credential()))
+                return Ok(display::key(
+                    &name,
+                    "initial",
+                    home.agent().create(&name, "initial")?.credential(),
+                ));
             }
             Identity::Import { name, file, key } => {
-                Ok(json!(home.agent().import(&name, &key, &file)?.credential()))
+                return Ok(display::key(
+                    &name,
+                    &key,
+                    home.agent().import(&name, &key, &file)?.credential(),
+                ));
             }
             Identity::List => Ok(json!(home.identities()?)),
-            Identity::Show { name, key } => Ok(json!(home.signer(&name, &key)?.credential())),
+            Identity::Show { name, key } => {
+                return Ok(display::key(
+                    &name,
+                    &key,
+                    home.signer(&name, &key)?.credential(),
+                ));
+            }
         },
         Command::Network(action) => match action {
             Network::Permit {
@@ -593,25 +616,32 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
                 let authority = home.authority(&network)?;
                 let signer = home.signer(&identity, &key)?;
                 eprintln!(
-                    "Recovery signer for {network} is the operator {} key {}. It may approve a replacement credential.",
+                    "Recovery signer for {network} is the operator {} key SHA-256 {}. It may approve a replacement credential.",
                     authority.issuer.id,
                     Address::of(&authority.issuer.key)
                 );
-                if let Some(id) = offer {
+                let mut summary = Summary::default();
+                summary.field("Network", &network);
+                summary.credential("Persona", signer.credential());
+                summary.credential("Recovery", authority.issuer);
+                let view = if let Some(id) = offer {
                     let receipt = trust_network::invitation::redeem(&authority, &signer, id)?;
-                    return Ok(Response::View(
-                        json!({"subject":signer.id().to_string(),"network":network,"receipt":receipt}),
-                    ));
-                }
-                trust_network::local_operator::enroll(&authority, &signer)?;
-                Ok(
-                    json!({"subject":signer.id().to_string(),"network":network,"recovery":authority.issuer}),
-                )
+                    summary.field("Receipt SHA-256", receipt.reference()?);
+                    json!({"subject":signer.id().to_string(),"network":network,"receipt":receipt})
+                } else {
+                    trust_network::local_operator::enroll(&authority, &signer)?;
+                    json!({"subject":signer.id().to_string(),"network":network,"recovery":authority.issuer})
+                };
+                return Ok(summary.finish(view));
             }
             Network::Attach { name, file } => {
                 let authority = Authority::from_attachment(&fs::read(file)?)?;
                 save(&home.network(&name)?, &authority, false)?;
-                Ok(json!(authority))
+                let mut summary = Summary::default();
+                summary.field("Network", name);
+                summary.credential("Network", authority.issuer);
+                summary.field("Endpoint", authority.endpoint.display());
+                return Ok(summary.finish(json!(authority)));
             }
             Network::List => Ok(json!(names(&home.path("networks"))?)),
             Network::Register {
@@ -628,7 +658,7 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             }
         },
         Command::Context(action) => match action {
-            Context::Show => preferences::show(home, ctx),
+            Context::Show => return preferences::show(home, ctx),
             Context::Export { include } => {
                 return Response::signed(&preferences::export(home, ctx, &include)?);
             }
@@ -653,7 +683,11 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
         Command::Key(Key::Restore(args)) => backup::open(home, ctx, args, true),
         Command::Key(Key::Create { identity, name }) => {
             ensure!(name != "initial", "use identity create for an initial key");
-            Ok(json!(home.agent().create(&identity, &name)?.credential()))
+            return Ok(display::key(
+                &identity,
+                &name,
+                home.agent().create(&identity, &name)?.credential(),
+            ));
         }
         Command::Key(Key::List { identity }) => {
             let name = match identity {
@@ -661,15 +695,18 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
                 None => home.context(ctx)?.0.identity,
             };
             let mut keys = Vec::new();
+            let mut summary = Summary::default();
             for key in home
                 .agent()
                 .keys()?
                 .into_iter()
                 .filter(|k| k.identity == name)
             {
+                summary.field("Key name", &key.name);
+                summary.credential("Persona", key.credential);
                 keys.push(json!({"key":key.name,"credential":key.credential}));
             }
-            Ok(json!(keys))
+            return Ok(summary.finish(json!(keys)));
         }
         Command::Key(Key::Rotate { identity, to }) => {
             let (pin, authority) = home.context(ctx)?;
@@ -677,7 +714,11 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
                 identity.as_ref().is_none_or(|n| n == &pin.identity),
                 "identity differs from context"
             );
-            Ok(json!(home.rotate(&pin, &authority, &to)?))
+            return Ok(display::key(
+                &pin.identity,
+                &to,
+                home.rotate(&pin, &authority, &to)?,
+            ));
         }
         Command::Ls {
             collection,
@@ -772,10 +813,14 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             let (pin, authority) = home.context(ctx)?;
             let current = authority.resolve(pin.subject)?;
             let (key, _) = home.recognized(&pin.identity, current.credential)?;
-            Ok(
-                json!({"context":pin.label(),"network":authority.issuer.id.to_string(),
-                "identity":current.credential.id.to_string(),"key":key,"revision":current.credential_revision}),
-            )
+            let mut summary = Summary::default();
+            summary.field("Context", pin.label());
+            summary.field("Network ID", authority.issuer.id);
+            summary.field("Key name", &key);
+            summary.credential("Persona", current.credential);
+            summary.field("Revision", current.credential_revision);
+            return Ok(summary.finish(json!({"context":pin.label(),"network":authority.issuer.id.to_string(),
+                "identity":current.credential.id.to_string(),"key":key,"revision":current.credential_revision})));
         }
     };
     view.map(Response::View)

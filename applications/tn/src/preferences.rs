@@ -1,6 +1,6 @@
 //! Preferences never identify an executable or supply authority.
-use crate::catalog::Session;
 use crate::local::{Home, Pin, label, load, private_dir, save};
+use crate::{Response, catalog::Session, display::Summary};
 use anyhow::{Context, Result, ensure};
 use clap::{Subcommand, ValueEnum};
 use serde::{Deserialize, Serialize};
@@ -110,7 +110,7 @@ fn readiness(name: &str, apps: &[Application], pin: &Pin) -> Value {
         "bound":entry.is_some_and(|a|a.personas.contains(&pin.identity)),
         "selected":entry.is_some_and(|a|a.active.as_ref()==Some(&pin.identity))})
 }
-pub fn show(home: &Home, ctx: Option<&Pin>) -> Result<Value> {
+pub fn show(home: &Home, ctx: Option<&Pin>) -> Result<Response> {
     let (pin, _) = home.context(ctx)?;
     let prefs = read(&pin.directory(home)?)?;
     let mut last_check = BTreeMap::new();
@@ -130,10 +130,49 @@ pub fn show(home: &Home, ctx: Option<&Pin>) -> Result<Value> {
         .iter()
         .map(|a| readiness(a, &installed, &pin))
         .collect();
-    Ok(
-        json!({"context":pin.label(),"subject":pin.subject.to_string(),"network":pin.issuer.id.to_string(),
-        "preferences":prefs,"applications":apps,"last_check":last_check}),
-    )
+    let mut summary = Summary::default();
+    summary.field("Context", pin.label());
+    summary.field("Persona ID", pin.subject);
+    summary.credential("Network", pin.issuer);
+    for (name, service) in &prefs.services {
+        summary.service(name, service);
+        summary.field("Last check", &last_check[name]);
+    }
+    for (profile, name) in &prefs.service_defaults {
+        summary.field("Default service", format!("{profile} → {name}"));
+    }
+    for app in &apps {
+        summary.field(
+            "Application",
+            format!(
+                "{}  installed {}  bound {}  selected {}",
+                app["name"].as_str().unwrap_or_default(),
+                app["installed"],
+                app["bound"],
+                app["selected"]
+            ),
+        );
+    }
+    for (schema, name) in &prefs.app_defaults {
+        summary.field("Default app", format!("{schema} → {name}"));
+    }
+    for (schema, id) in &prefs.collections {
+        summary.field(
+            "Collection",
+            format!("{schema} → {}/{}", id.subject, id.collection),
+        );
+    }
+    for (group, members) in &prefs.groups {
+        summary.field("Group", format!("{group:?}  {} members", members.len()));
+        for id in members {
+            summary.field("  Collection", format!("{}/{}", id.subject, id.collection));
+        }
+    }
+    for (name, address) in &prefs.bookmarks {
+        summary.field("Bookmark", format!("{name:?} → {address:?}"));
+    }
+    Ok(summary.finish(json!({"context":pin.label(),"subject":pin.subject.to_string(),"network":pin.issuer.id.to_string(),
+        "preferences":prefs,"applications":apps,"last_check":last_check})))
 }
 
 pub fn favorite(
@@ -196,9 +235,10 @@ pub enum Service {
     },
 }
 
-pub fn service(home: &Home, ctx: Option<&Pin>, action: Service) -> Result<Value> {
+pub fn service(home: &Home, ctx: Option<&Pin>, action: Service) -> Result<Response> {
     let (pin, network) = home.context(ctx)?;
     let dir = pin.directory(home)?;
+    let mut summary = Summary::default();
     match action {
         Service::Add {
             name,
@@ -215,15 +255,23 @@ pub fn service(home: &Home, ctx: Option<&Pin>, action: Service) -> Result<Value>
             update(&dir, |p| {
                 ensure!(!p.services.contains_key(&name), "alias already pinned");
                 let view = json!({"name":name,"guid":guid.to_string(),"pin":service});
+                summary.service(&name, &service);
                 p.services.insert(name, service);
-                Ok(view)
+                Ok(summary.finish(view))
             })
         }
-        Service::List => Ok(json!(read(&dir)?.services)),
+        Service::List => {
+            let services = read(&dir)?.services;
+            for (name, pin) in &services {
+                summary.service(name, pin);
+            }
+            Ok(summary.finish(json!(services)))
+        }
         Service::Show { name, refresh } => {
             let p = read(&dir)?;
             let entry = p.services.get(&name).context("unknown service")?;
             let mut view = json!({"name":name,"guid":entry.credential.id.to_string(),"pin":entry,"status":"unchecked"});
+            summary.service(&name, entry);
             if refresh {
                 let check = entry.verify(&network);
                 let path = dir
@@ -239,27 +287,29 @@ pub fn service(home: &Home, ctx: Option<&Pin>, action: Service) -> Result<Value>
                     true,
                 )?;
                 let route = check?;
+                summary.field("Endpoint", route.endpoint.display());
                 view["endpoint"] = json!(route.endpoint);
                 view["status"] = json!("verified");
             }
-            Ok(view)
+            summary.field("Status", if refresh { "verified" } else { "unchecked" });
+            Ok(summary.finish(view))
         }
         Service::Remove { name } => update(&dir, |p| {
             p.services.remove(&name).context("unknown service")?;
             p.service_defaults.retain(|_, v| v != &name);
-            Ok(json!(name))
+            Ok(Response::View(json!(name)))
         }),
         Service::Default { name, profile } => update(&dir, |p| {
             let entry = p.services.get(&name).context("unknown service")?;
             ensure!(entry.profile == profile, "profile mismatch");
             p.service_defaults.insert(profile, name.clone());
-            Ok(json!(name))
+            Ok(Response::View(json!(name)))
         }),
         Service::Preview {
             collection,
             schema,
             execute,
-        } => preview(home, &pin, &collection, &schema, execute),
+        } => preview(home, &pin, &collection, &schema, execute).map(Response::View),
     }
 }
 

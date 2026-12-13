@@ -1,6 +1,63 @@
 //! Keep the script format complete. Text previews summarize large binary fields.
-use super::Output;
+use super::{Output, Response, preferences::ServicePin};
 use serde_json::Value;
+use std::fmt::Display;
+use trust_network::{Address, Authority, Credential};
+
+/// Build text from typed fields. A byte array in user data could have the
+/// same length as a credential, so never infer its meaning from its size.
+#[derive(Default)]
+pub(super) struct Summary(String);
+
+impl Summary {
+    pub fn field(&mut self, label: &str, value: impl Display) {
+        self.0.push_str(&format!("{label:<16}{value}\n"));
+    }
+
+    pub fn credential(&mut self, role: &str, credential: Credential) {
+        self.field(&format!("{role} ID"), credential.id);
+        self.field("  Key SHA-256", Address::of(&credential.key));
+    }
+
+    pub fn service(&mut self, name: &str, pin: &ServicePin) {
+        self.field("Service", name);
+        self.field("Profile", &pin.profile);
+        self.credential("Service", pin.credential);
+        self.field("Descriptor", pin.descriptor);
+    }
+
+    pub fn finish(self, json: Value) -> Response {
+        Response::Summary(json, self.0)
+    }
+}
+
+pub(super) fn key(identity: &str, name: &str, credential: Credential) -> Response {
+    let mut summary = Summary::default();
+    summary.field("Persona", identity);
+    summary.field("Key name", name);
+    summary.credential("Persona", credential);
+    summary.finish(serde_json::json!(credential))
+}
+
+pub(super) fn node(value: Value) -> anyhow::Result<Response> {
+    #[derive(serde::Deserialize)]
+    struct Pins {
+        alias: String,
+        network: Authority,
+        ids: Credential,
+        status: Option<String>,
+    }
+    let pins: Pins = serde_json::from_value(value.clone())?;
+    let mut summary = Summary::default();
+    summary.field("Network", pins.alias);
+    if let Some(status) = pins.status {
+        summary.field("Status", status);
+    }
+    summary.credential("Network", pins.network.issuer);
+    summary.credential("IDS", pins.ids);
+    summary.field("Endpoint", pins.network.endpoint.display());
+    Ok(summary.finish(value))
+}
 
 fn text(v: &Value) -> &str {
     v.as_str().unwrap_or("-")

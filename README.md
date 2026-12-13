@@ -21,6 +21,8 @@ tn init --network home
 tn start
 ```
 
+Check the two [IDs and key fingerprints](docs/applications/tn.md#read-ids-and-fingerprints) printed by `tn init`. The network and its storage service (IDS) each have their own ID and key. Use `tn status` to see them again or `tn -o json status` for scripts.
+
 In the second, run `tn-agent serve` and unlock the vault. In the third, run the following commands one at a time. Check requests and type `yes` in the corresponding console. The agent asks before creating the persona, signing the registration and signing the note. The operator approves enrollment and collection placement. Here Mira accepts the home network as recovery signer for her credential.
 
 ```sh

@@ -65,12 +65,17 @@ pub(super) fn with_decisions(root: &Path, decisions: &str) -> Result<Agent> {
     Ok(agent)
 }
 
-pub(super) fn client(root: &Path) -> Command {
+pub(super) fn text_client(root: &Path) -> Command {
     let mut cmd = Command::new(binary("tn"));
     cmd.current_dir(root)
         .env("TN_HOME", root.join("client"))
-        .env_remove("TN_AGENT_SOCKET")
-        .args(["-o", "json"]);
+        .env_remove("TN_AGENT_SOCKET");
+    cmd
+}
+
+pub(super) fn client(root: &Path) -> Command {
+    let mut cmd = text_client(root);
+    cmd.args(["-o", "json"]);
     cmd
 }
 

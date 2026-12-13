@@ -1,5 +1,6 @@
 //! Each collection has a private alias and one atomic local snapshot.
 //! Pending records remain signed and stable across timeouts and restarts.
+pub mod passwords;
 use crate::{
     catalog::Session,
     local::{Home, Pin, label, load, names, private_dir, save},
@@ -305,7 +306,7 @@ impl State {
     }
 }
 
-fn create(home: &Home, pin: &Pin, path: &Path, cache: bool) -> Result<State> {
+fn create(home: &Home, pin: &Pin, path: &Path, cache: bool, passwords: bool) -> Result<State> {
     let session = Session::open(home, Some(pin))?;
     let mut state = if path.try_exists()? {
         let state: State = load(path)?;
@@ -338,10 +339,20 @@ fn create(home: &Home, pin: &Pin, path: &Path, cache: bool) -> Result<State> {
     };
     let c = state.domain.collection;
     if state.version == 0 {
-        let Output::Version(v) = home.agent().private(state.domain, Access::Initialize)? else {
-            anyhow::bail!("expected key version")
+        state.version = if passwords {
+            use trust_network::agent::secrets::{Operation, Outcome};
+            let Outcome::Status { version, .. } =
+                home.agent().secrets(state.domain, Operation::Create)?
+            else {
+                anyhow::bail!("expected password vault")
+            };
+            version
+        } else {
+            let Output::Version(v) = home.agent().private(state.domain, Access::Initialize)? else {
+                anyhow::bail!("expected key version")
+            };
+            v
         };
-        state.version = v;
         save(path, &state, true)?;
     }
     trust_network::local_operator::assign(&session.network, &session.signer, c)?;
@@ -401,7 +412,7 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
             return Ok(json!(rows));
         }
         Action::Create { name, cache } => {
-            let state = create(home, &pin, &dir.join(label(name)?), *cache)?;
+            let state = create(home, &pin, &dir.join(label(name)?), *cache, false)?;
             return Ok(state.view(&pin, name));
         }
         Action::Grant { name, .. }

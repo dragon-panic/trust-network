@@ -50,6 +50,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Manage separately protected password collections.
+    #[command(subcommand)]
+    Vault(private::passwords::Vault),
+    /// Save a login or request one reveal on the trusted terminal.
+    Password(private::passwords::Password),
     /// Manage encrypted private collections in this context.
     #[command(subcommand)]
     Private(private::Action),
@@ -389,6 +394,8 @@ impl Response {
 
 fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Result<Response> {
     let view = match command {
+        Command::Vault(action) => private::passwords::vault(home, ctx, action),
+        Command::Password(args) => private::passwords::password(home, ctx, args),
         Command::Private(action) => private::run(home, ctx, action),
         Command::Init {
             network,

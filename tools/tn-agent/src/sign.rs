@@ -239,6 +239,7 @@ impl Session<'_> {
                 );
                 return Ok(Reply::Locked);
             }
+            Request::Secrets { domain, op } => return self.secrets(domain, *op),
             _ if !self.app.manager => anyhow::bail!("management denied"),
             Request::Backup(op) => return self.backup(*op),
             Request::Transfer(op) => return self.transfer(*op),

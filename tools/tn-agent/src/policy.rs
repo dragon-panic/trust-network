@@ -15,6 +15,9 @@ use trust_network::{Credential, Id, agent::Key};
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum Operation {
+    Vault,
+    Store,
+    Reveal,
     Backup,
     Transfer,
     Reader,
@@ -68,9 +71,17 @@ impl Rule {
     // network-scoped rule cannot authorize a portable record.
     fn possible(&self) -> bool {
         let s = &self.scope;
-        (s.network.is_none() || matches!(self.operation, Connect | Register | Rotate | Private))
+        (s.network.is_none()
+            || matches!(
+                self.operation,
+                Connect | Register | Rotate | Private | Vault | Store | Reveal
+            ))
             && (s.service.is_none() || matches!(self.operation, Connect | Reader))
-            && (s.collection.is_none() || matches!(self.operation, Record | Private | Reader))
+            && (s.collection.is_none()
+                || matches!(
+                    self.operation,
+                    Record | Private | Reader | Vault | Store | Reveal
+                ))
             && (s.schema.is_none() || matches!(self.operation, Record | Schema))
     }
     fn names(&self, identity: &str, key: &str) -> bool {
@@ -138,7 +149,9 @@ impl Application {
                 r.possible()
                     && match r.operation {
                         Lock => r.names("", ""),
-                        Backup | Transfer | Reader | Private | List | Import => self.manager,
+                        Vault | Backup | Transfer | Reader | Private | List | Import => {
+                            self.manager
+                        }
                         Create => {
                             self.manager
                                 || self.interactive
@@ -199,8 +212,8 @@ impl Policy {
                     program: env::current_exe()?.with_file_name("tn"),
                     confirm_connect: false,
                     allow: [
-                        Backup, Transfer, Reader, Private, List, Lock, Create, Import, Connect,
-                        Register, Rotate, Record, Schema, Audit,
+                        Vault, Store, Reveal, Backup, Transfer, Reader, Private, List, Lock,
+                        Create, Import, Connect, Register, Rotate, Record, Schema, Audit,
                     ]
                     .into_iter()
                     .map(|operation| Rule {

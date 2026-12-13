@@ -22,3 +22,5 @@ The [agent walkthrough](../../../docs/applications/signing-agent.md#specify-appl
 The [personal network trial](../../../experiments/network/local.py) uses `ATTACHMENT --personal SUBJECT_GUID` to check the public placement, service profile and IDS route against a trusted attachment without a participant key.
 
 Run `outside-client --private` to check that a standalone application can sign and authenticate a private record with only the SDK.
+
+The [password terminal check](../passwords.py) invokes the standalone client with signing permissions and verifies that an unlocked vault still refuses its metadata request.

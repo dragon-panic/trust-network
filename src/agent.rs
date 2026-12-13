@@ -3,6 +3,7 @@
 pub mod backup;
 pub mod private;
 pub mod reader;
+pub mod secrets;
 pub mod transfer;
 use crate::{Authority, Credential, Id, Signed, Signer, Statement};
 use anyhow::{Context, Result, ensure};
@@ -28,6 +29,10 @@ pub struct Key {
 /// Choose, Activate, then any number of SignAs requests until disconnect.
 /// Only the agent can decide whether that statement is supported.
 pub enum Request {
+    Secrets {
+        domain: private::Domain,
+        op: Box<secrets::Operation>,
+    },
     Backup(Box<backup::Operation>),
     Transfer(Box<transfer::Operation>),
     Reader {
@@ -100,6 +105,7 @@ pub struct Application {
 
 #[derive(Serialize, Deserialize)]
 pub enum Reply {
+    Secrets(Box<secrets::Outcome>),
     Backup(Box<backup::Outcome>),
     Transfer(Box<transfer::Outcome>),
     Private(private::Output),

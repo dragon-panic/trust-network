@@ -25,6 +25,23 @@ fn main() -> Result<()> {
     let attachment = fs::read(args.next().expect("public attachment"))?;
     let pins = Attachment::from_json(&attachment)?;
     let source = args.next().expect("client wallet or --agent");
+    if source == "--denied-vault" {
+        use trust_network::agent::{private::Domain, secrets::Operation};
+        let agent = Agent::new(args.next().expect("socket"));
+        let collection = Collection {
+            subject: args.next().unwrap().to_string_lossy().parse()?,
+            collection: args.next().unwrap().to_string_lossy().parse()?,
+        };
+        let domain = Domain {
+            issuer: pins.role("network")?,
+            collection,
+        };
+        assert!(
+            matches!(agent.secrets(domain,Operation::List),Err(e) if e.to_string()=="agent denied secrets")
+        );
+        println!("denied");
+        return Ok(());
+    }
     if source == "--personal" {
         let network = Authority::from_attachment(&attachment)?;
         let ids = pins.role("ids")?;

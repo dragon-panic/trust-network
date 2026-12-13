@@ -15,7 +15,8 @@ use zeroize::Zeroizing;
 const LEGACY: &str = "tn/argon2id13-m64-t3-secretbox/1";
 const BOUND: &str = "tn/argon2id13-m64-t3-secretbox/2";
 const DATA: &str = "tn/argon2id13-m64-t3-secretbox/3";
-const FORMAT: &str = "tn/argon2id13-m64-t3-secretbox/4";
+const TRANSFER: &str = "tn/argon2id13-m64-t3-secretbox/4";
+const FORMAT: &str = "tn/argon2id13-m64-t3-secretbox/5";
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(deny_unknown_fields)]
@@ -139,6 +140,8 @@ pub struct Vault {
     key: Secret,
     ring: Ring,
     bindings: Bindings,
+    pub safes: Vec<crate::secrets::Safe>,
+    pub unlocked: Vec<crate::secrets::Open>,
     pub transfers: crate::transfer::Ledger,
     pub collections: Vec<crate::private::Keys>,
     previous: Option<Address>,
@@ -157,6 +160,8 @@ impl Vault {
             bindings: Bindings::new(),
             collections: Vec::new(),
             transfers: Default::default(),
+            safes: vec![],
+            unlocked: vec![],
             previous: None,
             dirty: true,
         }
@@ -167,7 +172,10 @@ impl Vault {
         let encrypted = snapshot(&path)?;
         let envelope: Envelope = serde_json::from_slice(&encrypted).context("invalid vault")?;
         ensure!(
-            matches!(envelope.format.as_str(), LEGACY | BOUND | DATA | FORMAT),
+            matches!(
+                envelope.format.as_str(),
+                LEGACY | BOUND | DATA | TRANSFER | FORMAT
+            ),
             "unsupported vault format"
         );
         let salt = envelope.salt;
@@ -175,15 +183,30 @@ impl Vault {
         let bytes = Zeroizing::new(
             crypto::open(&key, &envelope.sealed).context("wrong passphrase or damaged vault")?,
         );
-        let (ring, bindings, collections, transfers) = if envelope.format == LEGACY {
-            serde_json::from_slice::<Ring>(&bytes)
-                .map(|ring| (ring, Bindings::new(), Vec::new(), Default::default()))
+        let (ring, bindings, collections, transfers, safes) = if envelope.format == LEGACY {
+            serde_json::from_slice::<Ring>(&bytes).map(|ring| {
+                (
+                    ring,
+                    Bindings::new(),
+                    Vec::new(),
+                    Default::default(),
+                    vec![],
+                )
+            })
         } else if envelope.format == BOUND {
             serde_json::from_slice::<(Ring, Bindings)>(&bytes)
-                .map(|(r, b)| (r, b, Vec::new(), Default::default()))
+                .map(|(r, b)| (r, b, Vec::new(), Default::default(), vec![]))
         } else if envelope.format == DATA {
             serde_json::from_slice::<(Ring, Bindings, Vec<crate::private::Keys>)>(&bytes)
-                .map(|(r, b, c)| (r, b, c, Default::default()))
+                .map(|(r, b, c)| (r, b, c, Default::default(), vec![]))
+        } else if envelope.format == TRANSFER {
+            serde_json::from_slice::<(
+                Ring,
+                Bindings,
+                Vec<crate::private::Keys>,
+                crate::transfer::Ledger,
+            )>(&bytes)
+            .map(|(r, b, c, t)| (r, b, c, t, vec![]))
         } else {
             serde_json::from_slice(&bytes)
         }
@@ -196,6 +219,8 @@ impl Vault {
             bindings,
             collections,
             transfers,
+            safes,
+            unlocked: vec![],
             previous: Some(Address::of(&encrypted)),
             dirty: false,
         })
@@ -291,6 +316,7 @@ impl Vault {
             &self.bindings,
             &self.collections,
             &self.transfers,
+            &self.safes,
         );
         let mut length = Count(0);
         serde_json::to_writer(&mut length, &contents)?;

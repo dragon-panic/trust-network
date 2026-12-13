@@ -107,7 +107,17 @@ impl Console {
             line.push(byte[0]);
         }
     }
-    pub fn password(&mut self, prompt: &str) -> Result<Zeroizing<Vec<u8>>> {
+    pub fn reveal(&mut self, fields: &[(&str, &[u8])]) -> Result<()> {
+        ensure!(self.tty, "reveal requires a controlling terminal");
+        for (label, bytes) in fields {
+            let value = std::str::from_utf8(bytes)?;
+            ensure!(!value.chars().any(char::is_control), "invalid secret text");
+            writeln!(self.output, "{label}  {value}")?;
+        }
+        self.output.flush()?;
+        Ok(())
+    }
+    pub fn private_field(&mut self, prompt: &str) -> Result<Zeroizing<Vec<u8>>> {
         let _echo = if self.tty {
             Some(Echo::hide(self.input.as_raw_fd())?)
         } else {
@@ -115,6 +125,10 @@ impl Console {
         };
         let secret = self.line(prompt, Instant::now() + Duration::from_secs(300))?;
         writeln!(self.output)?;
+        Ok(secret)
+    }
+    pub fn password(&mut self, prompt: &str) -> Result<Zeroizing<Vec<u8>>> {
+        let secret = self.private_field(prompt)?;
         ensure!(!secret.is_empty(), "empty passphrase");
         Ok(secret)
     }

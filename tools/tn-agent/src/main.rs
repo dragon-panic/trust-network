@@ -4,6 +4,7 @@ mod console;
 mod personas;
 mod policy;
 mod private;
+mod secrets;
 mod sign;
 mod transfer;
 mod vault;
@@ -84,6 +85,7 @@ fn action(request: &Request) -> &'static str {
         resources::{Record, schema::Schema},
     };
     match request {
+        Request::Secrets { .. } => "secrets",
         Request::Backup(_) => "backup",
         Request::Transfer(_) => "transfer",
         Request::Reader { previous, .. } => {
@@ -176,8 +178,13 @@ fn serve(
                 revents: 0,
             })
             .collect();
-        if let Err(e) = console::wait(&mut fds, expires) {
+        vault.expire();
+        let deadline = vault.next_expiry().map_or(expires, |t| t.min(expires));
+        if let Err(e) = console::wait(&mut fds, deadline) {
             if e.kind() == io::ErrorKind::TimedOut {
+                if Instant::now() < expires {
+                    continue;
+                }
                 return audit(home, None, "idle", None, true);
             }
             return Err(e.into());
@@ -195,6 +202,7 @@ fn serve(
             }
             (stream, Some(approval))
         };
+        vault.expire();
         let mut invalidate = None;
         let peer = policy.peer(&stream).ok();
         let until = expires.min(Instant::now() + Duration::from_secs(120));

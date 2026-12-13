@@ -27,3 +27,5 @@ Use [reader pairing](../../docs/applications/private-collections.md#pair-a-reade
 [Back up and verify selected software keys](../../docs/applications/signing-agent.md#back-up-one-software-signing-key) with a separate passphrase. File and IDS copies require independent protection.
 
 [Bring selected personas to another installation](../../docs/applications/tn.md#bring-a-selected-persona-to-another-installation) with one-time recipient requests, independent terminal fingerprints and explicit preference review.
+
+[Password vaults](../../docs/applications/passwords.md) require a separate unlock. Sensitive fields stay in the trusted agent terminal.

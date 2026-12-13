@@ -67,6 +67,16 @@ tn private show orchard
 
 [Preview a restore and work offline](docs/applications/private-collections.md) or [back up one selected software key](docs/applications/signing-agent.md#back-up-one-software-signing-key). The provider can still see addresses, revision counts, times and sizes.
 
+For a disposable login, [create a separately locked password vault](docs/applications/passwords.md). Passwords stay in the trusted agent terminal and encrypted records.
+
+```sh
+tn vault create personal --storage local
+tn vault unlock personal
+tn password add --vault personal
+tn password list --vault personal
+tn vault lock personal
+```
+
 ### Use a second installation
 
 [Bring just `personal` to another installation](docs/applications/tn.md#bring-a-selected-persona-to-another-installation). Start a second home and agent, check the public attachment and run `tn persona receive` with a new request filename. On the source, `tn persona send` starts with an empty selection. Choose the keys, contexts and private data explicitly. Verify both fingerprints before accepting. A copied signing key works anywhere it is recognized. For independent withdrawal use a [separate reader](docs/applications/private-collections.md#give-a-separate-reader-access-to-ciphertext).

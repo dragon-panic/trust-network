@@ -63,7 +63,7 @@ Use `--home`, `TN_HOME` or the default `~/.tn` for both processes. To end the se
 
 ## Attach and register
 
-Check the [connection method](../architecture/transport.md) and issuer with the operator. A missing adapter, offline endpoint or refusal leaves your selected context unchanged.
+Use a [verified invitation](invitations.md) or a trusted operator file. Check the [connection method](../architecture/transport.md) and issuer with the operator. A missing adapter, offline endpoint or refusal leaves your selected context unchanged.
 
 Obtain a trusted [operator attachment](kerux-operators.md#wire-examples-for-the-operator-profile) and the agreed recovery signer's public credential. Set `ATTACHMENT` and `RECOVERY` to those files.
 

@@ -112,7 +112,7 @@
 pub mod agent;
 pub use anyhow::{Error, Result};
 pub use client::{
-    Attachment, Authority, ConnectionMethod, Record, ResourceClient, local_operator,
+    Attachment, Authority, ConnectionMethod, Record, ResourceClient, invitation, local_operator,
     resource_channel, routing,
 };
 pub use crypto::{Address, Credential, Id, Signed, Signer, Statement, Wallet};

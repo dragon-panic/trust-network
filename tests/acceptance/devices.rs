@@ -88,3 +88,118 @@ fn unavailable(w: &mut World) -> Result<()> {
     ensure!(error.to_string().contains("unavailable"));
     Ok(())
 }
+
+use super::tn::{denied, start, tn};
+use serde_json::{Value, json};
+use std::{fs, os::unix::fs::DirBuilderExt};
+
+#[when("she publishes one home invitation as a file, link and QR code")]
+fn invite(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(root.join("public"))?;
+    let offer = tn(
+        root,
+        &[
+            "network",
+            "invite",
+            "home",
+            "--out",
+            "public/home",
+            "--qr",
+            "--qr-file",
+            "public/home.png",
+        ],
+    )?;
+    ensure!(offer["qr"].as_str().unwrap().lines().count() > 10);
+    let bytes = fs::read_to_string(root.join("public/home"))?;
+    let invitation: Value = serde_json::from_str(&bytes)?;
+    let fields = invitation.as_object().unwrap();
+    assert_eq!(fields.len(), 3);
+    assert_eq!(invitation["format"], "tn/invitation/1");
+    assert_eq!(invitation["bootstrap"]["method"], "local-fifo/1");
+    assert_eq!(
+        invitation["issuer"],
+        tn(root, &["status"])?["network"]["issuer"]
+    );
+    for term in [
+        "personal",
+        "private",
+        "seed",
+        "persona",
+        "recovery",
+        "operator_key",
+        "wallet",
+    ] {
+        ensure!(!bytes.contains(term), "unexpected invitation field");
+    }
+    fs::write(root.join("offer"), serde_json::to_vec(&offer)?)?;
+    Ok(())
+}
+#[then("the three invitations attach empty clients without enrollment")]
+fn join(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let offer: Value = serde_json::from_slice(&fs::read(root.join("offer"))?)?;
+    let digest = offer["fingerprint"].as_str().unwrap();
+    let link = offer["link"].as_str().unwrap();
+    let mut pins = None;
+    for (name, args) in [
+        ("phone", vec!["../public/home"]),
+        ("tablet", vec!["--link", link]),
+        ("second", vec!["--scan", "../public/home.png"]),
+    ] {
+        let dir = root.join(name);
+        fs::DirBuilder::new().mode(0o700).create(&dir)?;
+        let _agent = start(&dir)?;
+        let mut command = vec!["network", "join", "--name", "own"];
+        command.extend(args);
+        let mut inspect = command.clone();
+        inspect.push("--inspect");
+        assert_eq!(tn(&dir, &inspect)?["fingerprint"], digest);
+        assert_eq!(tn(&dir, &["network", "list"])?, json!([]));
+        command.extend(["--fingerprint", digest]);
+        assert_eq!(tn(&dir, &command)?["enrolled"], false);
+        tn(&dir, &command)?;
+        assert_eq!(tn(&dir, &["network", "list"])?, json!(["own"]));
+        assert_eq!(tn(&dir, &["persona", "list"])?, json!([]));
+        denied(&dir, &["whoami"])?;
+        let bytes = fs::read(dir.join("client/networks/own"))?;
+        assert_eq!(pins.get_or_insert(bytes.clone()), &bytes);
+    }
+    Ok(())
+}
+#[then("a conflicting pin or unavailable endpoint cannot displace an attachment")]
+fn conflict(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let phone = root.join("phone");
+    let path = phone.join("client/networks/own");
+    let original = fs::read(&path)?;
+    let input: Value = serde_json::from_slice(&fs::read(root.join("public/home"))?)?;
+    for i in 0..3 {
+        let mut copy = input.clone();
+        match i {
+            0 => copy["issuer"]["key"] = json!(trust_network::Wallet::new()?.credential().key),
+            1 => copy["bootstrap"]["endpoint"] = json!(root.join("offline")),
+            _ => copy["bootstrap"]["method"] = json!("absent/1"),
+        }
+        let bytes = serde_json::to_vec(&copy)?;
+        fs::write(phone.join("changed"), bytes)?;
+        let inspect = tn(&phone, &["network", "join", "changed", "--inspect"])?;
+        denied(
+            &phone,
+            &[
+                "network",
+                "join",
+                "changed",
+                "--name",
+                "own",
+                "--fingerprint",
+                inspect["fingerprint"].as_str().unwrap(),
+                "--replace-endpoint",
+            ],
+        )?;
+        assert_eq!(original, fs::read(&path)?);
+    }
+    Ok(())
+}

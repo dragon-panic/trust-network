@@ -4,6 +4,7 @@ mod browser;
 mod catalog;
 mod display;
 mod edit;
+mod invitation;
 mod links;
 mod local;
 mod node;
@@ -332,6 +333,10 @@ enum Key {
 }
 #[derive(Subcommand)]
 enum Network {
+    /// Share public bootstrap data without credentials for any persona.
+    Invite(invitation::Invite),
+    /// Inspect an invitation or attach without enrolling.
+    Join(invitation::Join),
     /// Ask the local operator to enroll a persona with the network as recovery signer.
     Enroll {
         identity: String,
@@ -511,6 +516,8 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             Identity::Show { name, key } => Ok(json!(home.signer(&name, &key)?.credential())),
         },
         Command::Network(action) => match action {
+            Network::Invite(args) => invitation::invite(home, args),
+            Network::Join(args) => invitation::join(home, args),
             Network::Enroll {
                 identity,
                 network,

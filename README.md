@@ -55,6 +55,18 @@ tn context show
 
 [Remember applications and export selected preferences](docs/applications/tn.md#remember-services-and-applications). A preferred service cannot move the notes.
 
+### Attach to another network
+
+Keep the home note and your current context. Get an invitation from the family operator and compare its fingerprint independently. On this Linux host, both participants need access to the [local IPC endpoint](docs/architecture/transport.md).
+
+```sh
+tn network join family.json --inspect
+tn network join family.json --name family --fingerprint DIGEST
+tn network list
+```
+
+[Check or issue an invitation](docs/applications/invitations.md) and [choose whether to enroll](docs/applications/tn.md#attach-and-register). Joining alone adds no personas, permissions or federation agreement. You can keep using your home note when family is offline.
+
 ### Keep selected preferences private
 
 Mira can save the service she chose in an encrypted record on her own IDS. The alias stays local. The agent creates a collection key and asks separately before signing a revision.
@@ -105,7 +117,7 @@ The [economic model](docs/trust-internet-design.md#the-economics-of-infrastructu
 
 ## Build and test on Linux
 
-Use Rust 1.89 or later with Cargo, a linker and the libsodium development library. The lab uses local files, locks, hard links and named pipes. The full test suite also needs Python 3.8 or later with SQLite, GNU coreutils and FFmpeg with MPEG-2 video, MP2 audio and HLS support. On Debian or Ubuntu, install the native dependencies alongside Rust with `sudo apt install build-essential libsodium-dev python3 coreutils ffmpeg`.
+Use Rust 1.89 or later with Cargo, a linker and the libsodium development library. The lab uses local files, locks, hard links and named pipes. The full test suite also needs Python 3.8 or later with SQLite, GNU coreutils, qrencode, zbarimg and FFmpeg with MPEG-2 video, MP2 audio and HLS support. On Debian or Ubuntu, install the native dependencies alongside Rust with `sudo apt install build-essential libsodium-dev python3 coreutils qrencode zbar-tools ffmpeg`.
 
 Run from the repository root. The tests inspect the workspace and a separate SDK client offline, so fetch dependencies for both on the first run.
 

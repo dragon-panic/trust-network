@@ -33,3 +33,5 @@ Use [reader pairing](../../docs/applications/private-collections.md#pair-a-reade
 [Vault exports](../../docs/applications/passwords.md#back-up-and-restore-a-vault) bind separately protected keys to a signed history. A key-only backup requires a separate database.
 
 Check the [connection method](../../docs/architecture/transport.md) and authority pin before using a network. Unsupported methods have no fallback.
+
+[Join another network](../../docs/applications/invitations.md) by file, link or QR code. Check the fingerprint before installing the pin.

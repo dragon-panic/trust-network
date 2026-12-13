@@ -53,6 +53,11 @@ pub fn print_result(output: Output, value: &Value) {
         println!("{value}");
         return;
     }
+    if let Some(qr) = value["qr"].as_str() {
+        println!("{qr}");
+        println!("Invitation fingerprint {}", text(&value["fingerprint"]));
+        return;
+    }
     if let Some(rows) = value["collections"].as_array() {
         println!(
             "{:<18} {:36} {:12} {:36} SCHEMAS",

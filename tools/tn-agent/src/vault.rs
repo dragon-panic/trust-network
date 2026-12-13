@@ -43,7 +43,7 @@ unsafe extern "C" {
     fn crypto_pwhash_alg_argon2id13() -> i32;
 }
 
-fn derive(password: &[u8], salt: &[u8; 16]) -> Result<Secret> {
+pub fn derive(password: &[u8], salt: &[u8; 16]) -> Result<Secret> {
     crypto::sodium()?;
     let mut key = Secret::default();
     // SAFETY: the output, password and Argon2id salt have the specified lengths
@@ -215,6 +215,10 @@ impl Vault {
     pub fn remember(&mut self, name: &str, binding: Binding) {
         self.bindings.insert(name.to_owned(), binding);
         self.dirty = true;
+    }
+
+    pub fn same_password(&self, password: &[u8]) -> Result<bool> {
+        Ok(derive(password, &self.salt)? == self.key)
     }
 
     pub fn rekey(mut self, password: &[u8]) -> Result<()> {

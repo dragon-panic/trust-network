@@ -65,7 +65,7 @@ tn private publish orchard --include services,apps
 tn private show orchard
 ```
 
-[Preview a restore and work offline](docs/applications/private-collections.md) or review [key custody](docs/applications/signing-agent.md). The provider can still see addresses, revision counts, times and sizes.
+[Preview a restore and work offline](docs/applications/private-collections.md) or [back up one selected software key](docs/applications/signing-agent.md#back-up-one-software-signing-key). The provider can still see addresses, revision counts, times and sizes.
 
 ## Explore the lab
 

@@ -1,4 +1,5 @@
 //! Foreground, single-writer signing agent for Linux.
+mod backup;
 mod console;
 mod personas;
 mod policy;
@@ -83,6 +84,7 @@ fn action(request: &Request) -> &'static str {
         resources::{Record, schema::Schema},
     };
     match request {
+        Request::Backup(_) => "backup",
         Request::Transfer(_) => "transfer",
         Request::Reader { previous, .. } => {
             if previous.is_some() {

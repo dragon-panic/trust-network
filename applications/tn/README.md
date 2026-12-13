@@ -23,3 +23,5 @@ Use [private collections](../../docs/applications/private-collections.md) for en
 [Grant an enrolled reader a collection subscription](../../docs/applications/private-collections.md#give-a-separate-reader-access-to-ciphertext) and withdraw it by digest. Reader authorization is independent of key transfer.
 
 Use [reader pairing](../../docs/applications/private-collections.md#pair-a-reader-for-one-collection-key) to share one explicit key version after comparing both fingerprints. It copies no signing keys.
+
+[Back up and verify selected software keys](../../docs/applications/signing-agent.md#back-up-one-software-signing-key) with a separate passphrase. File and IDS copies require independent protection.

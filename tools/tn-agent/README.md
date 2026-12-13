@@ -7,3 +7,5 @@ The sibling `tn` is the default trusted manager. Follow the [policy example](../
 Run `tests/architecture/verify.sh` to exercise independent executable checks, switching and revocation, and `cargo test --locked --offline -p tn-agent` for the [vault transition](../../docs/architecture/migration.md#participant-agent-and-context-storage).
 
 A manager with the `private` operation can [protect a collection](../../docs/applications/private-collections.md). Each release of a private value requires a separate console decision. Application bindings alone provide no data keys.
+
+[Back up a named software key](../../docs/applications/signing-agent.md#back-up-one-software-signing-key) with manager and terminal approval. Check a disposable copy and its credential before relying on it.

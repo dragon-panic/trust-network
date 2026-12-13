@@ -151,12 +151,23 @@ impl Home {
     pub fn authority(&self, net: &str) -> Result<Authority> {
         load(&self.network(net)?)
     }
+    pub fn subject(&self, name: &str) -> Result<Id> {
+        label(name)?;
+        Ok(self
+            .agent()
+            .keys()?
+            .into_iter()
+            .find(|k| k.identity == name)
+            .context("unknown persona")?
+            .credential
+            .id)
+    }
     pub fn pin(&self, value: &str) -> Result<Pin> {
         let (name, net) = value.split_once('@').context("expected IDENTITY@NETWORK")?;
         Ok(Pin {
             identity: name.into(),
             network: net.into(),
-            subject: self.signer(name, "initial")?.id(),
+            subject: self.subject(name)?,
             issuer: self.authority(net)?.issuer,
         })
     }
@@ -170,8 +181,7 @@ impl Home {
             .authority(&pin.network)
             .context("missing network pin, select with --network")?;
         ensure!(
-            authority.issuer == pin.issuer
-                && self.signer(&pin.identity, "initial")?.id() == pin.subject,
+            authority.issuer == pin.issuer && self.subject(&pin.identity)? == pin.subject,
             "identity or network pin changed, select explicitly with --network"
         );
         Ok((pin, authority))

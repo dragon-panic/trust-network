@@ -15,6 +15,7 @@ use trust_network::{Credential, Id, agent::Key};
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum Operation {
+    Backup,
     Transfer,
     Reader,
     Private,
@@ -137,7 +138,7 @@ impl Application {
                 r.possible()
                     && match r.operation {
                         Lock => r.names("", ""),
-                        Transfer | Reader | Private | List | Import => self.manager,
+                        Backup | Transfer | Reader | Private | List | Import => self.manager,
                         Create => {
                             self.manager
                                 || self.interactive
@@ -198,8 +199,8 @@ impl Policy {
                     program: env::current_exe()?.with_file_name("tn"),
                     confirm_connect: false,
                     allow: [
-                        Transfer, Reader, Private, List, Lock, Create, Import, Connect, Register,
-                        Rotate, Record, Schema, Audit,
+                        Backup, Transfer, Reader, Private, List, Lock, Create, Import, Connect,
+                        Register, Rotate, Record, Schema, Audit,
                     ]
                     .into_iter()
                     .map(|operation| Rule {

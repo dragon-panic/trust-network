@@ -24,13 +24,14 @@ impl Session<'_> {
         let keys = self.keys();
         for key in keys
             .iter()
-            .filter(|k| k.name == "initial" && binding.subjects.contains(&k.credential.id))
+            .filter(|k| binding.subjects.contains(&k.credential.id))
         {
             if Some(key.credential.id) == binding.active {
                 active = Some(key.identity.clone());
             }
             personas.push(key.identity.clone());
         }
+        personas.dedup();
         Ok(agent::Application {
             name: app.name.clone(),
             program: app.program.clone(),

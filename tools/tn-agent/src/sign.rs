@@ -96,11 +96,8 @@ pub fn check_name(keys: &[Key], identity: &str, name: &str) -> Result<()> {
         "name already installed"
     );
     ensure!(
-        name == "initial"
-            || keys
-                .iter()
-                .any(|k| k.identity == identity && k.name == "initial"),
-        "missing initial key"
+        name == "initial" || keys.iter().any(|k| k.identity == identity),
+        "missing identity"
     );
     Ok(())
 }
@@ -243,6 +240,7 @@ impl Session<'_> {
                 return Ok(Reply::Locked);
             }
             _ if !self.app.manager => anyhow::bail!("management denied"),
+            Request::Backup(op) => return self.backup(*op),
             Request::Transfer(op) => return self.transfer(*op),
             Request::Reader {
                 key,

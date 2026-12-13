@@ -1,4 +1,5 @@
 mod actions;
+mod backup;
 mod browser;
 mod catalog;
 mod display;
@@ -281,6 +282,14 @@ enum Identity {
 }
 #[derive(Subcommand)]
 enum Key {
+    /// Protect one named software key using an independent passphrase.
+    Backup(backup::Save),
+    /// List local backup records. A saved location can go offline.
+    Backups,
+    /// Test decryption of a backup without installing it.
+    Check(backup::Read),
+    /// Install one verified key. This does not change network recognition.
+    Restore(backup::Read),
     /// Generate another key for this identity without changing network recognition.
     Create { identity: String, name: String },
     /// List the public credentials of a local identity.
@@ -514,6 +523,10 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
                 Ok(json!(pairs))
             }
         },
+        Command::Key(Key::Backup(args)) => backup::write(home, ctx, args),
+        Command::Key(Key::Backups) => backup::list(home),
+        Command::Key(Key::Check(args)) => backup::open(home, ctx, args, false),
+        Command::Key(Key::Restore(args)) => backup::open(home, ctx, args, true),
         Command::Key(Key::Create { identity, name }) => {
             ensure!(name != "initial", "use identity create for an initial key");
             Ok(json!(home.agent().create(&identity, &name)?.credential()))

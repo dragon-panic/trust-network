@@ -38,6 +38,7 @@ def terminal(bins, root):
     home = root / "interactive"
     tn = [bins / "tn", "--home", home, "-o", "json"]
     password = b"terminal test passphrase"
+    backup_secret = b"disposable restore passphrase"
 
     @contextmanager
     def session(command):
@@ -50,7 +51,7 @@ def terminal(bins, root):
             while prompt not in output:
                 assert select.select([fd], [], [], 10)[0], "console timed out"
                 output.extend(os.read(fd, 4096))
-            assert password not in output, "passphrase echoed"
+            assert password not in output and backup_secret not in output, "passphrase echoed"
             return output
 
         try:
@@ -105,7 +106,21 @@ def terminal(bins, root):
                         app.kill()
         keys = json.loads(run(*tn, "key", "list", "mira"))
         assert len(keys) == 2 and keys[0]["credential"]["id"] == keys[1]["credential"]["id"]
+        package = home / "winter"
+        with subprocess.Popen([*tn, "key", "backup", "mira", "winter", "--file", package],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as app:
+            assert b"mira/winter" in expect(b"Type yes")
+            os.write(fd, b"yes\n")
+            for prompt in [b"New passphrase", b"Repeat passphrase"]:
+                expect(prompt)
+                os.write(fd, backup_secret + b"\n")
+            output, errors = app.communicate(timeout=10)
+            assert app.returncode == 0, errors
+            assert backup_secret not in output + errors + package.read_bytes()
+            assert b"seed" not in package.read_bytes()
         run(*tn, "agent", "lock")
+        run(*tn, "key", "backup", "mira", "initial", "--file", home / "locked", ok=False)
+        assert not (home / "locked").exists()
 
 
 def check(bins, client, root):
@@ -277,6 +292,8 @@ def check(bins, client, root):
     agent[2] = home
     query[3] = sock
     run(*agent, "init", data=password * 2)
+    browser["allow"].append({"operation": "backup"})
+    tn[2] = home
     for fixture, valid in [(wallet, True), (lab / "wallets/observer.json", False)]:
         rules["external"] = [{"key": key, "program": sys.executable,
                               "args": [str(HERE), "--sign", str(fixture)]}]
@@ -284,6 +301,9 @@ def check(bins, client, root):
         with serve(*configured, decisions=b"remember mira\n" if valid else b""):
             if valid:
                 assert run(*query).strip() == b"42"
+                assert b"denied backup" in run(*tn, "key", "backup", "mira", "initial",
+                                               "--file", home / "external", ok=False)
+                assert not (home / "external").exists()
             else:
                 assert b"denied connect" in run(*query, ok=False)
     # Reusing a label for a different external subject never reuses consent.

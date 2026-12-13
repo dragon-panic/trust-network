@@ -47,3 +47,15 @@ Feature: A private collection uses ordinary signed records
     And both agents verify a fresh request for just the first orchard key
     Then the reader can reopen it after restart without obtaining owner authority
     And withdrawal and rotation leave only the old cached value on the phone
+
+  Scenario: A separately paired reader can restore only a chosen software signing key
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she stores an encrypted orchard entry in a local private collection
+    And a second installation attaches and enrolls a separate reader
+    And Mira approves a time-limited collection grant to the reader
+    And both agents verify a fresh request for just the first orchard key
+    And she backs up only personal initial to a private file and the assigned IDS
+    Then a wrong password or damaged key package never installs a key
+    And an independent reader reopens just the selected signing key with separate approval
+    And withdrawal leaves both signing copies recognized until the shared key rotates

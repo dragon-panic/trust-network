@@ -40,6 +40,12 @@ pub struct Edit {
 
 #[derive(Subcommand)]
 pub enum Action {
+    #[command(skip)]
+    Deposit {
+        name: String,
+        schema: String,
+        value: Vec<u8>,
+    },
     /// Assign a random collection on this network. Keep a local encrypted copy only on request.
     Create {
         name: String,
@@ -384,7 +390,7 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
             fingerprint,
             cache,
         } => return accept_reader(home, &pin, name, file, *fingerprint, *cache),
-        Action::Share { name, .. } => name.clone(),
+        Action::Deposit { name, .. } | Action::Share { name, .. } => name.clone(),
         Action::List => {
             let mut rows = vec![];
             for name in names(&dir)? {
@@ -617,9 +623,13 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
             },
             offline,
         ),
-        action @ (Action::Publish { .. } | Action::Put(_) | Action::Prepare(_)) => {
+        action @ (Action::Deposit { .. }
+        | Action::Publish { .. }
+        | Action::Put(_)
+        | Action::Prepare(_)) => {
             state.owner()?;
             let (key, expected, schema, value, offline) = match action {
+                Action::Deposit { schema, value, .. } => (None, 0, schema, value, false),
                 Action::Publish { include, .. } => (
                     None,
                     0,
@@ -845,7 +855,7 @@ fn withdraw(s: &Session, c: Collection, reference: Address) -> Result<Value> {
 }
 
 use trust_network::agent::transfer::{self, Operation, Outcome};
-fn save_transfer(path: PathBuf, value: &impl Serialize) -> Result<()> {
+pub fn save_transfer(path: PathBuf, value: &impl Serialize) -> Result<()> {
     let file = std::path::absolute(path)?;
     let parent = file
         .parent()
@@ -925,4 +935,30 @@ fn accept_reader(
     state.refresh(&s)?;
     save(&path, &state, true)?;
     Ok(state.view(pin, name))
+}
+
+pub fn check_reader(s: &Session, name: &str, reference: Address, subject: Id) -> Result<Id> {
+    let state: State = load(&s.dir.join("private").join(label(name)?))?;
+    state.owner()?;
+    let dir = s.dir.join("reader-grants");
+    let (details, signed): (Reader, Signed<Grant>) = load(&dir.join(reference.to_string()))?;
+    let c = state.domain.collection;
+    ensure!(
+        signed.reference()? == reference
+            && !dir.join(format!("withdrawn-{reference}")).try_exists()?
+            && details.collection == c
+            && details.grant()? == signed.body
+            && signed.issuer.id == c.subject
+            && details.reader != subject
+            && details.through
+                >= std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)?
+                    .as_secs(),
+        "need an independent live reader"
+    );
+    signed.verify(signed.issuer)?;
+    s.network.resolve(details.reader)?;
+    s.network
+        .open_collection_at(&s.signer, c, Some(details.provider))?;
+    Ok(details.reader)
 }

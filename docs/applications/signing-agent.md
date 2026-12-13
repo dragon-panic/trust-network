@@ -181,3 +181,34 @@ The manager-only `reader` operation can be scoped by identity, key, collection a
 The manager-only `transfer` policy operation enables [reader pairing](private-collections.md#pair-a-reader-for-one-collection-key). Verify the request fingerprint before release and the package fingerprint before import. Read the values on the trusted terminals, independently of the file delivery path. Anyone can encrypt to a public recipient. The fingerprints bind your approval to the actual exchange.
 
 A request has a random transaction ID, an ephemeral Curve25519 public key, an expiry and format `tn/recipient/1`. Each package wraps a fresh 32-byte encryption key with a [libsodium sealed box](https://doc.libsodium.org/public-key_cryptography/sealed_boxes). XChaCha20-Poly1305 authenticates the compact JSON request as associated data with a fresh 24-byte nonce and encrypts the selected payload. Compute fingerprints over compact [SDK structure encodings](../../src/agent/transfer.rs) in declaration order with SHA-256. The agent records consumption and key installation together. The encrypted vault holds outstanding request secrets. Restoring an older agent snapshot can reintroduce unexpired requests. Cancel those requests before resuming.
+
+## Back up one software signing key
+
+A backup contains **one named key**. A restored copy can sign at every network still recognizing that credential. It cannot be revoked separately from the original. Prefer a [reader grant](private-collections.md#give-a-separate-reader-access-to-ciphertext) for independent withdrawal.
+
+The manager needs `list` and `backup` for the selected identity and key. The sibling manager includes both by default. Review the credential fingerprint and destination in the agent terminal. Supply a unique, separate backup passphrase there. Keep it and the fingerprint apart from the destination.
+
+```sh
+tn key backup personal initial --file "$TN_HOME/personal-initial"
+tn key backups
+tn key check --file "$TN_HOME/personal-initial" --fingerprint FINGERPRINT
+```
+
+Use the returned fingerprint as `FINGERPRINT`. Copy the file to independent private storage. Losing the installation and its only local backup loses both copies. A private file requires a fresh filename in an owner-only directory. The clear header contains the public credential, format, random package ID and salt. The agent encrypts the local name, key label, credential and software wallet together using Argon2id with a random 16-byte salt, three passes, 64 MiB and a 32-byte result. XChaCha20-Poly1305 authenticates the compact JSON array of format, purpose `software signing key`, package ID, credential and salt. The [SDK](../../src/agent/backup.rs) carries opaque encrypted key material. External signing programs and hardware hold their own keys.
+
+To use an assigned IDS, first [pair an independent reader](private-collections.md#pair-a-reader-for-one-collection-key) for the current version. Use a collection reserved for material that reader may access. On the owner installation substitute the reader grant digest.
+
+```sh
+tn key backup personal initial --collection orchard --reader GRANT
+```
+
+The location list records individual writes. A saved location remains unverified until you retrieve it independently. A grant cannot guarantee the reader still has the collection key or the provider is available. On the paired reader, use the returned item address, its local collection alias and the credential fingerprint.
+
+```sh
+tn key check --collection fruit --item ITEM --fingerprint FINGERPRINT
+tn key restore --collection fruit --item ITEM --fingerprint FINGERPRINT
+```
+
+Check for `verified_reader` in JSON. The first command decrypts and checks the credential without importing it. The second asks separately before resealing it into the local vault. To restore a file, use `tn key restore --file FILE --fingerprint FINGERPRINT`. A conflicting name or credential stops import. Check `tn key list personal`, then select a trusted context and run `tn whoami` to verify current recognition. Import does not enroll, change the selected context or create application bindings. An old key may already have been replaced on one network while still accepted on another.
+
+Each backup is a single operation. After rotation, decide whether to back up the replacement. To retire a file remove the chosen copy privately. To retire a hosted item use `tn private remove orchard ITEM --expected 1` after verifying its revision. The signed history and previously copied packages survive removal. Replace a compromised signing credential wherever it is still recognized. An IDS-only copy requires independent reader access and separate decryption material even after a loss.

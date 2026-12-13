@@ -14,6 +14,8 @@ pub(super) struct Case {
     grantee: String,
     grant: String,
     source: String,
+    backup: String,
+    fingerprint: String,
     item: String,
     collection: String,
 }
@@ -662,5 +664,147 @@ fn old_copy(w: &mut World) -> Result<()> {
         )?["value"],
         VALUE
     );
+    Ok(())
+}
+
+#[when("she backs up only personal initial to a private file and the assigned IDS")]
+fn backup(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    tn(root, &["key", "create", "personal", "excluded"])?;
+    denied(
+        root,
+        &[
+            "key",
+            "backup",
+            "personal",
+            "initial",
+            "--collection",
+            "harvest",
+        ],
+    )?;
+    let a = tn(
+        root,
+        &[
+            "key",
+            "backup",
+            "personal",
+            "initial",
+            "--file",
+            "phone/software",
+        ],
+    )?;
+    w.private.fingerprint = a["fingerprint"].as_str().unwrap().into();
+    let b = tn(
+        root,
+        &[
+            "key",
+            "backup",
+            "personal",
+            "initial",
+            "--collection",
+            "harvest",
+            "--reader",
+            &w.private.grant,
+        ],
+    )?;
+    w.private.backup = b["item"].as_str().unwrap().into();
+    assert_eq!(b["fingerprint"], a["fingerprint"]);
+    assert_eq!(b["verified_reader"], false);
+    assert_eq!(tn(root, &["key", "backups"])?.as_array().unwrap().len(), 2);
+    let raw = fs::read_to_string(root.join("phone/software"))?;
+    for word in ["seed", "excluded", "personal", "yes"] {
+        ensure!(!raw.contains(word));
+    }
+    Ok(())
+}
+
+#[then("a wrong password or damaged key package never installs a key")]
+fn damaged(w: &mut World) -> Result<()> {
+    let phone = w.temp.0.join("phone");
+    let mut data: serde_json::Value = serde_json::from_slice(&fs::read(phone.join("software"))?)?;
+    data["sealed"][24] = serde_json::json!(data["sealed"][24].as_u64().unwrap() ^ 1);
+    fs::write(phone.join("damaged"), serde_json::to_vec(&data)?)?;
+    w.private.reader = None;
+    w.private.reader = Some(with_decisions(&phone, "yes\nwrong\nyes\nyes\n")?);
+    let fingerprint = &w.private.fingerprint;
+    for file in ["software", "damaged"] {
+        denied(
+            &phone,
+            &[
+                "key",
+                "restore",
+                "--file",
+                file,
+                "--fingerprint",
+                fingerprint,
+            ],
+        )?;
+    }
+    assert_eq!(
+        tn(&phone, &["persona", "list"])?,
+        serde_json::json!(["reader"])
+    );
+    w.private.reader = None;
+    w.private.reader = Some(start(&phone)?);
+    let check = tn(
+        &phone,
+        &[
+            "key",
+            "check",
+            "--file",
+            "software",
+            "--fingerprint",
+            fingerprint,
+        ],
+    )?;
+    assert_eq!(check["verified"], true);
+    assert_eq!(
+        tn(&phone, &["persona", "list"])?,
+        serde_json::json!(["reader"])
+    );
+    Ok(())
+}
+
+#[then("an independent reader reopens just the selected signing key with separate approval")]
+fn restore(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let phone = root.join("phone");
+    let before = tn(&phone, &["app", "list"])?;
+    let mut args = [
+        "key",
+        "check",
+        "--collection",
+        "fruit",
+        "--item",
+        &w.private.backup,
+        "--fingerprint",
+        &w.private.fingerprint,
+    ];
+    assert_eq!(tn(&phone, &args)?["verified_reader"], true);
+    args[1] = "restore";
+    tn(&phone, &args)?;
+    assert_eq!(
+        tn(&phone, &["persona", "show", "personal"])?,
+        tn(root, &["persona", "show", "personal"])?
+    );
+    denied(
+        &phone,
+        &["persona", "show", "personal", "--key", "excluded"],
+    )?;
+    assert_eq!(tn(&phone, &["app", "list"])?, before);
+    assert_eq!(tn(&phone, &["whoami"])?["identity"], w.private.grantee);
+    Ok(())
+}
+
+#[then("withdrawal leaves both signing copies recognized until the shared key rotates")]
+fn shared(w: &mut World) -> Result<()> {
+    revoke(w)?;
+    let root = &w.temp.0;
+    let phone = root.join("phone");
+    tn(&phone, &["persona", "use", "personal", "--network", "home"])?;
+    assert_eq!(tn(&phone, &["whoami"])?, tn(root, &["whoami"])?);
+    tn(root, &["key", "rotate", "--to", "excluded"])?;
+    denied(&phone, &["whoami"])?;
+    tn(root, &["whoami"])?;
     Ok(())
 }

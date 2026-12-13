@@ -1,5 +1,6 @@
 //! Local signing over a private Unix socket. Only public credentials and typed
 //! statements cross this boundary. Applications never receive a signing seed.
+pub mod backup;
 pub mod private;
 pub mod reader;
 pub mod transfer;
@@ -27,6 +28,7 @@ pub struct Key {
 /// Choose, Activate, then any number of SignAs requests until disconnect.
 /// Only the agent can decide whether that statement is supported.
 pub enum Request {
+    Backup(Box<backup::Operation>),
     Transfer(Box<transfer::Operation>),
     Reader {
         key: Key,
@@ -98,6 +100,7 @@ pub struct Application {
 
 #[derive(Serialize, Deserialize)]
 pub enum Reply {
+    Backup(Box<backup::Outcome>),
     Transfer(Box<transfer::Outcome>),
     Private(private::Output),
     Applications(Vec<Application>),

@@ -81,6 +81,10 @@ pub enum Decision {
     Admit(Box<Signed<Connect>>),
     Change(Box<ChangeProof>),
     Route(Id),
+    Descriptor {
+        subject: Id,
+        profile: String,
+    },
     Advertise {
         network: Id,
         submission: Box<protocol::resources::Submission>,
@@ -93,6 +97,7 @@ pub enum Reply {
     Changed(Credential),
     Admitted,
     Route(Option<Box<Signed<protocol::resources::Record>>>),
+    Descriptor(Option<Box<protocol::resources::Stored>>),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -241,6 +246,36 @@ impl Authority {
             },
             assignment.revision,
         ))
+    }
+
+    /// Read an exact published profile. Check the original receipt and the
+    /// currently recognized service key before trusting either statement.
+    pub fn service(&self, id: Id, profile: &str) -> Result<(Signed<Descriptor>, Record)> {
+        ensure!(
+            protocol::resources::versioned(profile) && profile != Descriptor::ROUTE,
+            "expected a versioned service profile"
+        );
+        let (credential, provider, _) = self.public_provider(id)?;
+        let Reply::Descriptor(Some(stored)) = provider.ask(Decision::Descriptor {
+            subject: id,
+            profile: profile.to_owned(),
+        })?
+        else {
+            anyhow::bail!("service profile unavailable")
+        };
+        stored.verify(
+            self.issuer,
+            provider.issuer,
+            Descriptor::item(id, profile),
+            Descriptor::SCHEMA,
+        )?;
+        let descriptor = Descriptor::open(&stored.record, credential, profile)?;
+        let route = self.locate(id)?;
+        ensure!(
+            route.credential == credential,
+            "service key changed while verifying route"
+        );
+        Ok((descriptor, route))
     }
 
     /// Discover a public service endpoint separately from credential recognition.

@@ -1,6 +1,7 @@
 use crate::{
     catalog::Session,
-    local::{label, load, save},
+    local::{label, load},
+    preferences,
 };
 use anyhow::{Context, Result, ensure};
 use clap::Args;
@@ -155,14 +156,11 @@ impl Session {
 
     pub fn set_group(&self, name: &str, sources: &[String]) -> Result<Value> {
         let selected = self.select(sources)?;
-        save(&self.dir.join("groups").join(label(name)?), &selected, true)?;
+        preferences::update(&self.dir, |prefs| {
+            prefs.groups.insert(label(name)?.into(), selected);
+            Ok(())
+        })?;
         Ok(json!(name))
-    }
-
-    fn default_path(&self, schema: &str) -> PathBuf {
-        self.dir
-            .join("defaults")
-            .join(Address::of(schema.as_bytes()).to_string())
     }
 
     pub fn set_default(&self, name: &str, schema: &str) -> Result<Value> {
@@ -177,7 +175,10 @@ impl Session {
             def.schemas.iter().any(|s| s == schema),
             "schema outside collection"
         );
-        save(&self.default_path(schema), &c, true)?;
+        preferences::update(&self.dir, |prefs| {
+            prefs.collections.insert(schema.into(), c);
+            Ok(())
+        })?;
         Ok(json!(name))
     }
 
@@ -187,9 +188,17 @@ impl Session {
 
     pub fn search(&self, args: Search, linked_to: Option<Item>) -> Result<Value> {
         let selected = if args.default {
-            vec![load(&self.default_path(&args.schema))?]
+            vec![
+                *preferences::read(&self.dir)?
+                    .collections
+                    .get(&args.schema)
+                    .context("missing collection default")?,
+            ]
         } else if let Some(group) = args.group {
-            load(&self.dir.join("groups").join(label(&group)?))?
+            preferences::read(&self.dir)?
+                .groups
+                .remove(label(&group)?)
+                .context("unknown group")?
         } else if args.sources.is_empty() {
             let definitions: Vec<Definition> = load(&self.dir.join("catalog"))
                 .context("run tn collections first or supply --in")?;

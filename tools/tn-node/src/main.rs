@@ -75,6 +75,20 @@ fn ids(home: &Path, pins: &Pins) -> Result<()> {
     ) {
         directory_host::advertise(&lab, &wallet, &endpoint)?;
     }
+    let data = identity::IdentityData::at(&lab.providers, pins.ids);
+    if data.find(pins.ids.id, "ids/1")?.is_none() {
+        let descriptor = protocol::Descriptor {
+            profile: "ids/1".into(),
+            description: "Identity data service".into(),
+        };
+        let (_, _, revision) = pins.network.public_provider(pins.ids.id)?;
+        data.publish(
+            &wallet,
+            pins.network.issuer,
+            descriptor.submission(wallet.as_ref(), pins.ids.id, revision, 0)?,
+            |q| pins.network.lookup(q),
+        )?;
+    }
     health(pins)?;
     println!("ready");
     io::stdout().flush()?;
@@ -89,7 +103,7 @@ fn health(pins: &Pins) -> Result<()> {
         network.resolve(network.issuer.id)?.credential == network.issuer,
         "network pin changed"
     );
-    let route = network.locate(pins.ids.id)?;
+    let (_, route) = network.service(pins.ids.id, "ids/1")?;
     ensure!(
         route.credential == pins.ids && route.endpoint == pins.provider().endpoint,
         "IDS pin or route changed"
@@ -178,6 +192,7 @@ fn start(home: &Path, pins: &Pins, console_stdin: bool) -> Result<()> {
 fn state(pins: &Pins, status: &str) -> Value {
     let mut value = json!(pins);
     value["status"] = json!(status);
+    value["storage"] = json!(pins.ids.id.to_string());
     value
 }
 fn main() -> Result<()> {

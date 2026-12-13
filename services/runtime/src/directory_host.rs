@@ -45,6 +45,15 @@ fn decide(lab: &Network, role: &str, owner: &Wallet, decision: Decision) -> Resu
     ensure!(role == "ids", "expected an identity operator");
     let ids = IdentityData::at(&lab.providers, owner.credential());
     match decision {
+        Decision::Descriptor { subject, profile } => {
+            ensure!(
+                protocol::resources::versioned(&profile),
+                "invalid descriptor profile"
+            );
+            Ok(Reply::Descriptor(
+                ids.find(subject, &profile)?.map(Box::new),
+            ))
+        }
         Decision::Route(id) => Ok(Reply::Route(
             ids.find(id, Descriptor::ROUTE)?.map(|s| Box::new(s.record)),
         )),

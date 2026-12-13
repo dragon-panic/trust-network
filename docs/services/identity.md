@@ -2,6 +2,10 @@
 
 Mira keeps a film reference and a note in her watchlist. An edit to the note advances that entry by one revision. Her wallet signs the entry, the Identity Data Service (IDS) checks the signature and the [directory](directory.md) supplies the current key and placement. A reader can verify the saved edition reference without seeing Mira's pass, decryption key, media or playback checkpoint. The host sees the record contents.
 
+## Verify a published service profile
+
+An exact `Descriptor` question names a subject and versioned profile at its publicly assigned IDS. The challenge-bound answer carries the stored signed record, original resolution and acceptance receipt or reports no matching record. `Authority::service` verifies these against the network and provider, then verifies the descriptor and route against the current credential. The [personal operator](../applications/tn-node.md) publishes its `ids/1` service statement separately from its route. A participant can [pin that statement](../applications/tn.md#remember-services-and-applications) without saving the endpoint.
+
 ## Save and reopen a film
 
 Follow [Linux setup](../../README.md#build-and-test-on-linux) and run from the repository root. The lab assigns Mira's watchlist to the local IDS. Each command opens a fresh session. Keep the temporary directory private.

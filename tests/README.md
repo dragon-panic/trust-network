@@ -13,7 +13,7 @@ cargo test --locked --test spec -- --input features/network/networks.feature
 cargo test --locked --test spec -- --name 'The calculator works inside one village'
 ```
 
-The [personal network scenarios](../features/applications/personal_network.feature) cover setup, separate operator refusals, interrupted writes, exclusive startup and a signed note across restart. With the [sandbox launcher](sandbox/README.md) installed, check the [walkthrough](../experiments/network/local.py) and its independent SDK verification. Expect the same note, signature and receipt.
+The [personal network scenarios](../features/applications/personal_network.feature) cover setup, separate operator refusals, interrupted writes, exclusive startup, a signed note across restart, concurrent context choices and refusal after a provider conflict. Expect five scenarios and 18 steps. With the [sandbox launcher](sandbox/README.md) installed, check the [walkthrough](../experiments/network/local.py) and its independent SDK verification. Expect the same note, signature and receipt.
 
 ```sh
 ~/.local/bin/tn-ipc-test spec features/applications/personal_network.feature

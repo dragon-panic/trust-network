@@ -41,6 +41,20 @@ tn agent lock
 
 Restart with `tn start` and `tn-agent serve` in their original terminals. Run `tn get "notes/$key"` again in the third. Expect revision 1 and “Meet at the orchard”. The IDS can read this note. Use `tn describe item "notes/$key"` to inspect the signed record and its acceptance receipt. See the [participant guide](docs/applications/tn.md) for working with existing networks and more than one persona.
 
+### Remember your storage service
+
+With both consoles running, give the home IDS a name in `personal@home`. The preview checks the destination and shows the cost and required permissions. It leaves the definition query for an explicit `--execute`.
+
+```sh
+storage=$(tn status -o json | python3 -c 'import json,sys; print(json.load(sys.stdin)["storage"])')
+tn service add desk "$storage" --profile ids/1
+tn service default desk --profile ids/1
+tn service preview notes --schema personal/note/1
+tn context show
+```
+
+[Remember applications and export selected preferences](docs/applications/tn.md#remember-services-and-applications). A preferred service cannot move the notes.
+
 ## Explore the lab
 
 A group can set its own rules for membership and access, hire an archive or a payment provider, and cooperate with other groups on agreed terms. The practical test is what people can keep doing when one of those providers leaves.

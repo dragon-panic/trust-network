@@ -1,0 +1,315 @@
+//! Preferences never identify an executable or supply authority.
+use crate::catalog::Session;
+use crate::local::{Home, Pin, label, load, private_dir, save};
+use anyhow::{Context, Result, ensure};
+use clap::{Subcommand, ValueEnum};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    os::unix::fs::OpenOptionsExt,
+    path::Path,
+};
+use trust_network::{
+    Address, Authority, Credential, Id,
+    agent::Application,
+    resolution::Lookup,
+    resources::{Collection, versioned},
+};
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct ServicePin {
+    pub credential: Credential,
+    pub profile: String,
+    pub descriptor: Address,
+}
+impl ServicePin {
+    pub fn verify(&self, network: &Authority) -> Result<trust_network::Record> {
+        let (statement, route) = network.service(self.credential.id, &self.profile)?;
+        ensure!(
+            route.credential == self.credential && statement.reference()? == self.descriptor,
+            "changed service credential or descriptor, review before replacing the pin"
+        );
+        Ok(route)
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Preferences {
+    pub services: BTreeMap<String, ServicePin>,
+    pub service_defaults: BTreeMap<String, String>,
+    pub apps: BTreeSet<String>,
+    pub app_defaults: BTreeMap<String, String>,
+    pub collections: BTreeMap<String, Collection>,
+    pub groups: BTreeMap<String, Vec<Collection>>,
+    pub bookmarks: BTreeMap<String, String>,
+}
+
+pub fn read(dir: &Path) -> Result<Preferences> {
+    let file = dir.join("preferences");
+    if !file.try_exists()? {
+        return Ok(Preferences::default());
+    }
+    load(&file)
+}
+
+pub fn update<T>(dir: &Path, change: impl FnOnce(&mut Preferences) -> Result<T>) -> Result<T> {
+    private_dir(dir)?;
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(dir.join(".preferences.lock"))?;
+    lock.lock()?;
+    let mut prefs = read(dir)?;
+    let value = change(&mut prefs)?;
+    save(&dir.join("preferences"), &prefs, true)?;
+    Ok(value)
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Include {
+    Services,
+    Apps,
+    Collections,
+    Groups,
+    Bookmarks,
+}
+
+pub fn export(home: &Home, ctx: Option<&Pin>, include: &[Include]) -> Result<Value> {
+    let (pin, _) = home.context(ctx)?;
+    let prefs = read(&pin.directory(home)?)?;
+    let mut fields = json!({});
+    for group in include {
+        match group {
+            Include::Services => {
+                fields["services"] = json!(prefs.services);
+                fields["service_defaults"] = json!(prefs.service_defaults);
+            }
+            Include::Apps => {
+                fields["apps"] = json!(prefs.apps);
+                fields["app_defaults"] = json!(prefs.app_defaults);
+            }
+            Include::Collections => fields["collections"] = json!(prefs.collections),
+            Include::Groups => fields["groups"] = json!(prefs.groups),
+            Include::Bookmarks => fields["bookmarks"] = json!(prefs.bookmarks),
+        }
+    }
+    Ok(
+        json!({"format":"tn/preferences/1","subject":pin.subject,"issuer":pin.issuer,"preferences":fields}),
+    )
+}
+
+fn readiness(name: &str, apps: &[Application], pin: &Pin) -> Value {
+    let entry = apps.iter().find(|a| a.name == name);
+    json!({"name":name,"installed":entry.is_some_and(|a|a.program.is_file()),
+        "bound":entry.is_some_and(|a|a.personas.contains(&pin.identity)),
+        "selected":entry.is_some_and(|a|a.active.as_ref()==Some(&pin.identity))})
+}
+pub fn show(home: &Home, ctx: Option<&Pin>) -> Result<Value> {
+    let (pin, _) = home.context(ctx)?;
+    let prefs = read(&pin.directory(home)?)?;
+    let mut last_check = BTreeMap::new();
+    for (name, service) in &prefs.services {
+        let path = pin
+            .directory(home)?
+            .join("service-checks")
+            .join(service.descriptor.to_string());
+        last_check.insert(
+            name,
+            load::<String>(&path).unwrap_or_else(|_| "unchecked".into()),
+        );
+    }
+    let installed = home.agent().applications()?;
+    let apps: Vec<_> = prefs
+        .apps
+        .iter()
+        .map(|a| readiness(a, &installed, &pin))
+        .collect();
+    Ok(
+        json!({"context":pin.label(),"subject":pin.subject.to_string(),"network":pin.issuer.id.to_string(),
+        "preferences":prefs,"applications":apps,"last_check":last_check}),
+    )
+}
+
+pub fn favorite(
+    home: &Home,
+    ctx: Option<&Pin>,
+    app: &str,
+    forget: bool,
+    schema: Option<&str>,
+) -> Result<Value> {
+    label(app)?;
+    let (pin, _) = home.context(ctx)?;
+    update(&pin.directory(home)?, |p| {
+        if forget {
+            ensure!(p.apps.remove(app), "unknown favorite");
+            p.app_defaults.retain(|_, name| name != app);
+        } else if let Some(schema) = schema {
+            ensure!(
+                versioned(schema) && p.apps.contains(app),
+                "remember an application and supply a versioned schema"
+            );
+            p.app_defaults.insert(schema.into(), app.into());
+        } else {
+            p.apps.insert(app.into());
+        }
+        Ok(json!(app))
+    })
+}
+
+#[derive(Subcommand)]
+pub enum Service {
+    /// Pin an exact signed descriptor and the service credential.
+    Add {
+        name: String,
+        guid: Id,
+        #[arg(long)]
+        profile: String,
+    },
+    List,
+    /// Inspect a saved choice locally or verify the current signed route.
+    Show {
+        name: String,
+        #[arg(long)]
+        refresh: bool,
+    },
+    Remove {
+        name: String,
+    },
+    Default {
+        name: String,
+        #[arg(long)]
+        profile: String,
+    },
+    /// Check the default IDS for a collection. Execute only a built-in definition query.
+    Preview {
+        collection: String,
+        #[arg(long)]
+        schema: String,
+        #[arg(long)]
+        execute: bool,
+    },
+}
+
+pub fn service(home: &Home, ctx: Option<&Pin>, action: Service) -> Result<Value> {
+    let (pin, network) = home.context(ctx)?;
+    let dir = pin.directory(home)?;
+    match action {
+        Service::Add {
+            name,
+            guid,
+            profile,
+        } => {
+            label(&name)?;
+            let (statement, route) = network.service(guid, &profile)?;
+            let service = ServicePin {
+                credential: route.credential,
+                profile,
+                descriptor: statement.reference()?,
+            };
+            update(&dir, |p| {
+                ensure!(!p.services.contains_key(&name), "alias already pinned");
+                let view = json!({"name":name,"guid":guid.to_string(),"pin":service});
+                p.services.insert(name, service);
+                Ok(view)
+            })
+        }
+        Service::List => Ok(json!(read(&dir)?.services)),
+        Service::Show { name, refresh } => {
+            let p = read(&dir)?;
+            let entry = p.services.get(&name).context("unknown service")?;
+            let mut view = json!({"name":name,"guid":entry.credential.id.to_string(),"pin":entry,"status":"unchecked"});
+            if refresh {
+                let check = entry.verify(&network);
+                let path = dir
+                    .join("service-checks")
+                    .join(entry.descriptor.to_string());
+                save(
+                    &path,
+                    &if check.is_ok() {
+                        "verified"
+                    } else {
+                        "unavailable"
+                    },
+                    true,
+                )?;
+                let route = check?;
+                view["endpoint"] = json!(route.endpoint);
+                view["status"] = json!("verified");
+            }
+            Ok(view)
+        }
+        Service::Remove { name } => update(&dir, |p| {
+            p.services.remove(&name).context("unknown service")?;
+            p.service_defaults.retain(|_, v| v != &name);
+            Ok(json!(name))
+        }),
+        Service::Default { name, profile } => update(&dir, |p| {
+            let entry = p.services.get(&name).context("unknown service")?;
+            ensure!(entry.profile == profile, "profile mismatch");
+            p.service_defaults.insert(profile, name.clone());
+            Ok(json!(name))
+        }),
+        Service::Preview {
+            collection,
+            schema,
+            execute,
+        } => preview(home, &pin, &collection, &schema, execute),
+    }
+}
+
+fn preview(home: &Home, pin: &Pin, name: &str, schema: &str, execute: bool) -> Result<Value> {
+    ensure!(versioned(schema), "invalid schema");
+    let session = Session::open(home, Some(pin))?;
+    let p = read(&session.dir)?;
+    let alias = p.service_defaults.get("ids/1").context("no default IDS")?;
+    let entry = p.services.get(alias).context("unknown default service")?;
+    ensure!(entry.profile == "ids/1", "wrong service profile");
+    let route = entry.verify(&session.network)?;
+    let collection = session.collection(name)?;
+    let lookup = Lookup::new(collection.subject, Some(collection.collection))?;
+    let resolution = session.network.private_lookup(&session.signer, &lookup)?;
+    let placement = resolution.body.assignment.context("missing assignment")?;
+    ensure!(
+        placement.locator.ids == route.credential,
+        "assignment differs from preferred provider"
+    );
+    let installed = home.agent().applications()?;
+    let app = p
+        .app_defaults
+        .get(schema)
+        .map(|name| readiness(name, &installed, pin));
+    let mut result = json!({"action":"describe collection","persona":pin.identity,"subject":pin.subject.to_string(),
+        "network":pin.network,"service":alias,"destination":entry.credential.id.to_string(),
+        "endpoint":placement.locator.access_point,"collection":collection.collection.to_string(),"schema":schema,
+        "application":app,"requires":["directory lookup","IDS circuit","collection list"],
+        "permission":if collection.subject==pin.subject {"owner, circuit checked on dispatch"}else{"list permission unverified"},
+        "cost":"unmetered","executed":false});
+    if execute {
+        ensure!(
+            app.as_ref().is_none_or(|a| a["installed"] == true),
+            "preferred application unavailable"
+        );
+        let mut channel = session.network.open_collection_at(
+            &session.signer,
+            collection,
+            Some(route.credential),
+        )?;
+        let def = channel
+            .client()
+            .describe(collection)?
+            .context("undefined collection")?;
+        ensure!(
+            def.schemas.iter().any(|s| s == schema),
+            "schema outside collection"
+        );
+        result["definition"] = json!(def);
+        result["executed"] = json!(true);
+    }
+    Ok(result)
+}

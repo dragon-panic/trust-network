@@ -6,6 +6,7 @@ mod edit;
 mod links;
 mod local;
 mod node;
+mod preferences;
 mod records;
 use catalog::Session;
 use display::print_result;
@@ -87,7 +88,10 @@ enum Command {
     /// Manage independent identities and resume a pinned context.
     #[command(subcommand)]
     Persona(Identity),
-    /// Manage application access in the signing agent.
+    /// Remember service pins and check destinations in this context.
+    #[command(subcommand)]
+    Service(preferences::Service),
+    /// Manage favorites in this context and application access in the signing agent.
     #[command(subcommand)]
     App(App),
     /// Inspect public keys or rotate on one network.
@@ -201,6 +205,20 @@ enum AgentCommand {
 
 #[derive(Subcommand)]
 enum App {
+    /// Save a favorite without changing agent policy.
+    Remember {
+        application: String,
+    },
+    /// Remove a favorite and its schema defaults.
+    Forget {
+        application: String,
+    },
+    /// Prefer a remembered program for this schema.
+    Default {
+        application: String,
+        #[arg(long)]
+        schema: String,
+    },
     List,
     Show {
         application: String,
@@ -289,6 +307,13 @@ enum Network {
 }
 #[derive(Subcommand)]
 enum Context {
+    /// Inspect local preferences without opening provider connections.
+    Show,
+    /// Print selected portable preferences. Keep this output private.
+    Export {
+        #[arg(long, required = true, value_enum, value_delimiter = ',')]
+        include: Vec<preferences::Include>,
+    },
     /// Remember IDENTITY@NETWORK for subsequent commands.
     Use { name: String },
     /// List local identity and network pairs, including pending registrations.
@@ -354,9 +379,25 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             home.agent().lock()?;
             Ok(json!({"status":"locked"}))
         }
+        Command::Service(action) => preferences::service(home, ctx, action),
         Command::App(action) => {
             let agent = home.agent();
             let (app, change) = match action {
+                App::Remember { application } => {
+                    return preferences::favorite(home, ctx, &application, false, None)
+                        .map(Response::View);
+                }
+                App::Forget { application } => {
+                    return preferences::favorite(home, ctx, &application, true, None)
+                        .map(Response::View);
+                }
+                App::Default {
+                    application,
+                    schema,
+                } => {
+                    return preferences::favorite(home, ctx, &application, false, Some(&schema))
+                        .map(Response::View);
+                }
                 App::List => return Ok(Response::View(json!(agent.applications()?))),
                 App::Show { application } => {
                     let app = agent
@@ -435,6 +476,10 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             }
         },
         Command::Context(action) => match action {
+            Context::Show => preferences::show(home, ctx),
+            Context::Export { include } => {
+                return Response::signed(&preferences::export(home, ctx, &include)?);
+            }
             Context::Use { name } => {
                 let (name, network) = name.split_once('@').context("expected IDENTITY@NETWORK")?;
                 Ok(json!(home.select(name, Some(network))?))

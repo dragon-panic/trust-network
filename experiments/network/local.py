@@ -67,7 +67,8 @@ def trial(root, bins, consumer):
     pins = app.tn("init", "--network", "home", "--console-stdin", data=app.password * 2)
     address = "notes/" + sha256(b"Friday").hexdigest()
     with app.operator(2), app.agent(3):
-        assert app.tn("status")["status"] == "ready"
+        status = app.tn("status")
+        assert status["status"] == "ready"
         app.tn("persona", "create", "personal")
         app.tn("network", "enroll", "personal", "--network", "home")
         app.tn("persona", "use", "personal", "--network", "home")
@@ -75,6 +76,14 @@ def trial(root, bins, consumer):
         assert who["context"] == "personal@home"
         app.tn("collection", "create", "notes", "--schema", "personal/note/1")
         assert not app.tn("collections")["incomplete"]
+        app.tn("service", "add", "desk", status["storage"], "--profile", "ids/1")
+        app.tn("service", "default", "desk", "--profile", "ids/1")
+        app.tn("app", "remember", "tn")
+        app.tn("app", "default", "tn", "--schema", "personal/note/1")
+        assert app.tn("service", "show", "desk", "--refresh")["status"] == "verified"
+        preview = ["service", "preview", "notes", "--schema", "personal/note/1"]
+        assert not app.tn(*preview)["executed"]
+        assert app.tn(*preview, "--execute")["executed"]
         (root / "friday.txt").write_bytes(b"Meet at the orchard")
         app.tn("put", address, "friday.txt", "--schema", "personal/note/1", "--expected", "0")
         assert b"Meet at the orchard" in app.run("get", address)
@@ -83,6 +92,8 @@ def trial(root, bins, consumer):
     with app.operator(), app.agent():
         assert app.tn("status")["network"] == pins["network"]
         assert app.tn("whoami") == who
+        assert app.tn("context", "show")["last_check"]["desk"] == "verified"
+        assert app.tn("context", "export", "--include", "services,apps")["preferences"]["apps"] == ["tn"]
         assert app.tn("get", address)["value"] == "Meet at the orchard"
         assert app.tn("describe", "item", address)["evidence"] == original
         public = root / "attachment.json"

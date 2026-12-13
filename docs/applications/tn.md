@@ -2,6 +2,38 @@
 
 [Start locally](../../README.md#start-a-personal-network) to create `personal@home` and verify a signed note. Run `tn init --network home` once, then keep the [operator](tn-node.md) and signing agent in separate terminals. Use `tn network enroll personal --network home` for operator approval. After selecting the persona, `tn collection create notes --schema personal/note/1` requests placement and defines the collection. Run `tn collections` to refresh names.
 
+## Remember services and applications
+
+Continue from [Mira's note](../../README.md#start-a-personal-network) with both consoles running. To choose the local IDS, [save it as desk](../../README.md#remember-your-storage-service). For any other provider, use `tn service add NAME GUID --profile PROFILE` with the specific service and versioned profile you intend to trust. The client checks the directory credential, the signed service statement with its receipt and the current signed route. It saves the credential and statement digest. It makes no discovery search.
+
+```sh
+tn service list
+tn service show desk --refresh
+tn app remember tn
+tn app default tn --schema personal/note/1
+tn context show
+tn service preview notes --schema personal/note/1
+tn service preview notes --schema personal/note/1 --execute
+```
+
+The preview checks the default IDS against the current private assignment. It discloses the assignment request to the directory. The result identifies the persona, service, collection, required authority and cost. Only `--execute` opens the pinned collection and runs the built-in unmetered definition query. A different assigned provider, credential conflict or missing preferred application stops dispatch. The service checks actual permissions. The client never launches a favorite. Ordinary reads and writes continue to follow each collection's own assignment.
+
+`tn context show` uses the local agent for policy and bindings. It shows the last explicit service refresh, if any. This observation can be stale. Use `tn service show desk` for a local view or add `--refresh` for a live check. The signed route can change while the pin remains valid. Investigate a changed credential or service statement before removing a pin. `tn service remove desk` clears its defaults. `tn app forget tn` clears the favorite and its defaults. Neither operation changes agent policy, a program's bindings or a service grant. Use `tn app list` to see installed policy.
+
+### Export selected context preferences
+
+`tn context export --include services,apps` emits JSON for this subject and pinned network. Treat it as private. Choose categories explicitly. The `tn/preferences/1` document has a subject GUID, issuer credential and a preferences object. It includes only the chosen categories.
+
+| Category | Contents |
+| --- | --- |
+| `services` | Aliases, credentials, expected profiles, signed statement digests and service defaults |
+| `apps` | Favorite names and intended schema defaults |
+| `collections` | Default collection addresses by schema |
+| `groups` | Named lists of collection addresses |
+| `bookmarks` | Named resource addresses including any exact revision pins |
+
+A bookmark or group can identify another participant. Review it before sharing. The export omits paths, sockets, key material, agent approvals and catalogs. It is unsigned and carries no authority to replace a trusted network. Rebuild names with `tn collections`. See [local storage changes](../architecture/migration.md#participant-agent-and-context-storage).
+
 ## Start with an existing network
 
 Follow the [Linux setup](../../README.md#build-and-test-on-linux). Run these examples from the repository root. In the first terminal, initialize the [signing agent](signing-agent.md) once in a new private directory. Use `serve` alone on subsequent starts.

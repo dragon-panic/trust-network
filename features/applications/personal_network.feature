@@ -16,3 +16,14 @@ Feature: A participant can run a network on one offline Linux host
     Given Mira initializes home without an external operator
     When the operator declines registration then accepts it but declines notes
     Then personal can open a circuit but has no notes assignment
+
+  Scenario: A favorite belongs to a subject on one pinned network
+    Given a new tn identity enrolled independently at two networks
+    And a second persona enrolled at the village
+    When three contexts reuse a service name and a signing key rotates
+    Then open browsers keep their own defaults and preferences export carries no device approval
+
+  Scenario: A remembered destination changes
+    Given a fresh tn client with two calendars on different providers
+    When Mira previews a preferred service with a missing app and the signed route changes
+    Then dispatch follows only the verified assignment and a disputed key stops the action

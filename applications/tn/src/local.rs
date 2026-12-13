@@ -48,7 +48,7 @@ pub fn label(s: &str) -> Result<&str> {
     Ok(s)
 }
 
-fn private_dir(path: &Path) -> Result<()> {
+pub fn private_dir(path: &Path) -> Result<()> {
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)

@@ -1289,6 +1289,7 @@ dependencies = [
  "trust-client",
  "trust-crypto",
  "trust-directory",
+ "trust-identity",
  "trust-protocol",
  "trust-runtime",
  "trust-store",

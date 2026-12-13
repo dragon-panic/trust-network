@@ -1,10 +1,7 @@
-use crate::{
-    catalog::Session,
-    local::{label, load, save},
-};
+use crate::{catalog::Session, local::label, preferences};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, path::PathBuf};
+use std::collections::BTreeMap;
 use trust_network::resources::{Item, Link, Record, Relation, Stored, address::ResourceAddress};
 
 impl Session {
@@ -15,16 +12,6 @@ impl Session {
         }
         .to_string()
     }
-    fn bookmark_path(&self) -> PathBuf {
-        self.dir.join("bookmarks")
-    }
-    fn bookmarks(&self) -> Result<BTreeMap<String, String>> {
-        let file = self.bookmark_path();
-        if !file.try_exists()? {
-            return Ok(BTreeMap::new());
-        }
-        load(&file)
-    }
     pub fn bookmark(&self, alias: &str, address: &str) -> Result<Value> {
         for part in alias
             .strip_prefix('@')
@@ -34,14 +21,16 @@ impl Session {
             label(part)?;
         }
         let target = self.uri(self.reference(address)?);
-        let mut map = self.bookmarks()?;
-        map.insert(alias.into(), target.clone());
-        save(&self.bookmark_path(), &map, true)?;
+        preferences::update(&self.dir, |prefs| {
+            prefs.bookmarks.insert(alias.into(), target.clone());
+            Ok(())
+        })?;
         Ok(json!(target))
     }
     pub fn reference(&self, address: &str) -> Result<Link> {
         let parsed: ResourceAddress = if address.starts_with('@') {
-            self.bookmarks()?
+            preferences::read(&self.dir)?
+                .bookmarks
                 .get(address)
                 .context("unknown local bookmark")?
                 .parse()?

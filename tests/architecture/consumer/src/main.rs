@@ -24,7 +24,8 @@ fn main() -> Result<()> {
         let (credential, host, _) = network.public_provider(owner)?;
         assert_eq!(credential.id, owner);
         assert_eq!(host.issuer, ids);
-        let route = network.locate(ids.id)?;
+        let (profile, route) = network.service(ids.id, "ids/1")?;
+        profile.verify(ids)?;
         assert_eq!(route.credential, ids);
         assert_eq!(route.endpoint, host.endpoint);
         println!("Verified public placement and signed IDS route");

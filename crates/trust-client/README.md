@@ -11,3 +11,5 @@ Run `cargo check -p trust-client --all-targets` from the workspace root.
 [Source](src/lib.rs) · [Scenarios](../../features/applications/kerux_operators.feature) · [Run tests](../../tests) · [Workspace guide](../../docs/architecture/workspace.md)
 
 For a [personal network](../../docs/applications/tn-node.md), `local_operator::enroll` requests approval with the network as recovery signer. Use `local_operator::assign` for initial placement and open the assigned collection as owner before defining it.
+
+`Authority::service` checks a signed profile and current route by GUID. Pass the verified service credential to `Authority::open_collection_at` to enforce a pin before connecting to the assigned host.

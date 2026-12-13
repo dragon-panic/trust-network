@@ -251,3 +251,223 @@ fn limited(w: &mut World) -> Result<()> {
     assert_eq!(rows[0]["status"], "descriptors");
     Ok(())
 }
+
+use super::resource_operators::{FIRST, Operators, SECOND};
+use trust_network::{Descriptor, Wallet};
+
+fn advertise(ops: &Operators, host: &str, route: &Path) -> Result<()> {
+    let lab = runtime::Network::open(&ops.root.join(host))?;
+    let owner = lab.wallet("ids")?;
+    let ids = ops.locator(FIRST).ids;
+    let data = identity::IdentityData::at(&ops.root.join(FIRST).join("providers"), ids);
+    if data.find(owner.id(), "ids/1")?.is_none() {
+        let descriptor = Descriptor {
+            profile: "ids/1".into(),
+            description: "Identity storage".into(),
+        };
+        let provider = runtime::Network::open(&ops.root.join(FIRST))?.wallet("ids")?;
+        data.publish(
+            &provider,
+            ops.network.credential(),
+            descriptor.submission(&owner, ids.id, 1, 0)?,
+            |q| ops.authority.lookup(q),
+        )?;
+    }
+    runtime::directory_host::advertise(&lab, &owner, route)?;
+    Ok(())
+}
+
+fn remember(root: &Path, ops: &Operators, host: &str) -> Result<()> {
+    let locator = ops.locator(host);
+    advertise(ops, host, Path::new(&locator.access_point))?;
+    let guid = locator.ids.id.to_string();
+    denied(
+        root,
+        &["service", "add", "storage", &guid, "--profile", "archive/1"],
+    )?;
+    tn(
+        root,
+        &["service", "add", "storage", &guid, "--profile", "ids/1"],
+    )?;
+    tn(
+        root,
+        &["service", "default", "storage", "--profile", "ids/1"],
+    )?;
+    Ok(())
+}
+
+#[when("three contexts reuse a service name and a signing key rotates")]
+fn favorites(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let first = w.operators.as_ref().unwrap();
+    let second = w.second_network.as_ref().unwrap();
+    w.personal.identity = tn(root, &["app", "list"])?;
+    for (ctx, ops, host, app) in [
+        ("mira@village", first, FIRST, "tn"),
+        ("nightingale@village", first, SECOND, "publisher"),
+        ("mira@library", second, FIRST, "reader"),
+    ] {
+        tn(root, &["context", "use", ctx])?;
+        remember(root, ops, host)?;
+        tn(root, &["app", "remember", app])?;
+        tn(
+            root,
+            &["app", "default", app, "--schema", "personal/note/1"],
+        )?;
+    }
+    tn(root, &["key", "rotate", "--to", "winter"])?;
+    Ok(())
+}
+#[then("open browsers keep their own defaults and preferences export carries no device approval")]
+fn scoped(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let first = w.operators.as_ref().unwrap();
+    let second = w.second_network.as_ref().unwrap();
+    let mut views = vec![];
+    for (ctx, ops, host, app) in [
+        ("mira@village", first, FIRST, "tn"),
+        ("nightingale@village", first, SECOND, "publisher"),
+        ("mira@library", second, FIRST, "reader"),
+    ] {
+        let mut browser = client(root)
+            .args(["--context", ctx, "browse"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let mut reader = BufReader::new(browser.stdout.take().unwrap());
+        writeln!(browser.stdin.as_mut().unwrap(), "context show")?;
+        let mut line = String::new();
+        reader.read_line(&mut line)?;
+        let view: Value = serde_json::from_str(&line)?;
+        assert_eq!(view["context"], ctx);
+        assert_eq!(view["preferences"]["app_defaults"]["personal/note/1"], app);
+        assert_eq!(
+            view["preferences"]["services"]["storage"]["credential"],
+            json!(ops.locator(host).ids)
+        );
+        views.push((browser, reader, app));
+    }
+    denied(root, &["context", "export"])?;
+    let export = tn(root, &["context", "export", "--include", "services,apps"])?;
+    assert_eq!(export["format"], "tn/preferences/1");
+    assert_eq!(
+        export["preferences"]["service_defaults"]["ids/1"],
+        "storage"
+    );
+    for forbidden in [
+        "program",
+        "agent.sock",
+        "/work/",
+        "-pipe",
+        "bindings",
+        "bookmarks",
+        "nightingale",
+        "publisher",
+        "catalog",
+    ] {
+        assert!(!export.to_string().contains(forbidden), "{forbidden}");
+    }
+    tn(root, &["app", "forget", "reader"])?;
+    tn(root, &["service", "remove", "storage"])?;
+    assert_eq!(tn(root, &["service", "list"])?, json!({}));
+    assert_eq!(w.personal.identity, tn(root, &["app", "list"])?);
+    for (mut browser, mut reader, app) in views {
+        writeln!(browser.stdin.take().unwrap(), "context show\nquit")?;
+        let mut line = String::new();
+        reader.read_line(&mut line)?;
+        let view: Value = serde_json::from_str(&line)?;
+        assert!(browser.wait()?.success());
+        let prefs = &view["preferences"];
+        if app == "reader" {
+            assert_eq!(prefs["app_defaults"], json!({}));
+            assert_eq!(prefs["service_defaults"], json!({}));
+        } else {
+            assert_eq!(prefs["app_defaults"]["personal/note/1"], app);
+        }
+    }
+    Ok(())
+}
+
+const PREVIEW: &[&str] = &[
+    "service",
+    "preview",
+    "household",
+    "--schema",
+    "calendar/event/1",
+];
+#[when("Mira previews a preferred service with a missing app and the signed route changes")]
+fn preview(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let ops = w.operators.as_ref().unwrap();
+    remember(root, ops, FIRST)?;
+    tn(root, &["app", "remember", "absent"])?;
+    tn(
+        root,
+        &["app", "default", "absent", "--schema", "calendar/event/1"],
+    )?;
+    tn(root, &["collections"])?;
+    let result = tn(root, PREVIEW)?;
+    assert_eq!(result["executed"], false);
+    assert_eq!(result["application"]["installed"], false);
+    assert_eq!(result["persona"], "mira");
+    assert_eq!(result["cost"], "unmetered");
+    assert!(result["requires"].is_array());
+    denied(
+        root,
+        &[
+            "service",
+            "preview",
+            "studio",
+            "--schema",
+            "calendar/event/1",
+            "--execute",
+        ],
+    )?;
+    let moved = ops.root.join("new-endpoint");
+    std::os::unix::fs::symlink(&ops.locator(FIRST).access_point, &moved)?;
+    advertise(ops, FIRST, &moved)?;
+    assert_eq!(
+        tn(root, &["service", "show", "storage", "--refresh"])?["endpoint"],
+        json!(moved)
+    );
+    Ok(())
+}
+#[then("dispatch follows only the verified assignment and a disputed key stops the action")]
+fn conflict(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let ops = w.operators.as_mut().unwrap();
+    let mut execute = PREVIEW.to_owned();
+    execute.push("--execute");
+    denied(root, &execute)?;
+    tn(root, &["app", "forget", "absent"])?;
+    assert_eq!(tn(root, &execute)?["executed"], true);
+    ops.stop(FIRST)?;
+    denied(root, &["service", "show", "storage", "--refresh"])?;
+    assert_eq!(
+        tn(root, &["context", "show"])?["last_check"]["storage"],
+        "unavailable"
+    );
+    assert_eq!(
+        tn(root, &["context", "show"])?["preferences"]["service_defaults"]["ids/1"],
+        "storage"
+    );
+    denied(root, &execute)?;
+    ops.start(FIRST)?;
+    let peer = Wallet::new()?;
+    let credential = Wallet::for_id(ops.locator(FIRST).ids.id)?.credential();
+    ops.directory.recognize(
+        &ops.network,
+        peer.credential(),
+        peer.sign(directory::Recognition::Key {
+            credential,
+            revision: 1,
+        })?,
+    )?;
+    let out = client(root).args(execute).output()?;
+    ensure!(
+        !out.status.success()
+            && String::from_utf8_lossy(&out.stderr).contains("conflicting recognized keys"),
+        "unexpected conflict result: {out:?}"
+    );
+    Ok(())
+}

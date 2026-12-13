@@ -137,6 +137,17 @@ impl Authority {
         actor: &impl Signer,
         collection: Collection,
     ) -> Result<RoutedCollection> {
+        self.open_collection_at(actor, collection, None)
+    }
+
+    /// Enforce an optional provider pin against the same fresh lookup used
+    /// for the introduction. Never contact a substitute on mismatch.
+    pub fn open_collection_at(
+        &self,
+        actor: &impl Signer,
+        collection: Collection,
+        expected: Option<crypto::Credential>,
+    ) -> Result<RoutedCollection> {
         let lookup = Lookup::new(collection.subject, Some(collection.collection))?;
         let resolution = self.private_lookup(actor, &lookup)?;
         let assignment = resolution
@@ -144,6 +155,10 @@ impl Authority {
             .assignment
             .as_ref()
             .context("missing assignment")?;
+        ensure!(
+            expected.is_none_or(|pin| pin == assignment.locator.ids),
+            "assignment differs from preferred provider"
+        );
         let path = Path::new(&assignment.locator.access_point);
         ensure!(path.is_absolute(), "expected an absolute operator endpoint");
         let stream = connect(path)?;

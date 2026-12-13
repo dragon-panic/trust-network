@@ -152,6 +152,8 @@ An identity can be created locally. A network operator provisions its infrastruc
 
 After attachment, a participant can resolve identities, obtain credentials and claims, register identities or services where authorized, and establish further circuits. Membership is a possible set of permissions established through claims; it is not a prerequisite for every interaction. A network may explicitly provide bounded public or anonymous bootstrap capabilities.
 
+A participant can [remember services and programs](applications/tn.md#remember-services-and-applications) independently for each subject and network. Remembering a credential narrows a choice. The client checks the signed profile and route when using it, and a storage choice must agree with the directory's assignment. Portable preferences convey no execution or signing permission.
+
 The architecture is recursive after attachment. Infrastructure services are ordinary services consumed through circuits, not a privileged class of interaction requiring a separate application protocol.
 
 ### Circuits and messages

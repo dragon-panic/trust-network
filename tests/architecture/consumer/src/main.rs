@@ -9,6 +9,41 @@ use trust_network::{
 };
 
 fn main() -> Result<()> {
+    if env::args_os().nth(1).is_some_and(|s| s == "--federation") {
+        use trust_network::federation::{Agreement, Decision, Receipt, Recognition, Terms};
+        let home = Wallet::new()?;
+        let family = Wallet::new()?;
+        let actor = Wallet::new()?;
+        let terms = Terms {
+            recipient: family.credential(),
+            subject: actor.id(),
+            collection: None,
+            revision: 1,
+            through: 2100000000,
+            withdraw: false,
+        };
+        let key = home.sign(Recognition::Key {
+            credential: actor.credential(),
+            revision: 1,
+        })?;
+        let agreement = home.sign(Agreement {
+            terms,
+            record: Some(key),
+        })?;
+        let receipt = family.sign(Receipt {
+            agreement: agreement.reference()?,
+            relied: true,
+        })?;
+        let decision = Decision { agreement, receipt };
+        decision.verify(home.credential(), family.credential())?;
+        assert!(
+            decision
+                .verify(home.credential(), actor.credential())
+                .is_err()
+        );
+        println!("Verified a scoped recognition decision");
+        return Ok(());
+    }
     if env::args_os().nth(1).is_some_and(|s| s == "--private") {
         use trust_network::resources::{Record, private};
         let owner = Wallet::new()?;

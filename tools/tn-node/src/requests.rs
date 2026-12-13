@@ -58,6 +58,42 @@ pub fn handle(
     let dir = lab.directory()?;
     let request = serde_json::from_slice(&bytes)?;
     match request {
+        Request::OfferFederation(terms) => {
+            let record = dir.preview_offer(admin, &terms)?;
+            eprintln!(
+                "Disclose from {} to {} key {}. Exact terms and evidence {}",
+                admin.id(),
+                terms.recipient.id,
+                Address::of(&terms.recipient.key),
+                serde_json::to_string(&(&terms, &record))?
+            );
+            approve(console)?;
+            let expected = record.as_ref().map(|r| r.reference()).transpose()?;
+            return Ok(serde_json::to_value(dir.offer(admin, terms, expected)?)?);
+        }
+        Request::ConsiderFederation {
+            peer,
+            agreement,
+            stop,
+        } => {
+            client::federation::Agreement::verify(&agreement, peer, admin.credential())?;
+            eprintln!(
+                "{} recognition at {} from {} key {}. Exact terms and evidence {}",
+                if stop || agreement.body.withdraw {
+                    "End"
+                } else {
+                    "Accept"
+                },
+                admin.id(),
+                peer.id,
+                Address::of(&peer.key),
+                serde_json::to_string(&agreement.body)?
+            );
+            approve(console)?;
+            return Ok(serde_json::to_value(
+                dir.consider(admin, peer, *agreement, stop)?,
+            )?);
+        }
         Request::Offer(_) | Request::Redeem(_) | Request::WithdrawOffer(_) => {
             return offers::decide(console, pins, lab, admin, request);
         }

@@ -104,7 +104,7 @@ fn address() -> String {
 #[when("she starts the node before unlocking the agent and enrolls personal")]
 fn enroll(w: &mut World) -> Result<()> {
     let root = &w.temp.0;
-    w.personal.node = Some(launch(root, "yes\nyes\nyes\nyes\n")?);
+    w.personal.node = Some(launch(root, &"yes\n".repeat(16))?);
     assert_eq!(tn(root, &["status"])?["status"], "ready");
     w.agent = Some(start(root)?);
     assert_eq!(tn(root, &["persona", "list"])?, json!([]));

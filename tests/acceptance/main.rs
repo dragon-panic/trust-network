@@ -12,6 +12,7 @@ mod collection_exit;
 mod collection_resolution;
 mod cooperation;
 mod devices;
+mod federation;
 mod file_sharing;
 mod history;
 mod identity_resources;
@@ -36,7 +37,8 @@ struct Sandbox(PathBuf);
 impl Default for Sandbox {
     fn default() -> Self {
         let path = std::env::temp_dir().join(format!("trust-spec-{}", Id::new().unwrap()));
-        fs::create_dir(&path).unwrap();
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new().mode(0o700).create(&path).unwrap();
         Self(path)
     }
 }

@@ -67,6 +67,8 @@ tn network list
 
 [Check or issue an invitation](docs/applications/invitations.md) and [choose whether to enroll](docs/applications/tn.md#attach-and-register). A [one-use offer](docs/applications/invitations.md#offer-one-enrollment) asks for separate confirmation. Joining alone adds no personas, permissions or federation agreement. [Read one family note and return home](docs/applications/tn.md#read-a-family-note-and-return-home) even when family goes offline.
 
+To use your home credential at family, [offer just that credential](docs/applications/federation.md). The family operator can accept it and separately allow you to read a note. [Run the offline exercise](experiments/network/personal.py) with two networks and a separate reader.
+
 ### Keep selected preferences private
 
 Mira can save the service she chose in an encrypted record on her own IDS. The alias stays local. The agent creates a collection key and asks separately before signing a revision.

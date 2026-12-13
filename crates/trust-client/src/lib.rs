@@ -1,4 +1,5 @@
 //! Resolve public endpoints and verify challenge-bound decisions.
+pub mod federation;
 pub mod invitation;
 pub mod local_operator;
 mod resources;

@@ -11,3 +11,5 @@ Use `assign` only for the first placement. Use `switch` with [both providers’ 
 Run `cargo check -p trust-directory --all-targets` from the workspace root.
 
 [Source](src/lib.rs) · [Scenarios](../../features/network/key_recognition.feature) · [Run tests](../../tests) · [Workspace guide](../../docs/architecture/workspace.md)
+
+[Scoped recognition](../../docs/applications/federation.md) uses `preview_offer`, `offer` and `consider` to exchange one local decision and record the recipient's signed response.

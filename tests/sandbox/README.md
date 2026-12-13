@@ -4,7 +4,7 @@ The signing agent binds a Unix socket and checks the peer's UID, PID and executa
 
 ## Run
 
-Use the installed launcher from a host terminal or as a separately approved test command. On its own it runs the [architecture checks](../architecture/README.md), then the seven [participant](../../features/applications/tn.feature) and eight [persona](../../features/applications/personas.feature) scenarios. Every invocation first [tests the boundary](probe.py), including a separate client process, Unix peer credentials, a FIFO, a refused socket bind outside the writable tree and four denied IP socket attempts.
+Use the installed launcher from a host terminal or as a separately approved test command. On its own it runs the [architecture checks](../architecture/README.md), then the eight [participant](../../features/applications/tn.feature) and eight [persona](../../features/applications/personas.feature) scenarios. Every invocation first [tests the boundary](probe.py), including a separate client process, Unix peer credentials, a FIFO, a refused socket bind outside the writable tree and four denied IP socket attempts.
 
 ```sh
 ~/.local/bin/tn-ipc-test probe

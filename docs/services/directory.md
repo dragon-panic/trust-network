@@ -12,13 +12,15 @@ cargo test --locked --offline --test spec -- --input features/network/networks.f
 KERUX_REQUIRE_ISOLATION=1 cargo test --locked --offline --test spec -- --input features/applications/kerux_operators.feature
 ```
 
-Look for four [recognition scenarios](../../features/network/key_recognition.feature), thirteen [network scenarios](../../features/network/networks.feature) and three [operator scenarios](../../features/applications/kerux_operators.feature). The third command requires Linux with Landlock and `setpriv`. The [operator launcher](../../experiments/kerux/kerux_operators.py) runs the commands below with fresh files.
+Look for four [recognition scenarios](../../features/network/key_recognition.feature), thirteen [network scenarios](../../features/network/networks.feature) and four [operator scenarios](../../features/applications/kerux_operators.feature). The third command requires Linux with Landlock and `setpriv`. The [operator launcher](../../experiments/kerux/kerux_operators.py) runs the commands below with fresh files.
 
 ## Enroll one subject
 
 1. The participant runs `kerux operator register WALLET NETWORK RECOVERY`. The last two files contain public credentials. The wallet signs `irs/registration/1` with fields `network, recovery`. The issuer proves control of the proposed key and designates the recovery signer. Each network requires its own application.
 2. The operator selects the signed applications it accepts. Its setup JSON has `participants` (signed applications), `identity` (the initial IDS credential and path as `issuer, endpoint`) and `permissions` (pairs of actor and service GUIDs). Run `kerux operator enroll HOME SETUP` in the network installation. The network wallet stays in that installation.
 3. The [directory](../../services/directory/src/lib.rs) records the application and two signed decisions in the subject's stream. The credential and the assignment of the public descriptor collection both start at revision 1. This collection uses the subject GUID as its collection GUID. Circuit permissions enter a separate NCS stream. The [lab operator](../../tools/trust-lab/src/lib.rs) can also enroll a household from its signed storage offer, keeping the offer reference and designating the network as recovery signer.
+
+[Scoped federation](../applications/federation.md) binds a single local recognition to a recipient, monotonic revision and inclusive deadline. The recipient signs a decision and checks validity on each fresh lookup including owner discovery. Stopping reliance retains the highest revision. An issuer withdrawal closes that scope. Existing unscoped imports must be withdrawn before entering this arrangement. The operator cannot bypass a scoped decision with an unscoped import.
 
 The operator can give a peer individual signed `irs/recognition/1` records from the enrollment output. The peer chooses the issuer and records it accepts with `kerux operator recognize HOME AUTHORITY RECORDS`. A key and a collection assignment are separate decisions. A peer cannot export an imported key as one it issued. Use `kerux operator export-key HOME SUBJECT` to supply an updated local key record. Supply an array of records to the importing operator. Recognition of a peer record persists until that operator replaces or withdraws it. Rotating at one network cannot silently update another.
 

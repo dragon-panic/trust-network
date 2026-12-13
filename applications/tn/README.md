@@ -39,3 +39,5 @@ Check the [connection method](../../docs/architecture/transport.md) and authorit
 An [expiring enrollment offer](../../docs/applications/invitations.md#offer-one-enrollment) needs a separate choice of credential and operator confirmation.
 
 Use [item access](../../docs/applications/invitations.md#share-fridays-note-with-a-separate-reader) for a single note. [Read it in a family context](../../docs/applications/tn.md#read-a-family-note-and-return-home) and return to the original home.
+
+[Offer a credential or placement](../../docs/applications/federation.md) to a pinned authority. Track the signed decision and outstanding deliveries with `tn federation list`.

@@ -12,43 +12,9 @@ use std::{
 };
 use store::{Aggregate, Stream};
 
-/// Only locally issued records are available for export to another network.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub enum Recognition {
-    Key {
-        credential: Credential,
-        revision: u64,
-    },
-    Placement {
-        subject: Id,
-        assignment: Assignment,
-    },
-}
-impl Statement for Recognition {
-    const SCHEMA: &'static str = "irs/recognition/1";
-}
-
-impl Recognition {
-    pub fn subject(&self) -> Id {
-        match self {
-            Self::Key { credential, .. } => credential.id,
-            Self::Placement { subject, .. } => *subject,
-        }
-    }
-    fn collection(&self) -> Option<Id> {
-        match self {
-            Self::Key { .. } => None,
-            Self::Placement { assignment, .. } => Some(assignment.collection),
-        }
-    }
-    fn revision(&self) -> u64 {
-        match self {
-            Self::Key { revision, .. } => *revision,
-            Self::Placement { assignment, .. } => assignment.revision,
-        }
-    }
-}
+mod federation;
+pub use protocol::federation::Recognition;
+use protocol::federation::{Agreement, Decision};
 
 #[derive(Serialize, Deserialize)]
 enum Evidence {
@@ -59,6 +25,8 @@ enum Evidence {
 
 #[derive(Serialize, Deserialize)]
 enum Event {
+    Offered(Box<Signed<Agreement>>),
+    Considered(Box<Decision>),
     Enrolled {
         key: Signed<Recognition>,
         placement: Box<Signed<Recognition>>,
@@ -88,6 +56,8 @@ enum Event {
 
 #[derive(Default)]
 struct State {
+    offers: BTreeMap<(Id, Option<Id>), Signed<Agreement>>,
+    decisions: BTreeMap<(Id, Option<Id>), Decision>,
     recovery: Option<Credential>,
     readers: BTreeMap<(Id, Id), (bool, u64)>,
     // None selects the signing credential. Each collection has a separate set of sources.
@@ -116,10 +86,16 @@ impl State {
     /// Prefer the local revision when peers agree on the value. Otherwise use
     /// the first recognized source in GUID order. Revisions belong to their issuer.
     fn select(&self, authority: Credential, collection: Option<Id>) -> Result<&Recognition> {
+        let now = federation::now()?;
         let sources = self
             .records
             .get(&collection)
-            .filter(|records| !records.is_empty())
+            .into_iter()
+            .flat_map(|s| s.values())
+            .filter(|r| self.active(r.issuer.id, collection, now));
+        let chosen = self
+            .get(authority.id, collection)
+            .or_else(|| sources.clone().next())
             .with_context(|| {
                 if collection.is_none() {
                     "identity outside this directory's recognition"
@@ -127,10 +103,7 @@ impl State {
                     "unknown collection assignment"
                 }
             })?;
-        let chosen = sources
-            .get(&authority.id)
-            .unwrap_or_else(|| sources.first_key_value().unwrap().1);
-        for record in sources.values() {
+        for record in sources {
             let pin = if record.issuer.id == authority.id {
                 authority
             } else {
@@ -176,6 +149,23 @@ impl Aggregate for State {
     type Event = Event;
     fn apply(&mut self, event: &Event) {
         match event {
+            Event::Offered(agreement) => {
+                let terms = &agreement.body;
+                self.offers
+                    .insert((terms.recipient.id, terms.collection), *agreement.clone());
+            }
+            Event::Considered(decision) => {
+                let agreement = &decision.agreement;
+                let key = (agreement.issuer.id, agreement.body.collection);
+                if decision.receipt.body.relied {
+                    if let Some(record) = &agreement.body.record {
+                        self.insert(record);
+                    }
+                } else if let Some(records) = self.records.get_mut(&key.1) {
+                    records.remove(&key.0);
+                }
+                self.decisions.insert(key, *decision.clone());
+            }
             Event::Enrolled {
                 key,
                 placement,
@@ -455,6 +445,12 @@ impl Directory {
         record.verify(peer)?;
         ensure!(record.body.revision() > 0, "invalid peer revision");
         self.stream(record.body.subject()).decide(|state, _| {
+            ensure!(
+                !state
+                    .decisions
+                    .contains_key(&(peer.id, record.body.collection())),
+                "use scoped federation"
+            );
             if let Some(old) = state.get(peer.id, record.body.collection()) {
                 if old == &record {
                     return Ok((None, ()));
@@ -478,6 +474,10 @@ impl Directory {
         self.authorize(admin)?;
         ensure!(source != admin.id(), "expected a peer");
         self.stream(subject).decide(|state, _| {
+            ensure!(
+                !state.decisions.contains_key(&(source, collection)),
+                "use scoped federation"
+            );
             ensure!(
                 state.get(source, collection).is_some(),
                 "unknown peer record"
@@ -593,10 +593,15 @@ impl Directory {
         ensure!(caller.id == request.subject, "owner required");
         let state = self.stream(caller.id).state()?;
         ensure!(state.key(self.authority)?.0 == caller, "owner required");
+        let now = federation::now()?;
         let mut ids = state
             .records
             .iter()
-            .filter(|(_, sources)| !sources.is_empty())
+            .filter(|(id, sources)| {
+                sources
+                    .keys()
+                    .any(|source| state.active(*source, **id, now))
+            })
             .filter_map(|(id, _)| *id)
             .filter(|id| request.after.is_none_or(|a| *id > a));
         let entries: Vec<_> = ids

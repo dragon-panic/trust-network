@@ -2,7 +2,7 @@
 
 Start with the [workspace prerequisites and dependency fetch](../README.md#build-and-test-on-linux). From the repository root, `cargo test --workspace --locked` runs unit tests, integration tests, dependency checks, acceptance scenarios and Rust documentation tests.
 
-To run the agent and participant tests with TCP and UDP disabled, use the [offline IPC launcher](sandbox/README.md). Run `~/.local/bin/tn-ipc-test probe` to check the boundary or `~/.local/bin/tn-ipc-test` for the architecture checks and 15 participant and persona scenarios.
+To run the agent and participant tests with TCP and UDP disabled, use the [offline IPC launcher](sandbox/README.md). Run `~/.local/bin/tn-ipc-test probe` to check the boundary or `~/.local/bin/tn-ipc-test` for the architecture checks and 16 participant and persona scenarios.
 
 The [acceptance harness](acceptance/main.rs) builds `trust-share`, `kerux`, `tn`, `tn-node` and `tn-agent` offline, switches to the repository root and discovers [features](../features) recursively. A scenario gets its own temporary directory. Participant scenarios need Linux Unix sockets and access to peer executable metadata in `/proc`. Run `tests/architecture/verify.sh` for the [agent custody and policy checks](architecture/agent.py). Missing step definitions fail the run. To run a package’s linked scenario file, pass its repository-relative path after `--input`.
 
@@ -71,3 +71,5 @@ The [participant journey](../features/applications/tn.feature) starts with a ver
 Expect five device scenarios and 25 steps. The reader and persona selection cases in [private collections](../features/applications/private_collections.feature) use public invitations before applying any separate grants or packages.
 
 Run `~/.local/bin/tn-ipc-test experiment experiments/network/personal.py` to verify the phone's one-use enrollment, one authorized note, subsequent refusal and the unchanged owner signature.
+
+Run `~/.local/bin/tn-ipc-test spec features/network/federation.feature` for the [one-way exchange](acceptance/federation.rs). The three cases cover the disclosed fields, third-party refusal, independent circuit and item grants, rotation, retry, disputes, expiry and withdrawal. The [personal journey](../experiments/network/personal.py) uses the installed CLI from separate homes.

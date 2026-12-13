@@ -11,3 +11,5 @@ Use `tn start --revision-limit N` to give each local IDS collection a smaller wr
 [Enrollment offers](../../docs/applications/invitations.md#offer-one-enrollment) reserve one signed application under the operator stream lock. Compare its public credential on the operator console before approving.
 
 Use [circuit decisions](../../docs/applications/invitations.md#share-fridays-note-with-a-separate-reader) independently of directory visibility and service permissions.
+
+Check the peer fingerprint and full disclosure on the console before approving a [federation request](../../docs/applications/federation.md). Approval affects one record.

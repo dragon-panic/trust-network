@@ -4,6 +4,7 @@ mod browser;
 mod catalog;
 mod display;
 mod edit;
+mod federation;
 mod invitation;
 mod links;
 mod local;
@@ -51,6 +52,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Exchange a single credential or placement with a pinned peer.
+    #[command(subcommand)]
+    Federation(federation::Action),
     /// Manage read grants and private lookup.
     #[command(subcommand)]
     Access(private::access::Action),
@@ -420,6 +424,7 @@ impl Response {
 
 fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Result<Response> {
     let view = match command {
+        Command::Federation(action) => federation::run(home, ctx, action),
         Command::Access(action) => private::access::run(home, ctx, action),
         Command::Vault(action) => private::passwords::vault(home, ctx, action),
         Command::Password(args) => private::passwords::password(home, ctx, args),

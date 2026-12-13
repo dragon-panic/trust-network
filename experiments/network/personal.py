@@ -70,7 +70,26 @@ def trial(root, bins):
             failure = subprocess.run(["tn", "get", uri], env=phone.env, capture_output=True)
             assert failure.returncode and not failure.stdout
         assert home.tn("describe", "item", address)["evidence"] == original
-        print("Verified attachment alone, one reader and withdrawal. Home evidence unchanged.")
+        family = install(root, bins, "family")
+        with family.operator(14), family.agent(10):
+            supper = note(family, "host", "family", "Supper at seven")
+            join(home, family, "home")
+            join(family, home, "family")
+            assert home.tn("whoami")["context"] == "personal@home"
+            offer = home.tn("federation", "offer", "family", "--identity", "personal", "--out", "key")
+            assert offer["pending"] and offer["kind"] == "credential"
+            family.tn("federation", "accept", home.root / "key", "--peer", "home", "--out", "receipt")
+            home.tn("federation", "ack", "family", family.root / "receipt")
+            grant(family, "family", supper, offer["subject"])
+            remote = family.tn("address", supper)
+            assert home.tn("--context", "personal@family", "get", remote)["value"] == "Supper at seven"
+            home.tn("federation", "withdraw", "family", "--out", "withdrawal")
+            family.tn("federation", "accept", home.root / "withdrawal", "--peer", "home", "--out", "end")
+            assert not home.tn("federation", "ack", "family", family.root / "end")["pending"]
+            assert subprocess.run(["tn", "--context", "personal@family", "get", remote],
+                                  env=home.env, capture_output=True).returncode
+        assert home.tn("describe", "item", address)["evidence"] == original
+        print("Verified reader withdrawal and scoped federation. Home evidence unchanged.")
 
 
 if __name__ == "__main__":

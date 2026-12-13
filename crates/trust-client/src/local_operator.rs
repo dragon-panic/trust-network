@@ -12,6 +12,12 @@ use std::{os::unix::net::UnixStream, time::Duration};
 /// Local requests carry no operator power or participant key material.
 #[derive(Serialize, Deserialize)]
 pub enum Request {
+    OfferFederation(crate::federation::Terms),
+    ConsiderFederation {
+        peer: Credential,
+        agreement: Box<Signed<crate::federation::Agreement>>,
+        stop: bool,
+    },
     Permit {
         actor: Id,
         service: Id,

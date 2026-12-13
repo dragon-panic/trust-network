@@ -4,7 +4,7 @@ pub mod profiles;
 pub mod resolution;
 pub mod resources;
 use anyhow::{Result, ensure};
-use crypto::{Address, Credential, EphemeralKey, Id, Signed, Statement, Wallet};
+use crypto::{Address, Credential, EphemeralKey, Id, Signed, Signer, Statement};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Descriptor {
@@ -55,7 +55,7 @@ pub struct Opening {
     ephemeral: EphemeralKey,
 }
 impl Opening {
-    pub fn begin(network: Id, actor: &Wallet, service: Credential) -> Result<Self> {
+    pub fn begin(network: Id, actor: &impl Signer, service: Credential) -> Result<Self> {
         cost::count("circuit", "opening", 1);
         let ephemeral = EphemeralKey::generate()?;
         let request = actor.sign(Connect {

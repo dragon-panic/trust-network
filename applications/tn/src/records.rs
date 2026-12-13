@@ -96,7 +96,7 @@ impl Session {
         {
             let doc = self
                 .network
-                .open_collection(&self.wallet, stored.record.body.item.collection)?
+                .open_collection(&self.signer, stored.record.body.item.collection)?
                 .client()
                 .schema(&stored)?;
             out["definition"] = json!(pin.to_string());
@@ -134,7 +134,7 @@ impl Session {
     pub fn list(&self, mut query: Query, all: bool) -> Result<Value> {
         let mut route = self
             .network
-            .open_collection(&self.wallet, query.collection)?;
+            .open_collection(&self.signer, query.collection)?;
         let mut records = Vec::new();
         let mut client = route.client();
         loop {
@@ -169,7 +169,7 @@ impl Session {
         let c = self.collection(name)?;
         let def = self
             .network
-            .open_collection(&self.wallet, c)?
+            .open_collection(&self.signer, c)?
             .client()
             .describe(c)?
             .context("expected defined collection")?;
@@ -245,7 +245,7 @@ impl Session {
             (_, Some(key), _) => Target::Item(collection.item(key)),
             _ => Target::Collection(collection),
         };
-        let mut route = self.network.open_collection(&self.wallet, collection)?;
+        let mut route = self.network.open_collection(&self.signer, collection)?;
         let mut client = route.client();
         if let Some(cursor) = args.cursor {
             let changes = client.poll(target, Cursor(cursor))?;

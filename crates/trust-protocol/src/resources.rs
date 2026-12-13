@@ -181,24 +181,18 @@ impl Statement for Record {
 }
 
 impl Record {
-    /// Verify against the caller's selected address, schema and recognized owner.
-    pub fn verify(
-        record: &Signed<Self>,
-        owner: Credential,
-        item: Item,
-        schema: &str,
-    ) -> Result<Exact> {
-        let body = &record.body;
+    /// Check the statement before asking a signer to authorize it.
+    pub fn validate(&self, owner: Credential, item: Item, schema: &str) -> Result<()> {
         ensure!(
-            item.collection.subject == owner.id && body.item == item,
+            item.collection.subject == owner.id && self.item == item,
             "wrong record address"
         );
         ensure!(
-            body.schema == schema && versioned(schema),
+            self.schema == schema && versioned(schema),
             "wrong or invalid record schema"
         );
-        ensure!(body.revision > 0, "expected a positive revision");
-        if let Content::Document { links, .. } = &body.content {
+        ensure!(self.revision > 0, "expected a positive revision");
+        if let Content::Document { links, .. } = &self.content {
             ensure!(
                 links.len() <= 8
                     && links.iter().enumerate().all(|(i, r)| relation_name(&r.name)
@@ -206,7 +200,7 @@ impl Record {
                 "invalid or duplicate relation"
             );
         }
-        for (_, link) in body.content.links() {
+        for (_, link) in self.content.links() {
             ensure!(
                 match link {
                     Link::Address { schema, .. } => versioned(schema),
@@ -217,10 +211,22 @@ impl Record {
         }
         if let Content::Value(bytes)
         | Content::Document { value: bytes, .. }
-        | Content::Linked { value: bytes, .. } = &body.content
+        | Content::Linked { value: bytes, .. } = &self.content
         {
             ensure!(bytes.len() <= MAX_VALUE_BYTES, "record value too large");
         }
+        Ok(())
+    }
+
+    /// Verify against the caller's selected address, schema and recognized owner.
+    pub fn verify(
+        record: &Signed<Self>,
+        owner: Credential,
+        item: Item,
+        schema: &str,
+    ) -> Result<Exact> {
+        let body = &record.body;
+        body.validate(owner, item, schema)?;
         record.verify(owner)?;
         Ok(Exact {
             item,
@@ -608,7 +614,7 @@ impl crate::Descriptor {
 
     pub fn submission(
         self,
-        owner: &crypto::Wallet,
+        owner: &impl crypto::Signer,
         provider: Id,
         assignment_revision: u64,
         expected_revision: u64,

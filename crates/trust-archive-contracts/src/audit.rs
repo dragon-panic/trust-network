@@ -3,7 +3,7 @@ use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use {
     crate::Inventory,
-    crypto::{Address, Credential, Signed, Statement, Wallet, random},
+    crypto::{Address, Credential, Signed, Signer, Statement, random},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,7 +32,7 @@ impl Statement for Audit {
 }
 
 pub fn sample_inventory(
-    auditor: &Wallet,
+    auditor: &impl Signer,
     host: Credential,
     receipt: &Signed<Inventory>,
     count: usize,

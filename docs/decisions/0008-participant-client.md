@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-12.
 
+[ADR 0013](0013-participant-signing-agent.md) supersedes direct participant wallet selection with agent-backed signing.
+
 A participant with a wallet and a network attachment should be able to use Trust Network without installing a service, provisioning a lab or inheriting a media application's view of their records. A tool with direct access to provider state would conceal missing client operations.
 
 ## Decisions

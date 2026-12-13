@@ -14,7 +14,7 @@ This repository contains a Rust client library (SDK), service implementations, t
 
 A **trust network** is a group of participants who agree on whose credentials they recognize and who may contact which services. Two networks can recognize selected records from each other while keeping their own rules. The [network scenarios](features/network/networks.feature) show what happens when they disagree.
 
-1. **Identify the parties.** A participant starts with a trusted public file called an *attachment*. It lists credentials for roles such as the network and calculator. Each credential pairs an identity with a public signing key. Each participant keeps a private signing key in a *wallet*. The [network directory](docs/services/directory.md) recognizes the current signing key. A storage provider hosts signed records, including service routes. Mira can rotate her key while that provider is offline.
+1. **Identify the parties.** A participant starts with a trusted public file called an *attachment*. It lists credentials for roles such as the network and calculator. Each credential pairs an identity with a public signing key. The [signing agent](docs/applications/signing-agent.md) keeps participant keys in an encrypted vault or uses an external signer. The lab uses disposable private wallets. The [network directory](docs/services/directory.md) recognizes the current signing key. A storage provider hosts signed records, including service routes. Mira can rotate her key while that provider is offline.
 2. **Open a circuit.** The network checks whether the caller may reach the service. The two endpoints establish an authenticated, encrypted conversation called a *circuit*. For example, once a reader reaches an archive, the archive checks its own grants to decide which files the reader may retrieve.
 3. **Exchange evidence.** Each provider makes its own decisions and signs records that others can check. A clearinghouse can establish that a worker earned 90 credits. Only the custodian holding the funds can pay them. If a reply disappears, the caller can retry the same payment instruction without paying twice.
 
@@ -33,13 +33,13 @@ cargo build --workspace --locked
 cargo test --workspace --locked
 ```
 
-The build puts `tn`, `trust-share`, `trust-calculator` and `kerux` in `target/debug/` by default. You can try the applications as soon as the build finishes. The [default tests](tests) include file transfers and media decoding. The [longer experiments](experiments) run separately.
+The build puts `tn`, `tn-agent`, `trust-share`, `trust-calculator` and `kerux` in `target/debug/` by default. You can try the applications as soon as the build finishes. The [default tests](tests) include file transfers and media decoding. The [longer experiments](experiments) run separately.
 
 ## Try the applications
 
 Each example starts in the repository root and creates its own temporary directory. Keep these directories private. The lab puts several participants’ wallets on one machine so you can play each role. The [independent operator guide](docs/applications/kerux-operators.md) shows how to run services with separate homes and wallets.
 
-To [browse a working network](docs/applications/tn.md#browse-a-working-network), run `python3 experiments/identity/tn.py --browse` after building the workspace. Try `open @report`, `follow inventory`, `actions` and `quit`. The [participant guide](docs/applications/tn.md) covers wallet import, key rotation and network registration.
+To [browse a working network](docs/applications/tn.md#browse-a-working-network), run `python3 experiments/identity/tn.py --browse` after building the workspace. Try `open @report`, `follow inventory`, `actions` and `quit`. The [participant guide](docs/applications/tn.md) covers signing agent setup, wallet import, key rotation and network registration.
 
 To try identity resources, [save a film and edit the note](docs/services/identity.md#save-and-reopen-a-film), [open it in a different player](docs/applications/first-application.md#open-one-film-in-another-application) or [move the watchlist while a writer is connected](docs/services/identity.md#move-a-collection-and-reopen-it). Each example provisions its own installation.
 
@@ -155,7 +155,7 @@ Start with a decision the application needs to make. For a film society with 42 
 
 [Open one Kerux film in another player](docs/applications/first-application.md#open-one-film-in-another-application) with an item grant. The independent player can read the selected note. A separate society client can [follow the list](docs/applications/first-application.md#follow-the-societys-watchlist) and keep reading after Mira withdraws updates.
 
-- **For a standalone client**, depend on the [root SDK](src/lib.rs). The [outside client](tests/architecture/consumer/src/main.rs) shows how to load a trusted attachment, open a circuit with the caller’s wallet and send a query.
+- **For a standalone client**, depend on the [root SDK](src/lib.rs). The [outside client](tests/architecture/consumer/src/main.rs) shows how to load a trusted attachment, open a circuit with an agent signing handle or a lab wallet and send a query.
 - **For a workspace application**, put application-specific choices in `applications/<name>/`. Reuse [capabilities](capabilities) for tasks such as reading encrypted objects. The [lab](tools/trust-lab) provisions demonstration identities separately.
 - **For a new service**, identify who has authority to make the decision. A room operator accepting bookings must check capacity and claim the seats together. The [workspace guide](docs/architecture/workspace.md) maps those responsibilities to packages and explains dependency rules.
 

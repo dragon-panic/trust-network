@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 python3 tests/architecture/check.py
-for package in trust-network trust-identity trust-payment trust-archive trust-tracking trust-swarm trust-calculator trust-share kerux tn; do
+for package in trust-network trust-identity trust-payment trust-archive trust-tracking trust-swarm trust-calculator trust-share kerux tn tn-agent; do
     cargo build --locked --offline -p "$package"
 done
 cargo build --locked --offline --bin trust-share
@@ -24,3 +24,4 @@ if query observer >"$work/denied" 2>&1; then
 fi
 grep -q 'circuit permission denied' "$work/denied"
 echo "Outside client received 42 for Mira and an explicit refusal for the observer"
+python3 tests/architecture/agent.py "$target/debug" "$client" "$work"

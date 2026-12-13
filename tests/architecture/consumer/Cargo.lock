@@ -406,6 +406,7 @@ dependencies = [
  "serde",
  "serde_json",
  "trust-core",
+ "zeroize",
 ]
 
 [[package]]
@@ -423,6 +424,8 @@ name = "trust-network"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "serde",
+ "serde_json",
  "trust-archive-contracts",
  "trust-client",
  "trust-crypto",

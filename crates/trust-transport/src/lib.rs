@@ -1,6 +1,6 @@
 //! A circuit carried over two byte streams, including subprocess pipes or SSH.
 //! Outer framing bounds allocations. Business errors travel inside encrypted replies.
-use crypto::{Credential, Id, Signed, Wallet};
+use crypto::{Credential, Id, Signed, Signer};
 use protocol::{Opening, Pattern, Session, Welcome};
 use std::{
     ffi::OsString,
@@ -60,7 +60,7 @@ impl<R: Read, W: Write> Channel<R, W> {
         mut input: R,
         mut output: W,
         network: Id,
-        actor: &Wallet,
+        actor: &impl Signer,
         service: Credential,
     ) -> Result<Self> {
         let opening = Opening::begin(network, actor, service)?;
@@ -95,7 +95,7 @@ impl<R: Read, W: Write> Channel<R, W> {
 pub fn with_channel<T>(
     peer: &[OsString],
     network: Id,
-    wallet: &Wallet,
+    wallet: &impl Signer,
     service: Credential,
     operation: impl FnOnce(&mut Channel<ChildStdout, ChildStdin>) -> Result<T>,
 ) -> Result<T> {

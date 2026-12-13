@@ -19,7 +19,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use local::{Home, load, names, save};
 use serde_json::{Value, json};
 use std::{fs, path::PathBuf};
-use trust_network::{Authority, Wallet, resolution::Registration};
+use trust_network::{Authority, Signer, resolution::Registration};
 
 #[derive(Clone, Copy, ValueEnum)]
 enum Output {
@@ -55,6 +55,9 @@ enum Command {
     },
     /// Preview or explicitly execute SampleInventory against an archive.
     Audit(actions::Audit),
+    /// Inspect or lock the foreground signing agent.
+    #[command(subcommand)]
+    Agent(AgentCommand),
     /// Manage local signing identities.
     #[command(subcommand)]
     Identity(Identity),
@@ -157,10 +160,16 @@ enum Describe {
     Collection { name: String },
 }
 #[derive(Subcommand)]
+enum AgentCommand {
+    Status,
+    Lock,
+}
+
+#[derive(Subcommand)]
 enum Identity {
-    /// Generate a new identity and its initial private wallet.
+    /// Generate a new identity and its initial agent key.
     Create { name: String },
-    /// Copy a private wallet into the client directory.
+    /// Ask the agent to import a private wallet from a local file.
     Import {
         name: String,
         file: PathBuf,
@@ -178,6 +187,8 @@ enum Identity {
 }
 #[derive(Subcommand)]
 enum Key {
+    /// Generate another key for this identity without changing network recognition.
+    Create { identity: String, name: String },
     /// List the public credentials of a local identity.
     List { identity: Option<String> },
     /// Create or select a local key. Retry using the same key name.
@@ -254,19 +265,22 @@ fn execute(home: &Home, ctx: Option<&str>, command: Command) -> Result<Response>
             Ok(actions::menu(&schema))
         }
         Command::Audit(args) => return actions::audit(home, ctx, args),
+        Command::Agent(AgentCommand::Status) => {
+            Ok(json!({"status":"unlocked","keys":home.agent().keys()?.len()}))
+        }
+        Command::Agent(AgentCommand::Lock) => {
+            home.agent().lock()?;
+            Ok(json!({"status":"locked"}))
+        }
         Command::Identity(action) => match action {
             Identity::Create { name } => {
-                let wallet = Wallet::new()?;
-                home.install(&name, "initial", &wallet)?;
-                Ok(json!(wallet.credential()))
+                Ok(json!(home.agent().create(&name, "initial")?.credential()))
             }
             Identity::Import { name, file, key } => {
-                let wallet = Wallet::from_json(&fs::read(file)?)?;
-                home.install(&name, &key, &wallet)?;
-                Ok(json!(wallet.credential()))
+                Ok(json!(home.agent().import(&name, &key, &file)?.credential()))
             }
-            Identity::List => Ok(json!(names(&home.path("identities"))?)),
-            Identity::Show { name, key } => Ok(json!(home.wallet(&name, &key)?.credential())),
+            Identity::List => Ok(json!(home.identities()?)),
+            Identity::Show { name, key } => Ok(json!(home.signer(&name, &key)?.credential())),
         },
         Command::Network(action) => match action {
             Network::Attach { name, file } => {
@@ -289,7 +303,7 @@ fn execute(home: &Home, ctx: Option<&str>, command: Command) -> Result<Response>
                     network: home.authority(&network)?.issuer.id,
                     recovery: load(&recovery)?,
                 };
-                return Response::signed(&home.wallet(&identity, &key)?.sign(application)?);
+                return Response::signed(&home.signer(&identity, &key)?.sign(application)?);
             }
         },
         Command::Context(action) => match action {
@@ -301,7 +315,7 @@ fn execute(home: &Home, ctx: Option<&str>, command: Command) -> Result<Response>
             Context::List => {
                 let mut pairs = Vec::new();
                 let nets = names(&home.path("networks"))?;
-                for name in names(&home.path("identities"))? {
+                for name in home.identities()? {
                     for net in &nets {
                         pairs.push(format!("{name}@{net}"));
                     }
@@ -309,14 +323,23 @@ fn execute(home: &Home, ctx: Option<&str>, command: Command) -> Result<Response>
                 Ok(json!(pairs))
             }
         },
+        Command::Key(Key::Create { identity, name }) => {
+            ensure!(name != "initial", "use identity create for an initial key");
+            Ok(json!(home.agent().create(&identity, &name)?.credential()))
+        }
         Command::Key(Key::List { identity }) => {
             let name = match identity {
                 Some(n) => n,
                 None => home.context(ctx)?.0,
             };
             let mut keys = Vec::new();
-            for key in names(&home.keys(&name)?)? {
-                keys.push(json!({"key":key,"credential":home.wallet(&name,&key)?.credential()}));
+            for key in home
+                .agent()
+                .keys()?
+                .into_iter()
+                .filter(|k| k.identity == name)
+            {
+                keys.push(json!({"key":key.name,"credential":key.credential}));
             }
             Ok(json!(keys))
         }
@@ -420,7 +443,7 @@ fn execute(home: &Home, ctx: Option<&str>, command: Command) -> Result<Response>
         Command::Whoami => {
             let (name, net) = home.context(ctx)?;
             let authority = home.authority(&net)?;
-            let current = authority.resolve(home.wallet(&name, "initial")?.id())?;
+            let current = authority.resolve(home.signer(&name, "initial")?.id())?;
             let (key, _) = home.recognized(&name, current.credential)?;
             Ok(
                 json!({"context":format!("{name}@{net}"),"network":authority.issuer.id.to_string(),

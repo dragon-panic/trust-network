@@ -16,10 +16,56 @@ use trust_network::{
     resources::{Collection, Content, Definition, Metadata, Record, Target, schema::Schema},
 };
 
+pub(super) struct Agent(std::process::Child);
+impl Drop for Agent {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn start(root: &Path) -> Result<Agent> {
+    use std::{
+        io::{BufRead, BufReader, Write},
+        process::Stdio,
+    };
+    let home = root.join("client");
+    let spawn = |cmd: &str| {
+        Command::new(binary("tn-agent"))
+            .env("TN_HOME", &home)
+            .args(["--console-stdin", cmd])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+    };
+    if !home.join("vault.json").exists() {
+        let mut init = spawn("init")?;
+        init.stdin
+            .take()
+            .unwrap()
+            .write_all(b"test fixture\ntest fixture\n")?;
+        ensure!(init.wait()?.success(), "initializing test vault");
+    }
+    let mut agent = Agent(spawn("serve")?);
+    let answers = format!("test fixture\n{}", "yes\n".repeat(128));
+    agent
+        .0
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(answers.as_bytes())?;
+    let mut ready = String::new();
+    BufReader::new(agent.0.stdout.take().unwrap()).read_line(&mut ready)?;
+    ensure!(ready == "ready\n", "starting test agent");
+    Ok(agent)
+}
+
 fn client(root: &Path) -> Command {
     let mut cmd = Command::new(binary("tn"));
     cmd.current_dir(root)
         .env("TN_HOME", root.join("client"))
+        .env_remove("TN_AGENT_SOCKET")
         .args(["-o", "json"]);
     cmd
 }
@@ -65,13 +111,15 @@ fn denied(root: &Path, args: &[&str]) -> Result<()> {
 
 #[given("a new tn identity enrolled independently at two networks")]
 fn enroll(w: &mut World) -> Result<()> {
+    w.agent = Some(start(&w.temp.0)?);
     let root = &w.temp.0;
     let public = tn(root, &["identity", "create", "mira"])?;
     denied(root, &["identity", "create", "mira"])?;
     assert_eq!(public, tn(root, &["identity", "show", "mira"])?);
     assert_eq!(fs::metadata(root.join("client"))?.mode() & 0o777, 0o700);
+    assert!(!root.join("client/identities").exists());
     assert_eq!(
-        fs::metadata(root.join("client/identities/mira/initial"))?.mode() & 0o777,
+        fs::metadata(root.join("client/vault.json"))?.mode() & 0o777,
         0o600
     );
     let mut networks = vec![];
@@ -120,7 +168,7 @@ fn enroll(w: &mut World) -> Result<()> {
 
 #[when("the participant rotates only the village key and loses the result")]
 fn rotate(w: &mut World) -> Result<()> {
-    // Discard the entire first process result. Only persisted wallets and the IRS
+    // Discard the entire first process result. Only the vault and the IRS
     // can tell the next process whether the key changed.
     let _ = client(&w.temp.0)
         .args(["key", "rotate", "--to", "winter"])
@@ -132,6 +180,8 @@ fn rotate(w: &mut World) -> Result<()> {
 #[then("retrying the same rotation preserves both network contexts")]
 fn retry(w: &mut World) -> Result<()> {
     let root = &w.temp.0;
+    w.agent = None;
+    w.agent = Some(start(root)?);
     let next = tn(root, &["key", "rotate", "--to", "winter"])?;
     assert_eq!(
         next,
@@ -164,6 +214,7 @@ fn attach(ops: &Operators) -> Result<()> {
 
 #[given("a fresh tn client with two calendars on different providers")]
 fn calendars(w: &mut World) -> Result<()> {
+    w.agent = Some(start(&w.temp.0)?);
     let ops = Operators::new(&w.temp.0)?;
     for (name, host) in [("household", FIRST), ("studio", SECOND)] {
         let collection = Collection::named(ops.mira.id(), name);
@@ -391,6 +442,7 @@ fn event_path() -> String {
 
 #[given("Mira accepts a signed schema from an offline publisher")]
 fn portable(w: &mut World) -> Result<()> {
+    w.agent = Some(start(&w.temp.0)?);
     let ops = Operators::new(&w.temp.0)?;
     let root = &ops.root;
     attach(&ops)?;
@@ -471,7 +523,9 @@ fn move_schema(w: &mut World) -> Result<()> {
 fn clean(w: &mut World) -> Result<()> {
     let ops = w.operators.as_ref().unwrap();
     let root = &ops.root;
+    w.agent = None;
     fs::rename(root.join("client"), root.join("first-client"))?;
+    w.agent = Some(start(root)?);
     attach(ops)?;
     tn(root, &["collections"])?;
     let schema = tn(root, &["describe", "schema", EVENT])?;
@@ -519,6 +573,7 @@ fn share_photo(ops: &Operators, host: &str) -> Result<Address> {
 }
 #[given("Jo has bookmarked Mira's photo and pinned its first revision")]
 fn relations(w: &mut World) -> Result<()> {
+    w.agent = Some(start(&w.temp.0)?);
     let ops = Operators::new(&w.temp.0)?;
     let root = &ops.root;
     let item = photo(&ops);
@@ -735,6 +790,7 @@ fn sample(root: &Path, who: &str, execute: bool) -> Result<Value> {
 
 #[when("tn previews the audit and a reader without an audit grant tries to run it")]
 fn preview(w: &mut World) -> Result<()> {
+    w.agent = Some(start(&w.temp.0)?);
     let root = &w.temp.0;
     for name in ["auditor", "reader"] {
         tn(

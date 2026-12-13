@@ -3,14 +3,15 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use trust_network::{
-    Authority, Wallet,
+    Authority, Signer,
+    agent::AgentSigner,
     resolution::Placement,
     resources::{Collection, Definition},
 };
 
 pub struct Session {
     pub network: Authority,
-    pub wallet: Wallet,
+    pub signer: AgentSigner,
     pub dir: PathBuf,
 }
 
@@ -18,12 +19,12 @@ impl Session {
     pub fn open(home: &Home, ctx: Option<&str>) -> Result<Self> {
         let (name, net) = home.context(ctx)?;
         let network = home.authority(&net)?;
-        let owner = network.resolve(home.wallet(&name, "initial")?.id())?;
-        let (_, wallet) = home.recognized(&name, owner.credential)?;
+        let owner = network.resolve(home.signer(&name, "initial")?.id())?;
+        let (_, signer) = home.recognized(&name, owner.credential)?;
         let dir = home.path("contexts").join(format!("{name}@{net}"));
         Ok(Self {
             network,
-            wallet,
+            signer,
             dir,
         })
     }
@@ -31,7 +32,7 @@ impl Session {
     pub fn collection(&self, name: &str) -> Result<Collection> {
         if let Ok(id) = name.parse() {
             return Ok(Collection {
-                subject: self.wallet.id(),
+                subject: self.signer.id(),
                 collection: id,
             });
         }
@@ -60,7 +61,7 @@ impl Session {
     }
 
     fn inspect(&self, c: Collection) -> Result<(Value, Option<Definition>)> {
-        let mut route = self.network.open_collection(&self.wallet, c)?;
+        let mut route = self.network.open_collection(&self.signer, c)?;
         let assignment = route
             .resolution()
             .body
@@ -92,10 +93,10 @@ impl Session {
         let mut after = None;
         let mut incomplete = false;
         loop {
-            let page = self.network.assignments(&self.wallet, after)?.body;
+            let page = self.network.assignments(&self.signer, after)?.body;
             for entry in page.entries {
                 let c = Collection {
-                    subject: self.wallet.id(),
+                    subject: self.signer.id(),
                     collection: entry.id(),
                 };
                 let mut row = json!({"owner":c.subject.to_string(),"id":c.collection.to_string()});

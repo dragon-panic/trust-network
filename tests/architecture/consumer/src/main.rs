@@ -1,14 +1,30 @@
-//! An independent consumer using only an attachment, its wallet and a transport command.
+//! An independent consumer using only an attachment, a signer and a transport command.
 use std::{env, fs};
 use trust_network::{
-    Attachment, Pattern, Result, Wallet, resource_channel, resources::Collection, with_channel,
+    Attachment, Pattern, Result, Signer, Wallet,
+    agent::{Agent, Key},
+    resource_channel,
+    resources::Collection,
+    with_channel,
 };
 
 fn main() -> Result<()> {
     let mut args = env::args_os().skip(1);
     let pins = Attachment::from_json(&fs::read(args.next().expect("public attachment"))?)?;
-    let actor = Wallet::from_json(&fs::read(args.next().expect("client wallet"))?)?;
-    let peer: Vec<_> = args.collect();
+    let source = args.next().expect("client wallet or --agent");
+    if source == "--agent" {
+        let agent = Agent::new(args.next().expect("agent socket"));
+        let actor = agent.signer(Key {
+            identity: "mira".into(),
+            name: "initial".into(),
+            credential: pins.role("mira")?,
+        });
+        return query(pins, actor, args.collect());
+    }
+    query(pins, Wallet::from_json(&fs::read(source)?)?, args.collect())
+}
+
+fn query(pins: Attachment, actor: impl Signer, peer: Vec<std::ffi::OsString>) -> Result<()> {
     if peer.first().is_some_and(|arg| arg == "--watchlist") {
         let key = peer
             .get(1)

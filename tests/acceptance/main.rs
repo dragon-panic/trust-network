@@ -47,6 +47,7 @@ struct World {
     calendars: Box<collection_resolution::Case>,
     operators: Option<resource_operators::Operators>,
     second_network: Option<resource_operators::Operators>,
+    agent: Option<tn::Agent>,
     temp: Sandbox,
     authorization: authorization::Case,
     contracts: resource_contracts::Case,
@@ -116,6 +117,8 @@ fn main() {
         "trust-share",
         "--bin",
         "tn",
+        "--bin",
+        "tn-agent",
     ]);
     if !cfg!(debug_assertions) {
         build.arg("--release");

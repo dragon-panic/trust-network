@@ -121,7 +121,7 @@ impl Authority {
     /// Resolve the service and open a circuit only if its credential matches the pin.
     pub fn channel(
         &self,
-        actor: &crypto::Wallet,
+        actor: &impl crypto::Signer,
         service: Credential,
     ) -> Result<transport::Channel<Pipe, Pipe>> {
         let record = self.locate(service.id)?;
@@ -152,8 +152,12 @@ impl Authority {
         Ok(signed.body.reply)
     }
 
-    /// Submit a routine rotation. Keep both wallets until the outcome is known.
-    pub fn rotate(&self, old: &crypto::Wallet, next: &crypto::Wallet) -> Result<Credential> {
+    /// Submit a routine rotation. Keep both keys until the outcome is known.
+    pub fn rotate(
+        &self,
+        old: &impl crypto::Signer,
+        next: &impl crypto::Signer,
+    ) -> Result<Credential> {
         let current = self.resolve(old.id())?;
         ensure!(
             old.id() == next.id() && current.credential == old.credential(),
@@ -165,8 +169,8 @@ impl Authority {
     /// Submit only at the recorded revision, including when retrying after a restart.
     pub fn rotate_at(
         &self,
-        old: &crypto::Wallet,
-        next: &crypto::Wallet,
+        old: &impl crypto::Signer,
+        next: &impl crypto::Signer,
         expected_revision: u64,
     ) -> Result<Credential> {
         ensure!(
@@ -204,7 +208,7 @@ impl Authority {
     /// Keep private collection identifiers inside a circuit to the pinned IRS.
     pub fn private_lookup(
         &self,
-        actor: &crypto::Wallet,
+        actor: &impl crypto::Signer,
         request: &Lookup,
     ) -> Result<Signed<Resolution>> {
         let stream = connect(&self.endpoint)?;
@@ -277,7 +281,7 @@ impl Authority {
     /// Discover only the authenticated owner's collections. Pages are independent.
     pub fn assignments(
         &self,
-        actor: &crypto::Wallet,
+        actor: &impl crypto::Signer,
         after: Option<Id>,
     ) -> Result<Signed<protocol::resolution::Assignments>> {
         let request = protocol::resolution::ListAssignments {

@@ -1,0 +1,140 @@
+//! Only the agent reads the controlling terminal. The pipe mode is explicit,
+//! for test fixtures and a trusted supervisor with a private input channel.
+use anyhow::{Result, ensure};
+use std::{
+    fs::{File, OpenOptions},
+    io::{self, IsTerminal, Read, Write},
+    os::fd::{AsFd, AsRawFd, RawFd},
+    time::{Duration, Instant},
+};
+use zeroize::Zeroizing;
+
+pub fn ready(fd: RawFd, until: Instant) -> io::Result<()> {
+    let mut poll = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let timeout = until.saturating_duration_since(Instant::now());
+    // SAFETY: poll points to one initialized pollfd for the duration of the call.
+    let n = unsafe {
+        libc::poll(
+            &mut poll,
+            1,
+            timeout.as_nanos().div_ceil(1_000_000).min(i32::MAX as u128) as i32,
+        )
+    };
+    if n < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if n == 0 || Instant::now() >= until {
+        return Err(io::ErrorKind::TimedOut.into());
+    }
+    Ok(())
+}
+
+struct Echo(RawFd, libc::termios);
+impl Echo {
+    fn hide(fd: RawFd) -> io::Result<Self> {
+        let mut old = std::mem::MaybeUninit::uninit();
+        // SAFETY: tcgetattr initializes old on success. The file stays open
+        // until the guard restores its settings.
+        unsafe {
+            if libc::tcgetattr(fd, old.as_mut_ptr()) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let old = old.assume_init();
+            let mut quiet = old;
+            quiet.c_lflag &= !(libc::ECHO | libc::ECHONL);
+            if libc::tcsetattr(fd, libc::TCSAFLUSH, &quiet) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(Self(fd, old))
+        }
+    }
+}
+impl Drop for Echo {
+    fn drop(&mut self) {
+        // SAFETY: restore the same terminal's initialized settings.
+        unsafe {
+            libc::tcsetattr(self.0, libc::TCSAFLUSH, &self.1);
+        }
+    }
+}
+
+pub struct Console {
+    input: File,
+    output: Box<dyn Write>,
+    tty: bool,
+}
+impl Console {
+    pub fn open(pipe: bool) -> Result<Self> {
+        if pipe {
+            ensure!(
+                !io::stdin().is_terminal(),
+                "--console-stdin requires a private pipe"
+            );
+            Ok(Self {
+                input: io::stdin().as_fd().try_clone_to_owned()?.into(),
+                output: Box::new(io::stderr()),
+                tty: false,
+            })
+        } else {
+            let tty = OpenOptions::new().read(true).write(true).open("/dev/tty")?;
+            Ok(Self {
+                input: tty.try_clone()?,
+                output: Box::new(tty),
+                tty: true,
+            })
+        }
+    }
+    fn line(&mut self, prompt: &str, until: Instant) -> Result<Zeroizing<Vec<u8>>> {
+        write!(self.output, "{prompt}")?;
+        self.output.flush()?;
+        let mut line = Zeroizing::new(Vec::with_capacity(1024));
+        loop {
+            ready(self.input.as_raw_fd(), until)?;
+            let mut byte = Zeroizing::new([0]);
+            self.input.read_exact(&mut *byte)?;
+            if byte[0] == b'\n' {
+                return Ok(line);
+            }
+            ensure!(line.len() < 1024, "input too long");
+            line.push(byte[0]);
+        }
+    }
+    pub fn password(&mut self, prompt: &str) -> Result<Zeroizing<Vec<u8>>> {
+        let _echo = if self.tty {
+            Some(Echo::hide(self.input.as_raw_fd())?)
+        } else {
+            None
+        };
+        let secret = self.line(prompt, Instant::now() + Duration::from_secs(300))?;
+        writeln!(self.output)?;
+        ensure!(!secret.is_empty(), "empty passphrase");
+        Ok(secret)
+    }
+    pub fn new_password(&mut self) -> Result<Zeroizing<Vec<u8>>> {
+        let secret = self.password("New passphrase > ")?;
+        ensure!(
+            secret == self.password("Repeat passphrase > ")?,
+            "passphrases differ"
+        );
+        Ok(secret)
+    }
+    pub fn approve(&mut self, details: &str, until: Instant) -> Result<()> {
+        if self.tty {
+            // SAFETY: discard typeahead so each decision follows its prompt.
+            ensure!(
+                unsafe { libc::tcflush(self.input.as_raw_fd(), libc::TCIFLUSH) } == 0,
+                "failed to flush terminal"
+            );
+        }
+        let answer = self.line(
+            &format!("\n{details}\nApprove this request? Type yes > "),
+            until,
+        )?;
+        ensure!(answer.as_slice() == b"yes", "confirmation declined");
+        Ok(())
+    }
+}

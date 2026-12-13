@@ -535,7 +535,7 @@ fn recovery(w: &mut World) -> Result<()> {
             .attachment
             .role("network")?
             .id,
-        &load(&d.join("network/wallets/reader.json"))?,
+        &load::<trust_network::Wallet>(&d.join("network/wallets/reader.json"))?,
         carol.issuer,
     )?;
     let error = channel

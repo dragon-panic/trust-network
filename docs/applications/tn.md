@@ -1,18 +1,29 @@
 # Use tn as a participant
 
-Follow the [Linux setup](../../README.md#build-and-test-on-linux). Run these examples from the repository root. Use a private directory. The wallet files contain plaintext signing seeds. Back them up privately. A public credential can be shared.
+Follow the [Linux setup](../../README.md#build-and-test-on-linux). Run these examples from the repository root. In the first terminal, initialize the [signing agent](signing-agent.md) once in a new private directory. Use `serve` alone on subsequent starts.
 
 ```sh
-cargo build --locked --offline -p tn
+cargo build --locked --offline -p tn -p tn-agent
+export TN_HOME="$HOME/.tn-example"
+target/debug/tn-agent init
+target/debug/tn-agent serve
+```
+
+Wait for `ready`. Use a second terminal for the client. Check each sensitive request in the first terminal and type `yes` there to approve it.
+
+```sh
+export TN_HOME="$HOME/.tn-example"
 tn=target/debug/tn
-export TN_HOME=$(mktemp -d)
+"$tn" agent status
 "$tn" identity create mira
 "$tn" identity show mira > "$TN_HOME/mira-public.json"
 "$tn" identity list
 "$tn" key list mira
 ```
 
-Use `tn identity import mira FILE` instead of creating a new identity to copy your existing wallet. For additional wallets of the same identity use `--key NAME`. The first key is called `initial`. Private files use mode 0600. Choose the directory with `--home`, `TN_HOME` or the default `~/.tn`. Local aliases use letters, digits, hyphens and underscores.
+If you already have a wallet, use `tn identity import mira FILE` in place of creation. The agent reads it after confirmation and leaves the original file alone. The first key is called `initial`. Import additional keys for that identity with `--key NAME` or generate one with `tn key create mira winter`. Local names use letters, digits, hyphens and underscores. You can share the output of `identity show`. Keep your passphrase and [vault backup](signing-agent.md#backup-and-recovery) private.
+
+Use `--home`, `TN_HOME` or the default `~/.tn` for both processes. To end the session, run `tn agent lock`. The client needs an unlocked agent for identity and context operations.
 
 ## Attach and register
 
@@ -37,7 +48,7 @@ Give the signed application to the [network operator for enrollment](../services
 "$tn" identity show mira --key winter
 ```
 
-Use a fresh name to generate a replacement. An existing name selects that exact wallet. Keep both files. If the reply is lost, repeat the command with the same name. The client checks recognition before signing. It records the expected revision for this replacement in the private client directory, so replaying the command after a later rotation fails. Other networks still recognize their own choice until you rotate there. Use the [two-network scenario](../../features/applications/tn.feature) to exercise this with temporary operators.
+Use a fresh name to generate a replacement. An existing name selects that exact key. Approve the change first with the recognized key and then with its replacement. Keep both keys in the vault and refresh your backup. If the reply is lost, repeat the command with the same name. The client checks recognition before signing. It records the expected revision for this replacement in the private client directory, so replaying the command after a later rotation fails. Other networks still recognize their own choice until you rotate there. Use the [two-network scenario](../../features/applications/tn.feature) to exercise this with temporary operators.
 
 ```sh
 cargo test --locked --offline --test spec -- --input features/applications/tn.feature
@@ -117,7 +128,7 @@ The [walkthrough](../../experiments/identity/tn.py) creates a network, two separ
 Run from the repository root after [setup](../../README.md#build-and-test-on-linux).
 
 ```sh
-cargo build --locked --offline -p tn -p kerux -p trust-cli
+cargo build --locked --offline -p tn -p tn-agent -p kerux -p trust-cli
 python3 experiments/identity/tn.py --browse
 ```
 
@@ -138,16 +149,15 @@ quit
 
 Use `open KEY` inside a collection. `links` and `actions` on the open record use the loaded copy. `follow NAME` opens exactly one target. `back` returns to the locally retained view, which can be stale. History holds up to 64 locations in memory and disappears when you quit. Start a new browser to change context. Use single or double quotes around arguments containing spaces. There is no shell expansion. `help` lists commands. In a script use `tn -o json browse` with commands on stdin. A failed command stops the script. Use `watch --once` inside the browser.
 
-Omit `--browse` from the launcher to run the checks unattended. The archive and independent provider fixtures share a machine. The client needs no access to their private directories. The launcher manages the test credentials and starts the provider transport.
+Omit `--browse` from the launcher to run the checks unattended. The archive and independent provider fixtures share a machine. The client needs no access to their private directories. The launcher runs an agent per temporary client, scripts a refusal and the needed approvals, then closes the decision pipe before interactive browsing. It starts the provider transport and discards the temporary keys at exit.
 
 ## Inspect and run an action
 
 `tn actions --schema cas/retention/1` shows local matches without opening a circuit. `tn actions ADDRESS` first reads the signed item. The menu shows required and optional schemas, output types, permissions and the installed command, if any. Matching a profile grants no authority. The photo editor is an external application. The built-in `audit` command runs `audit/1`'s `SampleInventory`.
 
-For the [archive lab](../../applications/trust-share/README.md#audit-without-the-private-ticket), use the inventory file, trusted attachment and auditor's wallet from the preparation step. Keep the same shell variables. Run the preview first.
+For the [archive lab](../../applications/trust-share/README.md#audit-without-the-private-ticket), use the inventory file, trusted attachment and auditor's wallet from the preparation step. Keep the same shell variables. Use a running agent as above, with the same `TN_HOME` as the client. Run the preview first.
 
 ```sh
-export TN_HOME=$(mktemp -d)
 tn=target/debug/tn
 "$tn" identity import auditor "$v/wallets/auditor.json"
 deadline=$(( $(date +%s) + 60 ))
@@ -157,6 +167,6 @@ deadline=$(( $(date +%s) + 60 ))
     --identity auditor --deadline "$deadline" --execute -- "$bin" serve "$v" > "$work/report.json"
 ```
 
-The preview verifies the inventory and identifies the provider, auditor, sample count and inventory size. Use `--provider ROLE` to select the pin in the archive attachment. Use `--item ADDRESS` instead of `--file FILE` to read through the selected IDS context. The archive circuit uses the specified auditor identity and local key (`--key`, default `initial`). Supply a trusted executable and arguments after `--` for the provider transport. Only `--execute` authorizes delivery. The archive checks the auditor's separate grant and debits the actual ciphertext bytes dispatched. The sample size varies. A retry can spend more.
+The preview verifies the inventory and identifies the provider, auditor, sample count and inventory size. Use `--provider ROLE` to select the pin in the archive attachment. Use `--item ADDRESS` instead of `--file FILE` to read through the selected IDS context. The archive circuit uses the specified auditor identity and local key (`--key`, default `initial`). Supply a trusted executable and arguments after `--` for the provider transport. Only `--execute` authorizes delivery. The archive checks the auditor's separate grant and debits the actual ciphertext bytes dispatched. The sample size varies. A retry can spend more. The agent asks to sign the resulting observation after delivery. Declining that signature leaves the debit in place.
 
 The result is a signed `cas/audit-sample/1` statement. Check each observation. A report can record a mismatch, a late delivery or no reply, including refusal. A signed report alone does not mean all samples matched. It can be filed with `tn put` in a collection accepting that schema.

@@ -40,7 +40,7 @@ def check():
     failures = []
     names = {p["name"] for p in local.values()}
     required = {"trust-network", "trust-payment", "trust-identity", "trust-directory",
-                "trust-circuit", "trust-swarm", "trust-share", "kerux", "trust-calculator", "tn"}
+                "trust-circuit", "trust-swarm", "trust-share", "kerux", "trust-calculator", "tn", "tn-agent"}
     if required - names:
         failures.append(f"missing packages {sorted(required - names)}")
     for key, pkg in local.items():

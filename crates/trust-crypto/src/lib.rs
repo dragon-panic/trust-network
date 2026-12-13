@@ -1,7 +1,7 @@
 //! Wallets sign typed statements and verify them against independently selected credentials.
 //! The encryption helpers seal data and deliver session keys.
 use anyhow::{Context, Result, ensure};
-use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use ed25519_dalek::{Signature, Signer as _, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 pub use types::{Address, Credential, Id, random};
@@ -55,6 +55,33 @@ impl Wallet {
     }
 }
 
+/// A signing capability. A client can use a credential without owning the seed.
+pub trait Signer {
+    fn credential(&self) -> Credential;
+    fn id(&self) -> Id {
+        self.credential().id
+    }
+    fn sign<T: Statement>(&self, body: T) -> Result<Signed<T>>;
+}
+
+impl Signer for Wallet {
+    fn credential(&self) -> Credential {
+        Wallet::credential(self)
+    }
+    fn id(&self) -> Id {
+        Wallet::id(self)
+    }
+    fn sign<T: Statement>(&self, body: T) -> Result<Signed<T>> {
+        Wallet::sign(self, body)
+    }
+}
+
+impl Drop for Wallet {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.seed);
+    }
+}
+
 pub trait Statement: Serialize {
     const SCHEMA: &'static str;
 }
@@ -66,7 +93,7 @@ pub struct Signed<T> {
     pub signature: Vec<u8>,
 }
 
-fn signing_bytes<T: Statement>(issuer: Credential, body: &T) -> Result<Vec<u8>> {
+pub fn signing_bytes<T: Statement>(issuer: Credential, body: &T) -> Result<Vec<u8>> {
     Ok(serde_json::to_vec(&(
         "trust-internet-lab/1",
         T::SCHEMA,

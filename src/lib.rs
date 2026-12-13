@@ -2,7 +2,19 @@
 //!
 //! Obtain an [Attachment] and network pin through a trusted channel. Use
 //! [Authority::channel] for routed calls or [with_channel] for a subprocess.
-//! A wallet stays with its owner. Only a [Credential] belongs in public data.
+//! On Linux, use a [signing agent](agent::Agent) with an operator policy for
+//! this application. Each handle checks signatures against the original request.
+//!
+//! ```no_run
+//! use trust_network::{agent::Agent, Authority, Result};
+//! fn query(network: &Authority) -> Result<()> {
+//!     let agent = Agent::new("/run/user/1000/tn/agent.sock");
+//!     let actor = agent.select("mira", "initial")?;
+//!     let page = network.assignments(&actor, None)?;
+//!     println!("{:?}", page.body);
+//!     Ok(())
+//! }
+//! ```
 //!
 //! # Discover the owner's assigned collections
 //!
@@ -10,9 +22,9 @@
 //! use. Handle a failed host independently so that another collection stays usable.
 //!
 //! ```no_run
-//! use trust_network::{Authority, Result, Wallet, resolution::Placement, resources::Collection};
+//! use trust_network::{Authority, Result, Signer, resolution::Placement, resources::Collection};
 //!
-//! fn discover(network: &Authority, owner: &Wallet) -> Result<()> {
+//! fn discover(network: &Authority, owner: &impl Signer) -> Result<()> {
 //!     let mut after = None;
 //!     loop {
 //!         let page = network.assignments(owner, after)?.body;
@@ -35,6 +47,7 @@
 //!
 //! # Issue and withdraw a scoped permission
 //!
+//! This fixture uses a direct [Wallet]. The agent declines grant and revoke statements.
 //! The issuer keeps the signed grant for retries. The service decides when
 //! each claim takes effect. Signing alone changes no provider state.
 //!
@@ -93,9 +106,11 @@
 //! # Ok(())
 //! # }
 //! ```
+#[cfg(target_os = "linux")]
+pub mod agent;
 pub use anyhow::{Error, Result};
 pub use client::{Attachment, Authority, Record, ResourceClient, resource_channel, routing};
-pub use crypto::{Address, Credential, Id, Signed, Statement, Wallet};
+pub use crypto::{Address, Credential, Id, Signed, Signer, Statement, Wallet};
 pub use funding::{Funding, Instruction, Posting, Unit};
 pub use inventory::{DeliveryGrant, Inventory, Purpose, audit};
 pub use orders::{OrderId, Price, Terms};

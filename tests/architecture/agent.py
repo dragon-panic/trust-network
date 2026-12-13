@@ -1,0 +1,289 @@
+"""Exercise custody across process boundaries using disposable lab keys only."""
+from contextlib import contextmanager
+from pathlib import Path
+import json
+import os
+import pty
+import select
+import signal
+import socket
+import subprocess
+import sys
+import uuid
+
+HERE = Path(__file__).resolve()
+sys.path.insert(0, str(HERE.parents[2] / "interop"))
+import wire
+
+
+def external(fixture):
+    # A separate process stands in for a device adapter.
+    profile, schema, issuer, body = json.load(sys.stdin)
+    assert profile == "trust-internet-lab/1" and schema == "ncs/connect/1"
+    claim = wire.sign(json.loads(fixture.read_bytes()), schema, body)
+    sys.stdout.buffer.write(bytes(claim["signature"]))
+
+
+def run(*args, data=b"", ok=True):
+    result = subprocess.run(args, input=data, capture_output=True, timeout=15)
+    assert (result.returncode == 0) == ok, (args, result.stderr)
+    if ok:
+        return result.stdout
+    assert not result.stdout
+    return result.stderr
+
+
+def terminal(bins, root):
+    """Follow the two-terminal guide with a real controlling terminal."""
+    home = root / "interactive"
+    tn = [bins / "tn", "--home", home, "-o", "json"]
+    password = b"terminal test passphrase"
+
+    @contextmanager
+    def session(command):
+        pid, fd = pty.fork()
+        if not pid:
+            os.execv(bins / "tn-agent", ["tn-agent", "--home", str(home), command])
+
+        def expect(prompt):
+            output = bytearray()
+            while prompt not in output:
+                assert select.select([fd], [], [], 10)[0], "console timed out"
+                output.extend(os.read(fd, 4096))
+            assert password not in output, "passphrase echoed"
+            return output
+
+        try:
+            for prompt in ([b"New passphrase", b"Repeat passphrase"] if command == "init"
+                           else [b"Passphrase"]):
+                expect(prompt)
+                os.write(fd, password + b"\n")
+            if command == "serve":
+                expect(b"ready")
+            yield expect, fd
+            assert select.select([fd], [], [], 10)[0], "console did not close"
+            # Drain the terminal through EOF, including the last password entry.
+            while select.select([fd], [], [], 2)[0]:
+                try:
+                    data = os.read(fd, 4096)
+                except OSError:
+                    break  # Linux reports EIO on a closed pty
+                assert password not in data
+                if not data:
+                    break
+            status = os.waitpid(pid, os.WNOHANG)
+            if status[0] == 0:
+                status = os.waitpid(pid, 0)
+            pid = None
+            assert status[1] == 0, status
+        finally:
+            os.close(fd)
+            if pid:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+
+    with session("init"):
+        pass
+    with session("serve") as (expect, fd):
+        assert json.loads(run(*tn, "agent", "status"))["keys"] == 0
+        for args, key, approve in [
+            (["identity", "create", "mira"], b"initial", True),
+            (["key", "create", "mira", "winter"], b"winter", False),
+            (["key", "create", "mira", "winter"], b"winter", True),
+        ]:
+            with subprocess.Popen([*tn, *args], stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE) as app:
+                try:
+                    details = expect(b"Type yes")
+                    assert b"mira/" + key in details
+                    os.write(fd, b"yes\n" if approve else b"\n")
+                    output, _ = app.communicate(timeout=5)
+                    assert (app.returncode == 0) == approve
+                    assert bool(output) == approve
+                finally:
+                    if app.poll() is None:
+                        app.kill()
+        keys = json.loads(run(*tn, "key", "list", "mira"))
+        assert len(keys) == 2 and keys[0]["credential"]["id"] == keys[1]["credential"]["id"]
+        run(*tn, "agent", "lock")
+
+
+def check(bins, client, root):
+    os.environ.pop("TN_AGENT_SOCKET", None)
+    terminal(bins, root)
+    lab = root / "home"
+    attachment = lab / "attachment.json"
+    pins = json.loads(attachment.read_bytes())["roles"]
+    wallet = lab / "wallets/mira.json"
+    original = wallet.read_bytes()
+    home = root / "custody"
+    sock = home / "agent.sock"
+    log = home / "audit.jsonl"
+    vault = home / "vault.json"
+    agent = [bins / "tn-agent", "--home", home, "--console-stdin"]
+    tn = [bins / "tn", "--home", home, "-o", "json"]
+    query = [client, attachment, "--agent", sock, bins / "trust-calculator", lab]
+    password = b"temporary test passphrase\n"
+    policy = root / "policy.json"
+
+    @contextmanager
+    def serve(*args, decisions=b"", success=True):
+        with subprocess.Popen([*agent, "serve", *args], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+            try:
+                child.stdin.write(password + decisions)
+                child.stdin.close()
+                assert child.stdout.readline() == b"ready\n", child.stderr.read()
+                yield child
+                if child.poll() is None:
+                    child.terminate()
+                code = child.wait(timeout=5)
+                errors = child.stderr.read()
+                assert password.strip() not in errors and b'"seed"' not in errors
+                if success:
+                    assert code in (0, -15), errors
+                else:
+                    assert code not in (0, -15), errors
+            finally:
+                if child.poll() is None:
+                    child.kill()
+
+    def request(value):
+        with socket.socket(socket.AF_UNIX) as stream:
+            stream.settimeout(5)
+            stream.connect(str(sock))
+            with stream.makefile("rwb") as pipe:
+                wire.send(pipe, wire.compact(value))
+                return json.loads(wire.packet(pipe))
+
+    run(*agent, "init", data=password * 2)
+    empty = json.loads(vault.read_bytes())
+    run(*agent, "init", data=password * 2, ok=False)
+    with serve(decisions=b"no\nyes\nyes\n") as proc:
+        for path in (sock, vault, log):
+            assert path.stat().st_mode & 0o777 == 0o600
+        assert "Err" in request("List")  # Unregistered executable
+        assert b"another agent" in run(*agent, "passwd", ok=False)
+        run(*tn, "identity", "create", "declined", ok=False)
+        assert json.loads(run(*tn, "identity", "list")) == []
+        assert json.loads(run(*tn, "identity", "import", "mira", wallet)) == pins["mira"]
+        first = json.loads(vault.read_bytes())
+        run(*tn, "identity", "create", "mira", ok=False)
+        run(*tn, "identity", "create", "jo")
+        saved = json.loads(vault.read_bytes())
+        assert len({bytes(x["sealed"][:24]) for x in [empty, first, saved]}) == 3
+        assert b"seed" not in vault.read_bytes() and b"mira" not in vault.read_bytes()
+        assert wallet.read_bytes() == original
+        assert json.loads(run(*tn, "agent", "lock"))["status"] == "locked"
+        assert proc.wait(timeout=3) == 0
+    assert not sock.exists()
+    # A pre-existing plaintext wallet must never become an implicit fallback.
+    legacy = home / "identities/mira/initial"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_bytes(original)
+    run(*tn, "identity", "show", "mira", ok=False)
+    assert legacy.read_bytes() == original
+    backup = vault.read_bytes()
+    saved["sealed"][-1] ^= 1
+    vault.write_bytes(wire.compact(saved))
+    run(*agent, "serve", data=password, ok=False)
+    vault.write_bytes(backup)
+    new = b"another test passphrase\n"
+    run(*agent, "passwd", data=password + new * 2)
+    assert json.loads(vault.read_bytes())["salt"] != empty["salt"]
+    run(*agent, "serve", data=password, ok=False)
+    password = new
+    with serve("--idle-seconds", "1") as proc:
+        assert json.loads(run(*tn, "identity", "show", "mira")) == pins["mira"]
+        assert proc.wait(timeout=4) == 0
+    assert not sock.exists()
+
+    network = str(uuid.UUID(bytes=bytes(pins["network"]["id"])))
+    scope = {"identity": "mira", "key": "initial", "network": network, "service": pins["calculator"]}
+    outside = {"program": str(client), "allow": [{"operation": "connect", "scope": scope}]}
+    browser = {"program": str(tn[0]), "allow": [{"operation": "list", "scope": {"identity": "mira"}}]}
+    collection = uuid.uuid4()
+    record = {"program": str(Path(sys.executable).resolve()), "allow": [
+        {"operation": "record", "scope": {"identity": "mira", "collection": str(collection),
+                                         "schema": "private/note/1"}}]}
+    rules = {"applications": [outside, browser, record]}
+    policy.write_bytes(wire.compact(rules))
+    configured = ("--policy", policy)
+    with serve(*configured, decisions=b"yes\nno\n", success=False) as proc:
+        assert json.loads(run(*tn, "identity", "list")) == ["mira"]
+        run(*tn, "identity", "create", "another", ok=False)
+        assert run(*query).strip() == b"42"
+        key = {"identity": "mira", "name": "initial", "credential": pins["mira"]}
+        body = {"item": {"collection": {"subject": pins["mira"]["id"], "collection": list(collection.bytes)},
+                         "key": [1] * 32}, "schema": "private/note/1", "revision": 1,
+                "content": {"Value": list(b"private content")}}
+
+        def sign(schema="ids/record/1", content=None):
+            return request({"Sign": {"key": key, "schema": schema, "body": content or wire.compact(body).decode()}})
+
+        assert "Err" in sign("unrecognized/1")
+        assert "Err" in sign(content=json.dumps(body))  # noncanonical
+        body["schema"] = "other/type/1"
+        assert "Err" in sign()
+        body["schema"] = "private/note/1"
+        assert len(sign()["Ok"]["Signature"]) == 64
+        assert "Err" in sign()  # independent refusal for identical request
+        log.rename(home / "history")
+        log.mkdir()
+        run(*query, ok=False)  # fail closed even for an allowed signature
+        assert proc.wait(timeout=3) != 0
+    log.rmdir()
+    (home / "history").rename(log)
+    history = log.read_bytes()
+    assert all(value not in history for value in (password.strip(), b"seed", b"private/note",
+                                                  b"private content", b"signature", b"recipient"))
+    events = [json.loads(line) for line in history.splitlines()]
+    matching = [e for e in events if e["operation"] == "record"]
+    assert matching[-2]["request"] == matching[-1]["request"]
+    assert [e["decision"] for e in matching[-2:]] == ["allow", "deny"]
+
+    # A faulty agent returns a valid signature over a different statement.
+    # The SDK must reject it before sending the introduction to the service.
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind(str(sock))
+        server.listen()
+        server.settimeout(5)
+        with subprocess.Popen(query, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as app:
+            with server.accept()[0] as connection, connection.makefile("rwb") as pipe:
+                req = json.loads(wire.packet(pipe))["Sign"]
+                wrong = json.loads(req["body"])
+                wrong["recipient"] = [0] * 32
+                claim = wire.sign(json.loads(original), req["schema"], wrong)
+                wire.send(pipe, wire.compact({"Ok": {"Signature": claim["signature"]}}))
+            output, error = app.communicate(timeout=5)
+            assert app.returncode and not output and b"invalid claim signature" in error
+    sock.unlink()
+
+    scope["service"] = pins["network"]
+    policy.write_bytes(wire.compact(rules))
+    with serve(*configured):
+        assert b"denied connect" in run(*query, ok=False)
+    scope["service"] = pins["calculator"]
+    # A second, empty vault contains no copy of the external key.
+    home = root / "device"
+    sock = home / "agent.sock"
+    agent[2] = home
+    query[3] = sock
+    run(*agent, "init", data=password * 2)
+    for fixture, valid in [(wallet, True), (lab / "wallets/observer.json", False)]:
+        rules["external"] = [{"key": key, "program": sys.executable,
+                              "args": [str(HERE), "--sign", str(fixture)]}]
+        policy.write_bytes(wire.compact(rules))
+        with serve(*configured):
+            if valid:
+                assert run(*query).strip() == b"42"
+            else:
+                assert b"denied connect" in run(*query, ok=False)
+    print("Verified encrypted custody, policy, confirmations, audit, SDK and external signing")
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "--sign":
+        external(Path(sys.argv[2]))
+    else:
+        check(*map(Path, sys.argv[1:]))

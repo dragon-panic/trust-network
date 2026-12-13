@@ -13,7 +13,7 @@ use std::{
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use trust_network::{
-    Attachment, Inventory, Pattern, Signed, Statement,
+    Attachment, Inventory, Pattern, Signed, Signer, Statement,
     audit::{Observation, sample_inventory},
     profiles,
     resources::Content,
@@ -51,7 +51,7 @@ pub struct Audit {
     attachment: PathBuf,
     #[arg(long, default_value = "archive")]
     provider: String,
-    /// Local name of the auditor wallet.
+    /// Local name of the auditor identity.
     #[arg(long)]
     identity: String,
     #[arg(long, default_value = "initial")]
@@ -73,7 +73,7 @@ pub fn audit(home: &Home, ctx: Option<&str>, args: Audit) -> Result<crate::Respo
     let pins = Attachment::from_json(&fs::read(args.attachment)?)?;
     let network = pins.role("network")?;
     let host = pins.role(&args.provider)?;
-    let wallet = home.wallet(&args.identity, &args.key)?;
+    let signer = home.signer(&args.identity, &args.key)?;
     let receipt: Signed<Inventory> = if let Some(path) = args.file {
         load(&path)?
     } else {
@@ -105,13 +105,13 @@ pub fn audit(home: &Home, ctx: Option<&str>, args: Audit) -> Result<crate::Respo
     if !args.execute {
         return Ok(crate::Response::View(
             json!({"inventory":digest.to_string(),"network":network.id.to_string(),"provider":host.id.to_string(),
-            "auditor":wallet.id().to_string(),"count":args.count,"deadline":args.deadline,"authority":"Audit delivery grant",
+            "auditor":signer.id().to_string(),"count":args.count,"deadline":args.deadline,"authority":"Audit delivery grant",
             "cost":"bytes dispatched against the audit allowance","inventory_bytes":body.bytes,"executed":false}),
         ));
     }
-    let report = with_channel(&args.peer, network.id, &wallet, host, |channel| {
+    let report = with_channel(&args.peer, network.id, &signer, host, |channel| {
         sample_inventory(
-            &wallet,
+            &signer,
             host,
             &receipt,
             args.count,
@@ -125,7 +125,7 @@ pub fn audit(home: &Home, ctx: Option<&str>, args: Audit) -> Result<crate::Respo
             || start + timer.elapsed().as_secs(),
         )
     })?;
-    report.verify(wallet.credential())?;
+    report.verify(signer.credential())?;
     ensure!(
         report.body.inventory == digest
             && report.body.samples.len() == args.count

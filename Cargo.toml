@@ -79,3 +79,5 @@ inventory.workspace = true
 orders.workspace = true
 protocol.workspace = true
 transport.workspace = true
+serde.workspace = true
+serde_json.workspace = true

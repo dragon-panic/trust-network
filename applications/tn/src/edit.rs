@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use trust_network::{
-    Signed,
+    Signed, Signer,
     resources::{Collection, Content, Definition, Metadata, Record, schema::Schema},
 };
 
@@ -43,10 +43,10 @@ impl Session {
     pub fn sign_schema(&self, file: &Path) -> Result<crate::Response> {
         let schema: Schema = load(file)?;
         schema.validate()?;
-        crate::Response::signed(&self.wallet.sign(schema)?)
+        crate::Response::signed(&self.signer.sign(schema)?)
     }
     pub fn define(&self, args: Define) -> Result<Value> {
-        let collection = Collection::named(self.wallet.id(), &args.name);
+        let collection = Collection::named(self.signer.id(), &args.name);
         let mut schemas = args.schemas;
         let mut documents = Vec::new();
         for file in args.documents {
@@ -66,7 +66,7 @@ impl Session {
         };
         definition.validate()?;
         self.network
-            .open_collection(&self.wallet, collection)?
+            .open_collection(&self.signer, collection)?
             .client()
             .define(definition)?;
         Ok(json!({"collection":collection.collection.to_string()}))
@@ -76,7 +76,7 @@ impl Session {
             let collection = self.collection(&c)?;
             vec![
                 self.network
-                    .open_collection(&self.wallet, collection)?
+                    .open_collection(&self.signer, collection)?
                     .client()
                     .describe(collection)?
                     .context("no collection definition")?,
@@ -108,12 +108,12 @@ impl Session {
     ) -> Result<Value> {
         let item = self.item(address)?;
         ensure!(
-            item.collection.subject == self.wallet.id(),
+            item.collection.subject == self.signer.id(),
             "owner signature required"
         );
         let mut route = self
             .network
-            .open_collection(&self.wallet, item.collection)?;
+            .open_collection(&self.signer, item.collection)?;
         let assignment = route.revision();
         let mut client = route.client();
         let def = client
@@ -145,7 +145,7 @@ impl Session {
             content,
         };
         def.check_record(&record)?;
-        let pin = client.submit(assignment, self.wallet.sign(record)?)?;
+        let pin = client.submit(assignment, self.signer.sign(record)?)?;
         Ok(
             json!({"key":item.key.to_string(),"revision":pin.revision,"digest":pin.digest.to_string()}),
         )

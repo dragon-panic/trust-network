@@ -1,0 +1,346 @@
+//! Parse the signed type before applying any policy. No generic byte signing.
+use crate::{
+    console::Console,
+    policy::{
+        Application, External,
+        Operation::{Create, Import, Lock, Register, Rotate},
+        Policy, Target,
+    },
+    vault::Vault,
+};
+use anyhow::{Context, Result, ensure};
+use serde::de::DeserializeOwned;
+use std::{
+    io::{Read, Write},
+    os::{fd::OwnedFd, unix::net::UnixStream},
+    process::{Command, Stdio},
+    time::{Duration, Instant},
+};
+use trust_network::{
+    Address, Connect, Signed, Statement,
+    agent::{Key, Reply},
+    audit::Audit,
+    resolution::{KeyChange, Registration},
+    resources::{Content, Record, schema::Schema},
+};
+
+fn adapter(signer: &External, bytes: &[u8], until: Instant) -> Result<Vec<u8>> {
+    // Bound both directions, including adapters that never close stdout.
+    let (mut parent, child) = UnixStream::pair()?;
+    let mut process = Command::new(&signer.program)
+        .args(&signer.args)
+        .stdin(OwnedFd::from(child.try_clone()?))
+        .stdout(OwnedFd::from(child))
+        .stderr(Stdio::null())
+        .spawn()?;
+    let result = (|| -> Result<Vec<u8>> {
+        parent.set_write_timeout(Some(until.saturating_duration_since(Instant::now())))?;
+        parent.write_all(bytes)?;
+        parent.shutdown(std::net::Shutdown::Write)?;
+        let mut signature = [0; 65];
+        let mut n = 0;
+        while n < signature.len() {
+            parent.set_read_timeout(Some(until.saturating_duration_since(Instant::now())))?;
+            let count = parent.read(&mut signature[n..])?;
+            if count == 0 {
+                break;
+            }
+            n += count;
+        }
+        ensure!(n == 64, "invalid signer output");
+        while Instant::now() < until {
+            if let Some(status) = process.try_wait()? {
+                ensure!(status.success(), "external signer failed");
+                return Ok(signature[..64].to_vec());
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        anyhow::bail!("external signer timed out")
+    })();
+    if result.is_err() {
+        let _ = process.kill();
+        let _ = process.wait();
+    }
+    result
+}
+
+pub struct Session<'a> {
+    pub vault: &'a mut Vault,
+    pub policy: &'a Policy,
+    pub app: &'a Application,
+    pub console: &'a mut Console,
+    pub until: Instant,
+    pub fingerprint: Address,
+}
+
+pub fn check_name(keys: &[Key], identity: &str, name: &str) -> Result<()> {
+    for label in [identity, name] {
+        ensure!(
+            (1..=80).contains(&label.len())
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)),
+            "invalid name"
+        );
+    }
+    ensure!(
+        !keys
+            .iter()
+            .any(|k| k.identity == identity && k.name == name),
+        "name already installed"
+    );
+    ensure!(
+        name == "initial"
+            || keys
+                .iter()
+                .any(|k| k.identity == identity && k.name == "initial"),
+        "missing initial key"
+    );
+    Ok(())
+}
+
+pub fn check_key(keys: &[Key], key: &Key) -> Result<()> {
+    check_name(keys, &key.identity, &key.name)?;
+    for k in keys {
+        ensure!(
+            (key.identity == k.identity) == (key.credential.id == k.credential.id),
+            "inconsistent identity"
+        );
+        ensure!(key.credential.key != k.credential.key, "duplicate key");
+    }
+    Ok(())
+}
+
+impl Session<'_> {
+    pub fn keys(&self) -> Vec<Key> {
+        let mut keys = self.vault.keys();
+        keys.extend(self.policy.external.iter().map(|e| e.key.clone()));
+        keys.sort_by(|a, b| (&a.identity, &a.name).cmp(&(&b.identity, &b.name)));
+        keys
+    }
+
+    pub fn install(
+        &mut self,
+        identity: String,
+        name: String,
+        path: Option<std::path::PathBuf>,
+    ) -> Result<Reply> {
+        let operation = if path.is_some() { Import } else { Create };
+        let keys = self.keys();
+        check_name(&keys, &identity, &name)?;
+        ensure!(
+            self.app
+                .allows(operation, &identity, &name, &Target::default()),
+            "denied"
+        );
+        let source = path
+            .as_ref()
+            .map(|p| format!(" from {p:?}"))
+            .unwrap_or_default();
+        self.console.approve(
+            &format!(
+                "{:?} requests {operation:?} {identity}/{name}{source}\nrequest {}",
+                self.app.program, self.fingerprint
+            ),
+            self.until,
+        )?;
+        let wallet = if let Some(path) = path {
+            crate::vault::import(&path)?
+        } else if let Some(k) = keys.iter().find(|k| k.identity == identity) {
+            crypto::Wallet::for_id(k.credential.id)?
+        } else {
+            crypto::Wallet::new()?
+        };
+        let key = Key {
+            identity,
+            name,
+            credential: wallet.credential(),
+        };
+        check_key(&keys, &key)?;
+        self.vault.insert(&key, wallet)?;
+        Ok(Reply::Installed(key))
+    }
+
+    pub fn sign<T: Statement + DeserializeOwned>(
+        &mut self,
+        key: Key,
+        body: String,
+        op: crate::policy::Operation,
+        inspect: impl FnOnce(&T) -> Result<(Target<'_>, String)>,
+    ) -> Result<Reply> {
+        let issuer = key.credential;
+        let local = self.vault.wallet(&key);
+        let external = self.policy.external.iter().find(|e| e.key == key);
+        ensure!(local.is_some() || external.is_some(), "unknown credential");
+        let statement: T = serde_json::from_str(&body)?;
+        ensure!(
+            serde_json::to_string(&statement)? == body,
+            "noncanonical request"
+        );
+        let (target, details) = inspect(&statement)?;
+        ensure!(
+            self.app.allows(op, &key.identity, &key.name, &target),
+            "forbidden"
+        );
+        if op != crate::policy::Operation::Connect || self.app.confirm_connect {
+            self.console.approve(
+                &format!(
+                    "{:?} requests {op:?} as {}/{} ({} key {})\n{details}\nrequest {}",
+                    self.app.program,
+                    key.identity,
+                    key.name,
+                    issuer.id,
+                    Address::of(&issuer.key),
+                    self.fingerprint
+                ),
+                self.until,
+            )?;
+        }
+        let signed = if let Some(wallet) = local {
+            wallet.sign(statement)?
+        } else {
+            let bytes = crypto::signing_bytes(issuer, &statement)?;
+            let signature = adapter(external.context("no adapter")?, &bytes, self.until)?;
+            Signed {
+                issuer,
+                body: statement,
+                signature,
+            }
+        };
+        signed.verify(issuer)?;
+        Ok(Reply::Signature(signed.signature))
+    }
+
+    pub fn dispatch(&mut self, request: trust_network::agent::Request) -> Result<Reply> {
+        use trust_network::agent::Request;
+        let Request::Sign { key, schema, body } = request else {
+            return match request {
+                Request::List => Ok(Reply::Keys(self.app.list(self.keys())?)),
+                Request::Lock => {
+                    ensure!(
+                        self.app.allows(Lock, "", "", &Target::default()),
+                        "lock denied"
+                    );
+                    Ok(Reply::Locked)
+                }
+                Request::Create { identity, name } => self.install(identity, name, None),
+                Request::Import {
+                    identity,
+                    name,
+                    path,
+                } => self.install(identity, name, Some(path)),
+                Request::Sign { .. } => unreachable!(),
+            };
+        };
+        let issuer = key.credential;
+        match schema.as_str() {
+            Connect::SCHEMA => self.sign(
+                key,
+                body,
+                crate::policy::Operation::Connect,
+                |b: &Connect| {
+                    ensure!(b.profile == protocol::PROFILE, "invalid profile");
+                    Ok((
+                        Target {
+                            network: Some(b.network),
+                            service: Some(b.service),
+                            ..Default::default()
+                        },
+                        format!(
+                            "network {} service {} key {}",
+                            b.network,
+                            b.service.id,
+                            Address::of(&b.service.key)
+                        ),
+                    ))
+                },
+            ),
+            Registration::SCHEMA => self.sign(key, body, Register, |b: &Registration| {
+                Ok((
+                    Target {
+                        network: Some(b.network),
+                        ..Default::default()
+                    },
+                    format!(
+                        "network {} recovery {} key {}",
+                        b.network,
+                        b.recovery.id,
+                        Address::of(&b.recovery.key)
+                    ),
+                ))
+            }),
+            KeyChange::SCHEMA => self.sign(key, body, Rotate, |b: &KeyChange| {
+                ensure!(
+                    b.previous.id == b.next.id
+                        && b.previous != b.next
+                        && [b.previous, b.next].contains(&issuer),
+                    "invalid rotation"
+                );
+                Ok((
+                    Target {
+                        network: Some(b.network),
+                        ..Default::default()
+                    },
+                    format!(
+                        "network {} at revision {} replace {} with {}",
+                        b.network,
+                        b.expected_revision,
+                        Address::of(&b.previous.key),
+                        Address::of(&b.next.key)
+                    ),
+                ))
+            }),
+            Record::SCHEMA => {
+                self.sign(key, body, crate::policy::Operation::Record, |b: &Record| {
+                    b.validate(issuer, b.item, &b.schema)?;
+                    let collection = b.item.collection.collection;
+                    let action = if b.content == Content::Removed {
+                        "remove"
+                    } else {
+                        "write"
+                    };
+                    Ok((
+                        Target {
+                            collection: Some(collection),
+                            schema: Some(&b.schema),
+                            ..Default::default()
+                        },
+                        format!(
+                            "{action} {collection}/{} revision {} schema {} links {} content {}",
+                            b.item.key,
+                            b.revision,
+                            b.schema,
+                            b.content.links().count(),
+                            Address::of(&serde_json::to_vec(&b.content)?)
+                        ),
+                    ))
+                })
+            }
+            Schema::SCHEMA => {
+                self.sign(key, body, crate::policy::Operation::Schema, |b: &Schema| {
+                    b.validate()?;
+                    Ok((
+                        Target {
+                            schema: Some(&b.name),
+                            ..Default::default()
+                        },
+                        format!("publish schema {}", b.name),
+                    ))
+                })
+            }
+            Audit::SCHEMA => self.sign(key, body, crate::policy::Operation::Audit, |b: &Audit| {
+                ensure!(!b.samples.is_empty(), "empty audit");
+                Ok((
+                    Target::default(),
+                    format!(
+                        "report inventory {} deadline {} samples {}",
+                        b.inventory,
+                        b.deadline,
+                        b.samples.len()
+                    ),
+                ))
+            }),
+            _ => anyhow::bail!("unknown statement"),
+        }
+    }
+}

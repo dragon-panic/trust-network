@@ -1,7 +1,7 @@
 //! Local destination selection followed by a fresh, authenticated IRS lookup.
 use crate::{Authority, ResourceClient, connect};
 use anyhow::{Context, Result, ensure};
-use crypto::{Address, Id, Signed, Wallet};
+use crypto::{Address, Id, Signed, Signer};
 use protocol::{
     resolution::{Lookup, Resolution},
     resources::{Collection, Content, Definition, Exact, Record, Reply, Request, Snapshot, Target},
@@ -134,7 +134,7 @@ pub struct Source {
 impl Authority {
     pub fn open_collection(
         &self,
-        actor: &Wallet,
+        actor: &impl Signer,
         collection: Collection,
     ) -> Result<RoutedCollection> {
         let lookup = Lookup::new(collection.subject, Some(collection.collection))?;
@@ -165,7 +165,7 @@ impl Authority {
     /// source's target and cursor, even after another source becomes available.
     pub fn snapshots(
         &self,
-        actor: &Wallet,
+        actor: &impl Signer,
         targets: impl IntoIterator<Item = Target>,
     ) -> Vec<Source> {
         targets
@@ -198,7 +198,7 @@ impl Edit {
         self,
         catalog: &Catalog,
         network: &Authority,
-        owner: &Wallet,
+        owner: &impl Signer,
         explicit: Option<Collection>,
     ) -> Result<Save> {
         let selected = catalog.destination(owner.id(), &self.schema, explicit)?;

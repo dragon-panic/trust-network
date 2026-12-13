@@ -1,0 +1,17 @@
+[package]
+name = "tn-agent"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+crypto.workspace = true
+libc = "0.2"
+serde.workspace = true
+serde_json.workspace = true
+trust-network = { path = "../.." }
+zeroize = "1"
+protocol.workspace = true
+transport.workspace = true

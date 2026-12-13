@@ -82,7 +82,7 @@ impl Session {
         };
         let stored = self
             .network
-            .open_collection(&self.wallet, item.collection)?
+            .open_collection(&self.signer, item.collection)?
             .client()
             .inspect(item, schema)?;
         if let Some(link) = link {

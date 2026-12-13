@@ -200,6 +200,7 @@ fn setup(lab: &Lab, author: &Wallet, collection: Collection, schema: &str) -> Re
     )?;
     lab.session(author, &ids, |c| {
         runtime::resource_client(lab, &ids, c)?.define(Definition {
+            metadata: Default::default(),
             collection,
             schemas: vec![schema.into()],
         })

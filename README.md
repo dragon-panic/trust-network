@@ -33,11 +33,13 @@ cargo build --workspace --locked
 cargo test --workspace --locked
 ```
 
-The build puts `trust-share`, `trust-calculator` and `kerux` in `target/debug/` by default. You can try the applications as soon as the build finishes. The [default tests](tests) include file transfers and media decoding. The [longer experiments](experiments) run separately.
+The build puts `tn`, `trust-share`, `trust-calculator` and `kerux` in `target/debug/` by default. You can try the applications as soon as the build finishes. The [default tests](tests) include file transfers and media decoding. The [longer experiments](experiments) run separately.
 
 ## Try the applications
 
 Each example starts in the repository root and creates its own temporary directory. Keep these directories private. The lab puts several participants’ wallets on one machine so you can play each role. The [independent operator guide](docs/applications/kerux-operators.md) shows how to run services with separate homes and wallets.
+
+To [browse a working network](docs/applications/tn.md#browse-a-working-network), run `python3 experiments/identity/tn.py --browse` after building the workspace. Try `open @report`, `follow inventory`, `actions` and `quit`. The [participant guide](docs/applications/tn.md) covers wallet import, key rotation and network registration.
 
 To try identity resources, [save a film and edit the note](docs/services/identity.md#save-and-reopen-a-film), [open it in a different player](docs/applications/first-application.md#open-one-film-in-another-application) or [move the watchlist while a writer is connected](docs/services/identity.md#move-a-collection-and-reopen-it). Each example provisions its own installation.
 

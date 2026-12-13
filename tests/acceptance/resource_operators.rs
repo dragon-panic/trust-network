@@ -189,6 +189,7 @@ impl Operators {
         )?;
         let mut route = self.authority.open_collection(owner, collection)?;
         route.client().define(Definition {
+            metadata: Default::default(),
             collection,
             schemas,
         })

@@ -83,3 +83,27 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub fn now() -> Result<u64> {
     Ok(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs())
 }
+
+impl std::str::FromStr for Id {
+    type Err = anyhow::Error;
+    fn from_str(value: &str) -> Result<Self> {
+        ensure!(
+            value.len() == 36
+                && value
+                    .bytes()
+                    .enumerate()
+                    .all(|(i, b)| if matches!(i, 8 | 13 | 18 | 23) {
+                        b == b'-'
+                    } else {
+                        b.is_ascii_hexdigit()
+                    }),
+            "expected a GUID"
+        );
+        let digits = value.replace('-', "");
+        let mut bytes = [0; 16];
+        for (i, b) in bytes.iter_mut().enumerate() {
+            *b = u8::from_str_radix(&digits[i * 2..i * 2 + 2], 16)?;
+        }
+        Ok(Self(bytes))
+    }
+}

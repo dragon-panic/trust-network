@@ -68,6 +68,7 @@ pub(super) fn prepare(w: &mut World, revisions: u64) -> Result<()> {
     lab.session(&owner, &provider, |c| {
         let mut client = runtime::resource_client(lab, &provider, c)?;
         client.define(Definition {
+            metadata: Default::default(),
             collection: target,
             schemas: vec![Entry::SCHEMA.into(), RATING.into()],
         })?;
@@ -455,6 +456,7 @@ fn fill_page(w: &mut World) -> Result<()> {
     lab.session(&owner, &provider, |c| {
         let mut client = runtime::resource_client(lab, &provider, c)?;
         client.define(Definition {
+            metadata: Default::default(),
             collection,
             schemas: vec!["example/octet-string/1".into()],
         })?;

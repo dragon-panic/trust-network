@@ -104,6 +104,7 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
                     reference("IdsCollection"),
                     crate::resolution::LookupPermission::SCHEMA,
                 ),
+                query("ListAssignments", id("Identity")),
                 query("ResolveCollection", reference("IdsCollection")),
                 command("Recognize", id("Network")),
                 command("Withdraw", id("Network")),

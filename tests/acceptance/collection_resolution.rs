@@ -45,6 +45,7 @@ fn setup(w: &mut World) -> Result<()> {
         ops.define(&ops.mira, collection, schemas.clone(), host)?;
         w.calendars.catalog.add(
             Definition {
+                metadata: Default::default(),
                 collection,
                 schemas,
             },

@@ -56,7 +56,22 @@ def vectors(proof):
             "request": digest(compact(lookup)), "credential": identity(mira),
             "credential_revision": 2, "assignment": assignment})]
 
+    document = sign(printer, "ids/schema/1", {
+        "name": "calendar/event/1", "encoding": {"Json": {"type": "object",
+        "properties": {"title": {"type": "string"}}, "required": ["title"]}}, "relations": {}})
+    event = record(digest(b"screening"), "calendar/event/1", 1, {"Document": {
+        "definition": digest(compact(document)), "value": list(compact({"title": "Friday"}))}})
+    linked = record(digest(b"notes"), "journal/note/1", 1, {"Document": {
+        "definition": None, "links": [
+            {"name": "entry", "target": {"Revision": pin}},
+            {"name": "event", "target": {"Address": {
+                "item": event["body"]["item"], "schema": event["body"]["schema"]}}}],
+        "value": list(b"See you there")}})
+    listing = {"nonce": [7] * 16, "subject": subject, "after": None}
+    assignments = sign(network, "irs/assignments/1", {"request": digest(compact(listing)),
+        "owner": identity(mira), "entries": [{"Unresolved": collection}], "next": None})
     return {
+        "document": document, "event": event, "linked": linked, "assignments": [listing, assignments],
         "owner": identity(mira), "host": archive["host"], "printer": identity(printer),
         "profile": profile, "proof_scope": {"Reference": ["Proof", proof_key]},
         "proof_item_scope": {"Reference": ["IdsItem", digest(compact(

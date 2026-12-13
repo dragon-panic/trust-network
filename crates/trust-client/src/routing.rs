@@ -9,7 +9,7 @@ use protocol::{
 use std::{collections::BTreeMap, path::Path};
 use transport::{Channel, pipe::Pipe};
 
-/// The caller maintains this catalog. The IRS does not enumerate collections.
+/// The caller groups known definitions locally. Owners can rediscover IDs via Authority::assignments.
 #[derive(Default)]
 pub struct Catalog {
     entries: BTreeMap<Collection, (Definition, String)>,

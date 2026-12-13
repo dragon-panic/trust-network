@@ -124,6 +124,7 @@ impl Statement for Seed {
 
 pub(super) struct Feed<'a> {
     seed: Address,
+    target: Target,
     visible: Vec<&'a Stored>,
     readable: bool,
 }
@@ -158,16 +159,18 @@ impl<'a> Feed<'a> {
         let visible = state
             .history
             .iter()
-            // A removal carries no body. Links are immutable, so the first
-            // revision identifies the feed for the entire item's history.
+            // Include the first departure so a subscriber can evict a prior match.
             .filter(|r| {
-                state
-                    .revision(r.record.body.item.key, 1)
-                    .is_some_and(|first| target.matches(&first.record.body))
+                let body = &r.record.body;
+                target.matches(body)
+                    || state
+                        .revision(body.item.key, body.revision - 1)
+                        .is_some_and(|prev| target.matches(&prev.record.body))
             })
             .collect();
         Ok(Self {
             seed,
+            target,
             visible,
             readable,
         })
@@ -208,7 +211,8 @@ impl<'a> Feed<'a> {
             }
             super::page(
                 heads.into_values().filter(|r| {
-                    r.record.body.content != Content::Removed
+                    self.target.matches(&r.record.body)
+                        && r.record.body.content != Content::Removed
                         && after.is_none_or(|key| r.record.body.item.key > key)
                 }),
                 MAX_PAGE,
@@ -229,6 +233,8 @@ impl<'a> Feed<'a> {
                 let body = &entry.record.body;
                 let change = if body.content == Content::Removed {
                     Change::Removed
+                } else if !self.target.matches(body) {
+                    Change::Left
                 } else if body.revision == 1 {
                     Change::Created
                 } else {

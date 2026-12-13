@@ -127,6 +127,13 @@ fn connected(w: &mut World) -> Result<()> {
         .open_collection(&ops.jo, list)?
         .client()
         .read(record.body.item, Entry::SCHEMA)?;
+    assert!(
+        ops.authority
+            .open_collection(&ops.jo, list)?
+            .client()
+            .describe(list)
+            .is_err()
+    );
     w.handoff.open = Some(route);
     w.handoff.receipt = Some(receipt);
     w.handoff.edition = Some(edition);

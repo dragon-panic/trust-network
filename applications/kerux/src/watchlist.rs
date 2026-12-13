@@ -86,6 +86,10 @@ impl Action {
                     edition.body.validate()?;
                     let record = entry.sign(&owner, expected)?;
                     client.define(Definition {
+                        metadata: protocol::resources::Metadata {
+                            name: "watchlist".into(),
+                            ..Default::default()
+                        },
                         collection,
                         schemas: vec![Entry::SCHEMA.into()],
                     })?;

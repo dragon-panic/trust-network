@@ -27,6 +27,7 @@ enum Event {
     Frozen(Box<Signed<Checkpoint>>),
     Imported {
         evidence: Box<Handoff>,
+        definition: Definition,
         records: Vec<Stored>,
     },
     Defined(Definition),
@@ -54,9 +55,13 @@ impl Aggregate for State {
     fn apply(&mut self, event: &Event) {
         match event {
             Event::Frozen(seal) => self.frozen = Some(*seal.clone()),
-            Event::Imported { evidence, records } => {
+            Event::Imported {
+                evidence,
+                definition,
+                records,
+            } => {
                 *self = Self::default();
-                self.definition = Some(evidence.checkpoint.body.definition.clone());
+                self.definition = Some(definition.clone());
                 self.import = Some(*evidence.clone());
                 for record in records {
                     self.append(record);
@@ -72,7 +77,15 @@ impl Aggregate for State {
 
 impl State {
     fn append(&mut self, stored: &Stored) {
-        if let Some(link) = stored.record.body.content.link() {
+        let key = stored.record.body.item.key;
+        if let Some(&idx) = self.by_key.get(&key).and_then(|v| v.last()) {
+            for (_, link) in self.history[idx].record.body.content.links() {
+                if let Some(keys) = self.by_target.get_mut(&link.item()) {
+                    keys.remove(&key);
+                }
+            }
+        }
+        for (_, link) in stored.record.body.content.links() {
             self.by_target
                 .entry(link.item())
                 .or_default()
@@ -257,6 +270,14 @@ impl<'a> Collections<'a> {
                 feed(&stream.state()?, target)?.snapshot(Some((cursor, after)))
             }
             Request::Poll(target, cursor) => feed(&stream.state()?, target)?.poll(cursor),
+            Request::Describe(_) => {
+                let state = stream.state()?;
+                state.active()?;
+                state
+                    .access
+                    .read(caller, owner, Target::Collection(collection))?;
+                Ok(Reply::Description(state.definition))
+            }
             Request::Define(definition) => {
                 owner_only()?;
                 ensure!(!public, "reserved descriptor collection");
@@ -318,10 +339,7 @@ impl<'a> Collections<'a> {
                         }
                     } else {
                         let definition = state.definition.as_ref().context("unknown collection")?;
-                        ensure!(
-                            definition.schemas.contains(&exact.schema),
-                            "unsupported schema"
-                        );
+                        definition.check_record(&stored.record.body)?;
                     }
                     let key = exact.item.key;
                     if let Some(previous) = state.revision(key, exact.revision) {
@@ -336,7 +354,7 @@ impl<'a> Collections<'a> {
                     ))
                 })
             }
-            Request::Read(item) => {
+            Request::Read(item) | Request::Schema(item) => {
                 let state = stream.state()?;
                 state.active()?;
                 state.access.read(caller, owner, Target::Item(item))?;
@@ -345,6 +363,14 @@ impl<'a> Collections<'a> {
                     record.record.body.content != Content::Removed,
                     "item unavailable"
                 );
+                if matches!(request, Request::Schema(_)) {
+                    let doc = state
+                        .definition
+                        .as_ref()
+                        .and_then(|d| d.document(&record.record.body.schema))
+                        .context("no portable schema")?;
+                    return Ok(Reply::Schema(Box::new(doc.clone())));
+                }
                 Ok(Reply::Item(Box::new(record.clone())))
             }
             Request::List(query) => {

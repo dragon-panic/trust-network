@@ -386,7 +386,7 @@ impl Directory {
     /// The current assignment must match the source's exact signed cutoff.
     pub fn switch(&self, admin: &Wallet, evidence: Handoff) -> Result<Signed<Recognition>> {
         self.authorize(admin)?;
-        let list = evidence.checkpoint.body.definition.collection;
+        let list = evidence.checkpoint.body.collection;
         let source = &evidence.checkpoint.body.source;
         let locator = evidence.destination(self.authority, source)?.clone();
         ensure!(
@@ -558,6 +558,42 @@ impl Directory {
             credential,
             credential_revision,
             assignment,
+        })
+    }
+}
+
+impl Directory {
+    pub fn assignments(
+        &self,
+        admin: &Wallet,
+        caller: Credential,
+        request: &protocol::resolution::ListAssignments,
+    ) -> Result<Signed<protocol::resolution::Assignments>> {
+        use protocol::resolution::{ASSIGNMENT_PAGE, Assignments, Placement};
+        self.authorize(admin)?;
+        ensure!(caller.id == request.subject, "owner required");
+        let state = self.stream(caller.id).state()?;
+        ensure!(state.key(self.authority)?.0 == caller, "owner required");
+        let mut ids = state
+            .records
+            .iter()
+            .filter(|(_, sources)| !sources.is_empty())
+            .filter_map(|(id, _)| *id)
+            .filter(|id| request.after.is_none_or(|a| *id > a));
+        let entries: Vec<_> = ids
+            .by_ref()
+            .take(ASSIGNMENT_PAGE)
+            .map(|id| match state.assignment(self.authority, id) {
+                Ok(a) => Placement::Assigned(a),
+                Err(_) => Placement::Unresolved(id),
+            })
+            .collect();
+        let next = ids.next().and_then(|_| entries.last().map(Placement::id));
+        admin.sign(Assignments {
+            request: request.reference()?,
+            owner: caller,
+            entries,
+            next,
         })
     }
 }

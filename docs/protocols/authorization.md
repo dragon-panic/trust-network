@@ -66,7 +66,7 @@ Use the signing and reference rules above. The following fields appear in order.
 | Collection | `subject, collection`, both GUIDs |
 | Item | `collection, key`, the collection structure followed by a 32-byte key |
 | `ids/record/1` | `item, schema, revision, content` |
-| Content | `{"Value":bytes}` or [`{"Linked":{"target":link,"value":bytes}}`](service-profiles.md#link-an-extension) up to 32,768 value bytes, `{"Digest":address}` for the SHA-256 of the original value bytes, or the string `"Removed"` |
+| Content | `{"Value":bytes}`, [`{"Linked":{"target":link,"value":bytes}}`](service-profiles.md#link-an-extension) or a [Document](service-profiles.md#resource-references-and-named-links) with up to 32,768 value bytes, `{"Digest":address}` for the SHA-256 of the original value bytes, or the string `"Removed"` |
 | `ids/exact/1` | `item, schema, revision, digest` where the digest covers the entire signed record |
 | Submission | `provider, assignment_revision, expected_revision, record` where the last field holds the signed envelope |
 
@@ -75,6 +75,8 @@ Use a positive unsigned 64-bit revision. The first submission expects zero. Each
 A `media/watchlist-entry/1` value is compact JSON with `edition_schema, edition, note`. The edition is the digest of a signed `kerux/vod-mpegts/1` or `kerux/vod-mpegts/2` envelope. The note is null or up to 4,096 UTF-8 bytes. A `cas/retention/1` filing contains the complete signed inventory. Verify the outer filing with the holder's credential and the inner receipt with the archive's credential. [Run the signed examples](../../tests/README.md#reproduce-the-signed-resource-examples).
 
 ### Directory evidence
+
+[Owner enumeration](../services/directory.md#rediscover-your-collections) uses an authenticated private query with its own request and page format.
 
 For a [lookup](../../crates/trust-protocol/src/resolution.rs), encode `nonce, subject, collection` with a fresh nonce GUID. Set collection to null for a key alone. A network signs `irs/resolution/1` with `request, credential, credential_revision, assignment`. The request digest covers the compact lookup. The issuer identifies the pinned network and the credential identifies the requested subject.
 
@@ -111,8 +113,8 @@ Under `ids/1`, a private collection starts with owner access alone. The IDS acce
 
 | Permission | Scope | When the IDS checks it |
 | --- | --- | --- |
-| Query `Read` | Item | Before lookup on every single read and before returning an item snapshot body |
-| Query `List` | Collection | Before each current page or collection snapshot page, including filtered queries |
+| Query `Read` | Item | Before a single read, its pinned schema lookup or an item snapshot body |
+| Query `List` | Collection | Before describing the collection or reading a current or snapshot page, including filtered queries |
 | Command `Submit` or `SubmitAny` | Item or collection respectively | Under the write lock, even on a retry. The owner must sign the exact edit or removal. |
 | Subscribe `ItemChanged` or `CollectionChanged` | Item or collection respectively | At the start of a snapshot, on every continuation and on every poll |
 
@@ -126,10 +128,10 @@ The [transfer contract](../../crates/trust-protocol/src/resources/transfer.rs) c
 
 | Signed schema | Issuer | Body in field order |
 | --- | --- | --- |
-| `ids/checkpoint/1` | Current IDS | `network, definition, source, destination, revision, history` |
+| `ids/checkpoint/1` | Current IDS | `network, collection, definition, source, destination, revision, history` |
 | `ids/import/1` | Replacement IDS | `checkpoint, verified_revision, status` |
 
-The source is the exact current assignment. A null destination marks a backup. An explicit locator freezes the source for transfer to that destination. Count accepted record revisions across the collection, including removals and excluding access decisions. Hash the ordered compact JSON array of `Stored` values with SHA-256. The package contains the signed checkpoint and that array as `checkpoint, records`.
+The source is the exact current assignment. A null destination marks a backup. An explicit locator freezes the source for transfer to that destination. Count accepted record revisions across the collection, including removals and excluding access decisions. Hash the ordered compact JSON array of `Stored` values with SHA-256. The checkpoint’s `definition` field is the SHA-256 digest of the complete compact collection definition. The private package contains `definition, checkpoint, records`. Verify its definition against the digest before importing. A directory switch discloses the digest and collection address to the IRS while the metadata and schema documents travel privately.
 
 Verify the length and hash, the accepted schemas and the contiguous sequence per item. Verify every owner signature, request-bound network answer and provider acceptance. A different accepting host requires evidence of an earlier assignment revision for the same collection. A removed key cannot return. After `Package::verify`, use `require_live` to check a saved pin against the head at this cutoff. Earlier signatures remain independently verifiable. A dishonest host can withhold later history. The checkpoint attests to the host's account of the cutoff.
 

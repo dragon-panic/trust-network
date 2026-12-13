@@ -132,3 +132,11 @@ The SDK exposes the [catalog](../../crates/trust-protocol/src/profiles.rs) as `p
 | Storage and delivery | `content-archive/1`, `audit/1`, `custody/1`, `tracking/1`, `keydesk/1`, `metering/1` |
 | Accounts and evidence | `clearing/1`, `payment/1`, `arbitration/1`, `insurance/1`, `reputation/1` |
 | Film society | `kerux/catalog/1`, `kerux/membership/1` |
+
+## Resource references and named links
+
+Use `ids:OWNER/COLLECTION/KEY?schema=NAME` relative to a network or `ids://NETWORK/OWNER/COLLECTION/KEY?schema=NAME` to specify the network. Use lowercase hyphenated GUIDs, a 64-digit lowercase hexadecimal key and the literal versioned schema. Append `&rev=REVISION&digest=DIGEST` to require an exact positive decimal revision and SHA-256 digest of the signed envelope. Use canonical decimal spelling and the same hexadecimal format as the key. Reject extra parameters. The [parser](../../crates/trust-protocol/src/resources/address.rs) requires a canonical round trip. A network qualifier selects a trust context the caller must already accept.
+
+`Content::Document` signs `definition, links, value` in order. Use a digest or null for the [schema definition](../services/identity.md#portable-value-schemas). Omit an empty links array. Each of up to eight entries contains `name, target`. Names are distinct and use 1–64 ASCII letters, digits, dots, underscores or hyphens. A target uses the same address or revision form as a fixed extension, relative to the record's network. When the schema has a portable definition, every link must match an entry in its `relations` map from name to expected target schema. A link names an expectation. Verify it against the target on use. A source can remain readable when a target is private or removed.
+
+A new revision replaces the entire named link list. The IDS indexes each referring item once per target. A filtered subscription reports `Left` when an edit removes the last matching link and `Removed` for deletion of a matching item. Re-entry is a `Replaced` notice. Revisions outside the filter may produce gaps between those notices. Backlink queries match the target item address across revision pins. Check pins separately before applying a particular relationship.

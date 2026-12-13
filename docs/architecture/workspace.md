@@ -20,7 +20,7 @@ The [dependency check](../../tests/architecture/check.py) follows direct and ind
 
 - Foundation crates use only other foundations within this workspace. The SDK uses foundations and excludes `trust-store`.
 - Services and capabilities can use foundations and one another. Payment, identity, directory and circuit must also stay independent of capabilities, archive contracts, archive hosting and tracking. Directory resolves credentials independently of identity storage.
-- Applications can use the SDK, foundations, services and capabilities. Tools can also use applications and other tools. The CLI stays independent of Kerux.
+- Applications can use the SDK, foundations, services and capabilities. Tools can also use applications and other tools. The trust-share CLI stays independent of Kerux. The [tn participant client](../../applications/tn/) uses the public SDK as its only direct workspace dependency.
 - Only tests can depend on test support. The outside client has its own Cargo workspace and depends only on the SDK.
 
 Before independent deployment, [breaking changes are allowed](../decisions/0006-pre-release-compatibility.md). Update producers, consumers, fixtures and documentation together. Use fresh lab and operator homes when storage formats change. The [archive vectors](../../tests/integration/archive_vectors.rs) and [resource vectors](../../tests/integration/identity_resources.rs) check that independent implementations agree on signed bytes and references. The [operator scenarios](../../features/applications/kerux_operators.feature) exercise projection recovery.

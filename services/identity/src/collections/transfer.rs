@@ -34,14 +34,21 @@ impl State {
                 seal.body.destination == destination && &seal.body.source == source,
                 "collection frozen"
             );
-            return Ok((None, Reply::Checkpoint(Box::new(seal.clone()))));
+            return Ok((
+                None,
+                Reply::Checkpoint(
+                    Box::new(seal.clone()),
+                    self.definition.clone().context("unknown collection")?,
+                ),
+            ));
         }
         self.active()?;
         let definition = self.definition.clone().context("unknown collection")?;
         let collection = definition.collection;
         let signed = provider.sign(Checkpoint {
             network: network.id,
-            definition,
+            collection,
+            definition: definition.digest()?,
             source: source.clone(),
             destination,
             revision: self.history.len() as u64,
@@ -53,7 +60,7 @@ impl State {
             .destination
             .is_some()
             .then(|| Event::Frozen(Box::new(signed.clone())));
-        Ok((event, Reply::Checkpoint(Box::new(signed))))
+        Ok((event, Reply::Checkpoint(Box::new(signed), definition)))
     }
 
     pub(super) fn history_page(&self, offset: u64, through: u64) -> Result<Reply> {
@@ -75,7 +82,7 @@ impl Collections<'_> {
         resolve: impl FnOnce(&Lookup) -> Result<Signed<Resolution>>,
     ) -> Result<Handoff> {
         let checkpoint = &package.checkpoint;
-        let collection = checkpoint.body.definition.collection;
+        let collection = checkpoint.body.collection;
         let lookup = Lookup::new(collection.subject, Some(collection.collection))?;
         let answer = resolve(&lookup)?;
         lookup.verify(&answer, self.network)?;
@@ -130,6 +137,7 @@ impl Collections<'_> {
             }
             let event = Event::Imported {
                 evidence: Box::new(evidence.clone()),
+                definition: package.definition,
                 records: package.records,
             };
             Ok((Some(event), evidence))

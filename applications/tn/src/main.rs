@@ -1,0 +1,461 @@
+mod actions;
+mod browser;
+mod catalog;
+mod display;
+mod edit;
+mod links;
+mod local;
+mod records;
+use catalog::Session;
+use display::print_result;
+use records::{Get, Search, Watch};
+use trust_network::{
+    Address,
+    resources::{MAX_PAGE, Query},
+};
+
+use anyhow::{Result, ensure};
+use clap::{Parser, Subcommand, ValueEnum};
+use local::{Home, load, names, save};
+use serde_json::{Value, json};
+use std::{fs, path::PathBuf};
+use trust_network::{Authority, Wallet, resolution::Registration};
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Output {
+    Text,
+    Json,
+}
+
+/// Browse signed records and manage participant identities.
+#[derive(Parser)]
+struct Cli {
+    /// Private client directory (defaults to TN_HOME or ~/.tn).
+    #[arg(long, global = true)]
+    home: Option<PathBuf>,
+    /// Override the selected IDENTITY@NETWORK for this call.
+    #[arg(long, global = true)]
+    context: Option<String>,
+    #[arg(short, long, global = true, value_enum, default_value = "text")]
+    output: Output,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Navigate signed records using the selected context.
+    Browse,
+    /// Match local service profiles to a schema or a verified item.
+    Actions {
+        #[arg(required_unless_present = "schema", conflicts_with = "schema")]
+        address: Option<String>,
+        #[arg(long)]
+        schema: Option<String>,
+    },
+    /// Preview or explicitly execute SampleInventory against an archive.
+    Audit(actions::Audit),
+    /// Manage local signing identities.
+    #[command(subcommand)]
+    Identity(Identity),
+    /// Inspect public keys or rotate on one network.
+    #[command(subcommand)]
+    Key(Key),
+    /// Pin trusted networks and apply for enrollment.
+    #[command(subcommand)]
+    Network(Network),
+    /// Select an identity and network pair.
+    #[command(subcommand)]
+    Context(Context),
+    /// Resolve the selected identity and show the matching local key.
+    Whoami,
+    /// Rediscover the selected identity's collection assignments.
+    Collections,
+    /// Sign a portable schema statement.
+    SignSchema { file: PathBuf },
+    /// Define a collection already assigned by the network.
+    Define(edit::Define),
+    /// Create or replace a signed value.
+    Put(edit::Put),
+    /// Retire an item at its current revision.
+    Remove {
+        address: String,
+        #[arg(long)]
+        schema: String,
+        #[arg(long)]
+        expected: u64,
+    },
+    /// Print a stable address or pin the exact current signed record.
+    Address {
+        address: String,
+        #[arg(long)]
+        pin: bool,
+    },
+    /// Save a local @alias for a resource reference.
+    Bookmark { alias: String, address: String },
+    /// List outgoing relations without opening the targets.
+    Links { address: String },
+    /// Follow one named relationship.
+    Follow {
+        address: String,
+        #[arg(long)]
+        rel: String,
+    },
+    /// Search only the selected source collections for links to this item.
+    Backlinks {
+        address: String,
+        #[arg(long = "in", required = true)]
+        sources: Vec<String>,
+        #[arg(long)]
+        schema: Option<String>,
+    },
+    /// List a page of records in key order.
+    Ls {
+        collection: String,
+        #[arg(long)]
+        schema: Option<String>,
+        #[arg(long)]
+        after: Option<Address>,
+        #[arg(long,default_value_t=MAX_PAGE)]
+        limit: usize,
+        #[arg(long)]
+        all: bool,
+    },
+    /// Fetch a verified current record.
+    Get(Get),
+    /// Search all pages of the selected sources.
+    Query(Search),
+    /// Store a named set of collection addresses.
+    Group {
+        name: String,
+        #[arg(required = true)]
+        sources: Vec<String>,
+    },
+    /// Set a local default collection for a schema.
+    Default {
+        collection: String,
+        #[arg(long)]
+        schema: String,
+    },
+    /// Start a snapshot or resume change notifications.
+    Watch(Watch),
+    /// Inspect a verified resource or its collection.
+    #[command(subcommand)]
+    Describe(Describe),
+}
+#[derive(Subcommand)]
+enum Describe {
+    /// Show a verified document from the catalog, or choose a collection with --in.
+    Schema {
+        name: String,
+        #[arg(long = "in")]
+        source: Option<String>,
+    },
+    /// Include the signed record, directory resolution and provider receipt.
+    Item { address: String },
+    /// Resolve a name or GUID and read the definition from its current provider.
+    Collection { name: String },
+}
+#[derive(Subcommand)]
+enum Identity {
+    /// Generate a new identity and its initial private wallet.
+    Create { name: String },
+    /// Copy a private wallet into the client directory.
+    Import {
+        name: String,
+        file: PathBuf,
+        #[arg(long, default_value = "initial")]
+        key: String,
+    },
+    /// List local identities.
+    List,
+    /// Export a public credential as JSON.
+    Show {
+        name: String,
+        #[arg(long, default_value = "initial")]
+        key: String,
+    },
+}
+#[derive(Subcommand)]
+enum Key {
+    /// List the public credentials of a local identity.
+    List { identity: Option<String> },
+    /// Create or select a local key. Retry using the same key name.
+    Rotate {
+        identity: Option<String>,
+        #[arg(long)]
+        to: String,
+    },
+}
+#[derive(Subcommand)]
+enum Network {
+    /// Install a trusted operator attachment.
+    Attach { name: String, file: PathBuf },
+    /// List installed network names.
+    List,
+    /// Print a signed application for operator enrollment.
+    Register {
+        identity: String,
+        #[arg(long)]
+        network: String,
+        #[arg(long)]
+        recovery: PathBuf,
+        #[arg(long, default_value = "initial")]
+        key: String,
+    },
+}
+#[derive(Subcommand)]
+enum Context {
+    /// Remember IDENTITY@NETWORK for subsequent commands.
+    Use { name: String },
+    /// List local identity and network pairs, including pending registrations.
+    List,
+}
+
+// Signed envelopes must keep their protocol field order when redirected to a file.
+enum Response {
+    View(Value),
+    Signed(String),
+}
+
+impl Response {
+    fn signed(envelope: &impl serde::Serialize) -> Result<Self> {
+        Ok(Self::Signed(serde_json::to_string(envelope)?))
+    }
+
+    fn print(&self, output: Output) -> bool {
+        match self {
+            Self::Signed(bytes) => {
+                println!("{bytes}");
+                false
+            }
+            Self::View(value) => {
+                print_result(output, value);
+                value.get("incomplete") == Some(&Value::Bool(true))
+            }
+        }
+    }
+}
+
+fn execute(home: &Home, ctx: Option<&str>, command: Command) -> Result<Response> {
+    let view = match command {
+        Command::Browse => anyhow::bail!("already browsing"),
+        Command::Actions { address, schema } => {
+            let schema = match schema {
+                Some(s) => s,
+                None => {
+                    Session::open(home, ctx)?
+                        .read(&address.expect("required by clap"), None)?
+                        .record
+                        .body
+                        .schema
+                }
+            };
+            Ok(actions::menu(&schema))
+        }
+        Command::Audit(args) => return actions::audit(home, ctx, args),
+        Command::Identity(action) => match action {
+            Identity::Create { name } => {
+                let wallet = Wallet::new()?;
+                home.install(&name, "initial", &wallet)?;
+                Ok(json!(wallet.credential()))
+            }
+            Identity::Import { name, file, key } => {
+                let wallet = Wallet::from_json(&fs::read(file)?)?;
+                home.install(&name, &key, &wallet)?;
+                Ok(json!(wallet.credential()))
+            }
+            Identity::List => Ok(json!(names(&home.path("identities"))?)),
+            Identity::Show { name, key } => Ok(json!(home.wallet(&name, &key)?.credential())),
+        },
+        Command::Network(action) => match action {
+            Network::Attach { name, file } => {
+                let authority = Authority::from_attachment(&fs::read(file)?)?;
+                ensure!(
+                    authority.endpoint.is_absolute(),
+                    "expected an absolute network endpoint"
+                );
+                save(&home.network(&name)?, &authority, false)?;
+                Ok(json!(authority))
+            }
+            Network::List => Ok(json!(names(&home.path("networks"))?)),
+            Network::Register {
+                identity,
+                network,
+                recovery,
+                key,
+            } => {
+                let application = Registration {
+                    network: home.authority(&network)?.issuer.id,
+                    recovery: load(&recovery)?,
+                };
+                return Response::signed(&home.wallet(&identity, &key)?.sign(application)?);
+            }
+        },
+        Command::Context(action) => match action {
+            Context::Use { name } => {
+                home.context(Some(&name))?;
+                save(&home.path("context"), &name, true)?;
+                Ok(json!(name))
+            }
+            Context::List => {
+                let mut pairs = Vec::new();
+                let nets = names(&home.path("networks"))?;
+                for name in names(&home.path("identities"))? {
+                    for net in &nets {
+                        pairs.push(format!("{name}@{net}"));
+                    }
+                }
+                Ok(json!(pairs))
+            }
+        },
+        Command::Key(Key::List { identity }) => {
+            let name = match identity {
+                Some(n) => n,
+                None => home.context(ctx)?.0,
+            };
+            let mut keys = Vec::new();
+            for key in names(&home.keys(&name)?)? {
+                keys.push(json!({"key":key,"credential":home.wallet(&name,&key)?.credential()}));
+            }
+            Ok(json!(keys))
+        }
+        Command::Key(Key::Rotate { identity, to }) => {
+            let (name, net) = home.context(ctx)?;
+            ensure!(
+                identity.as_ref().is_none_or(|n| n == &name),
+                "identity differs from context"
+            );
+            Ok(json!(home.rotate(&name, &home.authority(&net)?, &to)?))
+        }
+        Command::Ls {
+            collection,
+            schema,
+            after,
+            limit,
+            all,
+        } => {
+            let s = Session::open(home, ctx)?;
+            s.list(
+                Query {
+                    collection: s.collection(&collection)?,
+                    linked_to: None,
+                    schema,
+                    after,
+                    limit,
+                },
+                all,
+            )
+        }
+        Command::Address { address, pin } => Session::open(home, ctx)?.address(&address, pin),
+        Command::Bookmark { alias, address } => {
+            Session::open(home, ctx)?.bookmark(&alias, &address)
+        }
+        Command::Links { address } => {
+            let s = Session::open(home, ctx)?;
+            Ok(json!(s.links(&s.read(&address, None)?)))
+        }
+        Command::Follow { address, rel } => {
+            let s = Session::open(home, ctx)?;
+            s.get(
+                Get {
+                    address: s.follow(&address, &rel)?,
+                    schema: None,
+                    export: None,
+                },
+                false,
+            )
+        }
+        Command::Backlinks {
+            address,
+            sources,
+            schema,
+        } => {
+            let s = Session::open(home, ctx)?;
+            s.search_sources(
+                sources
+                    .iter()
+                    .map(|name| s.collection(name))
+                    .collect::<Result<Vec<_>>>()?,
+                schema,
+                Some(s.target_item(&address)?),
+            )
+        }
+        Command::Get(args) => Session::open(home, ctx)?.get(args, false),
+        Command::Describe(Describe::Item { address }) => Session::open(home, ctx)?.get(
+            Get {
+                address,
+                schema: None,
+                export: None,
+            },
+            true,
+        ),
+        Command::Query(args) => Session::open(home, ctx)?.search(args, None),
+        Command::Default { collection, schema } => {
+            Session::open(home, ctx)?.set_default(&collection, &schema)
+        }
+        Command::Group { name, sources } => Session::open(home, ctx)?.set_group(&name, &sources),
+        Command::Watch(args) => Session::open(home, ctx)?.watch(&args),
+        Command::SignSchema { file } => return Session::open(home, ctx)?.sign_schema(&file),
+        Command::Define(args) => Session::open(home, ctx)?.define(args),
+        Command::Put(args) => Session::open(home, ctx)?.edit(
+            &args.address,
+            args.schema,
+            args.expected,
+            Some(args.file),
+            args.links,
+        ),
+        Command::Remove {
+            address,
+            schema,
+            expected,
+        } => Session::open(home, ctx)?.edit(&address, schema, expected, None, vec![]),
+        Command::Describe(Describe::Schema { name, source }) => {
+            Session::open(home, ctx)?.schema(&name, source)
+        }
+        Command::Collections => Session::open(home, ctx)?.discover(),
+        Command::Describe(Describe::Collection { name }) => {
+            Session::open(home, ctx)?.describe(&name)
+        }
+        Command::Whoami => {
+            let (name, net) = home.context(ctx)?;
+            let authority = home.authority(&net)?;
+            let current = authority.resolve(home.wallet(&name, "initial")?.id())?;
+            let (key, _) = home.recognized(&name, current.credential)?;
+            Ok(
+                json!({"context":format!("{name}@{net}"),"network":authority.issuer.id.to_string(),
+                "identity":current.credential.id.to_string(),"key":key,"revision":current.credential_revision}),
+            )
+        }
+    };
+    view.map(Response::View)
+}
+
+fn main() -> Result<std::process::ExitCode> {
+    let cli = Cli::parse();
+    let home = Home::open(cli.home)?;
+    let ctx = cli.context.as_deref();
+    if matches!(cli.command, Command::Browse) {
+        return browser::run(&home, ctx, cli.output);
+    }
+    if let Command::Watch(mut args) = cli.command {
+        let session = Session::open(&home, ctx)?;
+        loop {
+            let batch = session.watch(&args)?;
+            if args.once || !batch["notices"].as_array().is_some_and(Vec::is_empty) {
+                print_result(cli.output, &batch);
+            }
+            if args.once {
+                return Ok(std::process::ExitCode::SUCCESS);
+            }
+            args.cursor = Some(batch["cursor"].as_str().expect("watch cursor").parse()?);
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    }
+    let value = execute(&home, ctx, cli.command)?;
+    if value.print(cli.output) {
+        eprintln!("incomplete results");
+        return Ok(std::process::ExitCode::from(2));
+    }
+    Ok(std::process::ExitCode::SUCCESS)
+}

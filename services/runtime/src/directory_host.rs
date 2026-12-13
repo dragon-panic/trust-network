@@ -1,8 +1,9 @@
 use super::*;
 use client::{Answer, Decision, Question, Reply};
 use crypto::{Address, Signed};
-use directory::{ChangeProof, KeyChange, Locator, Recognition, Registration};
+use directory::{Locator, Recognition, Registration};
 use identity::{Descriptor, IdentityData};
+use protocol::resolution::{PrivateAnswer, PrivateQuery};
 use serde::Deserialize;
 
 fn decide(lab: &Network, role: &str, owner: &Wallet, decision: Decision) -> Result<Reply> {
@@ -121,10 +122,17 @@ pub fn serve(lab: &Network, role: &str, owner: &Wallet, stream: Pipe) -> Result<
                 stream,
                 ncs.accept(&dir, owner, &request)
                     .map(|(c, w)| (owner, c, w)),
-                |owner, caller, lookup: Lookup| {
+                |owner, caller, lookup: PrivateQuery| {
                     cost::count("directory_calls", "private", 1);
                     let reader = caller.for_service(owner.credential(), Pattern::Query)?;
-                    dir.answer_for(owner, reader, &lookup)
+                    match lookup {
+                        PrivateQuery::One(q) => {
+                            dir.answer_for(owner, reader, &q).map(PrivateAnswer::One)
+                        }
+                        PrivateQuery::List(q) => {
+                            dir.assignments(owner, reader, &q).map(PrivateAnswer::List)
+                        }
+                    }
                 },
             );
         }
@@ -180,30 +188,7 @@ pub fn enroll(path: &Path, setup: Enrollment) -> Result<Vec<Signed<Recognition>>
 }
 
 pub fn rotate(lab: &Network, old: &Wallet, next: &Wallet) -> Result<Credential> {
-    let authority = lab.authority()?;
-    let current = authority.resolve(old.id())?;
-    ensure!(
-        old.id() == next.id() && current.credential == old.credential(),
-        "invalid previous credential"
-    );
-    let change = KeyChange {
-        network: authority.issuer.id,
-        previous: current.credential,
-        next: next.credential(),
-        expected_revision: current.credential_revision,
-    };
-    let proof = ChangeProof {
-        approval: old.sign(change.clone())?,
-        possession: next.sign(change)?,
-    };
-    let Reply::Changed(credential) = authority.ask(Decision::Change(Box::new(proof)))? else {
-        anyhow::bail!("expected credential change")
-    };
-    ensure!(
-        credential == next.credential(),
-        "wrong replacement credential"
-    );
-    Ok(credential)
+    lab.authority()?.rotate(old, next)
 }
 
 pub fn advertise(lab: &Network, operator: &Wallet, endpoint: &Path) -> Result<Record> {

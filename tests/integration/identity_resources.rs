@@ -9,6 +9,13 @@ use trust_network::{
 
 #[derive(Serialize, Deserialize)]
 struct Vectors {
+    document: Signed<trust_network::resources::schema::Schema>,
+    event: Signed<Record>,
+    linked: Signed<Record>,
+    assignments: (
+        trust_network::resolution::ListAssignments,
+        Signed<trust_network::resolution::Assignments>,
+    ),
     owner: Credential,
     host: Credential,
     printer: Credential,
@@ -53,6 +60,16 @@ fn python_and_sdk_agree_on_envelopes_signatures_and_scopes() -> Result<()> {
         serde_json::to_vec(&v)?,
         EXAMPLES.strip_suffix(b"\n").unwrap()
     );
+    v.document.verify(v.printer)?;
+    v.event.verify(v.owner)?;
+    Record::verify(&v.linked, v.owner, v.linked.body.item, "journal/note/1")?;
+    let targets = v.linked.body.content.links().collect::<Vec<_>>();
+    assert_eq!(targets[0].1.item(), v.entry.body.item);
+    assert_eq!(targets[1].1.item(), v.event.body.item);
+    trust_network::resources::schema::Schema::check(&v.document, &v.event.body)?;
+    v.assignments
+        .0
+        .verify(&v.assignments.1, v.network, v.owner)?;
     v.profile.verify(v.printer)?;
     v.profile.body.validate()?;
     let key = Address::of(b"first proof");
@@ -257,6 +274,7 @@ fn snapshot_pages_and_notices_follow_only_the_selected_history() -> Result<()> {
     let cursor = lab.session(&owner, &host, |c| {
         let mut client = runtime::resource_client(&lab, &host, c)?;
         client.define(Definition {
+            metadata: Default::default(),
             collection: list,
             schemas: vec![schema.into()],
         })?;
@@ -346,6 +364,7 @@ fn authorized_feed_continues_after_recovery_without_resigning_old_values() -> Re
     lab.session(&old, &provider, |c| {
         let mut client = runtime::resource_client(&lab, &provider, c)?;
         client.define(Definition {
+            metadata: Default::default(),
             collection,
             schemas: vec![schema.into()],
         })?;

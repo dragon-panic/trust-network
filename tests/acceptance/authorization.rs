@@ -131,6 +131,7 @@ fn file_withdrawal(w: &mut World) -> Result<()> {
     lab.session(&owner, &ids, |channel| {
         let mut client = runtime::resource_client(lab, &ids, channel)?;
         client.define(Definition {
+            metadata: Default::default(),
             collection: evidence,
             schemas: vec![schema.into()],
         })?;

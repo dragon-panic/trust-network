@@ -51,6 +51,7 @@ pub fn prepare(lab: &Network, ticket: &Ticket, path: &Path, byte_limit: u64) -> 
     lab.session(&owner, &ids, |c| {
         let mut client = runtime::resource_client(lab, &ids, c)?;
         client.define(Definition {
+            metadata: Default::default(),
             collection,
             schemas: vec![Inventory::SCHEMA.into()],
         })?;

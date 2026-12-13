@@ -144,3 +144,94 @@ impl ChangeProof {
         Ok(proposed.next)
     }
 }
+
+/// Directory queries available only inside the authenticated network circuit.
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PrivateQuery {
+    One(Lookup),
+    List(ListAssignments),
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum PrivateAnswer {
+    One(Signed<Resolution>),
+    List(Signed<Assignments>),
+}
+
+pub const ASSIGNMENT_PAGE: usize = 16;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ListAssignments {
+    pub nonce: Id,
+    pub subject: Id,
+    pub after: Option<Id>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum Placement {
+    Assigned(Assignment),
+    Unresolved(Id),
+}
+impl Placement {
+    pub fn id(&self) -> Id {
+        match self {
+            Self::Assigned(a) => a.collection,
+            Self::Unresolved(id) => *id,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Assignments {
+    pub request: Address,
+    pub owner: Credential,
+    pub entries: Vec<Placement>,
+    pub next: Option<Id>,
+}
+impl Statement for Assignments {
+    const SCHEMA: &'static str = "irs/assignments/1";
+}
+impl ListAssignments {
+    pub fn reference(&self) -> Result<Address> {
+        Ok(Address::of(&serde_json::to_vec(self)?))
+    }
+    pub fn verify(
+        &self,
+        page: &Signed<Assignments>,
+        network: Credential,
+        caller: Credential,
+    ) -> Result<()> {
+        page.verify(network)?;
+        let body = &page.body;
+        ensure!(
+            body.request == self.reference()?
+                && body.owner == caller
+                && caller.id == self.subject
+                && body.entries.len() <= ASSIGNMENT_PAGE,
+            "wrong assignment page"
+        );
+        let mut previous = self.after;
+        for entry in &body.entries {
+            ensure!(
+                previous.is_none_or(|before| before < entry.id()),
+                "unordered assignment"
+            );
+            if let Placement::Assigned(a) = entry {
+                ensure!(
+                    a.revision > 0 && (1..=1024).contains(&a.locator.access_point.len()),
+                    "invalid assignment"
+                );
+            }
+            previous = Some(entry.id());
+        }
+        ensure!(
+            body.next.is_none() || (body.entries.len() == ASSIGNMENT_PAGE && body.next == previous),
+            "invalid assignment continuation"
+        );
+        Ok(())
+    }
+}

@@ -4,7 +4,7 @@ Public role pins, challenge-bound directory answers and operator routing.
 
 Decode either lab or operator role pins with `Attachment::from_json` using a trusted attachment. For an operator installation, `Authority::from_attachment` also checks the directory issuer against the network role. `Authority::resolve` verifies a fresh [directory answer](../../docs/services/directory.md) without contacting storage. `Authority::locate` verifies the service route at the assigned host. `Authority::channel` checks the service pin and opens a circuit to that endpoint.
 
-For [private collections](../../docs/services/identity.md#choose-a-destination-and-combine-results), use `routing::Catalog` for local choices and `Authority::open_collection` to connect to the selected provider. `Authority::snapshots` preserves errors and cursors for each source.
+Use `Authority::assignments` to [rediscover your collection IDs](../../docs/services/directory.md#rediscover-your-collections) from a wallet and attachment. For [private collections](../../docs/services/identity.md#choose-a-destination-and-combine-results), use `routing::Catalog` for local choices and `Authority::open_collection` to connect to the selected provider. `Authority::snapshots` preserves errors and cursors for each source.
 
 Run `cargo check -p trust-client --all-targets` from the workspace root.
 

@@ -1250,6 +1250,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tn"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "serde",
+ "serde_json",
+ "trust-network",
+]
+
+[[package]]
 name = "trust-arbitration"
 version = "0.1.0"
 dependencies = [
@@ -1277,6 +1288,7 @@ dependencies = [
 name = "trust-archive-contracts"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "serde",
  "serde_json",
  "trust-crypto",
@@ -1286,10 +1298,7 @@ dependencies = [
 name = "trust-audit"
 version = "0.1.0"
 dependencies = [
- "anyhow",
- "serde",
  "trust-archive-contracts",
- "trust-crypto",
 ]
 
 [[package]]

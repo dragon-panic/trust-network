@@ -1,9 +1,12 @@
 //! Portable owner-signed records. The destination belongs to a submission only.
+pub mod address;
+pub mod schema;
 pub mod transfer;
 use crate::authorization::{Grant, Permission, Revoke, Scope};
 use crate::resolution::{Lookup, Resolution};
 use anyhow::{Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement};
+use schema::Schema;
 use serde::{Deserialize, Serialize};
 
 pub const MAX_VALUE_BYTES: usize = 32 * 1024;
@@ -79,6 +82,12 @@ pub enum Link {
 }
 
 impl Link {
+    pub fn schema(&self) -> &str {
+        match self {
+            Self::Address { schema, .. } => schema,
+            Self::Revision(pin) => &pin.schema,
+        }
+    }
     pub fn item(&self) -> Item {
         match self {
             Self::Address { item, .. } => *item,
@@ -96,14 +105,49 @@ impl Link {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct Relation {
+    pub name: String,
+    pub target: Link,
+}
+
+pub fn relation_name(name: &str) -> bool {
+    (1..=64).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum Content {
     Value(Vec<u8>),
-    Linked { target: Link, value: Vec<u8> },
+    Linked {
+        target: Link,
+        value: Vec<u8>,
+    },
+    Document {
+        definition: Option<Address>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        links: Vec<Relation>,
+        value: Vec<u8>,
+    },
     Digest(Address),
     Removed,
 }
 
 impl Content {
+    pub fn links(&self) -> impl Iterator<Item = (&str, &Link)> {
+        let related: &[Relation] = match self {
+            Self::Document { links, .. } => links,
+            _ => &[],
+        };
+        self.link()
+            .into_iter()
+            .map(|link| ("target", link))
+            .chain(related.iter().map(|r| (r.name.as_str(), &r.target)))
+    }
+
+    /// Single fixed extension target. Named document links are independent.
     pub fn link(&self) -> Option<&Link> {
         match self {
             Self::Linked { target, .. } => Some(target),
@@ -113,7 +157,10 @@ impl Content {
 
     /// Open an inline value when the selected schema specifies JSON.
     pub fn json(&self) -> Result<serde_json::Value> {
-        let (Self::Value(bytes) | Self::Linked { value: bytes, .. }) = self else {
+        let (Self::Value(bytes)
+        | Self::Document { value: bytes, .. }
+        | Self::Linked { value: bytes, .. }) = self
+        else {
             anyhow::bail!("expected inline JSON")
         };
         Ok(serde_json::from_slice(bytes)?)
@@ -151,7 +198,15 @@ impl Record {
             "wrong or invalid record schema"
         );
         ensure!(body.revision > 0, "expected a positive revision");
-        if let Some(link) = body.content.link() {
+        if let Content::Document { links, .. } = &body.content {
+            ensure!(
+                links.len() <= 8
+                    && links.iter().enumerate().all(|(i, r)| relation_name(&r.name)
+                        && !links[..i].iter().any(|prior| prior.name == r.name)),
+                "invalid or duplicate relation"
+            );
+        }
+        for (_, link) in body.content.links() {
             ensure!(
                 match link {
                     Link::Address { schema, .. } => versioned(schema),
@@ -160,7 +215,10 @@ impl Record {
                 "invalid link target"
             );
         }
-        if let Content::Value(bytes) | Content::Linked { value: bytes, .. } = &body.content {
+        if let Content::Value(bytes)
+        | Content::Document { value: bytes, .. }
+        | Content::Linked { value: bytes, .. } = &body.content
+        {
             ensure!(bytes.len() <= MAX_VALUE_BYTES, "record value too large");
         }
         record.verify(owner)?;
@@ -218,10 +276,35 @@ impl Collection {
 pub struct Definition {
     pub collection: Collection,
     pub schemas: Vec<String>,
+    #[serde(default)]
+    pub metadata: Metadata,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Metadata {
+    pub name: String,
+    pub description: String,
+    #[serde(default)]
+    pub documents: Vec<Signed<Schema>>,
 }
 
 impl Definition {
+    pub fn digest(&self) -> Result<Address> {
+        Ok(Address::of(&serde_json::to_vec(self)?))
+    }
     pub fn validate(&self) -> Result<()> {
+        ensure!(
+            self.metadata.name.len() <= 128
+                && self.metadata.description.len() <= 1024
+                && !self
+                    .metadata
+                    .name
+                    .chars()
+                    .chain(self.metadata.description.chars())
+                    .any(char::is_control),
+            "invalid collection metadata"
+        );
         ensure!(
             (1..=32).contains(&self.schemas.len())
                 && self
@@ -231,7 +314,7 @@ impl Definition {
                     .all(|(i, s)| versioned(s) && !self.schemas[..i].contains(s)),
             "invalid collection schemas"
         );
-        Ok(())
+        self.check_documents()
     }
 }
 
@@ -348,7 +431,7 @@ impl Target {
         {
             return self.contains(record.item)
                 && linked_to
-                    .is_none_or(|item| record.content.link().is_some_and(|l| l.item() == item))
+                    .is_none_or(|item| record.content.links().any(|(_, l)| l.item() == item))
                 && Address::of(record.schema.as_bytes()) == schema_key;
         }
         self.contains(record.item)
@@ -423,6 +506,7 @@ pub struct Snapshot {
 pub enum Change {
     Created,
     Replaced,
+    Left,
     Removed,
 }
 
@@ -450,8 +534,10 @@ pub enum Request {
     Checkpoint(Collection, Option<crate::resolution::Locator>),
     History(Collection, u64, u64),
     Define(Definition),
+    Describe(Collection),
     Submit(Box<Submission>),
     Read(Item),
+    Schema(Item),
     List(Query),
     Grant(Target, Box<Signed<Grant>>),
     Withdraw(Collection, Signed<Revoke>),
@@ -463,10 +549,10 @@ pub enum Request {
 impl Request {
     pub fn collection(&self) -> Collection {
         match self {
-            Self::Checkpoint(c, _) | Self::History(c, ..) => *c,
+            Self::Checkpoint(c, _) | Self::History(c, ..) | Self::Describe(c) => *c,
             Self::Define(d) => d.collection,
             Self::Submit(s) => s.record.body.item.collection,
-            Self::Read(item) => item.collection,
+            Self::Read(item) | Self::Schema(item) => item.collection,
             Self::List(query) => query.collection,
             Self::Grant(target, _)
             | Self::Snapshot(target)
@@ -484,18 +570,24 @@ impl Request {
             | Self::Grant(..)
             | Self::Withdraw(..) => crate::Pattern::Command,
             Self::Snapshot(_) | Self::Continue(..) | Self::Poll(..) => crate::Pattern::Subscribe,
-            Self::Read(_) | Self::List(_) | Self::History(..) => crate::Pattern::Query,
+            Self::Read(_)
+            | Self::Schema(_)
+            | Self::List(_)
+            | Self::History(..)
+            | Self::Describe(_) => crate::Pattern::Query,
         }
     }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Reply {
-    Checkpoint(Box<Signed<transfer::Checkpoint>>),
+    Checkpoint(Box<Signed<transfer::Checkpoint>>, Definition),
     History(Vec<Stored>),
     Defined,
+    Description(Option<Definition>),
     Committed(Exact),
     Item(Box<Stored>),
+    Schema(Box<Signed<Schema>>),
     Page(Page),
     Granted(Address),
     Withdrawn(Signed<crate::authorization::RevocationReceipt>),

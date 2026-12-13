@@ -24,6 +24,7 @@ mod resource_actions;
 mod resource_contracts;
 mod resource_operators;
 mod screening;
+mod tn;
 
 struct Sandbox(PathBuf);
 impl Default for Sandbox {
@@ -45,6 +46,7 @@ struct World {
     handoff: Box<collection_exit::Case>,
     calendars: Box<collection_resolution::Case>,
     operators: Option<resource_operators::Operators>,
+    second_network: Option<resource_operators::Operators>,
     temp: Sandbox,
     authorization: authorization::Case,
     contracts: resource_contracts::Case,
@@ -80,7 +82,7 @@ impl World {
     }
 }
 // The binaries belong to different packages. Cargo only sets CARGO_BIN_EXE
-// for targets in the package owning a test. Build both once for this run.
+// for targets in the package owning a test. Build them once for this run.
 fn binary(name: &str) -> String {
     std::env::current_exe()
         .unwrap()
@@ -112,6 +114,8 @@ fn main() {
         "kerux",
         "--bin",
         "trust-share",
+        "--bin",
+        "tn",
     ]);
     if !cfg!(debug_assertions) {
         build.arg("--release");

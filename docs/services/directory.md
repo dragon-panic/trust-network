@@ -66,3 +66,11 @@ cargo test --locked --offline --test spec -- --input features/network/collection
 ```
 
 The [three scenarios](../../features/network/collection_resolution.feature) exercise destination selection, partial results and the outage. See [how to choose sources](identity.md#choose-a-destination-and-combine-results).
+
+## Rediscover your collections
+
+Call `Authority::assignments(&wallet, after)` over an authenticated circuit to the network. The IRS compares the caller with the subject's recognized credential in the same snapshot. Permission to locate one collection cannot authorize enumeration. The public lookup endpoint has no listing operation.
+
+The request contains `nonce, subject, after`. The signed `irs/assignments/1` response contains the SHA-256 of the compact request JSON, the owner credential, up to 16 entries ordered by collection GUID, and an optional next GUID. Pass that last GUID as the exclusive lower bound. An entry is either an assigned locator and revision with its collection ID, or an unresolved ID. Resolve placements again before use. Each page observes an independent snapshot, so refresh from the beginning to include additions before the last boundary.
+
+The [participant client](../applications/tn.md) gets names from the assigned IDS. A provider outage can leave an assignment visible without a name.

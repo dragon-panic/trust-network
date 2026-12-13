@@ -45,6 +45,7 @@ Use `kerux serve-ids NETWORK_HOME` as a subprocess endpoint for `with_channel`. 
 | SDK call | Decision |
 | --- | --- |
 | `define(definition)` | The owner selects one to 32 distinct versioned schemas for this collection. An identical definition can be repeated. |
+| `describe(collection)` | Use list authority to retrieve the definition, including optional name and description. The reserved descriptor collection and undefined assignments return no definition. |
 | `submit(assignment_revision, record)` | The signed revision implies the expected revision immediately before it. The first value expects zero. A successful reply pins the accepted revision by digest. |
 | `withdraw(collection, claim)` | Send the owner's signed withdrawal to this IDS. Return the [verified receipt](../protocols/authorization.md#deliver-a-withdrawal) for the exact grant. Retry the same claim after a lost reply. |
 | `read(item, schema)` | Return a verified current item. An absent or removed key is unavailable. |
@@ -56,7 +57,7 @@ Queries use independent read snapshots. Current pages can change between request
 
 Use [separate grants](../protocols/authorization.md#delegate-access-to-identity-resources) for reading and subscribing. The [player example](../applications/first-application.md#open-one-film-in-another-application) gives one delegate access to a single item. A society following the list calls `snapshot(Target::Collection(list))`. The IDS returns one opaque cursor and, with list access, the first page as of that cursor. A notice-only subscriber gets no page. Use `continue_snapshot(target, cursor, after)` with each page's `next` key to complete the same view. A concurrent edit appears in the next poll.
 
-Call `poll(target, cursor)` for up to six notices in commit order. Each `ids/change/1` notice contains the item address, revision and change kind (`Created`, `Replaced` or `Removed`). Fetch current values separately with read authority. A poll with no changes returns the same cursor. Retrying from an older cursor can repeat notices. Deduplicate by item and revision, and store the returned cursor after processing the batch.
+Call `poll(target, cursor)` for up to six notices in commit order. Each `ids/change/1` notice contains the item address, revision and change kind (`Created`, `Replaced`, `Removed` or [`Left` for a link filter](../protocols/service-profiles.md#resource-references-and-named-links)). Fetch current values separately with read authority. A poll with no changes returns the same cursor. Retrying from an older cursor can repeat notices. Deduplicate by item and revision, and store the returned cursor after processing the batch.
 
 A cursor belongs to the caller, network, host, assignment revision and target. Only changes to that target advance it. Resume across up to 64 matching changes, including removals. After expiry or a change of host, take a fresh authorized snapshot and reconcile local entries. The provider keeps older revisions for conditional retries. It exposes no journal positions or hidden counts in these replies.
 
@@ -115,3 +116,11 @@ cargo test --locked --offline --test identity_resources
 ```
 
 The [resource cases](../../features/services/identity_resources.feature) exercise the schema filter, racing edits, restart, removal, independent advertisements, rotation on an open circuit, provider quota and a full page over a subprocess channel. The [history cases](../../features/network/event_history.feature) also cover partial event files and a missing revision.
+
+## Portable value schemas
+
+An owner can include signed [schema documents](../../crates/trust-protocol/src/resources/schema.rs) in a definition. Each `ids/schema/1` statement has a versioned `name`, an `encoding` and a sorted `relations` map. The signature identifies the issuer. The owner chooses the document and pins its exact signed envelope with SHA-256 in `Content::Document.definition`. A client with a separate issuer policy should check that credential too. An ordinary application-defined schema name can still be used without a document.
+
+The built-in schema parser bootstraps these statements. `Bytes` denotes opaque data. `{"Json":shape}` uses a closed JSON Schema vocabulary. In signed field order each shape has a required `type`, optional `description`, sorted `properties`, `required`, `additionalProperties` and `items`. Omit empty descriptions, maps and lists. Object fields follow their declared types. Required names must be unique and declared. Extra fields are allowed unless explicitly forbidden. Arrays require one item shape. Primitive types are string, number, integer (signed or unsigned 64-bit integer syntax), boolean and null. Unsupported keywords including remote references fail. Depth is bounded to 12 levels below the root, a statement body to 16 KiB and a complete collection definition to 96 KiB.
+
+The IDS checks the schema at submission and import. The SDK's `client.schema(&stored)` uses the item's read authority and checks the stored evidence, document signature, name, digest and value. Collection list authority is required for a full description. A name conflict requires choosing the intended collection. [Define and inspect a collection](../applications/tn.md#define-a-collection).

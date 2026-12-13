@@ -432,6 +432,7 @@ fn unapproved(w: &mut World) -> Result<()> {
     let provider = lab.wallet("ids")?;
     lab.session(&lab.wallet("mira")?, &provider, |c| {
         runtime::resource_client(lab, &provider, c)?.define(trust_network::resources::Definition {
+            metadata: Default::default(),
             collection: collection(lab)?,
             schemas: vec![Entry::SCHEMA.into(), COPY.into()],
         })

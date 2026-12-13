@@ -54,7 +54,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
             source.locator.ids == self.provider && source.collection == collection.collection,
             "wrong export provider"
         );
-        let Reply::Checkpoint(checkpoint) =
+        let Reply::Checkpoint(checkpoint, definition) =
             (self.call)(Request::Checkpoint(collection, destination.clone()))?
         else {
             anyhow::bail!("expected export checkpoint")
@@ -79,11 +79,27 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
             records.extend(page);
         }
         let package = Package {
+            definition,
             checkpoint: *checkpoint,
             records,
         };
         package.verify(self.network, collection, source)?;
         Ok(package)
+    }
+
+    /// None denotes an undefined assignment or the reserved descriptor collection.
+    pub fn describe(&mut self, collection: Collection) -> Result<Option<Definition>> {
+        let Reply::Description(definition) = (self.call)(Request::Describe(collection))? else {
+            anyhow::bail!("expected collection definition")
+        };
+        if let Some(d) = &definition {
+            ensure!(
+                d.collection == collection && collection.collection != collection.subject,
+                "wrong collection definition"
+            );
+            d.validate()?;
+        }
+        Ok(definition)
     }
 
     pub fn define(&mut self, definition: Definition) -> Result<()> {
@@ -125,11 +141,34 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
     }
 
     pub fn read(&mut self, item: Item, schema: &str) -> Result<Stored> {
+        self.inspect(item, Some(schema))
+    }
+
+    /// Inspect an unknown item or require a specific schema when following a link.
+    pub fn inspect(&mut self, item: Item, expected: Option<&str>) -> Result<Stored> {
         let Reply::Item(stored) = (self.call)(Request::Read(item))? else {
             anyhow::bail!("expected an item")
         };
-        self.check(&stored, item, schema)?;
+        self.check(
+            &stored,
+            item,
+            expected.unwrap_or(&stored.record.body.schema),
+        )?;
         Ok(*stored)
+    }
+
+    /// Request just the document committed to by this signed item.
+    pub fn schema(
+        &mut self,
+        stored: &Stored,
+    ) -> Result<Signed<protocol::resources::schema::Schema>> {
+        let body = &stored.record.body;
+        self.check(stored, body.item, &body.schema)?;
+        let Reply::Schema(doc) = (self.call)(Request::Schema(body.item))? else {
+            anyhow::bail!("expected schema")
+        };
+        protocol::resources::schema::Schema::check(&doc, body)?;
+        Ok(*doc)
     }
 
     pub fn list(&mut self, query: Query) -> Result<Page> {
@@ -149,7 +188,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
             ensure!(
                 query
                     .linked_to
-                    .is_none_or(|item| body.content.link().is_some_and(|link| link.item() == item)),
+                    .is_none_or(|item| body.content.links().any(|(_, link)| link.item() == item)),
                 "unrelated extension"
             );
             self.check(
@@ -272,9 +311,21 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
                     && (notice.change == Change::Created) == (notice.revision == 1),
                 "invalid change notice"
             );
+            let filtered = matches!(
+                target,
+                Target::Filter {
+                    linked_to: Some(_),
+                    ..
+                }
+            );
+            ensure!(
+                notice.change != Change::Left || filtered,
+                "unexpected filter departure"
+            );
             if let Some(last) = seen.insert(notice.item.key, notice.revision) {
                 ensure!(
-                    last.checked_add(1) == Some(notice.revision),
+                    last.checked_add(1) == Some(notice.revision)
+                        || (filtered && notice.revision > last),
                     "out-of-order change"
                 );
             }

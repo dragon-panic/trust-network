@@ -5,7 +5,7 @@ use anyhow::{Context, Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement};
 use protocol::{
     Connect, Descriptor,
-    resolution::{ChangeProof, Lookup, Resolution},
+    resolution::{ChangeProof, KeyChange, Lookup, Resolution},
 };
 pub use resources::{ResourceClient, resource_channel};
 use serde::{Deserialize, Serialize};
@@ -152,6 +152,47 @@ impl Authority {
         Ok(signed.body.reply)
     }
 
+    /// Submit a routine rotation. Keep both wallets until the outcome is known.
+    pub fn rotate(&self, old: &crypto::Wallet, next: &crypto::Wallet) -> Result<Credential> {
+        let current = self.resolve(old.id())?;
+        ensure!(
+            old.id() == next.id() && current.credential == old.credential(),
+            "invalid previous credential"
+        );
+        self.rotate_at(old, next, current.credential_revision)
+    }
+
+    /// Submit only at the recorded revision, including when retrying after a restart.
+    pub fn rotate_at(
+        &self,
+        old: &crypto::Wallet,
+        next: &crypto::Wallet,
+        expected_revision: u64,
+    ) -> Result<Credential> {
+        ensure!(
+            old.id() == next.id() && old.credential() != next.credential() && expected_revision > 0,
+            "invalid key change"
+        );
+        let change = KeyChange {
+            network: self.issuer.id,
+            previous: old.credential(),
+            next: next.credential(),
+            expected_revision,
+        };
+        let proof = ChangeProof {
+            approval: old.sign(change.clone())?,
+            possession: next.sign(change)?,
+        };
+        let Reply::Changed(credential) = self.ask(Decision::Change(Box::new(proof)))? else {
+            anyhow::bail!("expected credential change")
+        };
+        ensure!(
+            credential == next.credential(),
+            "wrong replacement credential"
+        );
+        Ok(credential)
+    }
+
     pub fn lookup(&self, request: &Lookup) -> Result<Signed<Resolution>> {
         let Reply::Resolution(answer) = self.ask(Decision::Resolve(request.clone()))? else {
             anyhow::bail!("expected a signed directory resolution")
@@ -229,5 +270,31 @@ impl Authority {
             "expected circuit admission"
         );
         Ok(())
+    }
+}
+
+impl Authority {
+    /// Discover only the authenticated owner's collections. Pages are independent.
+    pub fn assignments(
+        &self,
+        actor: &crypto::Wallet,
+        after: Option<Id>,
+    ) -> Result<Signed<protocol::resolution::Assignments>> {
+        let request = protocol::resolution::ListAssignments {
+            nonce: Id::new()?,
+            subject: actor.id(),
+            after,
+        };
+        let stream = connect(&self.endpoint)?;
+        let mut channel = transport::Channel::connect(
+            stream.try_clone()?,
+            stream,
+            self.issuer.id,
+            actor,
+            self.issuer,
+        )?;
+        let page = channel.call(protocol::Pattern::Query, &request)?;
+        request.verify(&page, self.issuer, actor.credential())?;
+        Ok(page)
     }
 }

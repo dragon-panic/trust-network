@@ -12,7 +12,8 @@ pub const MAX_REVISIONS: usize = 1024;
 #[serde(deny_unknown_fields)]
 pub struct Checkpoint {
     pub network: Id,
-    pub definition: Definition,
+    pub collection: Collection,
+    pub definition: Address,
     pub source: Assignment,
     /// None is an ordinary backup. A named destination commits the source
     /// to closing the stream at this revision.
@@ -33,10 +34,9 @@ impl Checkpoint {
     ) -> Result<()> {
         signed.verify(source.locator.ids)?;
         let body = &signed.body;
-        body.definition.validate()?;
         ensure!(
             body.network == network.id
-                && body.definition.collection == collection
+                && body.collection == collection
                 && collection.collection != collection.subject
                 && source.collection == collection.collection
                 && body.source == *source
@@ -62,6 +62,7 @@ impl Checkpoint {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Package {
+    pub definition: Definition,
     pub checkpoint: Signed<Checkpoint>,
     pub records: Vec<Stored>,
 }
@@ -93,6 +94,12 @@ impl Package {
     ) -> Result<()> {
         Checkpoint::verify(&self.checkpoint, network, collection, source)?;
         let proof = &self.checkpoint.body;
+        self.definition.validate()?;
+        ensure!(
+            self.definition.collection == collection
+                && self.definition.digest()? == proof.definition,
+            "wrong collection definition"
+        );
         ensure!(
             self.records.len() as u64 == proof.revision
                 && Checkpoint::digest(&self.records)? == proof.history,
@@ -103,10 +110,7 @@ impl Package {
             let body = &stored.record.body;
             let item = collection.item(body.item.key);
             stored.verify_at(network, source, item, &body.schema)?;
-            ensure!(
-                proof.definition.schemas.contains(&body.schema),
-                "unsupported import schema"
-            );
+            self.definition.check_record(body)?;
             validate_next(heads.insert(item, stored), stored)?;
         }
         Ok(())
@@ -164,12 +168,7 @@ pub struct Handoff {
 impl Handoff {
     pub fn destination(&self, network: Credential, source: &Assignment) -> Result<&Locator> {
         let body = &self.checkpoint.body;
-        Checkpoint::verify(
-            &self.checkpoint,
-            network,
-            body.definition.collection,
-            source,
-        )?;
+        Checkpoint::verify(&self.checkpoint, network, body.collection, source)?;
         let Some(destination) = &body.destination else {
             anyhow::bail!("backup has no proven final revision")
         };

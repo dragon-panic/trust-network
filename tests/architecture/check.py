@@ -40,7 +40,7 @@ def check():
     failures = []
     names = {p["name"] for p in local.values()}
     required = {"trust-network", "trust-payment", "trust-identity", "trust-directory",
-                "trust-circuit", "trust-swarm", "trust-share", "kerux", "trust-calculator"}
+                "trust-circuit", "trust-swarm", "trust-share", "kerux", "trust-calculator", "tn"}
     if required - names:
         failures.append(f"missing packages {sorted(required - names)}")
     for key, pkg in local.items():
@@ -64,6 +64,8 @@ def check():
                                dest in {"trust-archive", "trust-archive-contracts", "trust-tracking"})
                 if name == "trust-directory" and dest == "trust-identity":
                     denied = True
+                if name == "tn":
+                    denied |= (len(chain) == 2 and dest != "trust-network") or layers[dep] not in {"sdk", "crates"}
                 if name == "trust-cli" and dest == "kerux":
                     denied = True
                 if name == "trust-network" and dest == "trust-store":

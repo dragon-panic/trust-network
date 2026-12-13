@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 python3 tests/architecture/check.py
-for package in trust-network trust-identity trust-payment trust-archive trust-tracking trust-swarm trust-calculator trust-share kerux tn tn-agent tn-node; do
+for package in trust-network trust-identity trust-payment trust-archive trust-tracking trust-swarm trust-calculator trust-share kerux tn tn-agent tn-node trust-recovery; do
     cargo build --locked --offline -p "$package"
 done
 cargo build --locked --offline --bin trust-share
@@ -16,6 +16,7 @@ cargo build --locked --offline --manifest-path "$manifest" --target-dir "$target
 client="$target/sdk-consumer/debug/outside-client"
 "$client" --private
 "$client" --federation
+"$client" --recovery
 query() {
     "$client" "$work/home/attachment.json" "$work/home/wallets/$1.json" "$target/debug/trust-calculator" "$work/home"
 }

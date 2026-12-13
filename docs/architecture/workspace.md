@@ -62,3 +62,5 @@ KERUX_REQUIRE_ISOLATION=1 cargo test --test spec --locked --offline -- --input e
 ```
 
 See the [migration inventory](migration.md), [decision record](../decisions/0001-workspace.md), [experiment guide](../../experiments), [verification results](../experiments/workspace-verification.md) and [milestones](../../MILESTONES.md).
+
+The [recovery contract](../protocols/recovery.md) and client are public. The [local backup format](../../crates/trust-backup) is confined to owner tooling. Neither the SDK nor [recovery storage](../../services/recovery/) depends on that crate. The [SQLite host](../../interop/recovery.py) implements the service independently. The operator validates its own event streams and retires original writers. The trusted agent handles the kit, approved key packages and staged activation.

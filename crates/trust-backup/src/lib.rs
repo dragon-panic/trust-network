@@ -1,6 +1,7 @@
 //! Participant backup and authenticated recovery card. Only trusted local
 //! tools need this format. Providers never parse the plaintext.
 mod envelope;
+pub mod operator;
 #[cfg(test)]
 mod tests;
 use anyhow::{Result, ensure};

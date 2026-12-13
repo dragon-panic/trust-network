@@ -218,3 +218,7 @@ Use the [password policy](passwords.md#protection-and-permissions) to separate m
 Keep signing backups separate from [vault backups](passwords.md#back-up-and-restore-a-vault). The latter contain only the selected vault's protected keys and, for an export, signed encrypted history. A vault restore never installs a signer.
 
 The typed `reader` operation also supports an [individual item grant](invitations.md#share-fridays-note-with-a-separate-reader). For an item the only right is Read. For a collection the rights are List and Subscribe. The agent derives the exact scope and checks the original signed grant on withdrawal. A typed enrollment claim requires the registration policy and binds the offer to a registration signed by the selected key.
+
+## Offline recovery recipient
+
+Use [recovery setup](recovery.md#create-the-kit) through a trusted controlling terminal with the agent stopped. The exclusive owner process seals each selected software key to the recovery recipient. The public SDK and application socket never receive the plaintext wallet or kit. A fixed inclusion policy keeps routine copies independent of the words. After recovery review each public credential. The new vault has fresh encryption and no inherited application approval. External signing programs require independent installation and verification.

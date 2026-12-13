@@ -13,3 +13,5 @@ Save opaque bytes in an owner-only file or a [private collection](0017-private-c
 ## Consequences
 
 This is a point-in-time copy. A new key needs a new decision. A key can sign wherever it is recognized. Every copy shares that authority. Restoration does not enroll a key or roll back rotation. Withdrawal or deletion cannot recall copies. Total loss still requires an independent path to both the data and the decryption material.
+
+[ADR 0028](0028-local-recovery.md) extends per-key packaging with a separate recipient for offline recovery. The independent passphrase format remains available.

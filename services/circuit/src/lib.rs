@@ -243,3 +243,20 @@ impl Circuit {
         self.response(pattern, &reply)
     }
 }
+
+impl Ncs {
+    /// Called on an exclusively held recovery staging area. Existing
+    /// permissions for missing installations cannot carry into service.
+    pub fn restrict_recovered(&self, admin: &Wallet, keep: &[Id]) -> Result<()> {
+        ensure!(
+            admin.credential() == self.authority,
+            "expected network authority"
+        );
+        for ((actor, service), (allowed, _)) in self.permissions.state()?.0 {
+            if allowed && !keep.contains(&actor) {
+                self.permit(admin, actor, service, false)?;
+            }
+        }
+        Ok(())
+    }
+}

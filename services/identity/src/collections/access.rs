@@ -253,3 +253,9 @@ impl<'a> Feed<'a> {
         }))
     }
 }
+
+impl Access {
+    pub(super) fn live_references(&self) -> Vec<Address> {
+        self.live.keys().copied().collect()
+    }
+}

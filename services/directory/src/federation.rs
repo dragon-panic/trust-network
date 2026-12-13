@@ -141,3 +141,54 @@ impl Directory {
         })
     }
 }
+
+impl Directory {
+    /// Replay an offline subject stream and authenticate evidence without
+    /// requiring disputed or expired sources to agree.
+    pub fn audit_subject(&self, subject: Id) -> Result<()> {
+        let state = self.stream(subject).state()?;
+        for record in state.records.values().flat_map(|s| s.values()) {
+            ensure!(record.body.subject() == subject, "wrong directory stream");
+            record.verify(if record.issuer.id == self.authority.id {
+                self.authority
+            } else {
+                record.issuer
+            })?;
+        }
+        for offer in state.offers.values() {
+            Agreement::verify(offer, self.authority, offer.body.recipient)?;
+        }
+        for decision in state.decisions.values() {
+            decision.verify(decision.agreement.issuer, self.authority)?;
+        }
+        Ok(())
+    }
+    /// Stop old reliance and reader lookups before a recovered directory serves.
+    pub fn suspend_imports(&self, admin: &Wallet, subject: Id) -> Result<()> {
+        self.authorize(admin)?;
+        let state = self.stream(subject).state()?;
+        for (&(collection, reader), &(allowed, _)) in &state.readers {
+            if allowed {
+                self.permit_lookup(
+                    admin,
+                    protocol::resources::Collection {
+                        subject,
+                        collection,
+                    },
+                    reader,
+                    false,
+                )?;
+            }
+        }
+        for (collection, sources) in &state.records {
+            for &source in sources.keys().filter(|id| **id != admin.id()) {
+                if let Some(d) = state.decisions.get(&(source, *collection)) {
+                    self.consider(admin, d.agreement.issuer, d.agreement.clone(), true)?;
+                } else {
+                    self.withdraw(admin, source, subject, *collection)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}

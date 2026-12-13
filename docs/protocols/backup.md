@@ -22,3 +22,17 @@ The card has body then tag. Body order is format, salt, signer, minimum, provide
 The [envelope code](../../crates/trust-backup/src/envelope.rs) chooses a fresh 32-byte random key. Prefix its 80-byte [sealed box](https://doc.libsodium.org/public-key_cryptography/sealed_boxes) for the recovery recipient. Append a fresh 24-byte nonce and combined XChaCha20-Poly1305-IETF ciphertext and 16-byte tag. Plaintext is the uncompressed length as four big-endian bytes then the zlib stream. Authenticate before decompressing. Cap uncompressed size at 16 MiB and opaque service copies at the negotiated limit. Associated data for a service copy is the compact JSON array of `"tn/copy/1"`, service credential, agreement, local upload version and nullable predecessor ciphertext digest. Use different randomized copies even for identical contents. Compression, length and upload timing can still correlate participants.
 
 An encrypted bundle contains manifest then parts. The backup signer signs `tn/manifest/1` with generation (one based), ancestors (all earlier signed manifest references in order) and components (arrays of name, byte length and SHA-256 digest). Parts contain unique name and octet array pairs in that order. Verify every digest, generation and signature. Require the card checkpoint at its exact index in the complete history including this manifest. Histories from available providers must be prefixes of the same sequence. The signed digest sequence covers skipped generations. A sole available provider cannot prove no newer generation exists.
+
+## Local owner components
+
+The participant tool requires exactly four parts. Each contains compact JSON. The [operator](../../crates/trust-backup/src/operator.rs) includes the directory files and the identical `tn/operator-cutoff/1` statement signed by both roles. The fields are network and IDS credentials, retired flag, SHA-256 references of the directory and IDS file maps, per-stream cutoffs and collection definitions. The ordered file maps preserve original event strings. Only owner processes interpret them. The inventory contains public signing references, sealed software and collection key packages and selections. The participant part carries pins, context choices, preferences when approved, rotation intents and delivery records. Archive is null or the SHA-256 address of the separate encrypted history file.
+
+Use the envelope above with fresh keys for each local package. Associated data is a compact JSON array with the following elements in order.
+
+| Purpose | Elements |
+| --- | --- |
+| Operator or participant software key | `tn/ed25519-recipient/1`, `software signing key`, random package GUID, role or local key name, public credential |
+| Collection keys | `tn/collection-key/1`, domain (issuer and collection), password protection flag, ordered versions |
+| Archive | `tn/history/1`, reference of the signed network cutoff, reference of the signed IDS cutoff |
+
+A collection package carries the exact versioned keyring. The archive contains bulk and collections file maps. Check its digest, both cutoff signatures, the complete history digest, ordered event names, accepted revisions and current authority before promotion. There is no provider journal API. This owner-local format requires compatible tools and the same signed locations for continuity.

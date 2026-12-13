@@ -91,7 +91,7 @@ impl Pins {
         let wallet = lab.wallet(role)?;
         Ok((lab, wallet))
     }
-    fn validate(&self, home: &Path, alias: &str) -> Result<()> {
+    pub fn validate(&self, home: &Path, alias: &str) -> Result<()> {
         ensure!(
             self.alias == alias,
             "operator already initialized with another alias"
@@ -156,6 +156,23 @@ pub fn key(stage: &Path, role: &str) -> Result<Wallet> {
 }
 
 pub fn init(home: &Path, alias: &str) -> Result<Pins> {
+    create_operator(home, home, alias)
+}
+pub fn fresh(home: &Path, alias: &str) -> Result<Pins> {
+    ensure!(
+        home.ends_with(".installing/operator") && !home.exists(),
+        "expected new staging directory"
+    );
+    let goal = home
+        .parent()
+        .unwrap()
+        .parent()
+        .context("invalid staging area")?
+        .join("operator");
+    ensure!(!goal.exists(), "conflicting operator");
+    create_operator(home, &goal, alias)
+}
+fn create_operator(home: &Path, destination: &Path, alias: &str) -> Result<Pins> {
     let _lock = lock(home)?;
     if home.try_exists()? {
         let pins = Pins::open(home)?;
@@ -171,7 +188,7 @@ pub fn init(home: &Path, alias: &str) -> Result<Pins> {
         alias: alias.into(),
         network: Authority {
             issuer: network.credential(),
-            endpoint: home.join("directory"),
+            endpoint: destination.join("directory"),
         },
         ids: ids.credential(),
     };

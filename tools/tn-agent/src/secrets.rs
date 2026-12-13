@@ -580,3 +580,16 @@ impl Session<'_> {
         )
     }
 }
+
+impl Safe {
+    pub fn domain(&self) -> Domain {
+        self.domain
+    }
+    pub fn export(&self, pass: &[u8]) -> Result<Keys> {
+        Ok(unlock(self, pass, 1)?.keys)
+    }
+    pub fn reseal(keys: &Keys, pass: &[u8]) -> Result<Self> {
+        let salt = crypto::random()?;
+        wrap(keys, salt, &*derive(pass, &salt)?)
+    }
+}

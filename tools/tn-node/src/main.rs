@@ -1,5 +1,6 @@
 //! Foreground local operator. Only public service endpoints are attached.
 mod provider;
+mod recovery;
 mod requests;
 mod setup;
 
@@ -35,6 +36,24 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    #[command(hide = true)]
+    StageNew {
+        alias: String,
+    },
+    /// Export a signed offline cutoff to the trusted recovery tool.
+    Snapshot {
+        #[arg(long)]
+        recipient: crypto::Address,
+        #[arg(long)]
+        role: Vec<String>,
+        #[arg(long)]
+        retire: bool,
+    },
+    /// Verify the staged cutoff and suspend missing installations.
+    Reconcile {
+        #[arg(long)]
+        owner: Vec<crypto::Id>,
+    },
     /// Run an independent IDS against a pinned public directory.
     Host {
         #[arg(long)]
@@ -91,6 +110,13 @@ fn host(
 }
 
 fn ids(home: &Path, pins: &Pins, limit: u16) -> Result<()> {
+    let _guard = fs::File::open(home)?;
+    _guard.try_lock()?;
+    ensure!(
+        !home.join("retired").try_exists()?
+            && !home.with_file_name("recovery-stage").try_exists()?,
+        "retired or staged operator"
+    );
     let (lab, wallet) = pins.service(home, "ids")?;
     serve_ids(lab, wallet, &pins.network, pins.provider(), limit)
 }
@@ -182,6 +208,11 @@ fn accept(listener: &UnixListener) -> Result<Option<UnixStream>> {
 }
 fn start(home: &Path, pins: &Pins, console_stdin: bool, limit: u16) -> Result<()> {
     let _guard = setup::lock(home)?;
+    ensure!(
+        !home.join("retired").try_exists()?
+            && !home.with_file_name("recovery-stage").try_exists()?,
+        "retired or staged operator"
+    );
     let (lab, admin) = pins.service(home, "network")?;
     let (lab, admin) = (Arc::new(lab), Arc::new(admin));
     host(
@@ -246,6 +277,16 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     let home = setup::absolute(cli.home)?;
     match &cli.action {
+        Action::StageNew { alias } => {
+            println!("{}", json!(setup::fresh(&home, alias)?));
+            return Ok(());
+        }
+        Action::Snapshot {
+            recipient,
+            role,
+            retire,
+        } => return recovery::snapshot(&home, recipient.as_bytes(), role, *retire),
+        Action::Reconcile { owner } => return recovery::reconcile(&home, owner),
         Action::Host { network } => return provider::run(&home, network),
         Action::Import { package } => return provider::import(&home, package, false),
         Action::CloseLookup { package } => return provider::import(&home, package, true),
@@ -285,7 +326,10 @@ fn main() -> Result<()> {
             println!("{}", state(&pins, "stopped"));
             Ok(())
         }
-        Action::Init { .. }
+        Action::StageNew { .. }
+        | Action::Snapshot { .. }
+        | Action::Reconcile { .. }
+        | Action::Init { .. }
         | Action::Import { .. }
         | Action::CloseLookup { .. }
         | Action::Host { .. } => unreachable!(),

@@ -115,3 +115,5 @@ tn password list --vault original
 ```
 
 For [rollover](private-collections.md#roll-over-a-collection), create an empty vault, unlock both and use `tn vault rollover personal next --cutoff COUNT`. Verify the new entries and make an independent backup before retiring any old key material.
+
+For [operator loss](recovery.md), deliberately select the vault GUID and keep its authenticated archive separately. The terminal needs the vault passphrase to export its key versions. Choose fresh independent protection on installation. A backup preceding a removal cannot establish the final state. Leave it isolated until the missing history is reconciled.

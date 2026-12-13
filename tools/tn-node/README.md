@@ -13,3 +13,5 @@ Use `tn start --revision-limit N` to give each local IDS collection a smaller wr
 Use [circuit decisions](../../docs/applications/invitations.md#share-fridays-note-with-a-separate-reader) independently of directory visibility and service permissions.
 
 Check the peer fingerprint and full disclosure on the console before approving a [federation request](../../docs/applications/federation.md). Approval affects one record.
+
+The [offline operator export](../../docs/applications/tn-node.md#retire-a-writer) signs both cutoffs and checks the separate histories before resuming a retired writer.

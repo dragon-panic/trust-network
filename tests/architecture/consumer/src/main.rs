@@ -9,6 +9,35 @@ use trust_network::{
 };
 
 fn main() -> Result<()> {
+    if env::args_os().nth(1).is_some_and(|s| s == "--recovery") {
+        use trust_network::{
+            ConnectionMethod, Id,
+            recovery::{Action, Endpoint, Provider},
+        };
+        let network = Wallet::new()?;
+        let service = Wallet::new()?;
+        let caller = Wallet::new()?;
+        let route = network.sign(Endpoint {
+            service: service.credential(),
+            connection: ConnectionMethod {
+                method: "unavailable/1".into(),
+                endpoint: "ignored".into(),
+            },
+        })?;
+        let status = route.sign(&caller, Some(Id::new()?), Action::GetStatus)?;
+        status.verify(caller.credential())?;
+        status.body.scope()?;
+        assert!(
+            route
+                .connect(&caller)
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("unsupported connection method")
+        );
+        println!("Verified recovery scope and missing adapter refusal");
+        return Ok(());
+    }
     if env::args_os().nth(1).is_some_and(|s| s == "--federation") {
         use trust_network::federation::{Agreement, Decision, Receipt, Recognition, Terms};
         let home = Wallet::new()?;

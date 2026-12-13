@@ -72,6 +72,14 @@ pub struct Console {
     tty: bool,
 }
 impl Console {
+    /// A scheduled backup has no permission to prompt for new authority.
+    pub fn unattended() -> Result<Self> {
+        Ok(Self {
+            input: File::open("/dev/null")?,
+            output: Box::new(io::sink()),
+            tty: false,
+        })
+    }
     pub fn open(pipe: bool) -> Result<Self> {
         if pipe {
             ensure!(

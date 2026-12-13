@@ -97,6 +97,12 @@ tn vault lock personal
 
 [Bring just `personal` to another installation](docs/applications/tn.md#bring-a-selected-persona-to-another-installation). Start a second home and agent, check the [local IPC endpoint](docs/architecture/transport.md) and public attachment and run `tn persona receive` with a new request filename. On the source, `tn persona send` starts with an empty selection. Choose the keys, contexts and private data explicitly. Verify both fingerprints before accepting. A copied signing key works anywhere it is recognized. For independent withdrawal use a [separate reader](docs/applications/private-collections.md#give-a-separate-reader-access-to-ciphertext).
 
+### Recover without the original installation
+
+Before relying on a sole copy, [set up recovery](docs/applications/recovery.md) with two [independent providers](docs/services/recovery.md). Mira keeps the random words apart from the authenticated card. She backs up selected keys, then saves the encrypted data archive separately. A clean installation needs no working home directory or signing agent to reach either provider.
+
+The [printable drill](docs/applications/recovery-drill.md) and [unattended exercise](experiments/network/recovery.py) reopen Friday’s note after a verified final cutoff, check a family-hosted item and sign a new edit. Without a final cutoff, [rebuild with a fresh network](docs/applications/recovery.md#unplanned-loss) and keep uncertain history isolated. The exercise loses all participant installations on one host. A disaster that takes the host also takes its local pipes.
+
 ## Explore the lab
 
 A group can set its own rules for membership and access, hire an archive or a payment provider, and cooperate with other groups on agreed terms. The practical test is what people can keep doing when one of those providers leaves.
@@ -130,7 +136,7 @@ cargo build --workspace --locked
 cargo test --workspace --locked
 ```
 
-The build puts `tn`, `tn-agent`, `tn-node`, `trust-share`, `trust-calculator` and `kerux` in `target/debug/` by default. You can try the applications as soon as the build finishes. The [default tests](tests) include file transfers and media decoding. The [longer experiments](experiments) run separately.
+The build puts `tn`, `tn-agent`, `tn-node`, `tn-recovery`, `trust-share`, `trust-calculator` and `kerux` in `target/debug/` by default. You can try the applications as soon as the build finishes. The [default tests](tests) include file transfers and media decoding. The [longer experiments](experiments) run separately.
 
 ## Try the applications
 
@@ -272,5 +278,3 @@ Each stateful Rust service keeps its own journal of committed events. In the lab
 | How do households earn credits for storing and delivering files? | [Paid storage walkthrough](docs/architecture/cas-swarm-walkthrough.md) |
 | What does a month of viewing cost under different offers? | [Screening and pricing experiments](docs/experiments/kerux-experiments.md) |
 | Which results can I reproduce? | [Experiment guide](experiments) and [milestones](MILESTONES.md) |
-
-[Operate a recovery service](docs/services/recovery.md) for a friend or [verify the independent implementations](features/services/recovery.feature) with opaque test data.

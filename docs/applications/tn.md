@@ -337,3 +337,7 @@ tn get notes/FRIDAY_KEY
 Direct enrollment with this operator proposes the network as recovery signer and requests initial directory and IDS introductions. Use the [restricted enrollment flow](invitations.md#offer-one-enrollment) instead when given a one-use reference. Before the family read, give the family host the chosen subject GUID and request [access to the specific item](invitations.md#share-fridays-note-with-a-separate-reader). Use the address the host supplies. A family outage leaves home usable. Explicitly return to the home context. A failed family request cannot silently read a home record with the same local name.
 
 If you want family to rely on a particular home credential, [exchange signed evidence](federation.md). This reveals the issuing network. Use a separate agreement for each placement.
+
+## Recover on a trusted installation
+
+Use [the recovery ceremony](recovery.md) to select credentials, protect the card and verify independent backups. The [loss exercise](recovery-drill.md) checks the original note and a family relationship after losing all participant files. Keep recovery separate from [selective transfer](#bring-a-selected-persona-to-another-installation).

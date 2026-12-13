@@ -9,3 +9,5 @@ The [transfer procedure](../../docs/services/identity.md#move-a-collection-and-r
 Run `cargo check -p trust-identity --all-targets` from the workspace root.
 
 [Source](src/lib.rs) · [Scenarios](../../features/services/identity_resources.feature) · [Run tests](../../tests) · [Workspace guide](../../docs/architecture/workspace.md)
+
+[Recovery](../../docs/services/identity.md#recover-the-operator-and-its-local-collections) requires verified history through the last authorized write and fresh reader permissions.

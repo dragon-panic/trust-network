@@ -75,3 +75,14 @@ Run `~/.local/bin/tn-ipc-test experiment experiments/network/personal.py` to ver
 Run `~/.local/bin/tn-ipc-test spec features/network/federation.feature` for the [one-way exchange](acceptance/federation.rs). The three cases cover the disclosed fields, third-party refusal, independent circuit and item grants, rotation, retry, disputes, expiry and withdrawal. The [personal journey](../experiments/network/personal.py) uses the installed CLI from separate homes.
 
 [Recovery conformance](acceptance/recovery.rs) has seven scenarios and 26 steps. Compare `python3 interop/recovery_vectors.py | cmp - interop/recovery_vectors.json` and run `cargo test --locked --offline --test recovery_vectors`. See the [wire contract](../docs/protocols/recovery.md).
+
+Run the complete loss drill under the [offline launcher](sandbox/README.md).
+
+```sh
+~/.local/bin/tn-ipc-test spec features/services/recovery.feature features/applications/recovery.feature
+~/.local/bin/tn-ipc-test experiment experiments/network/recovery.py
+python3 interop/kit_vectors.py | cmp - interop/kit.json
+cargo test --locked --offline -p trust-backup -p trust-recovery
+```
+
+Expect seven provider scenarios (26 steps) and four [application scenarios](acceptance/recovery_app.rs) (12 steps). The latter use a controlling terminal, a retired writer with either provider surviving, a fresh network after unplanned loss, damaged inputs, a missing archive and resumed publication. The original note, independent reader withdrawal, selected decryption key, family-hosted note and new signature are checked in the [script](../experiments/network/recovery.py). The [printable checklist](../docs/applications/recovery-drill.md) describes the operator decisions.

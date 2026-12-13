@@ -41,3 +41,5 @@ An [expiring enrollment offer](../../docs/applications/invitations.md#offer-one-
 Use [item access](../../docs/applications/invitations.md#share-fridays-note-with-a-separate-reader) for a single note. [Read it in a family context](../../docs/applications/tn.md#read-a-family-note-and-return-home) and return to the original home.
 
 [Offer a credential or placement](../../docs/applications/federation.md) to a pinned authority. Track the signed decision and outstanding deliveries with `tn federation list`.
+
+[Recover on a clean installation](../../docs/applications/recovery.md) and [exercise both providers](../../docs/applications/recovery-drill.md).

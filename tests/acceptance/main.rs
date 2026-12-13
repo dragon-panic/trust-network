@@ -26,6 +26,7 @@ mod personal_network;
 mod personas;
 mod private_collections;
 mod recovery;
+mod recovery_app;
 mod resource_access;
 mod resource_actions;
 mod resource_contracts;
@@ -72,6 +73,7 @@ struct World {
     screening: screening::Case,
     interop: interop::Case,
     recovery: Option<Box<recovery::Case>>,
+    loss: recovery_app::Loss,
     keys: key_recognition::Case,
     net: network::Case,
     archive: archive::Case,

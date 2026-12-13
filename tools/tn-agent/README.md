@@ -19,3 +19,5 @@ The [source chooser](src/transfer/selection.rs) starts empty. The receiving agen
 For [one-use enrollment](../../docs/applications/invitations.md#offer-one-enrollment), confirm the signed application and the claim naming its exact offer on the agent console.
 
 A [grant for one item](../../docs/applications/invitations.md#share-fridays-note-with-a-separate-reader) signs only the item read right, with the provider pin and expiry shown on the local console.
+
+The trusted [recovery terminal](../../docs/applications/recovery.md) runs with the ordinary signing socket closed. It seals selected keys, verifies the kit and protects staged material under a new passphrase.

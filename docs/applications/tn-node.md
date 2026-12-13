@@ -44,3 +44,7 @@ Follow the [handoff commands](private-collections.md#move-encrypted-history-to-a
 Use [circuit and visibility decisions](invitations.md#share-fridays-note-with-a-separate-reader) to admit a reader to a particular provider. Enrollment through an offer only records the credential and initial public descriptor placement. Another network can enroll the same participant independently. Neither operator needs to accept records from the other.
 
 For [scoped federation](federation.md), review the source and recipient pins, subject, deadline and full evidence on the local console. Directory decisions persist in the subject stream. Keep the private delivery records under `TN_HOME/federation` for acknowledgments and retries.
+
+## Retire a writer
+
+Use the [recovery guide](recovery.md) while the agent and operator are stopped. The trusted agent invokes the sibling node to check both service identities and export the exact directory and storage cutoffs. No software key leaves either role without separate operator confirmation. The separate encrypted archive covers the entire local IDS and selected private states. A final export writes a durable retirement marker. Keep the fenced home private. Only resume from a [verified final cutoff](recovery.md#planned-retirement-and-continuity) at the original path after excluding every other writer. If that evidence is unavailable, [start a new authority](recovery.md#unplanned-loss).

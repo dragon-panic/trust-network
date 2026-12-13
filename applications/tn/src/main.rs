@@ -52,6 +52,18 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Operate the offline kit through the trusted agent terminal.
+    #[command(disable_help_flag = true)]
+    Recovery {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<std::ffi::OsString>,
+    },
+    /// Stage, inspect, activate or rebuild an empty home.
+    #[command(disable_help_flag = true)]
+    Recover {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<std::ffi::OsString>,
+    },
     /// Exchange a single credential or placement with a pinned peer.
     #[command(subcommand)]
     Federation(federation::Action),
@@ -423,7 +435,21 @@ impl Response {
 }
 
 fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Result<Response> {
+    let recovery = |verb: &str, args: Vec<std::ffi::OsString>| -> Result<Response> {
+        use std::os::unix::process::CommandExt;
+        Err(
+            std::process::Command::new(std::env::current_exe()?.with_file_name("tn-agent"))
+                .arg("--home")
+                .arg(home.path(""))
+                .arg(verb)
+                .args(args)
+                .exec(),
+        )
+        .context("starting trusted terminal")
+    };
     let view = match command {
+        Command::Recovery { args } => return recovery("recovery", args),
+        Command::Recover { args } => return recovery("recover", args),
         Command::Federation(action) => federation::run(home, ctx, action),
         Command::Access(action) => private::access::run(home, ctx, action),
         Command::Vault(action) => private::passwords::vault(home, ctx, action),
@@ -758,6 +784,11 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
 fn main() -> Result<std::process::ExitCode> {
     let cli = Cli::parse();
     let home = Home::open(cli.home)?;
+    ensure!(
+        matches!(cli.command, Command::Recover { .. })
+            || !home.path("recovery-stage").try_exists()?,
+        "recovery staged, inspect and complete installation first"
+    );
     let pin = cli.context.as_deref().map(|s| home.pin(s)).transpose()?;
     let ctx = pin.as_ref();
     if matches!(cli.command, Command::Browse) {

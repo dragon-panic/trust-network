@@ -4,6 +4,7 @@ mod console;
 mod personas;
 mod policy;
 mod private;
+mod recovery;
 mod secrets;
 mod sign;
 mod transfer;
@@ -47,6 +48,9 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
+    #[command(subcommand)]
+    Recovery(recovery::Action),
+    Recover(recovery::Restore),
     /// Create an empty encrypted vault.
     Init,
     /// Change the vault passphrase while the agent is stopped.
@@ -307,8 +311,32 @@ fn main() -> Result<()> {
         .context("set TN_HOME or --home")?;
     let _lock = vault::exclusive(&home)?;
     let path = home.join("vault.json");
-    let mut console = Console::open(args.console_stdin)?;
+    ensure!(
+        matches!(args.command, Command::Recover(_)) || !home.join("recovery-stage").try_exists()?,
+        "recovery installation suspended"
+    );
+    ensure!(
+        !args.console_stdin || !matches!(&args.command, Command::Recover(_) | Command::Recovery(_)),
+        "recovery requires the trusted terminal"
+    );
+    let unattended = matches!(
+        &args.command,
+        Command::Recovery(
+            recovery::Action::Backup {
+                final_cutoff: false,
+                ..
+            } | recovery::Action::Status { .. }
+                | recovery::Action::Retry { .. }
+        )
+    );
+    let mut console = if unattended {
+        Console::unattended()?
+    } else {
+        Console::open(args.console_stdin)?
+    };
     match args.command {
+        Command::Recovery(action) => recovery::run(&home.canonicalize()?, &mut console, action),
+        Command::Recover(args) => recovery::restore(&home.canonicalize()?, &mut console, args),
         Command::Init => Vault::init(path, &console.new_password()?),
         Command::Passwd => {
             let vault = Vault::unlock(path, &console.password("Current passphrase > ")?)?;

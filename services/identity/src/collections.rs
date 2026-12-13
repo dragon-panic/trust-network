@@ -24,6 +24,7 @@ use protocol::resources::transfer::{Checkpoint, Handoff, MAX_REVISIONS, validate
 
 #[derive(Serialize, Deserialize)]
 enum Event {
+    Suspended(Vec<Address>),
     Frozen(Box<Signed<Checkpoint>>),
     Imported {
         evidence: Box<Handoff>,
@@ -54,6 +55,11 @@ impl Aggregate for State {
     type Event = Event;
     fn apply(&mut self, event: &Event) {
         match event {
+            Event::Suspended(refs) => {
+                for reference in refs {
+                    self.access.revoke(*reference);
+                }
+            }
             Event::Frozen(seal) => self.frozen = Some(*seal.clone()),
             Event::Imported {
                 evidence,
@@ -383,5 +389,42 @@ impl<'a> Collections<'a> {
                 Ok(Reply::Page(state.list(query)?))
             }
         }
+    }
+}
+
+impl Collections<'_> {
+    /// Check every accepted revision at the operator's offline cutoff.
+    /// A resumed provider retires all old grants before accepting requests.
+    pub fn audit_offline(&self, collection: Collection, restoring: bool) -> Result<()> {
+        let stream = if collection.subject == collection.collection {
+            public_stream(self.root, self.provider.credential(), collection.subject)
+        } else {
+            self.stream(collection)
+        };
+        let state = stream.state()?;
+        if let Some(d) = &state.definition {
+            ensure!(d.collection == collection, "wrong definition");
+        }
+        let mut heads = BTreeMap::new();
+        for stored in &state.history {
+            let r = &stored.record.body;
+            ensure!(r.item.collection == collection, "wrong item history");
+            stored.verify(self.network, stored.receipt.issuer, r.item, &r.schema)?;
+            validate_next(heads.insert(r.item.key, stored), stored)?;
+        }
+        if let Some(f) = state.frozen {
+            Checkpoint::verify(&f, self.network, collection, &f.body.source)?;
+            ensure!(
+                f.body.history == Checkpoint::digest(&state.history)?,
+                "inconsistent sealed history"
+            );
+        }
+        if restoring {
+            stream.decide(|s, _| {
+                let refs = s.access.live_references();
+                Ok(((!refs.is_empty()).then_some(Event::Suspended(refs)), ()))
+            })?;
+        }
+        Ok(())
     }
 }

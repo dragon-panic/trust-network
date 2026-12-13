@@ -25,3 +25,4 @@ fi
 grep -q 'circuit permission denied' "$work/denied"
 echo "Outside client received 42 for Mira and an explicit refusal for the observer"
 python3 tests/architecture/agent.py "$target/debug" "$client" "$work"
+python3 tests/architecture/personas.py "$target/debug" "$client"

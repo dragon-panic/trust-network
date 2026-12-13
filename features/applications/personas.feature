@@ -1,0 +1,45 @@
+Feature: A participant controls which identity each application sees
+
+  Scenario: Independent identities on one network
+    Given a new tn identity enrolled independently at two networks
+    And a second persona enrolled at the village
+    When the participant rotates only the village key and loses the result
+    Then the second persona retains its own credential and separate access
+
+  Scenario: Local names stay with the subject and network
+    Given a new tn identity enrolled independently at two networks
+    And a second persona enrolled at the village
+    When both personas reuse names for collections, groups, defaults and bookmarks
+    Then concurrent browsers, overrides and restarts preserve the selected state
+
+  Scenario: Two programs request a signer
+    Given separate calendar and publisher executables
+    When each asks the participant to select a persona
+    Then each signs only as its selection within its policy
+
+  Scenario: First use without a default
+    Given separate calendar and publisher executables
+    When the participant creates, declines, times out and remembers choices
+    Then only remembered access survives restart
+
+  Scenario: Switching two pen names
+    Given separate calendar and publisher executables
+    When the manager switches and unbinds the publisher's pen names
+    Then old handles fail without fallback and the calendar keeps its access
+
+  Scenario: A caller cannot select by guessing
+    Given separate calendar and publisher executables
+    When a caller supplies names, pinned credentials and another program's handle
+    Then hidden identities stay private and unknown programs cannot prompt
+
+  Scenario: Disclose a photo through a signed rating
+    Given Jo has bookmarked Mira's photo and pinned its first revision
+    When the participant declines then approves a rating linking both personas
+    Then the rating exposes only its links and following requires separate access
+
+  Scenario: Spend as a different auditor
+    Given the same signed inventory is available from a file and Mira's IDS
+    And the auditor has an audit allowance and no private ticket
+    When the inventory reader declines cross-persona dispatch
+    Then no allowance has been spent
+    And explicit cross-persona dispatch charges only the auditor

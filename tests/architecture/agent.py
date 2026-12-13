@@ -200,16 +200,19 @@ def check(bins, client, root):
 
     network = str(uuid.UUID(bytes=bytes(pins["network"]["id"])))
     scope = {"identity": "mira", "key": "initial", "network": network, "service": pins["calculator"]}
-    outside = {"program": str(client), "allow": [{"operation": "connect", "scope": scope}]}
-    browser = {"program": str(tn[0]), "allow": [{"operation": "list", "scope": {"identity": "mira"}}]}
+    outside = {"name": "calculator", "interactive": True, "program": str(client), "allow": [{"operation": "connect", "scope": scope}]}
+    browser = {"name": "tn", "manager": True, "program": str(tn[0]), "allow": [{"operation": "list", "scope": {"identity": "mira"}}]}
     collection = uuid.uuid4()
-    record = {"program": str(Path(sys.executable).resolve()), "allow": [
+    record = {"name": "record-test", "manager": True, "program": str(Path(sys.executable).resolve()), "allow": [
         {"operation": "record", "scope": {"identity": "mira", "collection": str(collection),
                                          "schema": "private/note/1"}}]}
+    # A network-only restriction cannot authorize even an otherwise valid
+    # portable record. The other/type/1 request below must still fail.
+    record["allow"].append({"operation": "record", "scope": {"network": network}})
     rules = {"applications": [outside, browser, record]}
     policy.write_bytes(wire.compact(rules))
     configured = ("--policy", policy)
-    with serve(*configured, decisions=b"yes\nno\n", success=False) as proc:
+    with serve(*configured, decisions=b"remember mira\nyes\nno\n", success=False) as proc:
         assert json.loads(run(*tn, "identity", "list")) == ["mira"]
         run(*tn, "identity", "create", "another", ok=False)
         assert run(*query).strip() == b"42"
@@ -250,7 +253,11 @@ def check(bins, client, root):
         server.settimeout(5)
         with subprocess.Popen(query, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as app:
             with server.accept()[0] as connection, connection.makefile("rwb") as pipe:
-                req = json.loads(wire.packet(pipe))["Sign"]
+                assert "Choose" in json.loads(wire.packet(pipe))
+                wire.send(pipe, wire.compact({"Ok": {"Selected": pins["mira"]["id"]}}))
+                assert "Activate" in json.loads(wire.packet(pipe))
+                wire.send(pipe, wire.compact({"Ok": {"Ready": {"credential": pins["mira"], "handle": [1]*16}}}))
+                req = json.loads(wire.packet(pipe))["SignAs"]
                 wrong = json.loads(req["body"])
                 wrong["recipient"] = [0] * 32
                 claim = wire.sign(json.loads(original), req["schema"], wrong)
@@ -274,11 +281,18 @@ def check(bins, client, root):
         rules["external"] = [{"key": key, "program": sys.executable,
                               "args": [str(HERE), "--sign", str(fixture)]}]
         policy.write_bytes(wire.compact(rules))
-        with serve(*configured):
+        with serve(*configured, decisions=b"remember mira\n" if valid else b""):
             if valid:
                 assert run(*query).strip() == b"42"
             else:
                 assert b"denied connect" in run(*query, ok=False)
+    # Reusing a label for a different external subject never reuses consent.
+    key["credential"] = pins["observer"]
+    policy.write_bytes(wire.compact(rules))
+    tn[2] = home
+    with serve(*configured):
+        assert json.loads(run(*tn, "app", "show", "calculator"))["active"] is None
+        assert b"denied choose" in run(*query, ok=False)
     print("Verified encrypted custody, policy, confirmations, audit, SDK and external signing")
 
 

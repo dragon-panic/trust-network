@@ -15,6 +15,24 @@ use trust_network::{
 
 pub struct Home(PathBuf);
 
+#[derive(Serialize, serde::Deserialize, Clone, PartialEq, Eq)]
+pub struct Pin {
+    pub identity: String,
+    pub network: String,
+    pub subject: Id,
+    pub issuer: Credential,
+}
+
+impl Pin {
+    pub fn label(&self) -> String {
+        format!("{}@{}", self.identity, self.network)
+    }
+    pub fn directory(&self, home: &Home) -> Result<PathBuf> {
+        let hash = Address::of(&serde_json::to_vec(&(self.subject, self.issuer))?);
+        Ok(home.path("contexts").join(hash.to_string()))
+    }
+}
+
 pub fn load<T: DeserializeOwned>(path: &Path) -> Result<T> {
     serde_json::from_slice(&fs::read(path).with_context(|| format!("reading {}", path.display()))?)
         .with_context(|| format!("invalid {}", path.display()))
@@ -133,19 +151,48 @@ impl Home {
     pub fn authority(&self, net: &str) -> Result<Authority> {
         load(&self.network(net)?)
     }
-    pub fn context(&self, selected: Option<&str>) -> Result<(String, String)> {
-        let value = match selected {
-            Some(name) => name.to_owned(),
+    pub fn pin(&self, value: &str) -> Result<Pin> {
+        let (name, net) = value.split_once('@').context("expected IDENTITY@NETWORK")?;
+        Ok(Pin {
+            identity: name.into(),
+            network: net.into(),
+            subject: self.signer(name, "initial")?.id(),
+            issuer: self.authority(net)?.issuer,
+        })
+    }
+    pub fn context(&self, selected: Option<&Pin>) -> Result<(Pin, Authority)> {
+        let pin = match selected {
+            Some(pin) => pin.clone(),
             None => load(&self.path("context"))
                 .context("select a context with tn context use IDENTITY@NETWORK")?,
         };
-        let (name, net) = value.split_once('@').context("expected IDENTITY@NETWORK")?;
-        self.signer(name, "initial")?;
-        self.authority(net)?;
-        Ok((name.into(), net.into()))
+        let authority = self
+            .authority(&pin.network)
+            .context("missing network pin, select with --network")?;
+        ensure!(
+            authority.issuer == pin.issuer
+                && self.signer(&pin.identity, "initial")?.id() == pin.subject,
+            "identity or network pin changed, select explicitly with --network"
+        );
+        Ok((pin, authority))
     }
-    pub fn rotate(&self, name: &str, network: &Authority, to: &str) -> Result<Credential> {
-        let current = network.resolve(self.signer(name, "initial")?.id())?;
+    pub fn select(&self, name: &str, network: Option<&str>) -> Result<String> {
+        let last = self.path("selections").join(label(name)?);
+        let pin = match network {
+            Some(net) => self.pin(&format!("{name}@{net}"))?,
+            None => {
+                let saved: Pin = load(&last).context("select a network with --network")?;
+                ensure!(saved.identity == name, "select a network with --network");
+                self.context(Some(&saved))?.0
+            }
+        };
+        save(&last, &pin, true)?;
+        save(&self.path("context"), &pin, true)?;
+        Ok(pin.label())
+    }
+    pub fn rotate(&self, pin: &Pin, network: &Authority, to: &str) -> Result<Credential> {
+        let name = pin.identity.as_str();
+        let current = network.resolve(pin.subject)?;
         let (_, old) = self.recognized(name, current.credential)?;
         let agent = self.agent();
         let next = match agent

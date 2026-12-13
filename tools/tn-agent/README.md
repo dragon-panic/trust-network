@@ -1,3 +1,7 @@
 # tn-agent
 
 The foreground Linux signing agent holds participant keys for [tn and independent clients](../../docs/applications/signing-agent.md). Build from the root with `cargo build --locked -p tn -p tn-agent`. Test the [participant scenarios](../../features/applications/tn.feature) with `cargo test --locked --offline --test spec -- --input features/applications/tn.feature`.
+
+The sibling `tn` is the default trusted manager. Follow the [policy example](../../docs/applications/signing-agent.md#specify-applications-and-targets) to enable other programs. An application requests a persona through the SDK and receives a connection-bound signer. Only the trusted console offers the choice. The encrypted vault holds remembered access alongside the keys. Back it up while stopped and review bindings on restore.
+
+Run `tests/architecture/verify.sh` to exercise independent executable checks, switching and revocation, and `cargo test --locked --offline -p tn-agent` for the [vault transition](../../docs/architecture/migration.md#participant-agent-and-context-storage).

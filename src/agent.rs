@@ -1,6 +1,6 @@
 //! Local signing over a private Unix socket. Only public credentials and typed
 //! statements cross this boundary. Applications never receive a signing seed.
-use crate::{Credential, Signed, Signer, Statement};
+use crate::{Authority, Credential, Id, Signed, Signer, Statement};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -20,9 +20,26 @@ pub struct Key {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-/// One request per connection. A sign request carries compact typed JSON.
+/// Management calls use fresh connections. A persona connection carries
+/// Choose, Activate, then any number of SignAs requests until disconnect.
 /// Only the agent can decide whether that statement is supported.
 pub enum Request {
+    Applications,
+    Manage {
+        application: String,
+        change: Change,
+    },
+    Choose {
+        different: bool,
+    },
+    Activate {
+        recognized: Option<Credential>,
+    },
+    SignAs {
+        handle: Id,
+        schema: String,
+        body: String,
+    },
     List,
     Lock,
     Create {
@@ -41,8 +58,36 @@ pub enum Request {
     },
 }
 
+/// Management decisions refer to names known only to the trusted interface.
+#[derive(Serialize, Deserialize)]
+pub enum Change {
+    Bind(String),
+    Unbind(String),
+    Use(String),
+    Clear,
+}
+
+/// Local application policy and remembered choices, available only to managers.
+#[derive(Serialize, Deserialize)]
+pub struct Application {
+    pub name: String,
+    pub program: PathBuf,
+    pub manager: bool,
+    pub interactive: bool,
+    pub confirm_connect: bool,
+    /// Operator-configured rules.
+    pub allow: serde_json::Value,
+    /// Rules available with the current default, before target checks.
+    pub effective: serde_json::Value,
+    pub personas: Vec<String>,
+    pub active: Option<String>,
+}
+
 #[derive(Serialize, Deserialize)]
 pub enum Reply {
+    Applications(Vec<Application>),
+    Selected(Id),
+    Ready { credential: Credential, handle: Id },
     Keys(Vec<Key>),
     Installed(Key),
     Signature(Vec<u8>),
@@ -51,8 +96,8 @@ pub enum Reply {
 pub type Response = std::result::Result<Reply, String>;
 
 #[derive(Clone)]
-/// A client for a trusted agent socket. Each operation reconnects so that
-/// locking the agent also disables previously issued signing handles.
+/// A client for a trusted agent socket. Applications use [Agent::persona].
+/// Named keys, inventory and binding changes require a trusted manager.
 pub struct Agent {
     socket: PathBuf,
 }
@@ -62,8 +107,8 @@ impl Agent {
             socket: socket.into(),
         }
     }
-    fn request(&self, request: Request) -> Result<Reply> {
-        let mut stream = UnixStream::connect(&self.socket).with_context(|| {
+    fn connect(&self) -> Result<UnixStream> {
+        let stream = UnixStream::connect(&self.socket).with_context(|| {
             format!(
                 "signing agent unavailable at {}, run tn-agent serve",
                 self.socket.display()
@@ -71,9 +116,54 @@ impl Agent {
         })?;
         stream.set_read_timeout(Some(Duration::from_secs(130)))?;
         stream.set_write_timeout(Some(Duration::from_secs(5)))?;
-        transport::send(&mut stream, &serde_json::to_vec(&request)?)?;
-        let bytes = transport::packet(&mut stream)?.context("agent closed without replying")?;
-        serde_json::from_slice::<Response>(&bytes)?.map_err(anyhow::Error::msg)
+        Ok(stream)
+    }
+    fn request(&self, request: Request) -> Result<Reply> {
+        exchange(&mut self.connect()?, request)
+    }
+    pub fn applications(&self) -> Result<Vec<Application>> {
+        let Reply::Applications(apps) = self.request(Request::Applications)? else {
+            anyhow::bail!("expected application list")
+        };
+        Ok(apps)
+    }
+    pub fn manage(&self, application: &str, change: Change) -> Result<Application> {
+        let Reply::Applications(mut apps) = self.request(Request::Manage {
+            application: application.into(),
+            change,
+        })?
+        else {
+            anyhow::bail!("expected application")
+        };
+        apps.pop()
+            .filter(|a| a.name == application)
+            .context("unexpected application")
+    }
+    /// Ask for the remembered persona, or prompt in the agent terminal.
+    /// Set `different` to ask again. Supply the trusted network for a fresh IRS
+    /// lookup. Without a network this selects the initial credential.
+    pub fn persona(&self, network: Option<&Authority>, different: bool) -> Result<Persona> {
+        let mut stream = self.connect()?;
+        let Reply::Selected(subject) = exchange(&mut stream, Request::Choose { different })? else {
+            anyhow::bail!("expected selected subject")
+        };
+        let recognized = network
+            .map(|n| n.resolve(subject).map(|r| r.credential))
+            .transpose()?;
+        let Reply::Ready { credential, handle } =
+            exchange(&mut stream, Request::Activate { recognized })?
+        else {
+            anyhow::bail!("expected signing handle")
+        };
+        ensure!(
+            credential.id == subject && recognized.is_none_or(|c| c == credential),
+            "wrong persona credential"
+        );
+        Ok(Persona {
+            stream: std::sync::Mutex::new(stream),
+            credential,
+            handle,
+        })
     }
     /// List only the public keys visible to this executable.
     pub fn keys(&self) -> Result<Vec<Key>> {
@@ -118,7 +208,7 @@ impl Agent {
         );
         Ok(self.signer(key))
     }
-    /// A caller that already knows the credential can pin it without a listing.
+    /// A manager can pin a known credential without a listing.
     pub fn signer(&self, key: Key) -> AgentSigner {
         AgentSigner {
             agent: self.clone(),
@@ -152,15 +242,64 @@ impl Signer for AgentSigner {
             schema: T::SCHEMA.into(),
             body: serde_json::to_string(&body)?,
         };
-        let Reply::Signature(signature) = self.agent.request(request)? else {
-            anyhow::bail!("expected signature")
-        };
-        let signed = Signed {
-            issuer: self.credential(),
-            body,
-            signature,
-        };
-        signed.verify(self.credential())?;
-        Ok(signed)
+        verified(self.credential(), body, self.agent.request(request)?)
     }
+}
+
+fn exchange(mut stream: &mut UnixStream, request: Request) -> Result<Reply> {
+    transport::send(&mut stream, &serde_json::to_vec(&request)?)?;
+    let bytes = transport::packet(&mut stream)?.context("agent closed without replying")?;
+    serde_json::from_slice::<Response>(&bytes)?.map_err(anyhow::Error::msg)
+}
+
+/// An opaque, connection-bound signer. Drop or close it to end this approval.
+/// Lock, expiry, a changed selection or unbinding require a new request.
+pub struct Persona {
+    stream: std::sync::Mutex<UnixStream>,
+    credential: Credential,
+    handle: Id,
+}
+
+impl Persona {
+    pub fn close(self) -> Result<()> {
+        self.stream
+            .into_inner()
+            .map_err(|_| anyhow::anyhow!("agent connection failed"))?
+            .shutdown(std::net::Shutdown::Both)?;
+        Ok(())
+    }
+}
+
+impl Signer for Persona {
+    fn credential(&self) -> Credential {
+        self.credential
+    }
+    fn sign<T: Statement>(&self, body: T) -> Result<Signed<T>> {
+        let mut stream = self
+            .stream
+            .lock()
+            .map_err(|_| anyhow::anyhow!("agent connection failed"))?;
+        let reply = exchange(
+            &mut stream,
+            Request::SignAs {
+                handle: self.handle,
+                schema: T::SCHEMA.into(),
+                body: serde_json::to_string(&body)?,
+            },
+        )?;
+        verified(self.credential, body, reply)
+    }
+}
+
+fn verified<T: Statement>(issuer: Credential, body: T, reply: Reply) -> Result<Signed<T>> {
+    let Reply::Signature(signature) = reply else {
+        anyhow::bail!("expected signature")
+    };
+    let signed = Signed {
+        issuer,
+        body,
+        signature,
+    };
+    signed.verify(issuer)?;
+    Ok(signed)
 }

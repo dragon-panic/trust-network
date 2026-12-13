@@ -39,9 +39,62 @@ Obtain a trusted [operator attachment](kerux-operators.md#wire-examples-for-the-
 
 Give the signed application to the [network operator for enrollment](../services/directory.md#enroll-one-subject). The operator decides registration and circuit access. The context list shows local combinations, including ones awaiting enrollment. After approval, `tn whoami` checks which local key the selected network recognizes. Override the selection for one command with `--context mira@village`. Use `-o json` for scripts.
 
-## Rotate on one network
+## Choose a persona
+
+A persona is a local name for one identity. A calendar can know you as one subject and a publisher as another. Creating a persona generates a fresh GUID and key. Both `tn persona` and `tn identity` use the same inventory, including imported wallets and configured external signers. A named replacement key keeps the GUID.
+
+With the agent running and `village` attached, try the following in the client terminal.
 
 ```sh
+"$tn" persona create personal
+"$tn" persona create nightingale
+"$tn" persona list
+"$tn" persona show nightingale
+"$tn" persona use nightingale --network village
+"$tn" context list
+"$tn" persona use personal --network village
+"$tn" persona use nightingale -o json
+```
+
+The last command prints `"nightingale@village"`. Both `context use` and `persona use` remember the selected network for that persona. Use `--network` the first time, and again after checking a missing or changed pin. Restore a missing attachment first. A one-call `--context personal@village` leaves both selections alone. A browser shows its opening context in the prompt and keeps it even when a second terminal changes the default.
+
+The client checks the subject GUID and network issuer credential before resuming. Those pins determine which catalog, bookmarks, groups and schema defaults it opens. Rotating a participant key keeps these preferences. Pointing `TN_AGENT_SOCKET` at a different vault with a different subject called `personal` cannot carry them over. See the [storage transition](../architecture/migration.md#participant-agent-and-context-storage) for existing homes.
+
+Selecting a context does not enroll anyone. Repeat the [registration procedure](#attach-and-register) separately for each identity the network admits. Grants, balances, reputation, resources and recovery remain independent. Reusing a recovery credential can connect identities at the network. Check the recovery signer in the agent terminal before signing.
+
+### Share a persona with an application
+
+Use the [application policy example](signing-agent.md#specify-applications-and-targets) to configure a publisher. Start with an unbound publisher. If you followed the agent example through remembering Finch, run `"$tn" app unbind publisher finch` first. With the same vault and the policy running, approve each change in the agent terminal. Create a second pen name for the publisher.
+
+```sh
+"$tn" persona create lark
+"$tn" app list
+"$tn" app bind publisher nightingale
+"$tn" app bind publisher lark
+"$tn" app show publisher -o json
+"$tn" app use publisher lark
+"$tn" app unbind publisher lark
+"$tn" app use publisher nightingale
+"$tn" app use publisher --clear
+"$tn" app unbind publisher nightingale
+```
+
+After the second bind, `active` is still `"nightingale"`. Removing the active persona or clearing the default yields `null`. Only an interactive program can then ask you to choose. Enter refuses. A switch or removal closes that program's earlier signing handles. It leaves the identities, your `tn` context, other applications, prior signatures and existing circuits intact. Service grants and withdrawals still follow each service's rules.
+
+The publisher can correlate both pen names once you use them there. Two applications given the same identity see a common GUID. Even with separate identities, a shared payment source, recovery signer, network operator, transport metadata, repeated content or a public link can connect them. The agent, controlling terminal, management client and host account are trusted. Executable checks distinguish cooperating programs and cannot isolate hostile code running as you.
+
+Run the [persona scenarios](../../features/applications/personas.feature) with disposable identities.
+
+```sh
+cargo test --locked --offline --test spec -- --input features/applications/personas.feature
+```
+
+## Rotate on one network
+
+Resume the enrolled identity before rotating.
+
+```sh
+"$tn" persona use mira
 "$tn" whoami
 "$tn" key rotate --to winter
 "$tn" whoami
@@ -119,11 +172,11 @@ printf '5' > "$TN_HOME/rating"
 "$tn" watch ratings --schema reviews/rating/1 --linked-to @sunset --once
 ```
 
-A rating is the signer's independent statement. To assert a relationship between two other resources, give a separate record both `--link source=REFERENCE` and a second named link. For a journal entry include each link in the entry itself. Repeat all desired links when replacing a record. A removed link leaves the target untouched. [Link rules](../protocols/service-profiles.md#resource-references-and-named-links) describe stable and exact references. A pin mismatch stops navigation. Listing outgoing links opens no targets. Backlinks reveal the address to each explicitly selected source. Repeat `--in` to search several.
+A rating is the signer's independent statement. To assert a relationship between two other resources, give a separate record both `--link source=REFERENCE` and a second named link. For a journal entry include each link in the entry itself. Repeat all desired links when replacing a record. A removed link leaves the target untouched. [Link rules](../protocols/service-profiles.md#resource-references-and-named-links) describe stable and exact references. A pin mismatch stops navigation. Check the signing persona, each relation and its destination in the agent terminal. A private warning identifies another locally controlled subject. A published link can associate the parties without proving common ownership. Listing outgoing links opens no targets. Following a link uses the current reader for the directory lookup and sends the item address to the target provider. A refusal never borrows the target owner's keys. Backlinks reveal the address to each explicitly selected source. Repeat `--in` to search several.
 
 ## Browse a working network
 
-The [walkthrough](../../experiments/identity/tn.py) creates a network, two separate IDS processes and an archive with its own attachment. It files a signed inventory, switches to an empty client directory and imports only Mira's wallet and network attachment. Mira rediscovers her receipts and reports, starts a watch and selects an inventory. An auditor uses a separate wallet and allowance. Mira files its signed report and links it to the exact inventory. Everything runs in a temporary directory, which the launcher discards on exit.
+The [walkthrough](../../experiments/identity/tn.py) creates a network, two separate IDS processes and an archive with its own attachment. It files a signed inventory, switches to an empty client directory and imports only Mira's wallet and network attachment. Mira rediscovers her receipts and reports, starts a watch and selects an inventory. An auditor uses a separate wallet and allowance. Mira files its signed report and links it to the exact inventory. The launcher builds two copies of the outside SDK client offline. A calendar uses Mira's identity and a publisher selects Nightingale's rotated key. Each signs for its own provider and receives a refusal for a different target. Nightingale declines and then signs a rating that links to Mira's exact report. The browser starts back in Mira's context. The launcher discards all temporary identities on exit.
 
 Run from the repository root after [setup](../../README.md#build-and-test-on-linux).
 
@@ -167,6 +220,6 @@ deadline=$(( $(date +%s) + 60 ))
     --identity auditor --deadline "$deadline" --execute -- "$bin" serve "$v" > "$work/report.json"
 ```
 
-The preview verifies the inventory and identifies the provider, auditor, sample count and inventory size. Use `--provider ROLE` to select the pin in the archive attachment. Use `--item ADDRESS` instead of `--file FILE` to read through the selected IDS context. The archive circuit uses the specified auditor identity and local key (`--key`, default `initial`). Supply a trusted executable and arguments after `--` for the provider transport. Only `--execute` authorizes delivery. The archive checks the auditor's separate grant and debits the actual ciphertext bytes dispatched. The sample size varies. A retry can spend more. The agent asks to sign the resulting observation after delivery. Declining that signature leaves the debit in place.
+The preview verifies the inventory and identifies the provider, auditor, sample count and inventory size. Use `--provider ROLE` to select the pin in the archive attachment. Use `--item ADDRESS` instead of `--file FILE` to read through the selected IDS context. The archive circuit uses the specified auditor identity and local key (`--key`, default `initial`). Supply a trusted executable and arguments after `--` for the provider transport. The preview shows the reader GUID (null for a file), auditor GUID, destination network and provider. Check `cross_persona`. When the reader and auditor differ, execution requires both `--execute` and `--allow-cross-persona`. Without this consent the client stops before opening the delivery channel. For a file or a single identity, `--execute` suffices. The archive checks the auditor's separate grant and debits the actual ciphertext bytes dispatched. The sample size varies. A retry can spend more. The agent asks to sign the resulting observation after delivery. Declining that signature leaves the debit in place.
 
 The result is a signed `cas/audit-sample/1` statement. Check each observation. A report can record a mismatch, a late delivery or no reply, including refusal. A signed report alone does not mean all samples matched. It can be filed with `tn put` in a collection accepting that schema.

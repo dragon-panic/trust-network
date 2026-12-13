@@ -41,6 +41,8 @@ Each example starts in the repository root and creates its own temporary directo
 
 To [browse a working network](docs/applications/tn.md#browse-a-working-network), run `python3 experiments/identity/tn.py --browse` after building the workspace. Try `open @report`, `follow inventory`, `actions` and `quit`. The [participant guide](docs/applications/tn.md) covers signing agent setup, wallet import, key rotation and network registration.
 
+To try [independent personas](docs/applications/tn.md#choose-a-persona), run `python3 experiments/identity/tn.py`. A calendar and publisher receive different credentials. Nightingale can publish a link to Mira's report without giving the publisher access to Mira's keys. To choose your own, start the [agent](docs/applications/signing-agent.md#start-and-stop) and run `target/debug/tn persona create personal` and `target/debug/tn persona create nightingale`. Each needs its own network admission.
+
 To try identity resources, [save a film and edit the note](docs/services/identity.md#save-and-reopen-a-film), [open it in a different player](docs/applications/first-application.md#open-one-film-in-another-application) or [move the watchlist while a writer is connected](docs/services/identity.md#move-a-collection-and-reopen-it). Each example provisions its own installation.
 
 ### Ask the calculator

@@ -64,20 +64,25 @@ pub struct Audit {
     /// Allow spending audit bytes. Without this flag only preview the operation.
     #[arg(long)]
     execute: bool,
+    /// Allow the auditor to spend for a different inventory reader.
+    #[arg(long, requires = "execute")]
+    allow_cross_persona: bool,
     /// Trusted provider transport executable and arguments after --.
     #[arg(last = true)]
     peer: Vec<OsString>,
 }
 
-pub fn audit(home: &Home, ctx: Option<&str>, args: Audit) -> Result<crate::Response> {
+pub fn audit(home: &Home, ctx: Option<&crate::local::Pin>, args: Audit) -> Result<crate::Response> {
     let pins = Attachment::from_json(&fs::read(args.attachment)?)?;
     let network = pins.role("network")?;
     let host = pins.role(&args.provider)?;
     let signer = home.signer(&args.identity, &args.key)?;
+    let mut reader = None;
     let receipt: Signed<Inventory> = if let Some(path) = args.file {
         load(&path)?
     } else {
         let s = Session::open(home, ctx)?;
+        reader = Some(s.signer.id());
         let record = s.read(
             &args.item.context("missing inventory address")?,
             Some(Inventory::SCHEMA),
@@ -102,13 +107,18 @@ pub fn audit(home: &Home, ctx: Option<&str>, args: Audit) -> Result<crate::Respo
         "deadline outside retention"
     );
     let digest = receipt.reference()?;
+    let cross = reader.is_some_and(|id| id != signer.id());
     if !args.execute {
         return Ok(crate::Response::View(
             json!({"inventory":digest.to_string(),"network":network.id.to_string(),"provider":host.id.to_string(),
-            "auditor":signer.id().to_string(),"count":args.count,"deadline":args.deadline,"authority":"Audit delivery grant",
+            "reader":reader.map(|id| id.to_string()),"cross_persona":cross,"auditor":signer.id().to_string(),"count":args.count,"deadline":args.deadline,"authority":"Audit delivery grant",
             "cost":"bytes dispatched against the audit allowance","inventory_bytes":body.bytes,"executed":false}),
         ));
     }
+    ensure!(
+        !cross || args.allow_cross_persona,
+        "reader and auditor differ, preview then add --allow-cross-persona to authorize delivery"
+    );
     let report = with_channel(&args.peer, network.id, &signer, host, |channel| {
         sample_inventory(
             &signer,

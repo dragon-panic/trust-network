@@ -15,7 +15,7 @@ struct Location {
 
 struct Browser<'a> {
     home: &'a Home,
-    context: String,
+    context: crate::local::Pin,
     here: Location,
     back: Vec<Location>,
 }
@@ -57,7 +57,7 @@ impl Browser<'_> {
     }
     fn step(&mut self, mut args: Vec<String>) -> Result<Option<Response>> {
         let selected = self.here.loaded.as_ref();
-        let ctx = Some(self.context.as_str());
+        let ctx = Some(&self.context);
         match args[0].as_str() {
             "help" if args.len() == 1 => {
                 println!(
@@ -119,7 +119,10 @@ impl Browser<'_> {
         ensure!(
             !matches!(
                 cli.command,
-                Command::Browse | Command::Context(crate::Context::Use { .. })
+                Command::Browse
+                    | Command::Persona(crate::Identity::Use { .. })
+                    | Command::Identity(crate::Identity::Use { .. })
+                    | Command::Context(crate::Context::Use { .. })
             ),
             "start a new browser to change contexts"
         );
@@ -155,11 +158,15 @@ fn words(line: &str) -> Result<Vec<String>> {
     Ok(parts)
 }
 
-pub fn run(home: &Home, ctx: Option<&str>, output: Output) -> Result<std::process::ExitCode> {
-    let (name, network) = home.context(ctx)?;
+pub fn run(
+    home: &Home,
+    ctx: Option<&crate::local::Pin>,
+    output: Output,
+) -> Result<std::process::ExitCode> {
+    let (context, _) = home.context(ctx)?;
     let mut browser = Browser {
         home,
-        context: format!("{name}@{network}"),
+        context,
         here: Location::default(),
         back: vec![],
     };
@@ -175,7 +182,7 @@ pub fn run(home: &Home, ctx: Option<&str>, output: Output) -> Result<std::proces
                 .or(browser.here.collection.as_ref())
                 .map(String::as_str)
                 .unwrap_or("");
-            eprint!("{} {}> ", browser.context, location);
+            eprint!("{} {}> ", browser.context.label(), location);
             io::stderr().flush()?;
         }
         let Some(line) = input.next() else { break };

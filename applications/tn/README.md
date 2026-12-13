@@ -7,3 +7,7 @@ Run the [participant scenarios](../../features/applications/tn.feature) from the
 ```sh
 cargo test --locked --offline --test spec -- --input features/applications/tn.feature
 ```
+
+[Personas](../../docs/applications/tn.md#choose-a-persona) use the same inventory as `tn identity`. With an unlocked agent, use `tn persona create personal` and `tn persona create nightingale`. After attachment, `tn persona use personal --network village` remembers that context. Use `tn app list` to inspect configured programs. Binding a program is a separate decision in the agent terminal.
+
+Run `cargo test --locked --offline --test spec -- --input features/applications/personas.feature` for the [persona journeys](../../features/applications/personas.feature). The [walkthrough](../../experiments/identity/tn.py) uses two independent client programs, two storage providers and an auditor.

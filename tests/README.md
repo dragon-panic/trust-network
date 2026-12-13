@@ -5,9 +5,13 @@ Start with the [workspace prerequisites and dependency fetch](../README.md#build
 The [acceptance harness](acceptance/main.rs) builds `trust-share`, `kerux`, `tn` and `tn-agent` offline, switches to the repository root and discovers [features](../features) recursively. A scenario gets its own temporary directory. Participant scenarios need Linux Unix sockets and access to peer executable metadata in `/proc`. Run `tests/architecture/verify.sh` for the [agent custody and policy checks](architecture/agent.py). Missing step definitions fail the run. To run a package’s linked scenario file, pass its repository-relative path after `--input`.
 
 ```sh
+cargo test --locked --offline --test spec -- --input features/applications/personas.feature
+cargo test --locked --offline --test spec -- --input features/applications/tn.feature
 cargo test --locked --test spec -- --input features/network/networks.feature
 cargo test --locked --test spec -- --name 'The calculator works inside one village'
 ```
+
+The [persona feature](../features/applications/personas.feature) runs eight scenarios. Its [steps](acceptance/personas.rs) share the participant and operator fixtures and build the outside client offline for the [Linux process trials](architecture/personas.py). These require executable temporary files, private sockets and Python 3. Run `python3 experiments/identity/tn.py` for a complete walkthrough after building the workspace.
 
 `--name` matches scenario titles. Check the reported scenario count because a filter can select zero tests. The [long experiments](../experiments) require release binaries and explicit input paths.
 

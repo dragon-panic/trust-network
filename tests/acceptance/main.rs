@@ -19,6 +19,7 @@ mod key_recognition;
 mod media;
 mod network;
 mod orders;
+mod personas;
 mod resource_access;
 mod resource_actions;
 mod resource_contracts;

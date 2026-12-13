@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-12.
 
+[ADR 0014](0014-personas.md) specifies application access and persona selection.
+
 The [participant client](0008-participant-client.md) has to choose the credential recognized by each network. Reading every private wallet to find it gives the browser and every other client access to reusable signing seeds. Encrypting files alone would leave each application holding the unlocked key.
 
 ## Decisions

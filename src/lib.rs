@@ -9,7 +9,7 @@
 //! use trust_network::{agent::Agent, Authority, Result};
 //! fn query(network: &Authority) -> Result<()> {
 //!     let agent = Agent::new("/run/user/1000/tn/agent.sock");
-//!     let actor = agent.select("mira", "initial")?;
+//!     let actor = agent.persona(Some(network), false)?;
 //!     let page = network.assignments(&actor, None)?;
 //!     println!("{:?}", page.body);
 //!     Ok(())

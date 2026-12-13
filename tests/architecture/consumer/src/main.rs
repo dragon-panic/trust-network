@@ -1,7 +1,7 @@
 //! An independent consumer using only an attachment, a signer and a transport command.
 use std::{env, fs};
 use trust_network::{
-    Attachment, Pattern, Result, Signer, Wallet,
+    Attachment, Authority, Opening, Pattern, Result, Signer, Wallet,
     agent::{Agent, Key},
     resource_channel,
     resources::Collection,
@@ -10,16 +10,53 @@ use trust_network::{
 
 fn main() -> Result<()> {
     let mut args = env::args_os().skip(1);
-    let pins = Attachment::from_json(&fs::read(args.next().expect("public attachment"))?)?;
+    let attachment = fs::read(args.next().expect("public attachment"))?;
+    let pins = Attachment::from_json(&attachment)?;
     let source = args.next().expect("client wallet or --agent");
+    if source == "--persona" || source == "--different" || source == "--network" {
+        let agent = Agent::new(args.next().expect("agent socket"));
+        let authority = (source == "--network")
+            .then(|| Authority::from_attachment(&attachment))
+            .transpose()?;
+        let actor = agent.persona(authority.as_ref(), source == "--different")?;
+        println!("{}", actor.id());
+        for line in std::io::stdin().lines() {
+            let role = line?;
+            if role == "close" {
+                break;
+            }
+            let result = Opening::begin(pins.role("network")?.id, &actor, pins.role(&role)?);
+            println!("{}", if result.is_ok() { "signed" } else { "denied" });
+        }
+        return actor.close();
+    }
     if source == "--agent" {
         let agent = Agent::new(args.next().expect("agent socket"));
-        let actor = agent.signer(Key {
-            identity: "mira".into(),
-            name: "initial".into(),
-            credential: pins.role("mira")?,
-        });
-        return query(pins, actor, args.collect());
+        return query(pins, agent.persona(None, false)?, args.collect());
+    }
+    if source == "--check-denials" {
+        let agent = Agent::new(args.next().expect("agent socket"));
+        assert!(agent.applications().is_err());
+        assert!(agent.keys().is_err());
+        for name in ["personal", "missing"] {
+            assert!(agent.select(name, "initial").is_err());
+            assert!(agent.create(name, "winter").is_err());
+            assert!(
+                agent
+                    .import(name, "initial", std::path::Path::new("absent"))
+                    .is_err()
+            );
+            let actor = agent.signer(Key {
+                identity: name.into(),
+                name: "initial".into(),
+                credential: pins.role("mira")?,
+            });
+            let error = Opening::begin(pins.role("network")?.id, &actor, pins.role("calculator")?)
+                .err()
+                .expect("pinned call denied");
+            assert_eq!(error.to_string(), "agent denied connect");
+        }
+        return Ok(());
     }
     query(pins, Wallet::from_json(&fs::read(source)?)?, args.collect())
 }

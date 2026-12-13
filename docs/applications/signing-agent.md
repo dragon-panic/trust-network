@@ -7,7 +7,7 @@ On Linux, [tn](tn.md) and other [SDK clients](../../src/agent.rs) can ask an age
 Follow the [Linux setup](../../README.md#build-and-test-on-linux). In one terminal, from the repository root, run the following. Use a fresh private directory for this example.
 
 ```sh
-cargo build --locked --offline -p tn -p tn-agent
+cargo build --locked --offline -p tn -p tn-agent -p trust-cli
 export TN_HOME="$HOME/.tn-example"
 target/debug/tn-agent init
 target/debug/tn-agent serve
@@ -31,36 +31,71 @@ The status request needs no confirmation. For the first creation, type `yes` **i
 tail "$TN_HOME/audit.jsonl"
 ```
 
-Locking exits the foreground process. With the agent stopped, requests fail. To unlock, run `tn-agent serve` again. Use `tn-agent serve --idle-seconds 300` for five minutes of inactivity. The default is 900 seconds. Only successful signatures and key installations reset the timer. The agent handles one request at a time. A confirmation and any adapter call share the shorter of two minutes or the remaining idle time. A lock request waits behind the current request. Press Ctrl-C in the foreground agent to stop immediately. A stopped process may leave a socket behind. The next agent clears it under the vault lock.
+Locking exits the foreground process. With the agent stopped, requests fail. To unlock, run `tn-agent serve` again. Use `tn-agent serve --idle-seconds 300` for five minutes of inactivity. The default is 900 seconds. Successful signatures and durable vault updates reset the timer. The agent handles one request at a time. A confirmation and any adapter call share the shorter of two minutes or the remaining idle time. A lock request waits behind the current request. Press Ctrl-C in the foreground agent to stop immediately. A stopped process may leave a socket behind. The next agent clears it under the vault lock.
 
 Both commands choose `--home`, then `TN_HOME`, then `~/.tn`. Set `TN_AGENT_SOCKET` for a client using a different home, for example `export TN_AGENT_SOCKET="$HOME/.tn-example/agent.sock"`. Keep the socket path short enough for Linux Unix sockets. Use a trusted path and account. The agent requires an owner-only directory and creates files and its socket with mode 0600.
 
 ## What approval means
 
-The default policy accepts only the sibling `tn` executable. It permits public listings, locking and circuit introductions to any target without a prompt. It always asks before creating or importing a key, registering an identity, signing either side of a rotation, signing an IDS record or schema, or attesting an audit. Other statement types are refused. For every sign request the agent reconstructs the typed statement, checks its canonical encoding and applies the policy to its actual fields. A prompt shows the key, target details and a SHA-256 request fingerprint. A record prompt includes its address, revision, schema, link count, content digest and whether it removes the item. Inspect the intended contents in your application before you approve. The prompt summarizes the statement.
+The default policy trusts only the sibling `tn` executable as manager. It permits local public-key listings, locking and circuit introductions to any target without a prompt. It always asks before creating or importing a key, registering an identity, signing either side of a rotation, signing an IDS record or schema, or attesting an audit. Other statement types are refused. For every sign request the agent reconstructs the typed statement, checks its canonical encoding and applies the policy to its actual fields. A prompt shows the key, target details and a SHA-256 request fingerprint. A record prompt includes its address, revision, schema, link count, relation names, stable or pinned destination addresses, content digest and whether it removes the item. Inspect the intended contents in your application before you approve. The prompt summarizes the statement.
 
 **A circuit carries authority.** A client with `connect` can ask the service to perform any operation the service permits that identity on the circuit. For example, defining a collection uses the existing authenticated channel. Limiting record signatures cannot prevent a definition change. An archive may debit an allowance before asking the auditor to sign a report. Refusing the report cannot undo delivery. Locking stops new signatures. It leaves existing circuits and previously issued statements in place. For narrower access, authorize a distinct delegate at the service.
 
 ## Specify applications and targets
 
-Stop the agent before switching policy. This example permits inspection of Mira's public keys, locking and confirmed circuit openings. From the repository root in the agent terminal, with the same `TN_HOME`, run the following.
+Stop the agent before switching policy. This example builds the [outside SDK client](../../tests/architecture/consumer/) and installs two copies in a fresh directory under your private home. Use disposable keys for the example. From the repository root in the agent terminal, with the same `TN_HOME`, run the following.
 
 ```sh
-python3 - "$TN_HOME/policy.json" <<'PY'
+cargo build --locked --offline --manifest-path tests/architecture/consumer/Cargo.toml \
+  --target-dir target/sdk-consumer
+mkdir -m 700 "$TN_HOME/programs"
+cp target/sdk-consumer/debug/outside-client "$TN_HOME/programs/calendar"
+cp target/sdk-consumer/debug/outside-client "$TN_HOME/programs/publisher"
+python3 - "$TN_HOME" <<'PY'
 import json, pathlib, sys
-app = {"program": str(pathlib.Path("target/debug/tn").resolve()),
-       "confirm_connect": True,
-       "allow": [{"operation": "list", "scope": {"identity": "mira"}},
-                 {"operation": "lock"},
-                 {"operation": "connect", "scope": {"identity": "mira"}}]}
-pathlib.Path(sys.argv[1]).write_text(json.dumps({"applications": [app]}))
+home = pathlib.Path(sys.argv[1]).resolve()
+manager = {"name": "tn", "program": str(pathlib.Path("target/debug/tn").resolve()),
+           "manager": True, "allow": [{"operation": op} for op in
+           ("list", "lock", "create", "import", "connect", "register", "rotate",
+            "record", "schema", "audit")]}
+calendar = {"name": "calendar", "program": str(home / "programs/calendar"),
+            "interactive": True, "allow": [{"operation": "connect"},
+                                            {"operation": "create"}]}
+publisher = {"name": "publisher", "program": str(home / "programs/publisher"),
+             "interactive": True, "confirm_connect": True,
+             "allow": [{"operation": "create"}, {"operation": "connect"},
+                       {"operation": "record", "scope": {"schema": "reviews/rating/1"}}]}
+(home / "policy.json").write_text(json.dumps({"applications": [manager, calendar, publisher]}))
 PY
 target/debug/tn-agent serve --policy "$TN_HOME/policy.json"
 ```
 
-In the client terminal `"$tn" key list mira` succeeds. `"$tn" identity create jo` is refused without prompting. Lock and restart with the default policy to follow the complete participant guide.
+This policy gives the two programs broad circuit access. For a real application, restrict `connect` to the required network and service. The agent shows the verified executable and permissions in its own terminal. Start the agent with this policy each time you want to use these programs. Never grant management to a general-purpose application.
 
-The JSON replaces the default. Use one entry per absolute executable path. Each entry's `allow` array combines rules by **or**. The fields in one `scope` combine by **and**. Omitted constraints are unrestricted. A requested constraint must be present in the statement or key selection. Use lowercase hyphenated GUIDs, case-sensitive local names and exact versioned schema names.
+In the client terminal, run the following against a new disposable calculator attachment. These probes sign a circuit introduction locally. They send nothing to the calculator. Use a publisher with no default for this exercise.
+
+```sh
+work=$(mktemp -d)
+target/debug/trust-share init "$work/home" --calculator-only
+app="$TN_HOME/programs/publisher"
+"$app" "$work/home/attachment.json" --persona "$TN_HOME/agent.sock" <<'END'
+calculator
+close
+END
+"$tn" app show publisher -o json
+```
+
+On first use, enter `once new finch` in the agent terminal. Approve the introduction with `yes`. The client prints the selected GUID and `signed`. The agent keeps the new identity. The application still has no default. Repeat with `remember finch` to bind and select it. You can also type `once NAME` or `remember NAME` for an eligible existing persona, or `remember new NAME` when creation is allowed. Every new GUID still needs independent enrollment for network use.
+
+Use `--different` in place of `--persona` to reopen the chooser. Press Enter to decline. Refusal, timeout and an unattended terminal yield no new handle or binding. Cancellation preserves the previous default. A one-time choice leaves that default on disk. Only the trusted console sees the eligible names. Reusing an identity makes it recognizable across applications.
+
+The [management commands](tn.md#share-a-persona-with-an-application) bind two pen names, select one and withdraw access. `app show` reports the program path, flags, configured `allow` rules, bound `personas`, `active` default and `effective` rules before checks on the specific key and target. Adding a second binding leaves the first selected. Unbinding the default never selects a substitute. The participant must confirm changes. Remembered selections are tied to the configured name, absolute executable path and subject GUID.
+
+### Policy rules
+
+The JSON replaces the default. Each application needs a unique local `name` and a distinct absolute executable. The flags `manager`, `interactive` and `confirm_connect` default to false. Managers can inspect the application configuration and change bindings. Only managers can use named keys, list inventory, import or install keys directly, still subject to their rules. Other clients need a remembered selection or explicit `interactive` permission. A `create` rule for an interactive application lets the participant create a fresh initial identity in the terminal. The application cannot name it or request a replacement key. See the [migration instructions](../architecture/migration.md#participant-agent-and-context-storage) for explicit clients.
+
+Each entry's `allow` array combines rules by **or**. The fields in one `scope` combine by **and**. Omitted constraints are unrestricted. A requested constraint must be present in the statement or key selection. Use lowercase hyphenated GUIDs, case-sensitive local names and exact versioned schema names.
 
 | Operation | Available scope fields | Approval |
 | --- | --- | --- |
@@ -79,14 +114,41 @@ The agent checks the local account with [Linux peer credentials](https://man7.or
 
 Use the controlling terminal for normal operation. `--console-stdin` is for a trusted supervisor supplying a private pipe. It reads the passphrase and subsequent decisions one line at a time. Never pipe unconditional approvals into a personal agent. The [disposable walkthrough](../../experiments/identity/tn.py) supplies a finite script for its own temporary keys.
 
+## SDK and local messages
+
+Use [Agent::persona](../../src/agent.rs) with a trusted network attachment. The SDK obtains a fresh IRS answer for the selected subject and requests the matching local credential. Without a network, `persona(None, false)` selects the initial key, useful for enrollment or a lab fixture. No other credential is tried after failure. A rotation can require a new handle.
+
+```rust
+let signer = agent.persona(Some(&network), false)?;
+let page = network.assignments(&signer, None)?;
+signer.close()?;
+```
+
+The local protocol uses one framed JSON request and response at a time. The SDK keeps a dedicated connection open for each persona. Replies use the Rust `Result` encoding with `Ok` or `Err`. The following operations are local to this installation.
+
+| Request | Successful reply |
+| --- | --- |
+| `Choose { different }` | `Selected` with just the subject GUID. Set `different` to true to prompt again. |
+| `Activate { recognized }` | `Ready` with one credential and a random opaque handle. Supply the resolved credential or null for the initial key. |
+| `SignAs { handle, schema, body }` | `Signature` over the canonical typed statement. The agent checks the connection, application, selected key, operation, target and confirmation. The SDK verifies the result. |
+| `Applications`, `Manage { application, change }` | `Applications` with all entries or the affected entry. Manager changes are `Bind`, `Unbind`, `Use` or `Clear`. |
+| `List`, `Create`, `Import`, `Sign` | Manager-only `Keys`, `Installed` or `Signature` under named-key policy. |
+| `Lock` | `Locked` when allowed, followed by agent exit. |
+
+An ordinary client cannot supply its application identity. Denials use a generic operation error such as `{"Err":"agent denied connect"}` even for an unknown or unshared key. Disconnect, explicit close, idle expiry, lock or restart ends the handle. A switch or unbinding invalidates previous handles for that program immediately. No approval travels to a second connection. Idle handles leave the agent available to other clients. A remembered choice permits a fresh request after restart under the loaded policy. A disconnected or interrupted update can have committed, so inspect `tn app show` and `tn persona list` before retrying.
+
+## Disclosure
+
+A signed link identifies a relationship and does not prove common ownership. Only the trusted terminal flags another locally controlled destination. The signer, relation and target address are already in the statement. No local label or binding goes into it. Separate identities offer pseudonymity between cooperating clients. A common network operator, recovery signer, payment source, transport metadata, repeated content or public relationship can link them.
+
 ## Backup and recovery
 
-- Stop the agent and back up `vault.json` privately. Keep its passphrase separately. Preserve your network pins, policy, rotation intents and client preferences as well. To restore, place the saved vault in an empty private home with mode 0600, start `serve` and compare the public credentials with your trusted copies. A stale snapshot may lack the currently recognized key.
+- Stop the agent and back up `vault.json` privately. It includes remembered bindings. Keep its passphrase separately. Preserve your network pins, policy, rotation intents and client preferences as well. To restore, place the saved vault in an empty private home with mode 0600, start `serve` and compare the public credentials with your trusted copies. A stale snapshot may restore previously removed access or lack the currently recognized key. Review the restored policy and bindings before running applications.
 - Run `tn-agent passwd` while stopped to change the passphrase. This changes the vault encryption and leaves the signing keys untouched. Older backups still require their original passphrases. Without the passphrase or a usable backup, use the network's agreed recovery procedure. The agent has no reset or plaintext export command.
 - Import a trusted private wallet with `tn identity import mira FILE`. The agent opens that file after confirmation. The file stays in place and retains its original protections. Import each additional key with `--key NAME`. Compare public credentials afterward. Never send a private wallet to a network operator.
 - The [vault](../../tools/tn-agent/src/vault.rs) uses libsodium [Argon2id](https://doc.libsodium.org/password_hashing/default_phf) with a random 16-byte salt, three passes and 64 MiB to derive a 32-byte key. Each save uses [authenticated encryption](https://doc.libsodium.org/secret-key_cryptography/secretbox) with a fresh 24-byte nonce. The agent syncs the encrypted temporary file, renames it and syncs the directory. Authentication detects damage. It cannot detect restoration of a complete older snapshot.
 - An unlocked process holds all local keys in memory. The implementation clears wallet seeds, passphrase buffers, serialized plaintext buffers and the derived key on normal drop. Copies can remain in memory, swap or dumps. The vault protects files at rest.
-- `audit.jsonl` records time, known application path, operation, request fingerprint and decision. The fingerprint hashes the serialized request. It can reveal repeated requests. The log omits passphrases, seeds, statement bodies and signatures. Unknown applications have a null path. The agent stops if it cannot record a decision and withholds the reply. Check installed keys after an interrupted creation. A local operator can alter the log.
+- `audit.jsonl` records time, known application path, operation, request fingerprint and decision. Only manager signing requests have a recorded fingerprint. It hashes the serialized request and can reveal repeats. Application handles, choices and binding details are omitted. The log omits passphrases, seeds, statement bodies and signatures. Unknown applications have a null path. The agent stops if it cannot record a decision and withholds the reply. An allow entry records approval. Check the vault after an interrupted update because persistence can fail after approval. A local operator can alter the log.
 
 ## External signers
 
@@ -100,7 +162,7 @@ policy["external"] = [{
 }]
 ```
 
-Start with an initialized vault even for external-only use. Names must be unique across local and external keys. Define `initial` first. All keys for that name share its identity GUID. The application gets the same SDK handle and approval rules either way.
+Start with an initialized vault even for external-only use. Names must be unique across local and external keys. Define `initial` first. All keys for that name share its identity GUID. The application gets the same SDK handle and approval rules either way. Changing an external subject while keeping the label requires a fresh binding.
 
 The agent starts the program directly for each approved signature. It supplies the [exact signing bytes](../../crates/trust-crypto/src/lib.rs) on stdin through EOF, the compact JSON array `["trust-internet-lab/1",schema,issuer,body]`. Sign those bytes as received with Ed25519. Write exactly 64 binary signature bytes to stdout and exit successfully. Keep device authentication or remote transport inside the adapter. The agent verifies the signature against the pinned credential and statement. The SDK checks again. There is no fallback to another key. Back up and recover device or remote keys with their custodian. The vault contains no copy.
 

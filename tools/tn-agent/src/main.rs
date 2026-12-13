@@ -1,5 +1,6 @@
 //! Foreground, single-writer signing agent for Linux.
 mod console;
+mod personas;
 mod policy;
 mod sign;
 mod vault;
@@ -80,11 +81,15 @@ fn action(request: &Request) -> &'static str {
         resources::{Record, schema::Schema},
     };
     match request {
+        Request::Applications => "applications",
+        Request::Manage { .. } => "manage",
+        Request::Choose { .. } => "choose",
+        Request::Activate { .. } => "activate",
         Request::List => "list",
         Request::Lock => "lock",
         Request::Create { .. } => "create",
         Request::Import { .. } => "import",
-        Request::Sign { schema, .. } => match schema.as_str() {
+        Request::Sign { schema, .. } | Request::SignAs { schema, .. } => match schema.as_str() {
             Connect::SCHEMA => "connect",
             Registration::SCHEMA => "register",
             KeyChange::SCHEMA => "rotate",
@@ -145,15 +150,39 @@ fn serve(
     audit(home, None, "unlock", None, true)?;
     println!("ready");
     io::stdout().flush()?;
+    // Keep idle handles off the request path. All decisions and vault writes
+    // still run serially, including revocation before the next signature.
+    let mut clients: Vec<(UnixStream, personas::Approval)> = Vec::new();
     let mut expires = Instant::now() + idle;
     loop {
-        if let Err(e) = console::ready(listener.as_raw_fd(), expires) {
+        let mut fds: Vec<_> = std::iter::once(listener.as_raw_fd())
+            .chain(clients.iter().map(|(s, _)| s.as_raw_fd()))
+            .map(|fd| libc::pollfd {
+                fd,
+                events: libc::POLLIN,
+                revents: 0,
+            })
+            .collect();
+        if let Err(e) = console::wait(&mut fds, expires) {
             if e.kind() == io::ErrorKind::TimedOut {
                 return audit(home, None, "idle", None, true);
             }
             return Err(e.into());
         }
-        let (mut stream, _) = listener.accept()?;
+        let (mut stream, mut approval) = if fds[0].revents != 0 {
+            (listener.accept()?.0, None)
+        } else {
+            let index = fds[1..]
+                .iter()
+                .position(|p| p.revents != 0)
+                .context("no ready client")?;
+            let (stream, approval) = clients.swap_remove(index);
+            if fds[index + 1].revents & libc::POLLHUP != 0 {
+                continue;
+            }
+            (stream, Some(approval))
+        };
+        let mut invalidate = None;
         let peer = policy.peer(&stream).ok();
         let until = expires.min(Instant::now() + Duration::from_secs(120));
         let mut operation = "invalid";
@@ -162,11 +191,20 @@ fn serve(
             let mut input = Input(&stream, until.min(Instant::now() + Duration::from_secs(5)));
             let bytes = transport::packet(&mut input)?.context("missing request")?;
             let fingerprint = Address::of(&bytes);
-            digest = Some(fingerprint);
+
             let request: Request = serde_json::from_slice(&bytes)?;
             operation = action(&request);
             let app = peer.context("unknown caller")?;
+            ensure!(
+                approval.as_ref().is_none_or(|a| a.application == app.name),
+                "peer changed"
+            );
+            if app.manager && matches!(request, Request::Sign { .. }) {
+                digest = Some(fingerprint);
+            }
             let mut session = Session {
+                approval: &mut approval,
+                invalidate: &mut invalidate,
                 vault: &mut vault,
                 console,
                 policy: &policy,
@@ -185,17 +223,36 @@ fn serve(
             digest,
             result.is_ok(),
         )?;
-        if result.as_ref().is_err_and(|e| e.is::<vault::SaveFailed>()) {
-            return result.map(|_| ());
+        // A failed audit or expired request must never grant remembered access.
+        // Stop on an uncertain write before another request can reuse it.
+        if vault.dirty {
+            if result.is_err() {
+                return result.map(|_| ());
+            }
+            vault
+                .save()
+                .context("vault update failed, restart and check keys and bindings")?;
+            expires = Instant::now() + idle;
+        }
+        if let (Ok(Reply::Selected(subject)), Some(app)) = (&result, peer) {
+            clients.retain(|(_, a)| a.application != app.name || a.subject == *subject);
+        }
+        if let Some(name) = invalidate {
+            clients.retain(|(_, a)| a.application != name);
         }
         let lock = matches!(result, Ok(Reply::Locked));
-        if matches!(result, Ok(Reply::Installed(_) | Reply::Signature(_))) {
+        if matches!(result, Ok(Reply::Signature(_))) {
             expires = Instant::now() + idle;
         }
         // Never reflect parse errors, filenames or signer diagnostics to a caller.
         let response: Response = result.map_err(|_| format!("agent denied {operation}"));
         stream.set_write_timeout(Some(Duration::from_secs(2)))?;
-        let _ = transport::send(&mut stream, &serde_json::to_vec(&response)?);
+        if transport::send(&mut stream, &serde_json::to_vec(&response)?).is_ok()
+            && let Some(approval) = approval
+            && operation != "invalid"
+        {
+            clients.push((stream, approval));
+        }
         if lock {
             return Ok(());
         }

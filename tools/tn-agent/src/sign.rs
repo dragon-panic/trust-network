@@ -65,6 +65,8 @@ fn adapter(signer: &External, bytes: &[u8], until: Instant) -> Result<Vec<u8>> {
 }
 
 pub struct Session<'a> {
+    pub approval: &'a mut Option<crate::personas::Approval>,
+    pub invalidate: &'a mut Option<String>,
     pub vault: &'a mut Vault,
     pub policy: &'a Policy,
     pub app: &'a Application,
@@ -73,16 +75,20 @@ pub struct Session<'a> {
     pub fingerprint: Address,
 }
 
+pub fn check_label(label: &str) -> Result<()> {
+    ensure!(
+        (1..=80).contains(&label.len())
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)),
+        "invalid name"
+    );
+    Ok(())
+}
+
 pub fn check_name(keys: &[Key], identity: &str, name: &str) -> Result<()> {
-    for label in [identity, name] {
-        ensure!(
-            (1..=80).contains(&label.len())
-                && label
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)),
-            "invalid name"
-        );
-    }
+    check_label(identity)?;
+    check_label(name)?;
     ensure!(
         !keys
             .iter()
@@ -213,24 +219,43 @@ impl Session<'_> {
 
     pub fn dispatch(&mut self, request: trust_network::agent::Request) -> Result<Reply> {
         use trust_network::agent::Request;
-        let Request::Sign { key, schema, body } = request else {
-            return match request {
-                Request::List => Ok(Reply::Keys(self.app.list(self.keys())?)),
-                Request::Lock => {
-                    ensure!(
-                        self.app.allows(Lock, "", "", &Target::default()),
-                        "lock denied"
-                    );
-                    Ok(Reply::Locked)
-                }
-                Request::Create { identity, name } => self.install(identity, name, None),
-                Request::Import {
-                    identity,
-                    name,
-                    path,
-                } => self.install(identity, name, Some(path)),
-                Request::Sign { .. } => unreachable!(),
-            };
+        let (key, schema, body) = match request {
+            Request::Choose { different } => return self.choose(different),
+            Request::Activate { recognized } => return self.activate(recognized),
+            Request::SignAs {
+                handle,
+                schema,
+                body,
+            } => {
+                let (token, key) = self
+                    .approval
+                    .as_ref()
+                    .and_then(|a| a.signer.as_ref())
+                    .context("no handle")?;
+                ensure!(*token == handle, "wrong handle");
+                (key.clone(), schema, body)
+            }
+            Request::Lock => {
+                ensure!(
+                    self.app.allows(Lock, "", "", &Target::default()),
+                    "lock denied"
+                );
+                return Ok(Reply::Locked);
+            }
+            _ if !self.app.manager => anyhow::bail!("management denied"),
+            Request::Applications => return self.applications(),
+            Request::Manage {
+                application,
+                change,
+            } => return self.manage(application, change),
+            Request::List => return Ok(Reply::Keys(self.app.list(self.keys())?)),
+            Request::Create { identity, name } => return self.install(identity, name, None),
+            Request::Import {
+                identity,
+                name,
+                path,
+            } => return self.install(identity, name, Some(path)),
+            Request::Sign { key, schema, body } => (key, schema, body),
         };
         let issuer = key.credential;
         match schema.as_str() {
@@ -262,7 +287,7 @@ impl Session<'_> {
                         ..Default::default()
                     },
                     format!(
-                        "network {} recovery {} key {}",
+                        "network {} recovery {} key {}\nSharing a recovery credential can link identities.",
                         b.network,
                         b.recovery.id,
                         Address::of(&b.recovery.key)
@@ -291,9 +316,19 @@ impl Session<'_> {
                 ))
             }),
             Record::SCHEMA => {
+                let keys = self.keys();
                 self.sign(key, body, crate::policy::Operation::Record, |b: &Record| {
                     b.validate(issuer, b.item, &b.schema)?;
                     let collection = b.item.collection.collection;
+                    let mut links = String::new();
+                    for (relation, link) in b.content.links() {
+                        let subject = link.item().collection.subject;
+                        let address = trust_network::resources::address::ResourceAddress { network: None, link: link.clone() };
+                        links.push_str(&format!("\n{relation} -> {address}"));
+                        if subject != issuer.id && keys.iter().any(|k| k.credential.id == subject) {
+                            links.push_str(" (another locally controlled identity)");
+                        }
+                    }
                     let action = if b.content == Content::Removed {
                         "remove"
                     } else {
@@ -306,7 +341,7 @@ impl Session<'_> {
                             ..Default::default()
                         },
                         format!(
-                            "{action} {collection}/{} revision {} schema {} links {} content {}",
+                            "{action} {collection}/{} revision {} schema {} links {} content {}{links}",
                             b.item.key,
                             b.revision,
                             b.schema,

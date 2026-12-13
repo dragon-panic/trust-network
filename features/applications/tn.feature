@@ -31,3 +31,8 @@ Feature: A participant uses the network through tn
     When tn previews the audit and a reader without an audit grant tries to run it
     Then no allowance has been spent
     And tn returns a signed observation and charges exactly the sampled bytes
+
+  Scenario: A one-call override leaves the remembered network intact
+    Given a new tn identity enrolled independently at two networks
+    When Mira selects the library and checks the village for one call
+    Then both persona use and the current context resume the library

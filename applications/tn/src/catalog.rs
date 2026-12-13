@@ -16,12 +16,11 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn open(home: &Home, ctx: Option<&str>) -> Result<Self> {
-        let (name, net) = home.context(ctx)?;
-        let network = home.authority(&net)?;
-        let owner = network.resolve(home.signer(&name, "initial")?.id())?;
-        let (_, signer) = home.recognized(&name, owner.credential)?;
-        let dir = home.path("contexts").join(format!("{name}@{net}"));
+    pub fn open(home: &Home, ctx: Option<&crate::local::Pin>) -> Result<Self> {
+        let (pin, network) = home.context(ctx)?;
+        let owner = network.resolve(pin.subject)?;
+        let (_, signer) = home.recognized(&pin.identity, owner.credential)?;
+        let dir = pin.directory(home)?;
         Ok(Self {
             network,
             signer,

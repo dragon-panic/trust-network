@@ -1,6 +1,6 @@
 //! Single writer, one encrypted snapshot. No plaintext staging files.
 use anyhow::{Context, Result, ensure};
-use crypto::{Id, Wallet};
+use crypto::{Address, Id, Wallet};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -12,7 +12,17 @@ use std::{
 use trust_network::agent::Key;
 use zeroize::Zeroizing;
 
-const FORMAT: &str = "tn/argon2id13-m64-t3-secretbox/1";
+const LEGACY: &str = "tn/argon2id13-m64-t3-secretbox/1";
+const FORMAT: &str = "tn/argon2id13-m64-t3-secretbox/2";
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Binding {
+    pub program: PathBuf,
+    pub subjects: Vec<Id>,
+    pub active: Option<Id>,
+}
+type Bindings = BTreeMap<String, Binding>;
 type Secret = Zeroizing<[u8; 32]>;
 type Ring = BTreeMap<String, BTreeMap<String, Wallet>>;
 
@@ -109,12 +119,16 @@ struct Envelope {
     sealed: Vec<u8>,
 }
 
-#[derive(Debug)]
-pub struct SaveFailed;
-impl std::fmt::Display for SaveFailed {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("vault update failed, restart and check installed keys")
-    }
+fn snapshot(path: &Path) -> Result<Vec<u8>> {
+    let mut file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .context("open vault, run tn-agent init for a new installation")?;
+    private(&file)?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 pub struct Vault {
@@ -122,6 +136,9 @@ pub struct Vault {
     salt: [u8; 16],
     key: Secret,
     ring: Ring,
+    bindings: Bindings,
+    previous: Option<Address>,
+    pub dirty: bool,
 }
 
 impl Vault {
@@ -133,32 +150,56 @@ impl Vault {
             salt,
             key: derive(password, &salt)?,
             ring: Ring::new(),
+            bindings: Bindings::new(),
+            previous: None,
+            dirty: true,
         }
         .save()
     }
 
     pub fn unlock(path: PathBuf, password: &[u8]) -> Result<Self> {
-        let file = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(&path)
-            .context("open vault, run tn-agent init for a new installation")?;
-        private(&file)?;
-        let envelope: Envelope = serde_json::from_reader(file).context("invalid vault")?;
-        ensure!(envelope.format == FORMAT, "unsupported vault format");
+        let encrypted = snapshot(&path)?;
+        let envelope: Envelope = serde_json::from_slice(&encrypted).context("invalid vault")?;
+        ensure!(
+            matches!(envelope.format.as_str(), LEGACY | FORMAT),
+            "unsupported vault format"
+        );
         let salt = envelope.salt;
         let key = derive(password, &salt)?;
         let bytes = Zeroizing::new(
             crypto::open(&key, &envelope.sealed).context("wrong passphrase or damaged vault")?,
         );
-        let ring = serde_json::from_slice(&bytes)
-            .map_err(|_| anyhow::anyhow!("invalid vault contents"))?;
+        let (ring, bindings) = if envelope.format == LEGACY {
+            serde_json::from_slice::<Ring>(&bytes).map(|ring| (ring, Bindings::new()))
+        } else {
+            serde_json::from_slice::<(Ring, Bindings)>(&bytes)
+        }
+        .map_err(|_| anyhow::anyhow!("invalid vault contents"))?;
         Ok(Self {
             path,
             salt,
             key,
             ring,
+            bindings,
+            previous: Some(Address::of(&encrypted)),
+            dirty: false,
         })
+    }
+
+    pub fn binding(&self, app: &crate::policy::Application) -> Binding {
+        self.bindings
+            .get(&app.name)
+            .filter(|b| b.program == app.program)
+            .cloned()
+            .unwrap_or_else(|| Binding {
+                program: app.program.clone(),
+                ..Default::default()
+            })
+    }
+
+    pub fn remember(&mut self, name: &str, binding: Binding) {
+        self.bindings.insert(name.to_owned(), binding);
+        self.dirty = true;
     }
 
     pub fn rekey(mut self, password: &[u8]) -> Result<()> {
@@ -190,22 +231,32 @@ impl Vault {
         let wallets = self.ring.entry(key.identity.clone()).or_default();
         ensure!(!wallets.contains_key(&key.name), "duplicate key");
         wallets.insert(key.name.clone(), wallet);
-        // A failed directory sync leaves the outcome uncertain. The server
-        // must stop before another update can replace that snapshot.
-        self.save().context(SaveFailed)
+        self.dirty = true;
+        Ok(())
     }
 
-    fn save(&self) -> Result<()> {
+    // Persist all mutations from one approved request in a single snapshot.
+    // Check for damage or replacement while unlocked. Stop on any save error.
+    pub fn save(&mut self) -> Result<()> {
+        if let Some(previous) = self.previous {
+            ensure!(
+                Address::of(&snapshot(&self.path)?) == previous,
+                "vault changed while unlocked"
+            );
+        }
         // Bound the two 80-byte labels and the 48 decimal octets per wallet
         // so Vec never reallocates and leaves an old plaintext buffer behind.
         let entries: usize = self.ring.values().map(BTreeMap::len).sum();
-        let mut bytes = Zeroizing::new(Vec::with_capacity(2 + entries * 512));
-        serde_json::to_writer(&mut *bytes, &self.ring)?;
+        let mut bytes = Zeroizing::new(Vec::with_capacity(
+            5 + entries * 512 + serde_json::to_vec(&self.bindings)?.len(),
+        ));
+        serde_json::to_writer(&mut *bytes, &(&self.ring, &self.bindings))?;
         let envelope = Envelope {
             format: FORMAT.into(),
             salt: self.salt,
             sealed: crypto::seal(&self.key, &bytes)?,
         };
+        let encrypted = serde_json::to_vec(&envelope)?;
         let dir = self.path.parent().context("missing vault directory")?;
         let tmp = dir.join(format!(".vault-{}", Id::new()?));
         let mut file = OpenOptions::new()
@@ -214,15 +265,63 @@ impl Vault {
             .mode(0o600)
             .open(&tmp)?;
         let result = (|| -> Result<()> {
-            file.write_all(&serde_json::to_vec(&envelope)?)?;
+            file.write_all(&encrypted)?;
             file.sync_all()?;
             fs::rename(&tmp, &self.path)?;
             File::open(dir)?.sync_all()?;
+            self.previous = Some(Address::of(&encrypted));
+            self.dirty = false;
             Ok(())
         })();
         if result.is_err() {
             let _ = fs::remove_file(tmp);
         }
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opens_keys_only_and_preserves_them_with_bindings() -> Result<()> {
+        let path = std::env::temp_dir().join(format!("tn-vault-{}", Id::new()?));
+        let salt = crypto::random()?;
+        let key = derive(b"test", &salt)?;
+        let wallet = Wallet::new()?;
+        let credential = wallet.credential();
+        let ring = Ring::from([("mira".into(), BTreeMap::from([("initial".into(), wallet)]))]);
+        let envelope = Envelope {
+            format: LEGACY.into(),
+            salt,
+            sealed: crypto::seal(&key, &Zeroizing::new(serde_json::to_vec(&ring)?))?,
+        };
+        let mut file = OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(&path)?;
+        serde_json::to_writer(&mut file, &envelope)?;
+        let mut vault = Vault::unlock(path.clone(), b"test")?;
+        assert!(vault.bindings.is_empty());
+        assert_eq!(vault.keys()[0].credential, credential);
+        vault.remember(
+            "calendar",
+            Binding {
+                program: "/opt/calendar".into(),
+                subjects: vec![credential.id],
+                active: Some(credential.id),
+            },
+        );
+        vault.save()?;
+        let mut restored = Vault::unlock(path.clone(), b"test")?;
+        assert_eq!(restored.keys(), vault.keys());
+        assert_eq!(restored.bindings["calendar"].active, Some(credential.id));
+        fs::write(&path, b"damaged")?;
+        assert!(restored.save().is_err());
+        assert_eq!(fs::read(&path)?, b"damaged");
+        fs::remove_file(path)?;
+        Ok(())
     }
 }

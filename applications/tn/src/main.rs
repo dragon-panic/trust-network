@@ -14,11 +14,12 @@ use trust_network::{
     resources::{MAX_PAGE, Query},
 };
 
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use local::{Home, load, names, save};
 use serde_json::{Value, json};
 use std::{fs, path::PathBuf};
+use trust_network::agent::Change;
 use trust_network::{Authority, Signer, resolution::Registration};
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -61,6 +62,12 @@ enum Command {
     /// Manage local signing identities.
     #[command(subcommand)]
     Identity(Identity),
+    /// Manage independent identities and resume a pinned context.
+    #[command(subcommand)]
+    Persona(Identity),
+    /// Manage application access in the signing agent.
+    #[command(subcommand)]
+    App(App),
     /// Inspect public keys or rotate on one network.
     #[command(subcommand)]
     Key(Key),
@@ -166,7 +173,37 @@ enum AgentCommand {
 }
 
 #[derive(Subcommand)]
+enum App {
+    List,
+    Show {
+        application: String,
+    },
+    Bind {
+        application: String,
+        persona: String,
+    },
+    Unbind {
+        application: String,
+        persona: String,
+    },
+    /// Select a bound persona, or clear the default with --clear.
+    Use {
+        application: String,
+        #[arg(required_unless_present = "clear")]
+        persona: Option<String>,
+        #[arg(long, conflicts_with = "persona")]
+        clear: bool,
+    },
+}
+
+#[derive(Subcommand)]
 enum Identity {
+    /// Select a network or resume this persona's last selection.
+    Use {
+        name: String,
+        #[arg(long)]
+        network: Option<String>,
+    },
     /// Generate a new identity and its initial agent key.
     Create { name: String },
     /// Ask the agent to import a private wallet from a local file.
@@ -248,7 +285,7 @@ impl Response {
     }
 }
 
-fn execute(home: &Home, ctx: Option<&str>, command: Command) -> Result<Response> {
+fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Result<Response> {
     let view = match command {
         Command::Browse => anyhow::bail!("already browsing"),
         Command::Actions { address, schema } => {
@@ -272,7 +309,36 @@ fn execute(home: &Home, ctx: Option<&str>, command: Command) -> Result<Response>
             home.agent().lock()?;
             Ok(json!({"status":"locked"}))
         }
-        Command::Identity(action) => match action {
+        Command::App(action) => {
+            let agent = home.agent();
+            let (app, change) = match action {
+                App::List => return Ok(Response::View(json!(agent.applications()?))),
+                App::Show { application } => {
+                    let app = agent
+                        .applications()?
+                        .into_iter()
+                        .find(|a| a.name == application)
+                        .context("unknown application")?;
+                    return Ok(Response::View(json!(app)));
+                }
+                App::Bind {
+                    application,
+                    persona,
+                } => (application, Change::Bind(persona)),
+                App::Unbind {
+                    application,
+                    persona,
+                } => (application, Change::Unbind(persona)),
+                App::Use {
+                    application,
+                    persona,
+                    ..
+                } => (application, persona.map_or(Change::Clear, Change::Use)),
+            };
+            Ok(json!(agent.manage(&app, change)?))
+        }
+        Command::Persona(action) | Command::Identity(action) => match action {
+            Identity::Use { name, network } => Ok(json!(home.select(&name, network.as_deref())?)),
             Identity::Create { name } => {
                 Ok(json!(home.agent().create(&name, "initial")?.credential()))
             }
@@ -308,9 +374,8 @@ fn execute(home: &Home, ctx: Option<&str>, command: Command) -> Result<Response>
         },
         Command::Context(action) => match action {
             Context::Use { name } => {
-                home.context(Some(&name))?;
-                save(&home.path("context"), &name, true)?;
-                Ok(json!(name))
+                let (name, network) = name.split_once('@').context("expected IDENTITY@NETWORK")?;
+                Ok(json!(home.select(name, Some(network))?))
             }
             Context::List => {
                 let mut pairs = Vec::new();
@@ -330,7 +395,7 @@ fn execute(home: &Home, ctx: Option<&str>, command: Command) -> Result<Response>
         Command::Key(Key::List { identity }) => {
             let name = match identity {
                 Some(n) => n,
-                None => home.context(ctx)?.0,
+                None => home.context(ctx)?.0.identity,
             };
             let mut keys = Vec::new();
             for key in home
@@ -344,12 +409,12 @@ fn execute(home: &Home, ctx: Option<&str>, command: Command) -> Result<Response>
             Ok(json!(keys))
         }
         Command::Key(Key::Rotate { identity, to }) => {
-            let (name, net) = home.context(ctx)?;
+            let (pin, authority) = home.context(ctx)?;
             ensure!(
-                identity.as_ref().is_none_or(|n| n == &name),
+                identity.as_ref().is_none_or(|n| n == &pin.identity),
                 "identity differs from context"
             );
-            Ok(json!(home.rotate(&name, &home.authority(&net)?, &to)?))
+            Ok(json!(home.rotate(&pin, &authority, &to)?))
         }
         Command::Ls {
             collection,
@@ -441,12 +506,11 @@ fn execute(home: &Home, ctx: Option<&str>, command: Command) -> Result<Response>
             Session::open(home, ctx)?.describe(&name)
         }
         Command::Whoami => {
-            let (name, net) = home.context(ctx)?;
-            let authority = home.authority(&net)?;
-            let current = authority.resolve(home.signer(&name, "initial")?.id())?;
-            let (key, _) = home.recognized(&name, current.credential)?;
+            let (pin, authority) = home.context(ctx)?;
+            let current = authority.resolve(pin.subject)?;
+            let (key, _) = home.recognized(&pin.identity, current.credential)?;
             Ok(
-                json!({"context":format!("{name}@{net}"),"network":authority.issuer.id.to_string(),
+                json!({"context":pin.label(),"network":authority.issuer.id.to_string(),
                 "identity":current.credential.id.to_string(),"key":key,"revision":current.credential_revision}),
             )
         }
@@ -457,7 +521,8 @@ fn execute(home: &Home, ctx: Option<&str>, command: Command) -> Result<Response>
 fn main() -> Result<std::process::ExitCode> {
     let cli = Cli::parse();
     let home = Home::open(cli.home)?;
-    let ctx = cli.context.as_deref();
+    let pin = cli.context.as_deref().map(|s| home.pin(s)).transpose()?;
+    let ctx = pin.as_ref();
     if matches!(cli.command, Command::Browse) {
         return browser::run(&home, ctx, cli.output);
     }

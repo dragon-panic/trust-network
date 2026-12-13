@@ -24,7 +24,11 @@ impl Drop for Agent {
     }
 }
 
-fn start(root: &Path) -> Result<Agent> {
+pub(super) fn start(root: &Path) -> Result<Agent> {
+    with_decisions(root, &"yes\n".repeat(128))
+}
+
+pub(super) fn with_decisions(root: &Path, decisions: &str) -> Result<Agent> {
     use std::{
         io::{BufRead, BufReader, Write},
         process::Stdio,
@@ -36,7 +40,7 @@ fn start(root: &Path) -> Result<Agent> {
             .args(["--console-stdin", cmd])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(fs::File::create(root.join("console")).unwrap())
             .spawn()
     };
     if !home.join("vault.json").exists() {
@@ -48,7 +52,7 @@ fn start(root: &Path) -> Result<Agent> {
         ensure!(init.wait()?.success(), "initializing test vault");
     }
     let mut agent = Agent(spawn("serve")?);
-    let answers = format!("test fixture\n{}", "yes\n".repeat(128));
+    let answers = format!("test fixture\n{decisions}");
     agent
         .0
         .stdin
@@ -61,7 +65,7 @@ fn start(root: &Path) -> Result<Agent> {
     Ok(agent)
 }
 
-fn client(root: &Path) -> Command {
+pub(super) fn client(root: &Path) -> Command {
     let mut cmd = Command::new(binary("tn"));
     cmd.current_dir(root)
         .env("TN_HOME", root.join("client"))
@@ -70,7 +74,7 @@ fn client(root: &Path) -> Command {
     cmd
 }
 
-fn tn(root: &Path, args: &[&str]) -> Result<Value> {
+pub(super) fn tn(root: &Path, args: &[&str]) -> Result<Value> {
     let out = client(root).args(args).output()?;
     ensure!(
         out.status.success(),
@@ -100,7 +104,7 @@ fn tn(root: &Path, args: &[&str]) -> Result<Value> {
     Ok(result)
 }
 
-fn denied(root: &Path, args: &[&str]) -> Result<()> {
+pub(super) fn denied(root: &Path, args: &[&str]) -> Result<()> {
     let out = client(root).args(args).output()?;
     ensure!(
         !out.status.success() && out.stdout.is_empty(),
@@ -200,7 +204,7 @@ fn retry(w: &mut World) -> Result<()> {
     Ok(())
 }
 
-fn attach(ops: &Operators) -> Result<()> {
+pub(super) fn attach(ops: &Operators) -> Result<()> {
     let root = &ops.root;
     fs::write(root.join("mira-wallet"), serde_json::to_vec(&ops.mira)?)?;
     tn(root, &["identity", "import", "mira", "mira-wallet"])?;
@@ -542,10 +546,10 @@ fn clean(w: &mut World) -> Result<()> {
 
 const RATING: &str = "reviews/rating/1";
 const PHOTO: &str = "media/photo/1";
-fn photo(ops: &Operators) -> trust_network::resources::Item {
+pub(super) fn photo(ops: &Operators) -> trust_network::resources::Item {
     Collection::named(ops.mira.id(), "photos").item(Address::of(b"sunset"))
 }
-fn rating(ops: &Operators) -> String {
+pub(super) fn rating(ops: &Operators) -> String {
     format!(
         "{}/{}",
         Collection::named(ops.jo.id(), "ratings").collection,
@@ -825,5 +829,25 @@ fn charged(w: &mut World) -> Result<()> {
     assert!(sample.bytes > 0);
     status["archive"]["audit_bytes"] = sample.bytes.into();
     assert_eq!(status, files::sharing::status(lab)?);
+    Ok(())
+}
+
+#[when("Mira selects the library and checks the village for one call")]
+fn override_once(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    tn(root, &["context", "use", "mira@library"])?;
+    let village = tn(root, &["--context", "mira@village", "whoami"])?;
+    assert_eq!(
+        village["network"],
+        w.operators.as_ref().unwrap().network.id().to_string()
+    );
+    Ok(())
+}
+
+#[then("both persona use and the current context resume the library")]
+fn resume(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    assert_eq!(tn(root, &["whoami"])?["context"], "mira@library");
+    assert_eq!(tn(root, &["persona", "use", "mira"])?, "mira@library");
     Ok(())
 }

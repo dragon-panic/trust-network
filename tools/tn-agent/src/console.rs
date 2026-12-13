@@ -10,17 +10,21 @@ use std::{
 use zeroize::Zeroizing;
 
 pub fn ready(fd: RawFd, until: Instant) -> io::Result<()> {
-    let mut poll = libc::pollfd {
+    let poll = libc::pollfd {
         fd,
         events: libc::POLLIN,
         revents: 0,
     };
+    wait(&mut [poll], until)
+}
+
+pub fn wait(fds: &mut [libc::pollfd], until: Instant) -> io::Result<()> {
     let timeout = until.saturating_duration_since(Instant::now());
-    // SAFETY: poll points to one initialized pollfd for the duration of the call.
+    // SAFETY: fds points to initialized pollfds for the duration of the call.
     let n = unsafe {
         libc::poll(
-            &mut poll,
-            1,
+            fds.as_mut_ptr(),
+            fds.len() as libc::nfds_t,
             timeout.as_nanos().div_ceil(1_000_000).min(i32::MAX as u128) as i32,
         )
     };
@@ -122,7 +126,7 @@ impl Console {
         );
         Ok(secret)
     }
-    pub fn approve(&mut self, details: &str, until: Instant) -> Result<()> {
+    pub fn decision(&mut self, prompt: &str, until: Instant) -> Result<String> {
         if self.tty {
             // SAFETY: discard typeahead so each decision follows its prompt.
             ensure!(
@@ -130,11 +134,15 @@ impl Console {
                 "failed to flush terminal"
             );
         }
-        let answer = self.line(
+        let answer = self.line(prompt, until)?;
+        Ok(std::str::from_utf8(&answer)?.to_owned())
+    }
+    pub fn approve(&mut self, details: &str, until: Instant) -> Result<()> {
+        let answer = self.decision(
             &format!("\n{details}\nApprove this request? Type yes > "),
             until,
         )?;
-        ensure!(answer.as_slice() == b"yes", "confirmation declined");
+        ensure!(answer == "yes", "confirmation declined");
         Ok(())
     }
 }

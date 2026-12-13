@@ -20,6 +20,7 @@ The [dependency check](../../tests/architecture/check.py) follows direct and ind
 
 - Foundation crates use only other foundations within this workspace. The SDK uses foundations and excludes `trust-store`.
 - Services and capabilities can use foundations and one another. Payment, identity, directory and circuit must also stay independent of capabilities, archive contracts, archive hosting and tracking. Directory resolves credentials independently of identity storage.
+- The [persona contract](../decisions/0014-personas.md) is local. The root [SDK](../../src/agent.rs) resolves a selected subject through the trusted network and verifies signatures. The [agent](../../tools/tn-agent/) identifies the caller, owns the console and encrypted bindings, and checks each typed request. The trusted management CLI keeps private preferences by subject and network credential. Ordinary clients receive one credential and a connection-bound signer. No provider depends on this local protocol.
 - Applications can use the SDK, foundations, services and capabilities. Tools can also use applications and other tools. The trust-share CLI stays independent of Kerux. The [tn participant client](../../applications/tn/) uses the public SDK as its only direct workspace dependency.
 - Only tests can depend on test support. The outside client has its own Cargo workspace and depends only on the SDK.
 

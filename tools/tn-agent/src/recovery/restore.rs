@@ -94,11 +94,13 @@ impl Recovered {
                 }
                 ["federation", name] => {
                     let entry: Value = serde_json::from_str(raw)?;
-                    let terms = &entry["agreement"]["body"];
+                    let agreement: Signed<trust_network::federation::Agreement> =
+                        serde_json::from_value(entry["agreement"].clone())?;
+                    let terms = &agreement.body.terms;
                     peers.push(json!({
                         "name":name, "peer":entry["peer"], "outgoing":entry["outgoing"],
-                        "revision":terms["revision"], "through":terms["through"],
-                        "withdrawn":terms["withdraw"], "receipt":!entry["receipt"].is_null(),
+                        "revision":terms.revision, "through":terms.through,
+                        "withdrawn":terms.withdraw, "receipt":!entry["receipt"].is_null(),
                         "action":"recheck with peer"
                     }));
                 }

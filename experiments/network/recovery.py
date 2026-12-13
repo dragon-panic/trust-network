@@ -246,8 +246,9 @@ def trial(root, mode, survivor):
             assert view["generation"] == 2 and view["missing_keys"] == ["nightingale/initial"]
             assert any("desk" in row["services"] and "tn" in row["apps"]
                        for row in view["context_choices"])
-            assert any(row["peer"] == "family" and row["outgoing"]
-                       for row in view["peer_review"])
+            peer, = view["peer_review"]
+            assert peer["peer"] == "family" and peer["outgoing"] and peer["receipt"]
+            assert peer["revision"] == 1 and peer["through"] > 0 and peer["withdrawn"] is False
             alias = "home"
             if mode == "resume":
                 terminal.run(clean, "recover", "activate", *selected)

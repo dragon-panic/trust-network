@@ -15,3 +15,5 @@ For a [personal network](../../docs/applications/tn-node.md), `local_operator::e
 `Authority::service` checks a signed profile and current route by GUID. Pass the verified service credential to `Authority::open_collection_at` to enforce a pin before connecting to the assigned host.
 
 [Local operator requests](src/local_operator.rs) reach a console over local IPC. A replacement needs its own registration, circuit admission and temporary private lookup during import. Verify the signed handoff and recheck assignment through `Authority::open_collection_at` before relying on a switch.
+
+`Authority::bootstrap` combines an independently verified issuer with a [connection method](../../docs/architecture/transport.md). The same adapter opens a signed service route and an IDS locator. Unsupported methods fail before dialing.

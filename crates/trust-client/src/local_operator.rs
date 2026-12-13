@@ -38,7 +38,7 @@ pub fn apply(network: &Authority, request: Request) -> Result<()> {
         network.resolve(network.issuer.id)?.credential == network.issuer,
         "network pin mismatch"
     );
-    let mut socket = UnixStream::connect(network.endpoint.join("apply"))
+    let mut socket = UnixStream::connect(network.connection_method()?.local_path()?.join("apply"))
         .context("local operator unavailable")?;
     socket.set_read_timeout(Some(Duration::from_secs(130)))?;
     socket.set_write_timeout(Some(Duration::from_secs(5)))?;

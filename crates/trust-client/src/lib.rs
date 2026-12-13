@@ -14,7 +14,7 @@ use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
 };
-use transport::pipe::Pipe;
+pub use transport::endpoint::{ConnectionMethod, RoutedChannel, Stream};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Attachment {
     pub profile: String,
@@ -53,15 +53,20 @@ pub struct Access {
 }
 impl Access {
     pub fn authority(&self, id: Id) -> Result<&Authority> {
-        self.networks
-            .values()
-            .find(|a| a.issuer.id == id)
-            .context("network not accepted at this endpoint")
+        let mut matches = self.networks.values().filter(|a| a.issuer.id == id);
+        let first = matches
+            .next()
+            .context("network not accepted at this endpoint")?;
+        ensure!(
+            matches.all(|a| a.issuer == first.issuer && a.endpoint == first.endpoint),
+            "conflicting network pins"
+        );
+        Ok(first)
     }
 }
 
-pub fn connect(path: &Path) -> Result<Pipe> {
-    Pipe::connect(path).with_context(|| format!("service unavailable at {}", path.display()))
+pub fn connect(path: &Path) -> Result<Stream> {
+    ConnectionMethod::from_path(path)?.connect()
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -110,6 +115,17 @@ impl Statement for Answer {
 }
 
 impl Authority {
+    /// The caller obtains this expected credential independently of the endpoint.
+    pub fn bootstrap(issuer: Credential, method: &ConnectionMethod) -> Result<Self> {
+        Ok(Self {
+            issuer,
+            endpoint: method.local_path()?,
+        })
+    }
+    pub fn connection_method(&self) -> Result<ConnectionMethod> {
+        ConnectionMethod::from_path(&self.endpoint)
+    }
+
     /// Read and cross-check the network pin in an independent operator attachment.
     pub fn from_attachment(bytes: &[u8]) -> Result<Self> {
         let pins = Attachment::from_json(bytes)?;
@@ -121,7 +137,7 @@ impl Authority {
             authority.issuer == expected,
             "network differs from attachment"
         );
-        Ok(authority.clone())
+        Self::bootstrap(expected, &authority.connection_method()?)
     }
 
     /// Resolve the service and open a circuit only if its credential matches the pin.
@@ -129,7 +145,7 @@ impl Authority {
         &self,
         actor: &impl crypto::Signer,
         service: Credential,
-    ) -> Result<transport::Channel<Pipe, Pipe>> {
+    ) -> Result<RoutedChannel> {
         let record = self.locate(service.id)?;
         ensure!(
             record.credential == service,
@@ -149,7 +165,7 @@ impl Authority {
         transport::send(&mut stream, &bytes)?;
         let msg = transport::packet(&mut stream)?.context("directory unavailable")?;
         let reply: std::result::Result<Signed<Answer>, String> = serde_json::from_slice(&msg)?;
-        let signed = reply.map_err(anyhow::Error::msg)?;
+        let signed = reply.map_err(transport::Refusal::new)?;
         signed.verify(self.issuer)?;
         ensure!(
             signed.body.question == Address::of(&bytes),
@@ -240,10 +256,10 @@ impl Authority {
         let locator = assignment.locator;
         Ok((
             resolution.credential,
-            Authority {
-                issuer: locator.ids,
-                endpoint: locator.access_point.into(),
-            },
+            Authority::bootstrap(
+                locator.ids,
+                &ConnectionMethod::decode(&locator.access_point)?,
+            )?,
             assignment.revision,
         ))
     }
@@ -289,11 +305,11 @@ impl Authority {
             credential,
             Descriptor::ROUTE,
         )?;
-        let endpoint = PathBuf::from(route.body.description);
         ensure!(
-            route.body.profile == "kerux/endpoint/1" && endpoint.is_absolute(),
+            route.body.profile == Descriptor::ROUTE,
             "invalid service route"
         );
+        let endpoint = ConnectionMethod::decode(&route.body.description)?.local_path()?;
         Ok(Record {
             credential,
             endpoint,

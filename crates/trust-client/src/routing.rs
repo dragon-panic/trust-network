@@ -1,13 +1,13 @@
 //! Local destination selection followed by a fresh, authenticated IRS lookup.
-use crate::{Authority, ResourceClient, connect};
+use crate::{Authority, ConnectionMethod, ResourceClient, RoutedChannel};
 use anyhow::{Context, Result, ensure};
 use crypto::{Address, Id, Signed, Signer};
 use protocol::{
     resolution::{Lookup, Resolution},
     resources::{Collection, Content, Definition, Exact, Record, Reply, Request, Snapshot, Target},
 };
-use std::{collections::BTreeMap, path::Path};
-use transport::{Channel, pipe::Pipe};
+use std::collections::BTreeMap;
+use transport::Channel;
 
 /// The caller groups known definitions locally. Owners can rediscover IDs via Authority::assignments.
 #[derive(Default)]
@@ -86,7 +86,7 @@ impl Catalog {
 pub struct RoutedCollection {
     lookup: Lookup,
     resolution: Signed<Resolution>,
-    channel: Channel<Pipe, Pipe>,
+    channel: RoutedChannel,
 }
 
 impl RoutedCollection {
@@ -159,9 +159,7 @@ impl Authority {
             expected.is_none_or(|pin| pin == assignment.locator.ids),
             "assignment differs from preferred provider"
         );
-        let path = Path::new(&assignment.locator.access_point);
-        ensure!(path.is_absolute(), "expected an absolute operator endpoint");
-        let stream = connect(path)?;
+        let stream = ConnectionMethod::decode(&assignment.locator.access_point)?.connect()?;
         let channel = Channel::connect(
             stream.try_clone()?,
             stream,

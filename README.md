@@ -81,7 +81,7 @@ tn vault lock personal
 
 ### Use a second installation
 
-[Bring just `personal` to another installation](docs/applications/tn.md#bring-a-selected-persona-to-another-installation). Start a second home and agent, check the public attachment and run `tn persona receive` with a new request filename. On the source, `tn persona send` starts with an empty selection. Choose the keys, contexts and private data explicitly. Verify both fingerprints before accepting. A copied signing key works anywhere it is recognized. For independent withdrawal use a [separate reader](docs/applications/private-collections.md#give-a-separate-reader-access-to-ciphertext).
+[Bring just `personal` to another installation](docs/applications/tn.md#bring-a-selected-persona-to-another-installation). Start a second home and agent, check the [local IPC endpoint](docs/architecture/transport.md) and public attachment and run `tn persona receive` with a new request filename. On the source, `tn persona send` starts with an empty selection. Choose the keys, contexts and private data explicitly. Verify both fingerprints before accepting. A copied signing key works anywhere it is recognized. For independent withdrawal use a [separate reader](docs/applications/private-collections.md#give-a-separate-reader-access-to-ciphertext).
 
 ## Explore the lab
 

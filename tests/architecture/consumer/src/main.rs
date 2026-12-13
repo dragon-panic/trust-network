@@ -44,6 +44,7 @@ fn main() -> Result<()> {
     }
     if source == "--personal" {
         let network = Authority::from_attachment(&attachment)?;
+        let network = Authority::bootstrap(network.issuer, &network.connection_method()?)?;
         let ids = pins.role("ids")?;
         let owner = args
             .next()

@@ -66,8 +66,7 @@ pub fn handle(
             ensure!(
                 registration.body.network == admin.id()
                     && registration.body.recovery == admin.credential()
-                    && endpoint.is_absolute()
-                    && endpoint.to_str().is_some_and(|p| p.len() <= 1024),
+                    && client::ConnectionMethod::from_path(&endpoint)?.local_path()? == endpoint,
                 "wrong service registration"
             );
             eprintln!(

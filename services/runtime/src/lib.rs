@@ -11,7 +11,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
-use transport::{Channel, pipe::Pipe};
+use transport::endpoint::RoutedChannel;
 pub mod directory_host;
 pub mod endpoint;
 pub struct Network {
@@ -117,7 +117,7 @@ impl Network {
     pub fn resolve(&self, id: Id) -> Result<directory::Resolution> {
         self.authority()?.resolve(id)
     }
-    pub fn channel(&self, actor: &Wallet, service: Credential) -> Result<Channel<Pipe, Pipe>> {
+    pub fn channel(&self, actor: &Wallet, service: Credential) -> Result<RoutedChannel> {
         self.authority()?.channel(actor, service)
     }
 }

@@ -1793,6 +1793,7 @@ dependencies = [
  "trust-audit",
  "trust-circuit",
  "trust-clearing",
+ "trust-client",
  "trust-collection",
  "trust-content-addressing",
  "trust-crypto",

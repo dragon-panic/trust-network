@@ -11,6 +11,7 @@ mod collection_cost;
 mod collection_exit;
 mod collection_resolution;
 mod cooperation;
+mod devices;
 mod file_sharing;
 mod history;
 mod identity_resources;

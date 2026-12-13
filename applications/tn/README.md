@@ -31,3 +31,5 @@ Use [reader pairing](../../docs/applications/private-collections.md#pair-a-reade
 [Password vaults](../../docs/applications/passwords.md) require a separate unlock. Sensitive fields stay in the trusted agent terminal. Reader pairing grants access to one selected password key version after independent approval.
 
 [Vault exports](../../docs/applications/passwords.md#back-up-and-restore-a-vault) bind separately protected keys to a signed history. A key-only backup requires a separate database.
+
+Check the [connection method](../../docs/architecture/transport.md) and authority pin before using a network. Unsupported methods have no fallback.

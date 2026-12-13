@@ -6,6 +6,7 @@ use std::{
     ffi::OsString,
     process::{ChildStdin, ChildStdout, Command, Stdio},
 };
+pub mod endpoint;
 pub mod pipe;
 use anyhow::{Context, Result, anyhow, ensure};
 use serde::{Serialize, de::DeserializeOwned};
@@ -14,6 +15,11 @@ use std::io::{ErrorKind, Read, Write};
 /// Distinguish an explicit peer refusal from an interrupted transport.
 #[derive(Debug)]
 pub struct Refusal(String);
+impl Refusal {
+    pub fn new(reason: String) -> Self {
+        Self(reason)
+    }
+}
 impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)

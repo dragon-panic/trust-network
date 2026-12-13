@@ -14,6 +14,19 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub const METHOD: &str = "local-fifo/1";
+pub fn validate(path: &Path) -> Result<()> {
+    let text = path.to_str().context("expected UTF-8 endpoint")?;
+    ensure!(
+        path.is_absolute()
+            && (2..=1024).contains(&text.len())
+            && !text.chars().any(char::is_control)
+            && !text[1..].split('/').any(|s| matches!(s, "" | "." | "..")),
+        "disallowed local IPC path"
+    );
+    Ok(())
+}
+
 pub struct Pipe {
     input: File,
     output: File,
@@ -75,6 +88,9 @@ impl Pipe {
         })
     }
     pub fn connect(path: &Path) -> Result<Self> {
+        validate(path)?;
+        let dir = fs::symlink_metadata(path)?;
+        ensure!(dir.is_dir(), "expected a local IPC directory");
         let mut queue = open(&path.join("listen"), false).context("operator not listening")?;
         let id = Id::new()?.to_string();
         let pair = Pair(

@@ -32,6 +32,7 @@ swarm.workspace = true
 transfer.workspace = true
 
 [dev-dependencies]
+client.workspace = true
 trust-network = { path = ".." }
 anyhow.workspace = true
 cucumber.workspace = true

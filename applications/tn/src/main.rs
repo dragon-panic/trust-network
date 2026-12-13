@@ -530,10 +530,6 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             }
             Network::Attach { name, file } => {
                 let authority = Authority::from_attachment(&fs::read(file)?)?;
-                ensure!(
-                    authority.endpoint.is_absolute(),
-                    "expected an absolute network endpoint"
-                );
                 save(&home.network(&name)?, &authority, false)?;
                 Ok(json!(authority))
             }

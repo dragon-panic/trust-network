@@ -57,3 +57,7 @@ The [participant scenarios](../features/applications/private_collections.feature
 ## Password vaults
 
 Run `~/.local/bin/tn-ipc-test spec features/applications/passwords.feature` for [four scenarios](../features/applications/passwords.feature) and 30 steps covering storage, generation, private input, conflict, removal, idle expiry, host migration, reader withdrawal, a full four-revision quota, rollover and separate key and data restores. The [controlling terminal test](architecture/passwords.py) runs with `~/.local/bin/tn-ipc-test architecture`. It verifies a single selected login before and after restore and a refusal for an independently executable signing application.
+
+## Network attachments
+
+Run `~/.local/bin/tn-ipc-test spec features/network/devices.feature`. The [IPC scenarios](../features/network/devices.feature) distinguish a signed unsupported route from an offline provider, an unavailable directory and a live refusal. The [outside client](architecture/consumer/src/main.rs) uses the public connection method with independently checked pins.

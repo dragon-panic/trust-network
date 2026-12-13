@@ -67,10 +67,10 @@ fn decide(lab: &Network, role: &str, owner: &Wallet, decision: Decision) -> Resu
                 Descriptor::ROUTE,
             )?;
             ensure!(
-                descriptor.body.profile == "kerux/endpoint/1"
-                    && Path::new(&descriptor.body.description).is_absolute(),
+                descriptor.body.profile == Descriptor::ROUTE,
                 "invalid service route"
             );
+            client::ConnectionMethod::decode(&descriptor.body.description)?;
             let authority = lab
                 .access
                 .as_ref()
@@ -87,7 +87,7 @@ fn decide(lab: &Network, role: &str, owner: &Wallet, decision: Decision) -> Resu
 }
 
 // Count framed traffic at the server end only, after the FIFO rendezvous.
-struct Traffic<'a>(&'a str, Pipe);
+struct Traffic<'a>(&'a str, transport::endpoint::Stream);
 
 impl std::io::Read for Traffic<'_> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
@@ -117,7 +117,12 @@ impl std::io::Write for Traffic<'_> {
     }
 }
 
-pub fn serve(lab: &Network, role: &str, owner: &Wallet, stream: Pipe) -> Result<()> {
+pub fn serve(
+    lab: &Network,
+    role: &str,
+    owner: &Wallet,
+    stream: transport::endpoint::Stream,
+) -> Result<()> {
     serve_with_limit(
         lab,
         role,
@@ -131,7 +136,7 @@ pub fn serve_with_limit(
     lab: &Network,
     role: &str,
     owner: &Wallet,
-    stream: Pipe,
+    stream: transport::endpoint::Stream,
     limit: usize,
 ) -> Result<()> {
     let mut stream = Traffic(role, stream);

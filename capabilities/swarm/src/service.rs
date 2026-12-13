@@ -169,7 +169,7 @@ pub fn serve(lab: &Network, dir: &Path, input: impl Read, output: impl Write) ->
 
 pub enum Link<'a> {
     Local(&'a mut Channel<ChildStdout, ChildStdin>),
-    Routed(Channel<transport::pipe::Pipe, transport::pipe::Pipe>),
+    Routed(transport::endpoint::RoutedChannel),
 }
 impl Link<'_> {
     pub fn call<I: Serialize, O: serde::de::DeserializeOwned>(

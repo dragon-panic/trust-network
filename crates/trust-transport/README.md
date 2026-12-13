@@ -7,3 +7,5 @@ Pass a command and arguments, network ID, caller wallet and pinned service crede
 Run `cargo check -p trust-transport --all-targets` from the workspace root.
 
 [Source](src/lib.rs) · [Scenarios](../../features/network/networks.feature) · [Run tests](../../tests) · [Workspace guide](../../docs/architecture/workspace.md)
+
+[Connection methods](../../docs/architecture/transport.md) carry endpoint data. Only `local-fifo/1` is installed. Existing absolute operator paths select the same adapter.

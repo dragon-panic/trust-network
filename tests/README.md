@@ -2,6 +2,8 @@
 
 Start with the [workspace prerequisites and dependency fetch](../README.md#build-and-test-on-linux). From the repository root, `cargo test --workspace --locked` runs unit tests, integration tests, dependency checks, acceptance scenarios and Rust documentation tests.
 
+To run the agent and participant tests with TCP and UDP disabled, use the [offline IPC launcher](sandbox/README.md). Run `~/.local/bin/tn-ipc-test probe` to check the boundary or `~/.local/bin/tn-ipc-test` for the architecture checks and 15 participant and persona scenarios.
+
 The [acceptance harness](acceptance/main.rs) builds `trust-share`, `kerux`, `tn` and `tn-agent` offline, switches to the repository root and discovers [features](../features) recursively. A scenario gets its own temporary directory. Participant scenarios need Linux Unix sockets and access to peer executable metadata in `/proc`. Run `tests/architecture/verify.sh` for the [agent custody and policy checks](architecture/agent.py). Missing step definitions fail the run. To run a package’s linked scenario file, pass its repository-relative path after `--input`.
 
 ```sh

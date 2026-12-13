@@ -19,3 +19,7 @@ Write an ADR when a change establishes or revises a lasting constraint, such as 
 - Use the next four-digit number and a short, lowercase, hyphenated filename. Follow [0001-workspace.md](docs/decisions/0001-workspace.md) for the format.
 - State the status and date. Describe the problem, the decision, why it was chosen, and the consequences. Link to relevant code or tests where useful.
 - Mark open proposals as proposed. When a decision replaces an accepted ADR, write a new record and link the two. Preserve the earlier rationale.
+
+## Offline IPC tests
+
+When the [offline IPC launcher](tests/sandbox/README.md) is installed for this checkout, run socket-dependent checks through the absolute path to `~/.local/bin/tn-ipc-test`. Use `spec` with repository-relative feature paths, `architecture`, `experiment` with unattended Python scripts, or `workspace`. The installed launcher runs outside the parent socket filter and starts a dedicated sandbox with IP sockets disabled. Keep reusable approval scoped to that installed binary. Do not fall back to unrestricted execution when a check fails.

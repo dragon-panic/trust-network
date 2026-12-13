@@ -1,0 +1,220 @@
+//! Foreground local operator. Only public service endpoints are attached.
+mod requests;
+mod setup;
+
+use anyhow::{Context, Result, ensure};
+use clap::{Parser, Subcommand};
+use client::{Decision, Reply};
+use crypto::Wallet;
+use runtime::{Network, directory_host};
+use serde_json::{Value, json};
+use setup::Pins;
+use std::{
+    env, fs,
+    io::{self, BufRead, BufReader, ErrorKind, Read, Write},
+    os::unix::{
+        fs::FileTypeExt,
+        net::{UnixListener, UnixStream},
+    },
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::Arc,
+    thread,
+    time::Duration,
+};
+use transport::pipe::Listener;
+
+#[derive(Parser)]
+struct Cli {
+    /// Private operator directory.
+    #[arg(long)]
+    home: PathBuf,
+    #[command(subcommand)]
+    action: Action,
+}
+#[derive(Subcommand)]
+enum Action {
+    Init {
+        alias: String,
+    },
+    Start {
+        #[arg(long)]
+        console_stdin: bool,
+    },
+    Status,
+    Stop,
+    #[command(hide = true)]
+    Ids,
+}
+
+fn host(lab: Arc<Network>, wallet: Arc<Wallet>, role: &'static str, path: &Path) -> Result<()> {
+    let mut listener = Listener::bind(path)?;
+    setup::private(path, true)?;
+    thread::spawn(move || {
+        loop {
+            if let Ok(pipe) = listener.accept() {
+                let lab = lab.clone();
+                let wallet = wallet.clone();
+                thread::spawn(move || {
+                    let _ = directory_host::serve(&lab, role, &wallet, pipe);
+                });
+            }
+        }
+    });
+    Ok(())
+}
+
+fn ids(home: &Path, pins: &Pins) -> Result<()> {
+    let (lab, wallet) = pins.service(home, "ids")?;
+    let (lab, wallet) = (Arc::new(lab), Arc::new(wallet));
+    let endpoint = pins.provider().endpoint;
+    host(lab.clone(), wallet.clone(), "ids", &endpoint)?;
+    if matches!(
+        pins.provider().ask(Decision::Route(wallet.id()))?,
+        Reply::Route(None)
+    ) {
+        directory_host::advertise(&lab, &wallet, &endpoint)?;
+    }
+    health(pins)?;
+    println!("ready");
+    io::stdout().flush()?;
+    // EOF also stops the service if its parent is killed.
+    io::stdin().read_to_end(&mut Vec::new())?;
+    Ok(())
+}
+
+fn health(pins: &Pins) -> Result<()> {
+    let network = &pins.network;
+    ensure!(
+        network.resolve(network.issuer.id)?.credential == network.issuer,
+        "network pin changed"
+    );
+    let route = network.locate(pins.ids.id)?;
+    ensure!(
+        route.credential == pins.ids && route.endpoint == pins.provider().endpoint,
+        "IDS pin or route changed"
+    );
+    Ok(())
+}
+
+fn listen(path: &Path) -> Result<UnixListener> {
+    if let Ok(meta) = fs::symlink_metadata(path) {
+        ensure!(meta.file_type().is_socket(), "unexpected control file");
+        fs::remove_file(path)?;
+    }
+    let socket = UnixListener::bind(path)?;
+    socket.set_nonblocking(true)?;
+    Ok(socket)
+}
+
+struct Service(Child);
+impl Drop for Service {
+    fn drop(&mut self) {
+        drop(self.0.stdin.take());
+        let _ = self.0.wait();
+    }
+}
+fn accept(listener: &UnixListener) -> Result<Option<UnixStream>> {
+    match listener.accept() {
+        Ok((s, _)) => {
+            s.set_read_timeout(Some(Duration::from_secs(3)))?;
+            s.set_write_timeout(Some(Duration::from_secs(3)))?;
+            Ok(Some(s))
+        }
+        Err(e) if e.kind() == ErrorKind::WouldBlock => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+fn start(home: &Path, pins: &Pins, console_stdin: bool) -> Result<()> {
+    let _guard = setup::lock(home)?;
+    let (lab, admin) = pins.service(home, "network")?;
+    let (lab, admin) = (Arc::new(lab), Arc::new(admin));
+    host(
+        lab.clone(),
+        admin.clone(),
+        "network",
+        &pins.network.endpoint,
+    )?;
+    let mut service = Service(
+        Command::new(env::current_exe()?)
+            .arg("--home")
+            .arg(home)
+            .arg("ids")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?,
+    );
+    let mut ready = String::new();
+    BufReader::new(service.0.stdout.take().unwrap()).read_line(&mut ready)?;
+    ensure!(ready == "ready\n", "IDS startup failed");
+    let apply = listen(&pins.network.endpoint.join("apply"))?;
+    let shutdown = listen(&home.join("stop"))?;
+    let mut console = if console_stdin {
+        fs::File::from(rustix::io::dup(io::stdin())?)
+    } else {
+        fs::File::open("/dev/tty")?
+    };
+    println!("{}", json!({"status":"ready"}));
+    io::stdout().flush()?;
+    loop {
+        ensure!(service.0.try_wait()?.is_none(), "IDS exited unexpectedly");
+        if let Some(mut control) = accept(&shutdown)? {
+            let mut command = [0; 4];
+            if control.read_exact(&mut command).is_ok() && command == *b"stop" {
+                drop(service);
+                control.write_all(b"ok")?;
+                return Ok(());
+            }
+        }
+        if let Some(mut stream) = accept(&apply)? {
+            let result = requests::handle(&mut stream, &mut console, pins, &lab, &admin)
+                .map_err(|e| e.to_string());
+            let _ = transport::send(&mut stream, &serde_json::to_vec(&result)?);
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn state(pins: &Pins, status: &str) -> Value {
+    let mut value = json!(pins);
+    value["status"] = json!(status);
+    value
+}
+fn main() -> Result<()> {
+    rustix::process::umask(rustix::fs::Mode::from_bits_truncate(0o077));
+    let cli = Cli::parse();
+    let home = setup::absolute(cli.home)?;
+    if let Action::Init { alias } = cli.action {
+        println!("{}", json!(setup::init(&home, &alias)?));
+        return Ok(());
+    }
+    let pins = Pins::open(&home)?;
+    let stop = home.join("stop");
+    match cli.action {
+        Action::Start { console_stdin } => start(&home, &pins, console_stdin),
+        Action::Ids => ids(&home, &pins),
+        Action::Status => {
+            let status = if setup::lock(&home).is_ok() {
+                "stopped"
+            } else {
+                health(&pins)?;
+                "ready"
+            };
+            println!("{}", state(&pins, status));
+            Ok(())
+        }
+        Action::Stop => {
+            let mut socket = UnixStream::connect(stop).context("node not running")?;
+            socket.set_read_timeout(Some(Duration::from_secs(130)))?;
+            socket.write_all(b"stop")?;
+            let mut ack = [0; 2];
+            socket.read_exact(&mut ack)?;
+            ensure!(&ack == b"ok", "shutdown unconfirmed");
+            let _guard = fs::File::open(home.with_file_name(".node.lock"))?;
+            _guard.lock()?;
+            println!("{}", state(&pins, "stopped"));
+            Ok(())
+        }
+        Action::Init { .. } => unreachable!(),
+    }
+}

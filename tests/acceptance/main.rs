@@ -19,6 +19,7 @@ mod key_recognition;
 mod media;
 mod network;
 mod orders;
+mod personal_network;
 mod personas;
 mod resource_access;
 mod resource_actions;
@@ -49,6 +50,7 @@ struct World {
     operators: Option<resource_operators::Operators>,
     second_network: Option<resource_operators::Operators>,
     agent: Option<tn::Agent>,
+    personal: personal_network::Case,
     temp: Sandbox,
     authorization: authorization::Case,
     contracts: resource_contracts::Case,
@@ -120,6 +122,8 @@ fn main() {
         "tn",
         "--bin",
         "tn-agent",
+        "--bin",
+        "tn-node",
     ]);
     if !cfg!(debug_assertions) {
         build.arg("--release");

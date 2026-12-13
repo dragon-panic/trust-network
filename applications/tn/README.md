@@ -1,6 +1,8 @@
 # tn
 
-Use the [participant client](../../docs/applications/tn.md) with a [signing agent](../../docs/applications/signing-agent.md) and a trusted network attachment. From the workspace root, run `cargo build --locked -p tn -p tn-agent` and `target/debug/tn --help`. The client depends only on the public SDK within the workspace.
+[Start a personal network](../../README.md#start-a-personal-network) and save a note offline. Build the [operator](../../tools/tn-node) alongside the client and agent. Use `tn init --network home` once and `tn start` each time you want to run the services.
+
+For an existing network, use the [participant client](../../docs/applications/tn.md) with a [signing agent](../../docs/applications/signing-agent.md) and a trusted network attachment. From the workspace root, run `cargo build --locked -p tn -p tn-agent` and `target/debug/tn --help`. The client depends only on the public SDK within the workspace.
 
 Run the [participant scenarios](../../features/applications/tn.feature) from the workspace root.
 

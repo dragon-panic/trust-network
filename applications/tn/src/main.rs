@@ -5,6 +5,7 @@ mod display;
 mod edit;
 mod links;
 mod local;
+mod node;
 mod records;
 use catalog::Session;
 use display::print_result;
@@ -45,6 +46,27 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Initialize a local operator, attach the network and initialize a new vault if needed.
+    Init {
+        #[arg(long)]
+        network: String,
+        /// Use a private supervisor pipe for vault setup.
+        #[arg(long)]
+        console_stdin: bool,
+    },
+    /// Run the local operator in the foreground.
+    Start {
+        /// Read operator decisions from a private supervisor pipe.
+        #[arg(long)]
+        console_stdin: bool,
+    },
+    /// Check the local network and identity data service.
+    Status,
+    /// Stop the local network and its data service.
+    Stop,
+    /// Request an initial assignment from the attached operator.
+    #[command(subcommand)]
+    Collection(CollectionCommand),
     /// Navigate signed records using the selected context.
     Browse,
     /// Match local service profiles to a schema or a verified item.
@@ -154,6 +176,11 @@ enum Command {
     Describe(Describe),
 }
 #[derive(Subcommand)]
+enum CollectionCommand {
+    /// Ask the local operator for placement and define the collection as owner.
+    Create(edit::Define),
+}
+#[derive(Subcommand)]
 enum Describe {
     /// Show a verified document from the catalog, or choose a collection with --in.
     Schema {
@@ -237,6 +264,14 @@ enum Key {
 }
 #[derive(Subcommand)]
 enum Network {
+    /// Ask the local operator to enroll a persona with the network as recovery signer.
+    Enroll {
+        identity: String,
+        #[arg(long)]
+        network: String,
+        #[arg(long, default_value = "initial")]
+        key: String,
+    },
     /// Install a trusted operator attachment.
     Attach { name: String, file: PathBuf },
     /// List installed network names.
@@ -287,6 +322,16 @@ impl Response {
 
 fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Result<Response> {
     let view = match command {
+        Command::Init {
+            network,
+            console_stdin,
+        } => node::init(home, &network, console_stdin),
+        Command::Start { console_stdin } => node::start(home, console_stdin),
+        Command::Status => node::status(home, false),
+        Command::Stop => node::status(home, true),
+        Command::Collection(CollectionCommand::Create(args)) => {
+            Session::open(home, ctx)?.define(args, true)
+        }
         Command::Browse => anyhow::bail!("already browsing"),
         Command::Actions { address, schema } => {
             let schema = match schema {
@@ -349,6 +394,23 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             Identity::Show { name, key } => Ok(json!(home.signer(&name, &key)?.credential())),
         },
         Command::Network(action) => match action {
+            Network::Enroll {
+                identity,
+                network,
+                key,
+            } => {
+                let authority = home.authority(&network)?;
+                let signer = home.signer(&identity, &key)?;
+                eprintln!(
+                    "Recovery signer for {network} is the operator {} key {}. It may approve a replacement credential.",
+                    authority.issuer.id,
+                    Address::of(&authority.issuer.key)
+                );
+                trust_network::local_operator::enroll(&authority, &signer)?;
+                Ok(
+                    json!({"subject":signer.id().to_string(),"network":network,"recovery":authority.issuer}),
+                )
+            }
             Network::Attach { name, file } => {
                 let authority = Authority::from_attachment(&fs::read(file)?)?;
                 ensure!(
@@ -485,7 +547,7 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
         Command::Group { name, sources } => Session::open(home, ctx)?.set_group(&name, &sources),
         Command::Watch(args) => Session::open(home, ctx)?.watch(&args),
         Command::SignSchema { file } => return Session::open(home, ctx)?.sign_schema(&file),
-        Command::Define(args) => Session::open(home, ctx)?.define(args),
+        Command::Define(args) => Session::open(home, ctx)?.define(args, false),
         Command::Put(args) => Session::open(home, ctx)?.edit(
             &args.address,
             args.schema,

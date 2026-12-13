@@ -2,6 +2,47 @@
 
 Trust Network is a Rust reference implementation of [the Trust Internet](docs/trust-internet-design.md). The goal is to make it affordable for people and small organizations to build distributed applications from services they can choose, combine and replace.
 
+## Start a personal network
+
+Mira can create a network, save a signed note and read it again after a restart on one Linux machine. After [installing dependencies](#build-and-test-on-linux), the entire example runs offline. Use disposable data in a fresh home. The [operator guide](docs/applications/tn-node.md) explains key protection and backups.
+
+Build from the repository root. In **each of three terminals** at that root, use the same environment.
+
+```sh
+export PATH="$PWD/target/debug:$PATH"
+export TN_HOME="$HOME/.tn-orchard"
+```
+
+In the first terminal, initialize once. Choose a passphrase for the signing agent and wait for the operator to report `ready`.
+
+```sh
+cargo build --locked --offline -p tn -p tn-node -p tn-agent
+tn init --network home
+tn start
+```
+
+In the second, run `tn-agent serve` and unlock the vault. In the third, run the following commands one at a time. Check requests and type `yes` in the corresponding console. The agent asks before creating the persona, signing the registration and signing the note. The operator approves enrollment and collection placement. Here Mira accepts the home network as recovery signer for her credential.
+
+```sh
+tn status
+tn persona create personal
+tn network enroll personal --network home
+tn persona use personal --network home
+tn whoami
+tn collection create notes --schema personal/note/1
+tn collections
+key=$(printf Friday | sha256sum | cut -d' ' -f1)
+printf 'Meet at the orchard' > "$TN_HOME/friday.txt"
+tn put "notes/$key" "$TN_HOME/friday.txt" --schema personal/note/1 --expected 0
+tn get "notes/$key"
+tn stop
+tn agent lock
+```
+
+Restart with `tn start` and `tn-agent serve` in their original terminals. Run `tn get "notes/$key"` again in the third. Expect revision 1 and “Meet at the orchard”. The IDS can read this note. Use `tn describe item "notes/$key"` to inspect the signed record and its acceptance receipt. See the [participant guide](docs/applications/tn.md) for working with existing networks and more than one persona.
+
+## Explore the lab
+
 A group can set its own rules for membership and access, hire an archive or a payment provider, and cooperate with other groups on agreed terms. The practical test is what people can keep doing when one of those providers leaves.
 
 Consider a neighborhood film society. A filmmaker wants to sell access to a film. The library wants to list it. Households can store encrypted copies and earn credits for delivery. Can a member finish watching if the filmmaker goes offline? Can the households show what they earned? [Kerux](applications/kerux) lets you run that experiment.
@@ -33,7 +74,7 @@ cargo build --workspace --locked
 cargo test --workspace --locked
 ```
 
-The build puts `tn`, `tn-agent`, `trust-share`, `trust-calculator` and `kerux` in `target/debug/` by default. You can try the applications as soon as the build finishes. The [default tests](tests) include file transfers and media decoding. The [longer experiments](experiments) run separately.
+The build puts `tn`, `tn-agent`, `tn-node`, `trust-share`, `trust-calculator` and `kerux` in `target/debug/` by default. You can try the applications as soon as the build finishes. The [default tests](tests) include file transfers and media decoding. The [longer experiments](experiments) run separately.
 
 ## Try the applications
 

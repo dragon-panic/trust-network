@@ -126,6 +126,13 @@ impl Browser<'_> {
             ),
             "start a new browser to change contexts"
         );
+        ensure!(
+            !matches!(
+                cli.command,
+                Command::Start { .. } | Command::Init { .. } | Command::Stop
+            ),
+            "run operator commands outside the browser"
+        );
         if let Command::Watch(ref watch) = cli.command {
             ensure!(watch.once, "use watch --once in the browser");
         }

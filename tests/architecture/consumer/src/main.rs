@@ -13,6 +13,23 @@ fn main() -> Result<()> {
     let attachment = fs::read(args.next().expect("public attachment"))?;
     let pins = Attachment::from_json(&attachment)?;
     let source = args.next().expect("client wallet or --agent");
+    if source == "--personal" {
+        let network = Authority::from_attachment(&attachment)?;
+        let ids = pins.role("ids")?;
+        let owner = args
+            .next()
+            .expect("subject GUID")
+            .to_string_lossy()
+            .parse()?;
+        let (credential, host, _) = network.public_provider(owner)?;
+        assert_eq!(credential.id, owner);
+        assert_eq!(host.issuer, ids);
+        let route = network.locate(ids.id)?;
+        assert_eq!(route.credential, ids);
+        assert_eq!(route.endpoint, host.endpoint);
+        println!("Verified public placement and signed IDS route");
+        return Ok(());
+    }
     if source == "--persona" || source == "--different" || source == "--network" {
         let agent = Agent::new(args.next().expect("agent socket"));
         let authority = (source == "--network")

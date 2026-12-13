@@ -45,7 +45,7 @@ impl Session {
         schema.validate()?;
         crate::Response::signed(&self.signer.sign(schema)?)
     }
-    pub fn define(&self, args: Define) -> Result<Value> {
+    pub fn define(&self, args: Define, assign: bool) -> Result<Value> {
         let collection = Collection::named(self.signer.id(), &args.name);
         let mut schemas = args.schemas;
         let mut documents = Vec::new();
@@ -65,6 +65,9 @@ impl Session {
             metadata,
         };
         definition.validate()?;
+        if assign {
+            trust_network::local_operator::assign(&self.network, &self.signer, collection)?;
+        }
         self.network
             .open_collection(&self.signer, collection)?
             .client()

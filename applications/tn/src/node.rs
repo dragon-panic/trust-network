@@ -1,0 +1,82 @@
+//! Trusted sibling processes own the operator homes and agent vault.
+use crate::local::{Home, load, save};
+use anyhow::{Context, Result, ensure};
+use serde_json::Value;
+use std::{
+    env, fs,
+    os::unix::{fs::MetadataExt, process::CommandExt},
+    process::Command,
+};
+use trust_network::Authority;
+
+fn sibling(name: &str) -> Result<Command> {
+    Ok(Command::new(env::current_exe()?.with_file_name(name)))
+}
+
+fn node(home: &Home) -> Result<Command> {
+    let mut cmd = sibling("tn-node")?;
+    cmd.arg("--home").arg(home.path("operator"));
+    Ok(cmd)
+}
+
+fn result(command: &mut Command) -> Result<Value> {
+    let output = command.output().context("install tn-node alongside tn")?;
+    ensure!(
+        output.status.success(),
+        "operator failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(serde_json::from_slice(&output.stdout)?)
+}
+
+pub fn init(home: &Home, alias: &str, console_stdin: bool) -> Result<Value> {
+    let pin = home.network(alias)?;
+    let existing = home.path("operator").try_exists()?;
+    ensure!(
+        existing || !pin.try_exists()?,
+        "network name already attached"
+    );
+    let vault = home.path("vault.json");
+    if !vault.try_exists()? {
+        ensure!(
+            !existing,
+            "participant vault missing, restore it before retrying"
+        );
+        let mut init = sibling("tn-agent")?;
+        init.arg("--home").arg(home.path("")).arg("init");
+        if console_stdin {
+            init.arg("--console-stdin");
+        }
+        ensure!(init.status()?.success(), "agent initialization failed");
+    }
+    let m = fs::symlink_metadata(vault)?;
+    ensure!(
+        m.is_file() && m.mode() & 0o077 == 0,
+        "expected private agent vault"
+    );
+    let view = result(node(home)?.arg("init").arg(alias))?;
+    let network: Authority = serde_json::from_value(view["network"].clone())?;
+    if pin.try_exists()? {
+        let prior: Authority = load(&pin)?;
+        ensure!(
+            network.issuer == prior.issuer && network.endpoint == prior.endpoint,
+            "conflicting network attachment"
+        );
+    } else {
+        save(&pin, &network, false)?;
+    }
+    Ok(view)
+}
+
+pub fn start(home: &Home, console_stdin: bool) -> Result<Value> {
+    let mut start = node(home)?;
+    start.arg("start");
+    if console_stdin {
+        start.arg("--console-stdin");
+    }
+    Err(start.exec()).context("starting tn-node")
+}
+
+pub fn status(home: &Home, stop: bool) -> Result<Value> {
+    result(node(home)?.arg(if stop { "stop" } else { "status" }))
+}

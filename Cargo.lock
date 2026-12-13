@@ -1277,6 +1277,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "tn-node"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "rustix",
+ "serde",
+ "serde_json",
+ "trust-circuit",
+ "trust-client",
+ "trust-crypto",
+ "trust-directory",
+ "trust-protocol",
+ "trust-runtime",
+ "trust-store",
+ "trust-transport",
+]
+
+[[package]]
 name = "trust-arbitration"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,228 @@
+use anyhow::{Context, Result, ensure};
+use client::Authority;
+use crypto::{Credential, Wallet};
+use directory::{Locator, Registration};
+use runtime::{
+    Network,
+    directory_host::{self, Enrollment},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    fs::{self, File},
+    os::unix::fs::{DirBuilderExt, MetadataExt},
+    path::{Path, PathBuf},
+};
+
+/// Restrict the installation to this effective user, including after a restore.
+pub fn private(path: &Path, directory: bool) -> Result<()> {
+    let meta = fs::symlink_metadata(path)?;
+    ensure!(
+        meta.uid() == rustix::process::geteuid().as_raw()
+            && meta.mode() & 0o077 == 0
+            && if directory {
+                meta.is_dir()
+            } else {
+                meta.is_file() && meta.nlink() == 1
+            },
+        "expected private owner-only storage at {}",
+        path.display()
+    );
+    Ok(())
+}
+
+fn create(path: &Path) -> Result<()> {
+    if !path.try_exists()? {
+        fs::DirBuilder::new().mode(0o700).create(path)?;
+        File::open(path.parent().context("missing parent")?)?.sync_all()?;
+    }
+    private(path, true)
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Pins {
+    pub alias: String,
+    pub network: Authority,
+    pub ids: Credential,
+}
+
+impl Pins {
+    pub fn provider(&self) -> Authority {
+        Authority {
+            issuer: self.ids,
+            endpoint: self.network.endpoint.with_file_name("data"),
+        }
+    }
+    pub fn locator(&self) -> Result<Locator> {
+        Ok(Locator {
+            ids: self.ids,
+            access_point: self
+                .provider()
+                .endpoint
+                .to_str()
+                .context("expected UTF-8 endpoint")?
+                .into(),
+        })
+    }
+    pub fn attachment(&self) -> Value {
+        json!({"profile":client::PROFILE,"collection":self.network.issuer.id,
+            "roles":{"network":self.network.issuer,"ids":self.ids},
+            "networks":{&self.alias:self.network}})
+    }
+    pub fn open(home: &Path) -> Result<Self> {
+        private(home, true)?;
+        let pins: Self = store::load(&home.join("pins"))?;
+        ensure!(
+            pins.network.endpoint == home.join("directory")
+                && pins.network.issuer.id != pins.ids.id,
+            "conflicting operator home"
+        );
+        Ok(pins)
+    }
+    pub fn service(&self, home: &Path, role: &str) -> Result<(Network, Wallet)> {
+        let dir = home.join(role);
+        private(&dir, true)?;
+        private(&dir.join("wallet.json"), false)?;
+        ensure!(
+            store::load::<Value>(&dir.join("attachment.json"))? == self.attachment(),
+            "changed service attachment"
+        );
+        let lab = Network::open(&dir)?;
+        let wallet = lab.wallet(role)?;
+        Ok((lab, wallet))
+    }
+    fn validate(&self, home: &Path, alias: &str) -> Result<()> {
+        ensure!(
+            self.alias == alias,
+            "operator already initialized with another alias"
+        );
+        let (lab, _) = self.service(home, "network")?;
+        self.service(home, "ids")?;
+        let dir = lab.directory()?;
+        for credential in [self.network.issuer, self.ids] {
+            ensure!(
+                dir.credential(credential.id)? == credential
+                    && dir.placement(credential.id, credential.id)?.locator == self.locator()?,
+                "operator credentials differ from directory"
+            );
+        }
+        Ok(())
+    }
+}
+
+pub fn lock(home: &Path) -> Result<File> {
+    let parent = home.parent().context("operator needs a parent directory")?;
+    private(parent, true)?;
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(parent.join(".node.lock"))?;
+    lock.try_lock()
+        .context("node already running or initializing")?;
+    Ok(lock)
+}
+
+fn key(stage: &Path, role: &str) -> Result<Wallet> {
+    let path = stage.join(role);
+    create(&path)?;
+    let wallet = path.join("wallet.json");
+    if !wallet.try_exists()? {
+        ensure!(
+            !stage.join("pins").try_exists()? && !path.join("attachment.json").try_exists()?,
+            "missing staged wallet"
+        );
+        store::save(&wallet, &Wallet::new()?)?;
+    }
+    // The event store publishes a synced file by hard link. A crash can
+    // leave the temporary name linked after publication. Only remove a
+    // staging link to this exact wallet, never a different file.
+    let meta = fs::symlink_metadata(&wallet)?;
+    if meta.is_file() && meta.nlink() > 1 {
+        for entry in fs::read_dir(&path)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with('.') && name.ends_with(".pending") {
+                let other = entry.metadata()?;
+                if (other.dev(), other.ino()) == (meta.dev(), meta.ino()) {
+                    fs::remove_file(entry.path())?;
+                }
+            }
+        }
+    }
+    private(&wallet, false)?;
+    store::load(&wallet)
+}
+
+pub fn init(home: &Path, alias: &str) -> Result<Pins> {
+    let _lock = lock(home)?;
+    if home.try_exists()? {
+        let pins = Pins::open(home)?;
+        pins.validate(home, alias)?;
+        return Ok(pins);
+    }
+    let stage = home.with_file_name(".operator-init");
+    create(&stage)?;
+    store::save(&stage.join("alias"), &alias)?;
+    let network = key(&stage, "network")?;
+    let ids = key(&stage, "ids")?;
+    let pins = Pins {
+        alias: alias.into(),
+        network: Authority {
+            issuer: network.credential(),
+            endpoint: home.join("directory"),
+        },
+        ids: ids.credential(),
+    };
+    store::save(&stage.join("pins"), &pins)?;
+    for role in ["network", "ids"] {
+        store::save(
+            &stage.join(role).join("attachment.json"),
+            &pins.attachment(),
+        )?;
+    }
+    let path = stage.join("network");
+    let dir = Network::open(&path)?.directory()?;
+    let mut participants = Vec::new();
+    for signer in [&network, &ids] {
+        if dir.local_record(signer.id(), None).is_err() {
+            participants.push(signer.sign(Registration {
+                network: network.id(),
+                recovery: network.credential(),
+            })?);
+        }
+    }
+    directory_host::enroll(
+        &path,
+        Enrollment {
+            participants,
+            identity: pins.provider(),
+            permissions: vec![(ids.id(), network.id())],
+        },
+    )?;
+    pins.validate(&stage, alias)?;
+    sync_tree(&stage)?;
+    fs::rename(stage, home)?;
+    File::open(home.parent().unwrap())?.sync_all()?;
+    Ok(pins)
+}
+
+fn sync_tree(root: &Path) -> Result<()> {
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            sync_tree(&entry.path())?;
+        }
+    }
+    File::open(root)?.sync_all()?;
+    Ok(())
+}
+
+pub fn absolute(path: PathBuf) -> Result<PathBuf> {
+    let parent = path
+        .parent()
+        .context("expected a path under the participant home")?
+        .canonicalize()?;
+    Ok(parent.join(path.file_name().context("missing operator home")?))
+}

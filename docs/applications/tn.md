@@ -1,5 +1,9 @@
 # Use tn as a participant
 
+[Start locally](../../README.md#start-a-personal-network) to create `personal@home` and verify a signed note. Run `tn init --network home` once, then keep the [operator](tn-node.md) and signing agent in separate terminals. Use `tn network enroll personal --network home` for operator approval. After selecting the persona, `tn collection create notes --schema personal/note/1` requests placement and defines the collection. Run `tn collections` to refresh names.
+
+## Start with an existing network
+
 Follow the [Linux setup](../../README.md#build-and-test-on-linux). Run these examples from the repository root. In the first terminal, initialize the [signing agent](signing-agent.md) once in a new private directory. Use `serve` alone on subsequent starts.
 
 ```sh

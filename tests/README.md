@@ -4,13 +4,20 @@ Start with the [workspace prerequisites and dependency fetch](../README.md#build
 
 To run the agent and participant tests with TCP and UDP disabled, use the [offline IPC launcher](sandbox/README.md). Run `~/.local/bin/tn-ipc-test probe` to check the boundary or `~/.local/bin/tn-ipc-test` for the architecture checks and 15 participant and persona scenarios.
 
-The [acceptance harness](acceptance/main.rs) builds `trust-share`, `kerux`, `tn` and `tn-agent` offline, switches to the repository root and discovers [features](../features) recursively. A scenario gets its own temporary directory. Participant scenarios need Linux Unix sockets and access to peer executable metadata in `/proc`. Run `tests/architecture/verify.sh` for the [agent custody and policy checks](architecture/agent.py). Missing step definitions fail the run. To run a package’s linked scenario file, pass its repository-relative path after `--input`.
+The [acceptance harness](acceptance/main.rs) builds `trust-share`, `kerux`, `tn`, `tn-node` and `tn-agent` offline, switches to the repository root and discovers [features](../features) recursively. A scenario gets its own temporary directory. Participant scenarios need Linux Unix sockets and access to peer executable metadata in `/proc`. Run `tests/architecture/verify.sh` for the [agent custody and policy checks](architecture/agent.py). Missing step definitions fail the run. To run a package’s linked scenario file, pass its repository-relative path after `--input`.
 
 ```sh
 cargo test --locked --offline --test spec -- --input features/applications/personas.feature
 cargo test --locked --offline --test spec -- --input features/applications/tn.feature
 cargo test --locked --test spec -- --input features/network/networks.feature
 cargo test --locked --test spec -- --name 'The calculator works inside one village'
+```
+
+The [personal network scenarios](../features/applications/personal_network.feature) cover setup, separate operator refusals, interrupted writes, exclusive startup and a signed note across restart. With the [sandbox launcher](sandbox/README.md) installed, check the [walkthrough](../experiments/network/local.py) and its independent SDK verification. Expect the same note, signature and receipt.
+
+```sh
+~/.local/bin/tn-ipc-test spec features/applications/personal_network.feature
+~/.local/bin/tn-ipc-test experiment experiments/network/local.py
 ```
 
 The [persona feature](../features/applications/personas.feature) runs eight scenarios. Its [steps](acceptance/personas.rs) share the participant and operator fixtures and build the outside client offline for the [Linux process trials](architecture/personas.py). These require executable temporary files, private sockets and Python 3. Run `python3 experiments/identity/tn.py` for a complete walkthrough after building the workspace.

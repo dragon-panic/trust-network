@@ -1,0 +1,64 @@
+//! Requests for an operator decision at a local IPC attachment.
+//! The console can decline either request. Verify decisions through the
+//! directory before relying on them.
+use crate::Authority;
+use anyhow::{Context, Result, ensure};
+use crypto::{Credential, Signed, Signer};
+use protocol::{resolution::Registration, resources::Collection};
+use serde::{Deserialize, Serialize};
+use std::{os::unix::net::UnixStream, time::Duration};
+
+/// Local requests carry no operator power or participant key material.
+#[derive(Serialize, Deserialize)]
+pub enum Request {
+    Enroll(Signed<Registration>),
+    Assign {
+        owner: Credential,
+        collection: Collection,
+    },
+}
+
+fn apply(network: &Authority, request: Request) -> Result<()> {
+    ensure!(
+        network.resolve(network.issuer.id)?.credential == network.issuer,
+        "network pin mismatch"
+    );
+    let mut socket = UnixStream::connect(network.endpoint.join("apply"))
+        .context("local operator unavailable")?;
+    socket.set_read_timeout(Some(Duration::from_secs(130)))?;
+    socket.set_write_timeout(Some(Duration::from_secs(5)))?;
+    transport::send(&mut socket, &serde_json::to_vec(&request)?)?;
+    let bytes = transport::packet(&mut socket)?.context("operator decision unknown")?;
+    let result: Result<(), String> = serde_json::from_slice(&bytes)?;
+    result.map_err(anyhow::Error::msg)
+}
+
+/// Sign with the operator as recovery authority, then check current recognition.
+pub fn enroll(network: &Authority, actor: &impl Signer) -> Result<()> {
+    let registration = actor.sign(Registration {
+        network: network.issuer.id,
+        recovery: network.issuer,
+    })?;
+    apply(network, Request::Enroll(registration))?;
+    ensure!(
+        network.resolve(actor.id())?.credential == actor.credential(),
+        "registration unconfirmed"
+    );
+    Ok(())
+}
+
+/// Ask for initial placement only. The owner's definition still requires
+/// fresh lookup, circuit admission and service authorization.
+pub fn assign(network: &Authority, actor: &impl Signer, collection: Collection) -> Result<()> {
+    ensure!(
+        actor.id() == collection.subject,
+        "expected collection owner"
+    );
+    apply(
+        network,
+        Request::Assign {
+            owner: actor.credential(),
+            collection,
+        },
+    )
+}

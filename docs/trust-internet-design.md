@@ -136,6 +136,8 @@ To make its trust domain operational, a network supplies or arranges access to t
 | IDS — Identity Data Service | Host signed identity records, verify publications against fresh directory evidence and retain acceptance history. |
 | NCS — Network Circuit Service | Facilitate the authorization, establishment, coordination and management of circuits. |
 
+In the [personal network](applications/tn-node.md) one operator supplies all three. Mira can start the directory, circuit authority and storage while her signing agent stays locked. Registration requires her signature and a separate operator decision. An offline home can authenticate new writes because its own directory can answer both the key and placement questions.
+
 These are interfaces, not required server processes. A single executable may implement all three; a network may instead procure them from independent providers. The IDS can be external to the network operator. Multiple access points or replicas may expose one logically authoritative IDS for a collection.
 
 A credential lookup reveals only the recognized key and its revision for a subject. An authorized collection lookup also includes the selected provider and assignment revision from the same snapshot. Resolution of a known identity is distinct from searching for services by their attributes, which can be offered by competitive discovery services. Actor, service and network descriptors are claims available through their respective IDS providers. Federation extends resolution according to the participating networks' agreements.

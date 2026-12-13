@@ -109,7 +109,9 @@
 #[cfg(target_os = "linux")]
 pub mod agent;
 pub use anyhow::{Error, Result};
-pub use client::{Attachment, Authority, Record, ResourceClient, resource_channel, routing};
+pub use client::{
+    Attachment, Authority, Record, ResourceClient, local_operator, resource_channel, routing,
+};
 pub use crypto::{Address, Credential, Id, Signed, Signer, Statement, Wallet};
 pub use funding::{Funding, Instruction, Posting, Unit};
 pub use inventory::{DeliveryGrant, Inventory, Purpose, audit};

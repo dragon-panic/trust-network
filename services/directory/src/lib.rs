@@ -253,6 +253,25 @@ impl Directory {
         )
     }
 
+    /// Check a retry before resuming operator-approved circuit provisioning.
+    /// An imported recognition alone cannot establish local enrollment.
+    pub fn registered(&self, proof: &Signed<Registration>) -> Result<bool> {
+        proof.verify(proof.issuer)?;
+        ensure!(
+            proof.body.network == self.authority.id,
+            "wrong registration network"
+        );
+        let state = self.stream(proof.issuer.id).state()?;
+        let Some(recovery) = state.recovery else {
+            return Ok(false);
+        };
+        ensure!(
+            recovery == proof.body.recovery && state.key(self.authority)?.0 == proof.issuer,
+            "conflicting enrollment"
+        );
+        Ok(true)
+    }
+
     pub fn register_service<T: Statement>(
         &self,
         admin: &Wallet,

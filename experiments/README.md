@@ -1,5 +1,7 @@
 # Repeatable trials
 
+[Start a personal network](../docs/applications/tn-node.md) and repeat the [offline restart trial](network/local.py) with `~/.local/bin/tn-ipc-test experiment experiments/network/local.py` after [sandbox setup](../tests/sandbox/README.md).
+
 Build release binaries with `cargo build --release --locked` from the repository root. Give each driver a fresh work directory. Keep work directories private. They can contain participant wallets, playable shares, provider journals and original media.
 
 | Area | What to run |

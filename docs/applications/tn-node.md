@@ -1,0 +1,34 @@
+# Operate a personal Trust Network
+
+Follow the [local quickstart](../../README.md#start-a-personal-network) to run a network and save Mira's note. For a smaller build after [setup](../../README.md#build-and-test-on-linux), run `cargo build --locked --offline -p tn -p tn-agent -p tn-node`. Keep those three executables together in a trusted directory. The client starts siblings by absolute path. Use one Linux account you control and a short, private, stable home on encrypted storage. The longest control socket path, including `/operator/directory/apply`, must fit in 107 bytes.
+
+## Who decides
+
+1. The account operator runs `tn init --network home`. The [agent](signing-agent.md) prompts for a new vault passphrase unless a vault already exists. The operator generates independent network and storage credentials and the client pins the directory as `home`. The installation has no participant identity yet.
+2. Run `tn start` in the operator terminal. The foreground process runs the [directory](../services/directory.md) and circuit authority under the same credential. A separate [identity data service](../services/identity.md) (IDS) process publishes its signed route and looks up assignments through the network. The operator needs no participant passphrase. `tn status` checks the directory credential and signed IDS route when the node holds the lock.
+3. Run `tn-agent serve` in the participant's trusted terminal. Create a persona from a third terminal. For `tn network enroll personal --network home`, compare the network GUID and key fingerprint shown by the client with the recovery signer in the agent prompt. Approving lets the network operator authorize replacement of this persona's lost key on this network. Decline if those terms are unsuitable. The operator must separately approve the exact subject, key and circuits to the directory and IDS. These permissions let the subject reach each service. Each service still enforces access.
+4. Select the [participant context](tn.md#choose-a-persona). For `tn collection create notes --schema personal/note/1`, the operator checks the subject, collection ID and destination IDS. The owner defines the assigned collection over an authenticated circuit. The operator sees IDs in the request. The IDS sees the definition, note contents and history. Other readers need separate authority.
+
+Type `yes` for a decision you accept. Enter declines it. A console timeout also refuses the request. The `--console-stdin` switch on init and start is for a trusted supervisor using a private pipe with disposable credentials. Never pipe blanket approvals to either console.
+
+## Storage and restart
+
+All paths are under `TN_HOME` (default `~/.tn`, overridable with `--home`).
+
+| Path | Responsibility |
+| --- | --- |
+| `operator/network/` | Network authority wallet, IRS recognition, assignments and circuit decisions |
+| `operator/ids/` | Independent storage wallet, definitions, records, receipts and access decisions |
+| `operator/pins`, `operator/directory/`, `operator/data/` | Public pins and local IPC endpoints. The operator stop socket is separate at `operator/stop` |
+| `networks/`, `contexts/`, `context`, `selections/`, `rotations/` | Participant attachments, preferences, choices and rotation intents |
+| `vault.json`, `agent.sock` | Encrypted participant keys and local signing access |
+
+The operator account can administer both services and stop the node. Wallets are owner-only files containing unencrypted service seeds. Protect the disk and backups accordingly. Anyone who controls this account can take these keys. The participant vault has its own encryption and unlock procedure. Never give anyone a service directory to attach. For another local participant, share just a copy of `operator/network/attachment.json` over a trusted channel. The named pipes require local access under the same trusted account. Separate homes here do not isolate hostile programs.
+
+Stop activity, run `tn stop` and `tn agent lock`, then restart with `tn start` and `tn-agent serve`. A single operator lock prevents duplicate starts. If setup is interrupted, retry the same init command. It reuses staged keys in `.operator-init`, checks existing credentials and restores a missing local attachment. Investigate a pin conflict or missing wallet before proceeding. Never edit a signed location or reuse the home at a different path.
+
+An interrupted enrollment can leave recognition committed before circuit permissions. Check the key and repeat with the same persona and network to request the permissions again. If definition fails after placement, repeat creation with the same name and definition. The name determines the collection ID. A new provider requires a [handoff](../services/identity.md#move-a-collection-and-reopen-it). Refresh with `tn collections` before using a new name. If a write loses its reply, check the record and reuse the exact contents and expected revision.
+
+Before removing an installation, stop both consoles and preserve a consistent private copy of both service homes, pins, participant preferences and the [agent backup](signing-agent.md#backup-and-recovery). Keep the passphrase separately. Exclude temporary sockets and pipes. Keep one authoritative writer. A stale copy can omit removals or withdrawals. Follow [backup reconciliation](../services/identity.md#recover-from-a-backup) when the final state is uncertain. Remove the private directory only after confirming which identities and histories would be lost. Removing local data leaves any external registrations in place.
+
+Run the [offline exercise](../../experiments/network/local.py) with the [IPC launcher](../../tests/sandbox/README.md) to verify a restart, including the original signature and receipt.

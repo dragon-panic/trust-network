@@ -47,7 +47,7 @@ The [Python client](../interop/identity_resources.py) uses public test seeds and
 
 ## Private collections
 
-The [participant scenarios](../features/applications/private_collections.feature) inspect stored bytes, exercise restart, conditional retries and a competing edit, and verify selective preference import. A separate IDS verifies a final export and accepts a new revision after the directory switches hosts. Expect four scenarios and 22 steps. The [unattended trial](../experiments/identity/private_collections.py) reopens an encrypted note offline and submits revision 2.
+The [participant scenarios](../features/applications/private_collections.feature) inspect stored bytes, exercise restart, conditional retries and a competing edit, and verify selective preference import. A separate IDS verifies a final export and accepts a new revision after the directory switches hosts. A separately enrolled reader follows ciphertext until withdrawal. Expect five scenarios and 29 steps. The [unattended trial](../experiments/identity/private_collections.py) reopens an encrypted note offline and submits revision 2.
 
 ```sh
 ~/.local/bin/tn-ipc-test spec features/applications/private_collections.feature

@@ -82,6 +82,13 @@ fn action(request: &Request) -> &'static str {
         resources::{Record, schema::Schema},
     };
     match request {
+        Request::Reader { previous, .. } => {
+            if previous.is_some() {
+                "withdraw"
+            } else {
+                "grant"
+            }
+        }
         Request::Private { .. } => "private",
         Request::Applications => "applications",
         Request::Manage { .. } => "manage",

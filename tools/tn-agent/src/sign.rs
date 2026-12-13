@@ -243,6 +243,56 @@ impl Session<'_> {
                 return Ok(Reply::Locked);
             }
             _ if !self.app.manager => anyhow::bail!("management denied"),
+            Request::Reader {
+                key,
+                details,
+                previous,
+            } => {
+                use crate::policy::Operation::Reader;
+                use trust_network::authorization::{Grant, Revoke};
+                let grant = details.grant()?;
+                let c = details.collection;
+                ensure!(key.credential.id == c.subject, "wrong owner");
+                let info = format!(
+                    "reader {} IDS {} key {} collection {}/{} rights {:?} through {} inclusive",
+                    details.reader,
+                    details.provider.id,
+                    Address::of(&details.provider.key),
+                    c.subject,
+                    c.collection,
+                    grant.rights,
+                    grant.through
+                );
+                let target = Target {
+                    service: Some(details.provider),
+                    collection: Some(c.collection),
+                    ..Default::default()
+                };
+                return if let Some(signed) = previous {
+                    ensure!(
+                        signed.issuer.id == key.credential.id && signed.body == grant,
+                        "wrong grant"
+                    );
+                    signed.verify(signed.issuer)?;
+                    let claim = Revoke {
+                        grant: signed.reference()?,
+                    };
+                    self.sign(key, serde_json::to_string(&claim)?, Reader, |_: &Revoke| {
+                        Ok((target, format!("Withdraw {info} grant {}", claim.grant)))
+                    })
+                } else {
+                    ensure!(
+                        grant.through
+                            >= std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)?
+                                .as_secs(),
+                        "expired grant"
+                    );
+                    self.sign(key, serde_json::to_string(&grant)?, Reader, |_: &Grant| {
+                        Ok((target, format!("Grant {info}")))
+                    })
+                };
+            }
             Request::Private { domain, operation } => return self.private(domain, operation),
             Request::Applications => return self.applications(),
             Request::Manage {

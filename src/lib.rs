@@ -47,7 +47,9 @@
 //!
 //! # Issue and withdraw a scoped permission
 //!
-//! This fixture uses a direct [Wallet]. The agent declines grant and revoke statements.
+//! This fixture uses a direct [Wallet]. The agent declines general grant and revoke statements.
+//! For an IDS collection reader use [agent::AgentSigner::grant_reader] and
+//! [agent::AgentSigner::withdraw_reader] with manager approval.
 //! The issuer keeps the signed grant for retries. The service decides when
 //! each claim takes effect. Signing alone changes no provider state.
 //!

@@ -10,6 +10,10 @@ use trust_network::resources::{Content, Stored};
 #[derive(Default)]
 pub(super) struct Case {
     host: Option<super::personal_network::Node>,
+    reader: Option<super::tn::Agent>,
+    grantee: String,
+    grant: String,
+    source: String,
     item: String,
     collection: String,
 }
@@ -410,4 +414,94 @@ fn migrated(w: &mut World) -> Result<()> {
     assert_eq!(entry["revision"], 2);
     opaque(&root.join("client/operator"))?;
     opaque(&root.join("second"))
+}
+
+#[when("a second installation attaches and enrolls a separate reader")]
+fn reader(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    tn(root, &["stop"])?;
+    ensure!(w.personal.node.take().unwrap().0.wait()?.success());
+    w.personal.node = Some(launch(root, &"yes\n".repeat(24))?);
+    let phone = root.join("phone");
+    fs::create_dir(&phone)?;
+    w.private.reader = Some(start(&phone)?);
+    tn(
+        &phone,
+        &[
+            "network",
+            "attach",
+            "home",
+            "../client/operator/network/attachment.json",
+        ],
+    )?;
+    assert_eq!(tn(&phone, &["persona", "list"])?, serde_json::json!([]));
+    tn(&phone, &["persona", "create", "reader"])?;
+    let registration = tn(
+        &phone,
+        &["network", "enroll", "reader", "--network", "home"],
+    )?;
+    w.private.grantee = registration["subject"].as_str().unwrap().into();
+    tn(&phone, &["persona", "use", "reader", "--network", "home"])?;
+    let owner = tn(root, &["whoami"])?;
+    w.private.source = format!(
+        "{}/{}",
+        owner["identity"].as_str().unwrap(),
+        w.private.collection
+    );
+    denied(&phone, &["watch", &w.private.source, "--once"])
+}
+#[when("Mira approves a time-limited collection grant to the reader")]
+fn grant(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let reader = &w.private.grantee;
+    denied(
+        root,
+        &["private", "grant", "harvest", reader, "--through", "1"],
+    )?;
+    let grant = tn(
+        root,
+        &[
+            "private",
+            "grant",
+            "harvest",
+            reader,
+            "--through",
+            "2100000000",
+        ],
+    )?;
+    w.private.grant = grant["grant"].as_str().unwrap().into();
+    let console = fs::read_to_string(root.join("console"))?;
+    for term in [
+        reader,
+        &w.private.collection,
+        "2100000000",
+        "List",
+        "Subscribe",
+    ] {
+        ensure!(console.contains(term), "missing confirmation field {term}");
+    }
+    Ok(())
+}
+#[then("the reader can follow opaque revisions but cannot sign as Mira or decrypt")]
+fn opaque_reader(w: &mut World) -> Result<()> {
+    let phone = w.temp.0.join("phone");
+    let v = tn(&phone, &["watch", &w.private.source, "--once"])?;
+    assert_eq!(v["records"][0]["schema"], "tn/private/1");
+    ensure!(!v.to_string().contains(VALUE));
+    assert_eq!(tn(&phone, &["private", "list"])?, serde_json::json!([]));
+    denied(&phone, &["persona", "use", "personal", "--network", "home"])?;
+    denied(
+        &phone,
+        &["get", &format!("{}/{}", w.private.source, w.private.item)],
+    )
+}
+#[then("the provider refuses further access after Mira withdraws the grant")]
+fn revoke(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let revoke = tn(root, &["private", "withdraw", "harvest", &w.private.grant])?;
+    assert_eq!(revoke["withdrawn"], w.private.grant);
+    let phone = root.join("phone");
+    denied(&phone, &["watch", &w.private.source, "--once"])?;
+    assert_eq!(tn(&phone, &["whoami"])?["identity"], w.private.grantee);
+    Ok(())
 }

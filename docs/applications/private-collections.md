@@ -82,3 +82,33 @@ tn private show orchard
 ```
 
 Check the switch on the network console. The directory receives the checkpoint and provider attestation. The participant verifies a fresh assignment and rebuilds the cached view. Item keys, acceptance receipts and collection keys remain unchanged. Reissue necessary grants for the new service. An unavailable replacement prevents new authoritative writes. It has no effect on the original home note.
+
+## Give a separate reader access to ciphertext
+
+Use a second private participant home and a fresh agent. Transfer the public operator attachment from `$TN_HOME/operator/network/attachment.json` as `home.json`. Verify it independently. In the second installation run the following.
+
+```sh
+tn network attach home home.json
+tn persona create reader
+tn network enroll reader --network home
+tn persona use reader --network home
+tn whoami
+```
+
+On the owner's installation use the reader's subject GUID as `READER`. Choose an expiry in inclusive Unix seconds. The example uses one day. Review the collection, service, grantee, rights and expiry in the agent terminal. The network console separately approves circuit admission and visibility of this assignment.
+
+```sh
+tn private grant orchard READER --through "$(( $(date +%s) + 86400 ))"
+tn private show orchard
+```
+
+Keep the returned grant digest. Retries with the same subject, provider, collection and expiry reuse the issuance. Use the subject and collection GUIDs from the owner's view for `tn watch OWNER/COLLECTION --once` on the reader. The grant allows a collection list and change subscription. It provides neither item-scope requests nor signing keys. Only the ciphertext and public record metadata are available without a separate decryption key.
+
+On the owner's installation withdraw by digest. The IDS signs a receipt. The reader's next poll using only that grant fails. Use `hide` separately to request that the operator stop disclosing the locator, after checking whether that reader has other permissions.
+
+```sh
+tn private withdraw orchard GRANT
+tn private hide orchard READER
+```
+
+Previously disclosed data may survive withdrawal. If the reader had a decryption key, rotate before writing future entries. Do not send that reader the new version.

@@ -19,7 +19,7 @@ Read [AGENTS.md](../AGENTS.md), the [documentation map](../docs/README.md), [des
 | 3 | [Attachments, invitations and federation](devices-and-federation.md) | A second installation joins over IPC. Two networks exchange only agreed records and withdrawals take effect |
 | 4 | [Recovery service and restore](recovery.md) | Two independent providers pass one contract. A clean installation recovers through either one |
 
-- [ ] Local network and context
+- [x] Local network and context
 - [ ] Private collections, keys and passwords
 - [ ] Attachments, invitations and federation
 - [ ] Recovery and loss of all participant installations
@@ -27,7 +27,7 @@ Read [AGENTS.md](../AGENTS.md), the [documentation map](../docs/README.md), [des
 ### Resume and validation
 
 - Run all socket-dependent checks through the [offline launcher](../tests/sandbox/README.md). On this host use the installed absolute path `/home/dragon/.local/bin/tn-ipc-test` followed by `spec features/applications/personal_network.feature`, `experiment experiments/network/local.py`, `architecture` or `workspace`. The parent sandbox blocks binding Unix sockets. Do not enable IP networking.
-- Local operation and context pass 5 scenarios and 18 steps, zero skipped. The offline restart trial verifies the same receipt, note and signature with independent route verification. Formatting, workspace Clippy, rustdoc and guide links pass. The participant and persona regressions pass 7 and 8 scenarios. The independent SDK consumer and agent checks pass.
+- Local operation and context pass 5 scenarios and 18 steps, zero skipped. The offline restart trial verifies the same receipt, note and signature with independent route verification. Formatting, workspace Clippy, rustdoc and guide links pass. The participant and persona regressions pass 7 and 8 scenarios. The independent SDK consumer and agent checks pass. The offline workspace run with local operation and the first two private collection cases passed all 172 scenarios and 679 steps, including the workspace unit, integration and documentation checks. Continue with the [private collection checklist](private-collections.md).
 
 ### Agreed scope
 

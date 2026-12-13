@@ -28,3 +28,12 @@ Feature: A private collection uses ordinary signed records
     And she exports a final checkpoint to a separately enrolled storage operator
     Then the replacement and directory verify the same signed cutoff before switching
     And Mira opens the original encrypted revision without disclosing its fields to either host
+
+  Scenario: A reader needs authorization and a separate decryption key
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she stores an encrypted orchard entry in a local private collection
+    And a second installation attaches and enrolls a separate reader
+    And Mira approves a time-limited collection grant to the reader
+    Then the reader can follow opaque revisions but cannot sign as Mira or decrypt
+    And the provider refuses further access after Mira withdraws the grant

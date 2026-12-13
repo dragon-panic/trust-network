@@ -19,3 +19,5 @@ Run `cargo test --locked --offline --test spec -- --input features/applications/
 Use [private collections](../../docs/applications/private-collections.md) for encrypted notes, selective preference publication, offline cache and explicit reconciliation.
 
 [Move a private collection](../../docs/applications/private-collections.md#move-encrypted-history-to-another-ids) with a final owner export, replacement verification and a directory switch.
+
+[Grant an enrolled reader a collection subscription](../../docs/applications/private-collections.md#give-a-separate-reader-access-to-ciphertext) and withdraw it by digest. Reader authorization is independent of key transfer.

@@ -55,6 +55,23 @@ pub enum Action {
         #[arg(long)]
         handoff: Option<PathBuf>,
     },
+    /// Grant an enrolled identity collection list and subscription rights through inclusive Unix seconds.
+    Grant {
+        name: String,
+        reader: Id,
+        #[arg(long)]
+        through: u64,
+    },
+    /// Revoke a specific previously issued grant at the current provider.
+    Withdraw {
+        name: String,
+        grant: Address,
+    },
+    /// Ask the operator to stop disclosing the assignment to this reader.
+    Hide {
+        name: String,
+        reader: Id,
+    },
     List,
     Show {
         name: String,
@@ -349,7 +366,10 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
             let state = create(home, &pin, &dir.join(label(name)?), *cache)?;
             return Ok(state.view(&pin, name));
         }
-        Action::Move { name, .. }
+        Action::Grant { name, .. }
+        | Action::Withdraw { name, .. }
+        | Action::Hide { name, .. }
+        | Action::Move { name, .. }
         | Action::Publish { name, .. }
         | Action::Import { name, .. }
         | Action::Show { name }
@@ -393,6 +413,28 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
             return Ok(result);
         }
         Action::Show { .. } => return Ok(state.view(&pin, &name)),
+        Action::Grant {
+            reader, through, ..
+        } => {
+            state.owner()?;
+            return grant_reader(&session()?, c, reader, through);
+        }
+        Action::Withdraw { grant, .. } => {
+            state.owner()?;
+            return withdraw(&session()?, c, grant);
+        }
+        Action::Hide { reader, .. } => {
+            state.owner()?;
+            trust_network::local_operator::apply(
+                &session()?.network,
+                trust_network::local_operator::Request::Lookup {
+                    collection: c,
+                    reader,
+                    allowed: false,
+                },
+            )?;
+            return Ok(json!({"hidden":reader.to_string()}));
+        }
         Action::Discard { item, .. } => {
             let index = state
                 .pending
@@ -650,4 +692,83 @@ fn relocate(
         .network
         .open_collection_at(&s.signer, c, Some(destination.ids))?;
     Ok(json!({"provider":destination.ids.id.to_string(),"assignment_revision":verified.revision()}))
+}
+
+use trust_network::{agent::reader::Reader, authorization::Grant, local_operator};
+
+fn grant_reader(s: &Session, c: Collection, reader: Id, through: u64) -> Result<Value> {
+    use local_operator::{Request, apply};
+    s.network.resolve(reader)?;
+    let mut route = s.network.open_collection(&s.signer, c)?;
+    let provider = route
+        .resolution()
+        .body
+        .assignment
+        .as_ref()
+        .context("missing assignment")?
+        .locator
+        .ids;
+    let dir = s.dir.join("reader-grants");
+    let request = Address::of(&serde_json::to_vec(&(c, provider, reader, through))?);
+    let path = dir.join(format!("request-{request}"));
+    let pair: (Reader, Signed<Grant>) = if path.try_exists()? {
+        load(&path)?
+    } else {
+        let details = Reader {
+            collection: c,
+            provider,
+            reader,
+            issuance: Id::new()?,
+            through,
+        };
+        let signed = s.signer.grant_reader(details.clone())?;
+        let pair = (details, signed);
+        save(&path, &pair, false)?;
+        pair
+    };
+    let (details, grant) = &pair;
+    ensure!(
+        details.collection == c
+            && details.provider == provider
+            && details.reader == reader
+            && details.through == through
+            && details.grant()? == grant.body,
+        "grant conflict"
+    );
+    grant.verify(s.signer.credential())?;
+    let reference = grant.reference()?;
+    save(&dir.join(reference.to_string()), &pair, true)?;
+    apply(
+        &s.network,
+        Request::Admit {
+            actor: reader,
+            provider,
+        },
+    )?;
+    apply(
+        &s.network,
+        Request::Lookup {
+            collection: c,
+            reader,
+            allowed: true,
+        },
+    )?;
+    let accepted = route.client().grant(Target::Collection(c), grant.clone())?;
+    Ok(json!({"grant":accepted.to_string(),"reader":reader.to_string(),"through":through,"keys":0}))
+}
+
+fn withdraw(s: &Session, c: Collection, reference: Address) -> Result<Value> {
+    let dir = s.dir.join("reader-grants");
+    let (details, grant): (Reader, Signed<Grant>) = load(&dir.join(reference.to_string()))?;
+    ensure!(
+        details.collection == c && grant.reference()? == reference,
+        "wrong grant reference"
+    );
+    let mut route = s
+        .network
+        .open_collection_at(&s.signer, c, Some(details.provider))?;
+    let claim = s.signer.withdraw_reader(details, grant)?;
+    let receipt = route.client().withdraw(c, claim)?;
+    save(&dir.join(format!("withdrawn-{reference}")), &receipt, true)?;
+    Ok(json!({"withdrawn":reference.to_string(),"receipt":receipt}))
 }

@@ -1,4 +1,5 @@
 //! Foreground local operator. Only public service endpoints are attached.
+mod provider;
 mod requests;
 mod setup;
 
@@ -34,6 +35,19 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Run an independent IDS against a pinned public directory.
+    Host {
+        #[arg(long)]
+        network: PathBuf,
+    },
+    /// Verify an owner export at this storage operator.
+    Import {
+        package: PathBuf,
+    },
+    /// Withdraw temporary visibility after an interrupted import.
+    CloseLookup {
+        package: PathBuf,
+    },
     Init {
         alias: String,
     },
@@ -66,31 +80,43 @@ fn host(lab: Arc<Network>, wallet: Arc<Wallet>, role: &'static str, path: &Path)
 
 fn ids(home: &Path, pins: &Pins) -> Result<()> {
     let (lab, wallet) = pins.service(home, "ids")?;
+    serve_ids(lab, wallet, &pins.network, pins.provider())
+}
+
+fn serve_ids(
+    lab: Network,
+    wallet: Wallet,
+    network: &client::Authority,
+    provider: client::Authority,
+) -> Result<()> {
     let (lab, wallet) = (Arc::new(lab), Arc::new(wallet));
-    let endpoint = pins.provider().endpoint;
+    let endpoint = provider.endpoint.clone();
     host(lab.clone(), wallet.clone(), "ids", &endpoint)?;
     if matches!(
-        pins.provider().ask(Decision::Route(wallet.id()))?,
+        provider.ask(Decision::Route(wallet.id()))?,
         Reply::Route(None)
     ) {
         directory_host::advertise(&lab, &wallet, &endpoint)?;
     }
-    let data = identity::IdentityData::at(&lab.providers, pins.ids);
-    if data.find(pins.ids.id, "ids/1")?.is_none() {
+    let data = identity::IdentityData::at(&lab.providers, provider.issuer);
+    if data.find(provider.issuer.id, "ids/1")?.is_none() {
         let descriptor = protocol::Descriptor {
             profile: "ids/1".into(),
             description: "Identity data service".into(),
         };
-        let (_, _, revision) = pins.network.public_provider(pins.ids.id)?;
+        let (_, _, revision) = network.public_provider(provider.issuer.id)?;
         data.publish(
             &wallet,
-            pins.network.issuer,
-            descriptor.submission(wallet.as_ref(), pins.ids.id, revision, 0)?,
-            |q| pins.network.lookup(q),
+            network.issuer,
+            descriptor.submission(wallet.as_ref(), provider.issuer.id, revision, 0)?,
+            |q| network.lookup(q),
         )?;
     }
-    health(pins)?;
-    println!("ready");
+    check(network, &provider)?;
+    println!(
+        "{}",
+        json!({"status":"ready","storage":provider.issuer.id.to_string()})
+    );
     io::stdout().flush()?;
     // EOF also stops the service if its parent is killed.
     io::stdin().read_to_end(&mut Vec::new())?;
@@ -98,14 +124,16 @@ fn ids(home: &Path, pins: &Pins) -> Result<()> {
 }
 
 fn health(pins: &Pins) -> Result<()> {
-    let network = &pins.network;
+    check(&pins.network, &pins.provider())
+}
+fn check(network: &client::Authority, provider: &client::Authority) -> Result<()> {
     ensure!(
         network.resolve(network.issuer.id)?.credential == network.issuer,
         "network pin changed"
     );
-    let (_, route) = network.service(pins.ids.id, "ids/1")?;
+    let (_, route) = network.service(provider.issuer.id, "ids/1")?;
     ensure!(
-        route.credential == pins.ids && route.endpoint == pins.provider().endpoint,
+        route.credential == provider.issuer && route.endpoint == provider.endpoint,
         "IDS pin or route changed"
     );
     Ok(())
@@ -160,7 +188,10 @@ fn start(home: &Path, pins: &Pins, console_stdin: bool) -> Result<()> {
     );
     let mut ready = String::new();
     BufReader::new(service.0.stdout.take().unwrap()).read_line(&mut ready)?;
-    ensure!(ready == "ready\n", "IDS startup failed");
+    ensure!(
+        serde_json::from_str::<Value>(&ready)?["status"] == "ready",
+        "IDS startup failed"
+    );
     let apply = listen(&pins.network.endpoint.join("apply"))?;
     let shutdown = listen(&home.join("stop"))?;
     let mut console = if console_stdin {
@@ -199,6 +230,12 @@ fn main() -> Result<()> {
     rustix::process::umask(rustix::fs::Mode::from_bits_truncate(0o077));
     let cli = Cli::parse();
     let home = setup::absolute(cli.home)?;
+    match &cli.action {
+        Action::Host { network } => return provider::run(&home, network),
+        Action::Import { package } => return provider::import(&home, package, false),
+        Action::CloseLookup { package } => return provider::import(&home, package, true),
+        _ => {}
+    }
     if let Action::Init { alias } = cli.action {
         println!("{}", json!(setup::init(&home, &alias)?));
         return Ok(());
@@ -230,6 +267,9 @@ fn main() -> Result<()> {
             println!("{}", state(&pins, "stopped"));
             Ok(())
         }
-        Action::Init { .. } => unreachable!(),
+        Action::Init { .. }
+        | Action::Import { .. }
+        | Action::CloseLookup { .. }
+        | Action::Host { .. } => unreachable!(),
     }
 }

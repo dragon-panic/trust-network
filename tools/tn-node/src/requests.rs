@@ -13,6 +13,7 @@ use std::{
     fs::File,
     io::Read,
     os::unix::net::UnixStream,
+    path::Path,
     time::{Duration, Instant},
 };
 
@@ -56,6 +57,106 @@ pub fn handle(
     let dir = lab.directory()?;
     let request = serde_json::from_slice(&bytes)?;
     match request {
+        Request::Host {
+            registration,
+            endpoint,
+        } => {
+            let provider = registration.issuer;
+            registration.verify(provider)?;
+            ensure!(
+                registration.body.network == admin.id()
+                    && registration.body.recovery == admin.credential()
+                    && endpoint.is_absolute()
+                    && endpoint.to_str().is_some_and(|p| p.len() <= 1024),
+                "wrong service registration"
+            );
+            eprintln!(
+                "Enroll storage operator {} key {} at {:?} with network recovery and directory admission",
+                provider.id,
+                Address::of(&provider.key),
+                endpoint
+            );
+            approve(console)?;
+            let participants = if dir.registered(&registration)? {
+                let public = dir.placement(provider.id, provider.id)?;
+                ensure!(
+                    public.locator.ids == provider
+                        && Path::new(&public.locator.access_point) == endpoint,
+                    "conflicting provider placement"
+                );
+                vec![]
+            } else {
+                vec![registration]
+            };
+            directory_host::enroll(
+                &lab.path,
+                Enrollment {
+                    participants,
+                    identity: client::Authority {
+                        issuer: provider,
+                        endpoint,
+                    },
+                    permissions: vec![(provider.id, admin.id())],
+                },
+            )?;
+        }
+        Request::Admit { actor, provider } => {
+            dir.credential(actor)?;
+            ensure!(dir.credential(provider.id)? == provider, "unknown provider");
+            eprintln!(
+                "Permit {} to open circuits to {} key {}",
+                actor,
+                provider.id,
+                Address::of(&provider.key)
+            );
+            approve(console)?;
+            circuit::Ncs::at(&lab.providers, admin.credential()).permit(
+                admin,
+                actor,
+                provider.id,
+                true,
+            )?;
+        }
+        Request::Lookup {
+            collection,
+            reader,
+            allowed,
+        } => {
+            dir.credential(reader)?;
+            eprintln!(
+                "Set private lookup for {} on {}/{} to {}",
+                reader, collection.subject, collection.collection, allowed
+            );
+            approve(console)?;
+            dir.permit_lookup(admin, collection, reader, allowed)?;
+        }
+        Request::Switch(evidence) => {
+            let checkpoint = &evidence.checkpoint.body;
+            let c = checkpoint.collection;
+            let current = dir.placement(c.subject, c.collection)?;
+            let next = evidence.destination(admin.credential(), &checkpoint.source)?;
+            if current.locator != *next
+                || current.revision
+                    != checkpoint
+                        .source
+                        .revision
+                        .checked_add(1)
+                        .context("invalid source revision")?
+            {
+                ensure!(current == checkpoint.source, "conflicting provider");
+                eprintln!(
+                    "Move {}/{} at cutoff {} from {} to {} at {:?}",
+                    c.subject,
+                    c.collection,
+                    checkpoint.revision,
+                    current.locator.ids.id,
+                    next.ids.id,
+                    next.access_point
+                );
+                approve(console)?;
+                dir.switch(admin, *evidence)?;
+            }
+        }
         Request::Enroll(proof) => {
             let actor = proof.issuer;
             proof.verify(actor)?;

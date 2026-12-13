@@ -3,7 +3,8 @@
 //! directory before relying on them.
 use crate::Authority;
 use anyhow::{Context, Result, ensure};
-use crypto::{Credential, Signed, Signer};
+use crypto::{Credential, Id, Signed, Signer};
+use protocol::resources::transfer::Handoff;
 use protocol::{resolution::Registration, resources::Collection};
 use serde::{Deserialize, Serialize};
 use std::{os::unix::net::UnixStream, time::Duration};
@@ -12,13 +13,27 @@ use std::{os::unix::net::UnixStream, time::Duration};
 #[derive(Serialize, Deserialize)]
 pub enum Request {
     Enroll(Signed<Registration>),
+    Host {
+        registration: Signed<Registration>,
+        endpoint: std::path::PathBuf,
+    },
+    Admit {
+        actor: Id,
+        provider: Credential,
+    },
+    Lookup {
+        collection: Collection,
+        reader: Id,
+        allowed: bool,
+    },
+    Switch(Box<Handoff>),
     Assign {
         owner: Credential,
         collection: Collection,
     },
 }
 
-fn apply(network: &Authority, request: Request) -> Result<()> {
+pub fn apply(network: &Authority, request: Request) -> Result<()> {
     ensure!(
         network.resolve(network.issuer.id)?.credential == network.issuer,
         "network pin mismatch"

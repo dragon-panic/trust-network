@@ -1,3 +1,5 @@
 # tn-node
 
 The [personal network operator](../../docs/applications/tn-node.md) provisions and runs the directory, circuit authority and a separate identity data process. Use the sibling [tn](../../applications/tn) for setup and lifetime commands. Keep each operator home private. Participant signing stays in [tn-agent](../tn-agent).
+
+Use [host and import](../../docs/applications/tn-node.md#host-a-collection-for-another-participant) to operate an independent IDS with its own credential and storage on a pinned network. The initial network operator decides admissions, private lookup and the final placement switch.

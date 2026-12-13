@@ -46,3 +46,39 @@ Online reads and sync take fresh authorized snapshots through the directory, inc
 The client saves a pending signed revision before submitting it. On a lost reply run `tn private sync orchard` again. The IDS recognizes an identical retry. If a different edit wins, inspect the current contents before using `tn private discard orchard NOTE` to abandon the local edit. Submit a deliberate replacement at the observed revision. A removal keeps history. To stage a separate signed edit, use `tn -o json private prepare` with the same arguments as `put`, save the result privately and run `tn private submit orchard FILE`. Submission retries the exact signed bytes. Sync to refresh a local cache.
 
 Use `tn private rotate orchard` after reconciling pending edits. It generates a fresh key for subsequent writes. Old keys remain in the agent for earlier values. A reader holding a copy retains access to those values. A key change leaves site passwords unchanged.
+
+## Move encrypted history to another IDS
+
+A move transfers the full signed history, including earlier versions and removals. The previous provider can retain its copy. Review the destination's retention and capacity first. Use empty private directories and a fresh destination with no copy of this collection. The example stays on one machine. The storage operator receives the public network file and later the export package. Keep participant and operator directories private even in a shared account exercise.
+
+In a separate terminal with the same environment, run an [independent storage operator](tn-node.md#host-a-collection-for-another-participant) and leave its input open.
+
+```sh
+tn-node --home "$HOME/.tn-barn" host --network "$TN_HOME/networks/home"
+```
+
+Check the registration at the network console. Use the returned storage GUID as `GUID`. Compare it and the credential with the storage operator before accepting the service pin. Reconcile pending work first.
+
+```sh
+tn service add barn GUID --profile ids/1
+tn service show barn --refresh
+tn private sync orchard
+mkdir -m 700 "$HOME/tn-move"
+tn private move orchard barn --export "$HOME/tn-move/history"
+```
+
+The owner requests circuit admission and checks the replacement's reachability. **Export then freezes the old collection.** There is no automatic rollback. If interrupted, repeat the export to a new file for the same provider. The network console must authorize the replacement to look up just this assignment during import and withdraw that permission afterward. In the storage operator's administrative terminal run the following.
+
+```sh
+umask 077
+tn-node --home "$HOME/.tn-barn" import "$HOME/tn-move/history" > "$HOME/tn-move/handoff"
+```
+
+Confirm the signed cutoff and matching destination. If an import stops before withdrawal, use `close-lookup` in place of `import` with the same arguments and approve withdrawal. Retry import. Give the resulting handoff to the owner. In the participant terminal run the following.
+
+```sh
+tn private move orchard barn --handoff "$HOME/tn-move/handoff"
+tn private show orchard
+```
+
+Check the switch on the network console. The directory receives the checkpoint and provider attestation. The participant verifies a fresh assignment and rebuilds the cached view. Item keys, acceptance receipts and collection keys remain unchanged. Reissue necessary grants for the new service. An unavailable replacement prevents new authoritative writes. It has no effect on the original home note.

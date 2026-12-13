@@ -20,3 +20,11 @@ Feature: A private collection uses ordinary signed records
     And she publishes just her service and application preferences in a private collection
     Then she can preview each change and restore it without changing agent permissions
     And a different persona cannot apply the same choices
+
+  Scenario: A replacement IDS verifies and serves encrypted history
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she stores an encrypted orchard entry in a local private collection
+    And she exports a final checkpoint to a separately enrolled storage operator
+    Then the replacement and directory verify the same signed cutoff before switching
+    And Mira opens the original encrypted revision without disclosing its fields to either host

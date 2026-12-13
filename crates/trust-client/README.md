@@ -13,3 +13,5 @@ Run `cargo check -p trust-client --all-targets` from the workspace root.
 For a [personal network](../../docs/applications/tn-node.md), `local_operator::enroll` requests approval with the network as recovery signer. Use `local_operator::assign` for initial placement and open the assigned collection as owner before defining it.
 
 `Authority::service` checks a signed profile and current route by GUID. Pass the verified service credential to `Authority::open_collection_at` to enforce a pin before connecting to the assigned host.
+
+[Local operator requests](src/local_operator.rs) reach a console over local IPC. A replacement needs its own registration, circuit admission and temporary private lookup during import. Verify the signed handoff and recheck assignment through `Authority::open_collection_at` before relying on a switch.

@@ -9,6 +9,7 @@ use std::{fs, path::Path};
 use trust_network::resources::{Content, Stored};
 #[derive(Default)]
 pub(super) struct Case {
+    host: Option<super::personal_network::Node>,
     item: String,
     collection: String,
 }
@@ -302,4 +303,111 @@ fn isolate(w: &mut World) -> Result<()> {
         serde_json::json!([])
     );
     Ok(())
+}
+
+#[when("she exports a final checkpoint to a separately enrolled storage operator")]
+fn stage(w: &mut World) -> Result<()> {
+    use std::{
+        io::{BufRead, BufReader},
+        process::{Command, Stdio},
+    };
+    let root = &w.temp.0;
+    tn(root, &["stop"])?;
+    ensure!(w.personal.node.take().unwrap().0.wait()?.success());
+    w.personal.node = Some(launch(root, &"yes\n".repeat(12))?);
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(root, fs::Permissions::from_mode(0o700))?;
+    let mut node = super::personal_network::Node(
+        Command::new(super::binary("tn-node"))
+            .current_dir(root)
+            .args([
+                "--home",
+                "second",
+                "host",
+                "--network",
+                "client/networks/home",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?,
+    );
+    let mut ready = String::new();
+    BufReader::new(node.0.stdout.take().unwrap()).read_line(&mut ready)?;
+    let info: serde_json::Value = serde_json::from_str(&ready)?;
+    let id = info["storage"].as_str().unwrap();
+    ensure!(tn(root, &["status"])?["storage"] != id);
+    tn(root, &["service", "add", "barn", id, "--profile", "ids/1"])?;
+    w.private.host = Some(node);
+    let export = tn(
+        root,
+        &["private", "move", "harvest", "barn", "--export", "package"],
+    )?;
+    assert_eq!(export["cutoff"], 1);
+    denied(
+        root,
+        &["private", "move", "harvest", "barn", "--handoff", "package"],
+    )?;
+    opaque(&root.join("package"))?;
+    Ok(())
+}
+
+#[then("the replacement and directory verify the same signed cutoff before switching")]
+fn handoff(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let command = std::process::Command::new(super::binary("tn-node"))
+        .current_dir(root)
+        .args(["--home", "second", "import", "package"])
+        .output()?;
+    ensure!(
+        command.status.success(),
+        "import failed: {}",
+        String::from_utf8_lossy(&command.stderr)
+    );
+    let handoff: trust_network::resources::transfer::Handoff =
+        serde_json::from_slice(&command.stdout)?;
+    assert_eq!(handoff.import.body.verified_revision, 1);
+    fs::write(root.join("handoff"), command.stdout)?;
+    let switched = tn(
+        root,
+        &["private", "move", "harvest", "barn", "--handoff", "handoff"],
+    )?;
+    assert_eq!(switched["provider"], handoff.import.issuer.id.to_string());
+    Ok(())
+}
+
+#[then("Mira opens the original encrypted revision without disclosing its fields to either host")]
+fn migrated(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let data = tn(
+        root,
+        &[
+            "private",
+            "get",
+            "harvest",
+            &w.private.item,
+            "--schema",
+            INNER,
+        ],
+    )?;
+    assert_eq!(data["value"], VALUE);
+    assert_eq!(data["revision"], 1);
+    tn(root, &["private", "rotate", "harvest"])?;
+    let entry = tn(
+        root,
+        &[
+            "private",
+            "put",
+            "harvest",
+            "entry",
+            "--schema",
+            INNER,
+            "--item",
+            &w.private.item,
+            "--expected",
+            "1",
+        ],
+    )?;
+    assert_eq!(entry["revision"], 2);
+    opaque(&root.join("client/operator"))?;
+    opaque(&root.join("second"))
 }

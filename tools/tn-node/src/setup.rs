@@ -31,7 +31,7 @@ pub fn private(path: &Path, directory: bool) -> Result<()> {
     Ok(())
 }
 
-fn create(path: &Path) -> Result<()> {
+pub fn create(path: &Path) -> Result<()> {
     if !path.try_exists()? {
         fs::DirBuilder::new().mode(0o700).create(path)?;
         File::open(path.parent().context("missing parent")?)?.sync_all()?;
@@ -123,7 +123,7 @@ pub fn lock(home: &Path) -> Result<File> {
     Ok(lock)
 }
 
-fn key(stage: &Path, role: &str) -> Result<Wallet> {
+pub fn key(stage: &Path, role: &str) -> Result<Wallet> {
     let path = stage.join(role);
     create(&path)?;
     let wallet = path.join("wallet.json");
@@ -220,6 +220,7 @@ fn sync_tree(root: &Path) -> Result<()> {
 }
 
 pub fn absolute(path: PathBuf) -> Result<PathBuf> {
+    let path = std::path::absolute(path)?;
     let parent = path
         .parent()
         .context("expected a path under the participant home")?

@@ -17,3 +17,5 @@ Run `cargo test --locked --offline --test spec -- --input features/applications/
 [Remember services and applications](../../docs/applications/tn.md#remember-services-and-applications) with `tn service add`, `tn service default` and `tn app remember`. Use `tn context show` to inspect local choices without consulting every provider. An export requires explicit inclusion.
 
 Use [private collections](../../docs/applications/private-collections.md) for encrypted notes, selective preference publication, offline cache and explicit reconciliation.
+
+[Move a private collection](../../docs/applications/private-collections.md#move-encrypted-history-to-another-ids) with a final owner export, replacement verification and a directory switch.

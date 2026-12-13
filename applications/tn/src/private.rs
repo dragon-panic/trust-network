@@ -46,6 +46,15 @@ pub enum Action {
         #[arg(long)]
         cache: bool,
     },
+    /// Freeze history for a verified provider or submit its signed handoff.
+    Move {
+        name: String,
+        service: String,
+        #[arg(long, required_unless_present = "handoff", conflicts_with = "handoff")]
+        export: Option<PathBuf>,
+        #[arg(long)]
+        handoff: Option<PathBuf>,
+    },
     List,
     Show {
         name: String,
@@ -340,7 +349,8 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
             let state = create(home, &pin, &dir.join(label(name)?), *cache)?;
             return Ok(state.view(&pin, name));
         }
-        Action::Publish { name, .. }
+        Action::Move { name, .. }
+        | Action::Publish { name, .. }
         | Action::Import { name, .. }
         | Action::Show { name }
         | Action::Rotate { name }
@@ -361,6 +371,27 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
     let prepare = matches!(action, Action::Prepare(_));
     let (record, offline) = match action {
         Action::Import { .. } | Action::List | Action::Create { .. } => unreachable!(),
+        Action::Move {
+            service,
+            export,
+            handoff,
+            ..
+        } => {
+            state.owner()?;
+            ensure!(
+                state.pending.is_empty(),
+                "resolve pending edits before moving"
+            );
+            let s = session()?;
+            let switching = handoff.is_some();
+            let result = relocate(&s, c, &service, export, handoff)?;
+            if !switching {
+                return Ok(result);
+            }
+            state.refresh(&s)?;
+            save(&path, &state, true)?;
+            return Ok(result);
+        }
         Action::Show { .. } => return Ok(state.view(&pin, &name)),
         Action::Discard { item, .. } => {
             let index = state
@@ -551,4 +582,72 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
         result["pending"] = json!(false);
     }
     Ok(result)
+}
+
+fn relocate(
+    s: &Session,
+    c: Collection,
+    name: &str,
+    export: Option<PathBuf>,
+    handoff: Option<PathBuf>,
+) -> Result<Value> {
+    use trust_network::{
+        local_operator::{Request, apply},
+        resolution::Locator,
+        resources::transfer::Handoff,
+    };
+    let p = crate::preferences::read(&s.dir)?;
+    let service = p
+        .services
+        .get(name)
+        .context("pin the replacement IDS with service add")?;
+    ensure!(service.profile == "ids/1", "expected an IDS");
+    let route = service.verify(&s.network)?;
+    let destination = Locator {
+        ids: route.credential,
+        access_point: route
+            .endpoint
+            .to_str()
+            .context("invalid provider route")?
+            .into(),
+    };
+    let mut source = s.network.open_collection(&s.signer, c)?;
+    let assignment = source
+        .resolution()
+        .body
+        .assignment
+        .clone()
+        .context("missing placement")?;
+    if let Some(file) = export {
+        let file = std::path::absolute(file)?;
+        ensure!(
+            !file.try_exists()? && destination.ids != assignment.locator.ids,
+            "existing file or same destination"
+        );
+        private_dir(file.parent().context("missing parent")?)?;
+        apply(
+            &s.network,
+            Request::Admit {
+                actor: s.signer.id(),
+                provider: destination.ids,
+            },
+        )?;
+        drop(s.network.channel(&s.signer, destination.ids)?);
+        let package = source.client().export(c, &assignment, Some(destination))?;
+        save(&file, &package, false)?;
+        return Ok(
+            json!({"status":"frozen","cutoff":package.checkpoint.body.revision,"checkpoint":package.checkpoint.reference()?.to_string()}),
+        );
+    }
+    let proof: Handoff = load(&handoff.context("supply a handoff")?)?;
+    ensure!(
+        proof.checkpoint.body.collection == c
+            && proof.destination(s.network.issuer, &proof.checkpoint.body.source)? == &destination,
+        "handoff outside selected collection or destination"
+    );
+    apply(&s.network, Request::Switch(Box::new(proof)))?;
+    let verified = s
+        .network
+        .open_collection_at(&s.signer, c, Some(destination.ids))?;
+    Ok(json!({"provider":destination.ids.id.to_string(),"assignment_revision":verified.revision()}))
 }

@@ -44,7 +44,7 @@ fn complete(w: &mut World) -> Result<()> {
 fn rebuild(w: &mut World) -> Result<()> {
     drill(w, "rebuild")
 }
-#[then("bad words, card substitution, a damaged archive and a missing archive prevent activation")]
+#[then("pending edits prevent retirement and a damaged kit or missing archive prevents activation")]
 fn corrupted(w: &mut World) -> Result<()> {
     drill(w, "bad")
 }

@@ -170,6 +170,16 @@ def trial(root, mode, survivor):
                 home.tn("vault", "unlock", "sample")
                 home.tn("password", "remove", remove_login, "--vault", "sample")
         flags = [] if mode == "rebuild" else ["--final-cutoff"]
+        if mode == "bad":
+            with home.agent(4):
+                edit = home.tn("private", "put", "orchard", "marker", "--schema", "personal/note/1",
+                               "--item", secret["item"], "--expected", "1", "--offline")
+                assert edit["pending"]
+            terminal.run(home, "recovery", "backup", "--archive", bulk, *flags, fail=True)
+            assert not bulk.exists() and not (home.home / "operator/retired").exists()
+            assert terminal.run(home, "recovery", "status")["generation"] == 1
+            with home.operator(), home.agent(5):
+                assert not home.tn("private", "sync", "orchard")["pending"]
         if mode == "rebuild":
             lose.close()
         backup = terminal.run(home, "recovery", "backup", "--archive", bulk, *flags)
@@ -234,6 +244,10 @@ def trial(root, mode, survivor):
             assert result["copies"][0]["manifest"] == result["manifest"]
             view = terminal.run(clean, "recover", "inspect")
             assert view["generation"] == 2 and view["missing_keys"] == ["nightingale/initial"]
+            assert any("desk" in row["services"] and "tn" in row["apps"]
+                       for row in view["context_choices"])
+            assert any(row["peer"] == "family" and row["outgoing"]
+                       for row in view["peer_review"])
             alias = "home"
             if mode == "resume":
                 terminal.run(clean, "recover", "activate", *selected)

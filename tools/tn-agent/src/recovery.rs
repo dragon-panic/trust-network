@@ -327,6 +327,7 @@ pub fn run(home: &Path, tty: &mut Console, action: Action) -> Result<()> {
             }
             let mut inventory =
                 snapshot::select(home, tty, &vault, selection, public, policy.as_deref())?;
+            let captured = snapshot::capture(home, &inventory)?;
             let export = snapshot::export(home, &public, &operator_key, false)?;
             inventory.packages.extend(export.keys);
             let mut plan = Plan {
@@ -346,7 +347,7 @@ pub fn run(home: &Path, tty: &mut Console, action: Action) -> Result<()> {
             save(&path, &plan, false)?;
             providers::deliver(&mut plan, &path)?;
             snapshot::publish(
-                home,
+                captured,
                 &mut plan,
                 &path,
                 export.operator,
@@ -403,9 +404,12 @@ pub fn run(home: &Path, tty: &mut Console, action: Action) -> Result<()> {
                             "select both operator keys before retirement"
                         );
                     }
+                    // A pending local edit may need the original operator to commit.
+                    // Inspect the selection before asking the node to retire it.
+                    let captured = snapshot::capture(home, &plan.inventory)?;
                     let export = snapshot::export(home, &plan.public, &[], final_cutoff)?;
                     snapshot::publish(
-                        home,
+                        captured,
                         &mut plan,
                         &path,
                         export.operator,

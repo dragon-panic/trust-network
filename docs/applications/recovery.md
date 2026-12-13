@@ -84,7 +84,9 @@ tn recover --card /private/updated.card --archive /private/home-2.data
 tn recover inspect
 ```
 
-Supply the words at the terminal and choose a fresh local passphrase. The encrypted staging file contains the complete recovered selection. Inspect the manifest, unavailable providers, credentials without keys, external signers, selected collections, prior relationships and whether a final cutoff exists. Each entry in `copies` identifies the service and agreement, receipt version and retention deadline, verified generation and manifest. A provider marked `behind` returned a verified prefix of the selected history. A provider can have a lower receipt version even when its generation is current if it joined later. Check `missing_roles` for absent operator keys. Freshness remains unknown even when the signed data is internally consistent. A fork, a copy below the minimum or bad contents cannot be promoted by comparing clocks. A missing method is reported separately for that provider. There is no fallback to an unlisted endpoint.
+Supply the words at the terminal and choose a fresh local passphrase. The encrypted staging file contains the complete recovered selection. Inspect the manifest, unavailable providers, credentials without keys, external signers, selected collections, prior relationships and whether a final cutoff exists. Each entry in `copies` identifies the service and agreement, receipt version and retention deadline, verified generation and manifest. A provider marked `behind` returned a verified prefix of the selected history. A provider can have a lower receipt version even when its generation is current if it joined later. Check `missing_roles` for absent operator keys. Review `context_choices` for remembered service aliases, apps, defaults and the names of bookmark and collection entries. Check `peer_review` for agreement direction, revision, expiry and receipt history. Recheck the current decision with each peer. These details appear only during explicit inspection. Treat the terminal and its output as private.
+
+Freshness remains unknown even when the signed data is internally consistent. A fork, a copy below the minimum or bad contents cannot be promoted by comparing clocks. A missing method is reported separately for that provider. There is no fallback to an unlisted endpoint.
 
 Omit the archive to inspect an incomplete recovery. Repeat staging for the same manifest with its archive to supply the missing data. No network starts during inspection. For a different restore use a separate empty home. Never stage over a working installation.
 
@@ -118,6 +120,8 @@ tn recovery status
 tn recovery checkpoint --card final.card
 tn recovery test --card final.card --archive final.data
 ```
+
+The agent checks selected collections for pending edits and changed key versions before asking the operator to retire. If an edit is pending, start the original services and reconcile the edit before trying again. Complete any outstanding federation offer. After the operator confirms retirement, a storage or delivery failure can still leave it fenced. Keep the original files, check `tn recovery status` and retry pending deliveries. When no new generation was recorded, retry the exact final export using a new archive filename. Never remove the fence to resume writes.
 
 The operator and IDS sign the exact cutoff. Preserve the original home until the result is durable. A local retirement marker cannot fence a copied wallet elsewhere. If exclusivity is uncertain, rebuild. Stage the final files at the **original absolute home location** on the clean installation. Check the evidence and explicitly select what to install.
 

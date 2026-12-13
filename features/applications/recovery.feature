@@ -18,4 +18,4 @@ Feature: Recover from the card and random words without a surviving participant 
   Scenario: A damaged kit or archive cannot enable a writer
     Given Mira will lose every participant installation after a terminal checkpoint
     When only the Rust recovery provider survives
-    Then bad words, card substitution, a damaged archive and a missing archive prevent activation
+    Then pending edits prevent retirement and a damaged kit or missing archive prevents activation

@@ -179,6 +179,10 @@ fn names(path: &Path) -> Result<Vec<String>> {
             .file_name()
             .into_string()
             .map_err(|_| anyhow::anyhow!("invalid name"))?;
+        ensure!(
+            !label.starts_with(".issue-"),
+            "resolve pending federation offer first"
+        );
         if label.starts_with('.') {
             continue;
         }
@@ -197,7 +201,7 @@ fn file(home: &Path, path: &str, files: &mut Files) -> Result<()> {
     }
     Ok(())
 }
-fn capture(home: &Path, inv: &Inventory) -> Result<(Files, Files)> {
+pub(super) fn capture(home: &Path, inv: &Inventory) -> Result<(Files, Files)> {
     let mut files = Files::new();
     let mut data = Files::new();
     file(home, "context", &mut files)?;
@@ -255,7 +259,7 @@ pub fn archive_ad(oper: &Operator) -> Result<Vec<u8>> {
     ))?)
 }
 pub fn publish(
-    home: &Path,
+    (client, collections): (Files, Files),
     plan: &mut Plan,
     path: &Path,
     operator: Operator,
@@ -266,7 +270,6 @@ pub fn publish(
         plan.providers.iter().any(Destination::active),
         "no active providers"
     );
-    let (client, collections) = capture(home, &plan.inventory)?;
     let retired = operator.network.body.retired;
     let reference = if let Some(file) = archive {
         let bytes = Zeroizing::new(serde_json::to_vec(&Archive { bulk, collections })?);

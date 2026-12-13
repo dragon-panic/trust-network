@@ -68,6 +68,47 @@ impl Recovered {
             })
             .collect()
     }
+    // Only reveal private choices when the owner explicitly opens the stage.
+    // Leave these details out of the permanent recovery report.
+    fn inspect(&self) -> Result<Value> {
+        let mut report = self.view();
+        let mut contexts = Vec::new();
+        let mut peers = Vec::new();
+        for (path, raw) in &self.contents.client {
+            let parts: Vec<_> = path.split('/').collect();
+            match parts.as_slice() {
+                ["contexts", hash, "preferences"] => {
+                    let saved: Value = serde_json::from_str(raw)?;
+                    let aliases = |key: &str| {
+                        saved[key]
+                            .as_object()
+                            .map(|map| map.keys().collect::<Vec<_>>())
+                            .unwrap_or_default()
+                    };
+                    contexts.push(json!({
+                        "context":hash, "services":aliases("services"), "apps":saved["apps"],
+                        "app_defaults":saved["app_defaults"], "service_defaults":saved["service_defaults"],
+                        "collections":aliases("collections"), "groups":aliases("groups"),
+                        "bookmarks":aliases("bookmarks")
+                    }));
+                }
+                ["federation", name] => {
+                    let entry: Value = serde_json::from_str(raw)?;
+                    let terms = &entry["agreement"]["body"];
+                    peers.push(json!({
+                        "name":name, "peer":entry["peer"], "outgoing":entry["outgoing"],
+                        "revision":terms["revision"], "through":terms["through"],
+                        "withdrawn":terms["withdraw"], "receipt":!entry["receipt"].is_null(),
+                        "action":"recheck with peer"
+                    }));
+                }
+                _ => {}
+            }
+        }
+        report["context_choices"] = json!(contexts);
+        report["peer_review"] = json!(peers);
+        Ok(report)
+    }
     fn view(&self) -> Value {
         let content = &self.contents;
         let inv = &content.inventory;
@@ -276,7 +317,7 @@ pub(super) fn run(home: &Path, tty: &mut Console, args: Restore) -> Result<Value
     let bytes = Zeroizing::new(crypto::aead::open(&key, FORMAT, &envelope.sealed)?);
     let state: Recovered = serde_json::from_slice(&bytes)?;
     let (selection, new, reader, prepare) = match args.action.context("use --card or inspect")? {
-        Install::Inspect => return Ok(state.view()),
+        Install::Inspect => return state.inspect(),
         Install::Activate { selection, prepare } => {
             ensure!(
                 state.contents.operator.network.body.retired

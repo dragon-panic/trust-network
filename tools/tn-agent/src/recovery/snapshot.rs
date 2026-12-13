@@ -18,9 +18,17 @@ pub fn missing(inv: &Inventory) -> Vec<String> {
         .collect()
 }
 pub fn continuity(inv: &Inventory) -> bool {
-    ["operator/network", "operator/ids"]
-        .iter()
-        .all(|s| inv.packages.iter().any(|p| &p.label == s))
+    missing_roles(inv).is_empty()
+}
+pub fn missing_roles(inv: &Inventory) -> Vec<&'static str> {
+    ["network", "ids"]
+        .into_iter()
+        .filter(|role| {
+            !inv.packages
+                .iter()
+                .any(|p| p.label == format!("operator:{role}"))
+        })
+        .collect()
 }
 pub fn context(domain: Domain) -> Result<String> {
     Ok(Address::of(&serde_json::to_vec(&(

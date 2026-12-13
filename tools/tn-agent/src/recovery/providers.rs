@@ -23,7 +23,8 @@ impl Destination {
         self.decision.is_none() && self.withdrawal.is_none()
     }
     pub fn status(&self) -> Value {
-        json!({"name":self.name,"agreement":self.pin.agreement.to_string(),"confirmed":self.confirmed,
+        json!({"name":self.name,"method":self.pin.terms.method,"limit":self.pin.terms.limit,
+        "retention":self.pin.terms.retention,"service":self.pin.route.body.service.id.to_string(),"agreement":self.pin.agreement.to_string(),"confirmed":self.confirmed,
         "retain_through":self.receipt.as_ref().map(|r|r.body.retain_through),
         "expired":self.receipt.as_ref().is_some_and(|r|timestamp().is_ok_and(|t|t>r.body.retain_through)),
         "pending":self.upload.is_some()||self.enrollment.is_some(),"withdrawal_pending":self.withdrawal.is_some(),
@@ -151,6 +152,7 @@ pub(super) fn add(plan: &mut Plan, kit: &Kit, tty: &mut Console, file: &Path) ->
             authorities: vec![authority],
         }),
     )?;
+    plan.tested = None;
     plan.providers.push(Destination {
         name,
         pin: Pin {
@@ -207,6 +209,7 @@ pub(super) fn end(
             p.pin.agreement
         ),
     )?;
+    plan.tested = None;
     p.withdrawal = Some(p.pin.route.sign(&p.admin, Some(p.pin.agreement), action)?);
     save(path, plan, true)?;
     deliver(plan, path)
@@ -236,6 +239,7 @@ pub(super) fn relocate(plan: &mut Plan, tty: &mut Console, file: &Path) -> Resul
         status.available && status.latest == p.receipt,
         "unverified replacement"
     );
+    plan.tested = None;
     p.pin.route = route;
     Ok(())
 }

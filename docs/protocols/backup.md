@@ -33,7 +33,7 @@ Use the envelope above with fresh keys for each local package. Associated data i
 
 | Purpose | Elements |
 | --- | --- |
-| Operator or participant software key | `tn/ed25519-recipient/1`, `software signing key`, random package GUID, role or local key name, public credential |
+| Operator or participant software key | `tn/ed25519-recipient/1`, `software signing key`, random package GUID, role (`operator:network` or `operator:ids`) or local key name (`PERSONA/KEY`), public credential |
 | Collection keys | `tn/collection-key/1`, domain (issuer and collection), password protection flag, ordered versions |
 | Archive | `tn/history/1`, reference of the signed network cutoff, reference of the signed IDS cutoff |
 

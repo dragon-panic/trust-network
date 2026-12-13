@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import secrets
 import select
 import shutil
 import signal
@@ -38,6 +39,10 @@ def host(root, kind):
 class Terminal:
     words = None
 
+    def __init__(self):
+        self.old_vault = secrets.token_hex(24).encode()
+        self.new_vault = secrets.token_hex(24).encode()
+
     def run(self, app, *args, fail=False):
         """Keep stdout and stderr separate from prompts and never record the tty."""
         out = app.root / "out"
@@ -63,6 +68,10 @@ class Terminal:
                 pending += block
                 if pending.endswith(prompts[0]):
                     answer = b"yes"
+                elif pending.endswith(b"Vault passphrase > "):
+                    answer = self.old_vault
+                elif args[:2] == ("recover", "activate") and pending.endswith(tuple(prompts[2:4])):
+                    answer = self.new_vault
                 elif any(pending.endswith(p) for p in prompts[1:4]):
                     answer = app.password.strip()
                 elif pending.endswith(prompts[5]):
@@ -83,7 +92,8 @@ class Terminal:
                 os.waitpid(pid, 0)
             os.close(fd)
         output, errors = out.read_bytes(), err.read_bytes()
-        assert app.password.strip() not in output + errors
+        for secret in [app.password.strip(), self.old_vault, self.new_vault]:
+            assert secret not in output + errors
         assert not self.words or self.words not in output + errors
         assert bool(code) == fail, (args[0], errors.decode()[:400])
         return None if fail else json.loads(output)
@@ -133,11 +143,32 @@ def trial(root, mode, survivor):
             remote = family.tn("address", meal)
             assert home.tn("--context", "personal@family", "whoami")["identity"] == who["identity"]
         selected = ["--key", "personal/initial", "--collection", collection, "--preferences"]
+        if mode == "bad":
+            # Both names are valid in the participant namespace.
+            with home.agent(5):
+                home.tn("persona", "create", "operator")
+                home.tn("key", "create", "operator", "ids")
+            selected.extend(["--key", "operator/ids"])
+        if mode == "resume":
+            passphrase = terminal.old_vault + b"\n"
+            inputs = (home.password + b"yes\n" + passphrase * 2 + b"yes\n" + passphrase +
+                      (b"yes\ntrial\nexample.invalid\nuser\nnotes\ntag\nyes\n" * 2))
+            with home.operator(5), home.console(["tn-agent", "serve"], inputs, ["agent", "lock"]):
+                vault = home.tn("vault", "create", "sample", "--storage", "local")
+                selected.extend(["--collection", vault["collection"]])
+                home.tn("vault", "unlock", "sample")
+                keep_login = home.tn("password", "generate", "--vault", "sample")["item"]
+                remove_login = home.tn("password", "generate", "--vault", "sample")["item"]
         operator = [] if mode == "rebuild" else ["--operator-key", "network", "--operator-key", "ids"]
         terminal.run(home, "recovery", "setup", "--provider", routes[0], "--provider", routes[1],
                      "--card", root / "first.card", "--archive", root / "first.data", *selected, *operator)
         assert terminal.run(home, "recovery", "test", "--card", root / "first.card",
                             "--archive", root / "first.data")["verified"]
+        if mode == "resume":
+            inputs = home.password + b"yes\n" + passphrase + b"yes\nyes\n"
+            with home.operator(), home.console(["tn-agent", "serve"], inputs, ["agent", "lock"]):
+                home.tn("vault", "unlock", "sample")
+                home.tn("password", "remove", remove_login, "--vault", "sample")
         flags = [] if mode == "rebuild" else ["--final-cutoff"]
         if mode == "rebuild":
             lose.close()
@@ -146,15 +177,27 @@ def trial(root, mode, survivor):
             assert sorted(p["confirmed"] for p in backup["providers"]) == [1, 2]
             assert sum(p["pending"] for p in backup["providers"]) == 1
             lose.enter_context(host(root, "Rust"))
+            # Two usable prefixes are not a successful replication test.
+            terminal.run(home, "recovery", "test", "--card", root / "first.card", fail=True)
+            (root / "gap").mkdir(mode=0o700)
+            gap = Installation(root / "gap", BINS)
+            observed = terminal.run(gap, "recover", "--card", root / "first.card")
+            assert observed["freshness"] == "unknown" and observed["generation"] == 2
+            assert sorted(p["generation"] for p in observed["copies"]) == [1, 2]
+            assert all(p["retain_through"] > 0 for p in observed["copies"])
+            shutil.rmtree(gap.root)
             backup = terminal.run(home, "recovery", "retry")
         assert backup["generation"] == 2 and all(p["confirmed"] == 2 for p in backup["providers"])
         terminal.run(home, "recovery", "checkpoint", "--card", card)
-        assert terminal.run(home, "recovery", "test", "--card", card, "--archive", bulk)["verified"]
+        terminal.run(home, "recovery", "test", "--card", card, fail=True)
+        tested = terminal.run(home, "recovery", "test", "--card", card, "--archive", bulk)
+        assert tested["verified"] and len(tested["copies"]) == 2
+        assert all(copy["generation"] == 2 for copy in tested["copies"])
         assert terminal.run(home, "recovery", "status")["tested"]
         for path in [card, bulk, *(p for name in ("Rust", "SQLite") for p in (root / name).rglob("*") if p.is_file())]:
             data = path.read_bytes()
             for private in (marker.encode(), b"nightingale", b"orchard", terminal.words,
-                            home.password.strip(), b"Meet at the orchard", b"tn/manifest/1"):
+                            home.password.strip(), terminal.old_vault, b"Meet at the orchard", b"tn/manifest/1"):
                 assert private not in data
         lose.close()
         shutil.rmtree(phone.root)
@@ -187,7 +230,8 @@ def trial(root, mode, survivor):
         else:
             result = terminal.run(clean, "recover", "--card", card, "--archive", bulk)
             assert result["manifest"] == backup["manifest"] and result["freshness"] == "unknown"
-            assert len(result["unavailable"]) == 1
+            assert len(result["unavailable"]) == 1 and len(result["copies"]) == 1
+            assert result["copies"][0]["manifest"] == result["manifest"]
             view = terminal.run(clean, "recover", "inspect")
             assert view["generation"] == 2 and view["missing_keys"] == ["nightingale/initial"]
             alias = "home"
@@ -226,6 +270,12 @@ def trial(root, mode, survivor):
                 (clean.root / "new").write_text("A new beginning")
                 clean.tn("put", address, "new", "--schema", "personal/note/1", "--expected", expected)
                 assert clean.tn("get", address)["value"] == "A new beginning"
+            if mode == "resume":
+                inputs = clean.password + b"yes\n" + terminal.new_vault + b"\n"
+                with clean.operator(), clean.console(["tn-agent", "serve"], inputs, ["agent", "lock"]):
+                    clean.tn("vault", "unlock", "sample")
+                    rows = clean.tn("password", "list", "--vault", "sample")
+                    assert [row["item"] for row in rows] == [keep_login]
             new_card = root / "new.card"
             terminal.run(clean, "recovery", "setup", "--provider", root / (survivor+".route"),
                          "--key", "personal/initial", "--card", new_card)

@@ -2,6 +2,16 @@
 
 [Start a personal network](../docs/applications/tn-node.md) and repeat the [offline restart trial](network/local.py) with `~/.local/bin/tn-ipc-test experiment experiments/network/local.py` after [sandbox setup](../tests/sandbox/README.md).
 
+Use the same launcher for [private storage](identity/private_collections.py), [family access](network/personal.py) and [recovery](network/recovery.py). It builds the commands offline. Each trial creates disposable installations and checks its own results.
+
+```sh
+~/.local/bin/tn-ipc-test experiment experiments/identity/tn.py experiments/network/local.py experiments/identity/private_collections.py experiments/network/personal.py experiments/network/recovery.py
+```
+
+The [loss drill](../docs/applications/recovery-drill.md) checks a deliberate retirement with each provider surviving in turn, a rebuild under fresh authority and refusal of damaged inputs.
+
+## Longer experiments
+
 Build release binaries with `cargo build --release --locked` from the repository root. Give each driver a fresh work directory. Keep work directories private. They can contain participant wallets, playable shares, provider journals and original media.
 
 | Area | What to run |

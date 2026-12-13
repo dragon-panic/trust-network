@@ -23,7 +23,7 @@ fn collect(home: &Path, dir: &Path, out: &mut Files) -> Result<()> {
             let name = item.file_name();
             let name = name.to_str().context("invalid event name")?;
             ensure!(
-                name.len() == 25 && name[..20].parse::<u64>().is_ok(),
+                name.len() == 25 && name.is_ascii() && name[..20].parse::<u64>().is_ok(),
                 "unexpected provider event"
             );
             out.insert(
@@ -64,6 +64,15 @@ fn cutoff(home: &Path, pins: &Pins, retired: bool, restore: bool) -> Result<(Ope
         *count += 1;
         ensure!(seq == format!("{:020}.json", *count), "gap in {name}");
         let path: Vec<_> = name.split('/').collect();
+        let owner = match path.first() {
+            Some(&"network") => admin.id(),
+            Some(&"ids") => provider.id(),
+            _ => anyhow::bail!("unexpected provider path"),
+        };
+        ensure!(
+            path.get(2).is_some_and(|id| *id == owner.to_string()),
+            "wrong provider stream"
+        );
         match path.as_slice() {
             ["network", "providers", _, "irs", subject] => {
                 subjects.insert(subject.parse::<Id>()?);
@@ -142,10 +151,7 @@ fn approval(detail: &str) -> Result<()> {
     writeln!(console, "{detail}")?;
     write!(console, "Type yes > ")?;
     console.flush()?;
-    let mut line = String::new();
-    BufReader::new(console).read_line(&mut line)?;
-    ensure!(line == "yes\n", "operator declined");
-    Ok(())
+    requests::confirm(&mut console)
 }
 pub fn snapshot(home: &Path, recipient: &[u8; 32], roles: &[String], retire: bool) -> Result<()> {
     let _guard = setup::lock(home)?;
@@ -165,7 +171,7 @@ pub fn snapshot(home: &Path, recipient: &[u8; 32], roles: &[String], retire: boo
             crypto::Address::of(recipient)
         ))?;
         keys.push(Package::wrap(
-            format!("operator/{role}"),
+            format!("operator:{role}"),
             &wallet,
             recipient,
         )?);

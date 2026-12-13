@@ -278,7 +278,8 @@ fn status(home: &Path, plan: &Plan) -> Result<Value> {
         != plan.inventory.vault_digest;
     Ok(
         json!({"policy":plan.signer.id().to_string(),"generation":plan.history.len(),"manifest":plan.history.last().map(ToString::to_string),"final_cutoff":plan.final_cutoff,
-        "vault_changed":changed,"missing_keys":missing,"preferences":plan.inventory.preferences,"tested":plan.tested.is_some_and(|(g,_)|g==plan.history.len() as u64),"last_test":plan.tested,
+        "vault_changed":changed,"missing_roles":snapshot::missing_roles(&plan.inventory),
+        "collections":plan.inventory.collections.iter().map(|k|k.domain.collection.collection.to_string()).collect::<Vec<_>>(),"missing_keys":missing,"preferences":plan.inventory.preferences,"tested":plan.tested.is_some_and(|(g,_)|g==plan.history.len() as u64),"last_test":plan.tested,
         "providers":plan.providers.iter().map(Destination::status).collect::<Vec<_>>() }),
     )
 }
@@ -357,20 +358,17 @@ pub fn run(home: &Path, tty: &mut Console, action: Action) -> Result<()> {
         }
         Action::Test { card, archive } => {
             let recovered = restore::fetch(tty, &card, archive.as_deref())?;
-            ensure!(
-                recovered.unavailable.is_empty(),
-                "some providers unavailable"
-            );
-            if path.exists() {
-                let mut plan: Plan = load(&path)?;
-                ensure!(
-                    plan.history.last() == Some(&recovered.manifest),
-                    "current generation unverified"
-                );
+            let plan: Option<Plan> = if path.try_exists()? {
+                Some(load(&path)?)
+            } else {
+                None
+            };
+            recovered.check_test(plan.as_ref())?;
+            if let Some(mut plan) = plan {
                 plan.tested = Some((plan.history.len() as u64, timestamp()?));
                 save(&path, &plan, true)?;
             }
-            json!({"verified":true,"manifest":recovered.manifest.to_string(),"bulk":recovered.archive.is_some()})
+            json!({"verified":true,"copies":recovered.copies(),"manifest":recovered.manifest.to_string(),"bulk":recovered.archive.is_some()})
         }
         other => {
             let mut plan: Plan = load(&path)?;

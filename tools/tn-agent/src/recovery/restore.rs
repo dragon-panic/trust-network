@@ -6,25 +6,77 @@ use service::{Action::*, Outcome::*, Receipt};
 use std::process::Stdio;
 
 #[derive(Serialize, Deserialize)]
+struct Observation {
+    pin: Pin,
+    generation: u64,
+    manifest: Address,
+    version: u64,
+    retain_through: u64,
+}
+
+#[derive(Serialize, Deserialize)]
 pub(super) struct Recovered {
     pub manifest: Address,
     generation: u64,
-    pub unavailable: Vec<String>,
+    unavailable: Vec<String>,
+    copies: Vec<Observation>,
     contents: Contents,
     pub archive: Option<Archive>,
     wallets: Vec<(String, Wallet)>,
     collections: Vec<(bool, Keys)>,
 }
 impl Recovered {
+    pub(super) fn check_test(&self, policy: Option<&Plan>) -> Result<()> {
+        ensure!(self.unavailable.is_empty(), "some providers unavailable");
+        ensure!(
+            self.copies
+                .iter()
+                .all(|copy| copy.manifest == self.manifest),
+            "providers at different generations"
+        );
+        ensure!(
+            self.contents.archive.is_none() || self.archive.is_some(),
+            "include the independent archive for a full test"
+        );
+        if let Some(plan) = policy {
+            ensure!(
+                plan.history.last() == Some(&self.manifest),
+                "current generation unverified"
+            );
+            ensure!(
+                plan.providers
+                    .iter()
+                    .filter(|p| p.active())
+                    .map(|p| &p.pin)
+                    .eq(self.copies.iter().map(|copy| &copy.pin)),
+                "card does not match active provider agreements"
+            );
+        }
+        Ok(())
+    }
+    pub(super) fn copies(&self) -> Vec<Value> {
+        self.copies
+            .iter()
+            .map(|copy| {
+                json!({
+                    "service":copy.pin.route.body.service.id.to_string(),
+                    "agreement":copy.pin.agreement.to_string(),
+                    "version":copy.version, "generation":copy.generation,
+                    "manifest":copy.manifest.to_string(),"retain_through":copy.retain_through,
+                    "behind":copy.generation < self.generation
+                })
+            })
+            .collect()
+    }
     fn view(&self) -> Value {
         let content = &self.contents;
         let inv = &content.inventory;
         let c = &content.operator.network.body;
         json!({"manifest":self.manifest.to_string(),"generation":self.generation,"freshness":"unknown",
-            "unavailable":self.unavailable,"missing_keys":snapshot::missing(inv),"external_signers":inv.external,
+            "copies":self.copies(),"unavailable":self.unavailable,"missing_keys":snapshot::missing(inv),"external_signers":inv.external,
             "keys":inv.keys.iter().map(snapshot::name).collect::<Vec<_>>(),
             "collections":inv.collections.iter().map(|k|k.domain.collection.collection.to_string()).collect::<Vec<_>>(),
-            "operator_keys":snapshot::continuity(inv),"final_cutoff":c.retired,"archive":self.archive.is_some(),
+            "operator_keys":snapshot::continuity(inv),"missing_roles":snapshot::missing_roles(inv),"final_cutoff":c.retired,"archive":self.archive.is_some(),
             "network":c.network.id.to_string(),"ids":c.ids.id.to_string(),
             "preferences":inv.preferences,"review":content.client.keys().collect::<Vec<_>>(),
             "activation":"suspended","required":["recheck peers and external signers","authorize programs locally","rotate compromised credentials","issue a new kit"]})
@@ -90,6 +142,7 @@ pub(super) fn fetch(tty: &mut Console, path: &Path, archive: Option<&Path>) -> R
     let recipient = kit.recipient()?;
     let mut selected: Option<Bundle> = None;
     let mut unavailable = vec![];
+    let mut copies = vec![];
     for pin in &card.body.providers {
         let (receipt, data) = match retrieve(pin, &kit) {
             Ok(copy) => copy,
@@ -103,6 +156,13 @@ pub(super) fn fetch(tty: &mut Console, path: &Path, archive: Option<&Path>) -> R
         let bytes = ::backup::open(&recipient, &ad, &data)?;
         let bundle: Bundle = serde_json::from_slice(&bytes)?;
         bundle.verify(&card.body.minimum)?;
+        copies.push(Observation {
+            pin: pin.clone(),
+            version: r.version,
+            retain_through: r.retain_through,
+            generation: bundle.manifest.body.generation,
+            manifest: bundle.manifest.reference()?,
+        });
         if let Some(previous) = &selected {
             ::backup::compatible(previous, &bundle)?;
             if previous.manifest.body.generation >= bundle.manifest.body.generation {
@@ -117,8 +177,8 @@ pub(super) fn fetch(tty: &mut Console, path: &Path, archive: Option<&Path>) -> R
     let inv = &contents.inventory;
     for p in &inv.packages {
         let expected = match p.label.as_str() {
-            "operator/network" => contents.operator.network.issuer,
-            "operator/ids" => contents.operator.ids.issuer,
+            "operator:network" => contents.operator.network.issuer,
+            "operator:ids" => contents.operator.ids.issuer,
             other => {
                 inv.keys
                     .iter()
@@ -162,6 +222,7 @@ pub(super) fn fetch(tty: &mut Console, path: &Path, archive: Option<&Path>) -> R
         wallets,
         collections,
         unavailable,
+        copies,
     })
 }
 
@@ -345,7 +406,7 @@ fn operator(dir: &Path, home: &Path, state: &Recovered, owners: &[Id]) -> Result
         let wallet = &state
             .wallets
             .iter()
-            .find(|(name, _)| *name == format!("operator/{role}"))
+            .find(|(name, _)| *name == format!("operator:{role}"))
             .context("missing operator key")?
             .1;
         save(&dir.join(role).join("wallet.json"), wallet, false)?;

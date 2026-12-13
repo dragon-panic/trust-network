@@ -36,11 +36,11 @@ fn drill(w: &World, mode: &str) -> Result<()> {
     ensure!(String::from_utf8_lossy(&result.stdout).contains("Verified recovery"));
     Ok(())
 }
-#[then("a fresh home verifies the same manifest, installs selected keys and signs a new note")]
+#[then("a fresh home verifies the manifest, preserves the password removal and signs a new note")]
 fn complete(w: &mut World) -> Result<()> {
     drill(w, "resume")
 }
-#[then("she can rebuild with a fresh authority, reconnect and back up again")]
+#[then("she can see the provider gap, rebuild with a fresh authority and reconnect")]
 fn rebuild(w: &mut World) -> Result<()> {
     drill(w, "rebuild")
 }

@@ -44,7 +44,7 @@ pub fn decode(text: &[u8]) -> Result<Zeroizing<Entropy>> {
     Ok(Zeroizing::new(bytes[..24].try_into()?))
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Pin {
     pub route: Route,

@@ -20,6 +20,10 @@ use std::{
 
 fn approve(console: &mut File) -> Result<()> {
     eprintln!("Type yes to approve >");
+    confirm(console)
+}
+
+pub(super) fn confirm(console: &mut File) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(120);
     let mut line = Vec::new();
     loop {

@@ -820,3 +820,98 @@ pub(super) fn host(w: &mut World) -> Result<()> {
     w.private.host = Some(node);
     Ok(())
 }
+
+#[then("rollover checks the signed cutoff before moving live references and retiring the alias")]
+fn rollover(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let me = tn(root, &["whoami"])?;
+    let address = format!(
+        "ids:{}/{}/{}?schema=tn/private/1",
+        me["identity"].as_str().unwrap(),
+        w.private.collection,
+        w.private.item
+    );
+    tn(root, &["bookmark", "@fruit", &address])?;
+    let new = tn(root, &["private", "create", "spring"])?;
+    denied(
+        root,
+        &["private", "rollover", "harvest", "spring", "--cutoff", "0"],
+    )?;
+    let result = tn(
+        root,
+        &["private", "rollover", "harvest", "spring", "--cutoff", "1"],
+    )?;
+    assert_eq!(result["copied"], 1);
+    assert_eq!(
+        tn(root, &["private", "show", "harvest"])?["retired_to"],
+        new["collection"]
+    );
+    denied(
+        root,
+        &["private", "put", "harvest", "entry", "--schema", INNER],
+    )?;
+    assert_eq!(
+        tn(
+            root,
+            &[
+                "private",
+                "get",
+                "spring",
+                &w.private.item,
+                "--schema",
+                INNER
+            ]
+        )?["value"],
+        VALUE
+    );
+    let prefs = tn(root, &["context", "export", "--include", "bookmarks"])?;
+    ensure!(
+        prefs
+            .to_string()
+            .contains(new["collection"].as_str().unwrap())
+    );
+    ensure!(!prefs.to_string().contains(&w.private.collection));
+    Ok(())
+}
+
+#[then("a refused backup leaves no package and losing a completed one leaves signing available")]
+fn lost(w: &mut World) -> Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    let root = &w.temp.0;
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(root.join("removable"))?;
+    let args = [
+        "key",
+        "backup",
+        "personal",
+        "initial",
+        "--file",
+        "removable/package",
+    ];
+    w.agent = None;
+    w.agent = Some(with_decisions(root, "yes\npartial\n")?);
+    denied(root, &args)?;
+    assert!(!root.join("removable/package").exists());
+    w.agent = None;
+    w.agent = Some(start(root)?);
+    assert_eq!(tn(root, &["key", "backups"])?, serde_json::json!([]));
+    let row = tn(root, &args)?;
+    denied(root, &args)?;
+    fs::rename(root.join("removable"), root.join("unmounted"))?;
+    denied(
+        root,
+        &[
+            "key",
+            "check",
+            "--file",
+            "removable/package",
+            "--fingerprint",
+            row["fingerprint"].as_str().unwrap(),
+        ],
+    )?;
+    tn(root, &["key", "rotate", "--to", "winter"])?;
+    assert_eq!(tn(root, &["key", "backups"])?.as_array().unwrap().len(), 1);
+    tn(root, &["whoami"])?;
+    Ok(())
+}

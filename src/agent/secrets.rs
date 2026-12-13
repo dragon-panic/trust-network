@@ -9,6 +9,18 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
 pub enum Operation {
+    Backup {
+        checkpoint: Option<Address>,
+    },
+    Restore {
+        backup: Box<Backup>,
+        fingerprint: Address,
+    },
+    Copy {
+        stored: Box<Stored>,
+        backup: Option<Address>,
+    },
+    EndRestore,
     Create,
     Status,
     Unlock {
@@ -28,6 +40,7 @@ pub enum Operation {
 }
 #[derive(Serialize, Deserialize)]
 pub enum Outcome {
+    Backup(Box<Backup>),
     Status { locked: bool, version: u32 },
     Prepared(Box<Record>),
     Revealed,
@@ -43,5 +56,21 @@ impl Agent {
             anyhow::bail!("expected vault reply")
         };
         Ok(*out)
+    }
+}
+
+/// Authenticated keyring. A checkpoint binds a bulk archive to its signed history.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Backup {
+    pub format: String,
+    pub domain: Domain,
+    pub checkpoint: Option<Address>,
+    pub salt: [u8; 16],
+    pub sealed: Vec<u8>,
+}
+impl Backup {
+    pub fn fingerprint(&self) -> Result<Address> {
+        super::transfer::fingerprint(self)
     }
 }

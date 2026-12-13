@@ -11,6 +11,8 @@ Follow the [local quickstart](../../README.md#start-a-personal-network) to run a
 
 Type `yes` for a decision you accept. Enter declines it. A console timeout also refuses the request. The `--console-stdin` switch on init and start is for a trusted supervisor using a private pipe with disposable credentials. Never pipe blanket approvals to either console.
 
+Use `tn start --revision-limit 100` to limit the local IDS to 100 accepted revisions per collection for this run. The permitted range is 1–1,024, default 1,024. Only new submissions count against the remaining space. Existing history, including removals, counts toward the total and stays readable. Lowering a limit cannot truncate a journal. Use [verified rollover](private-collections.md#roll-over-a-collection) to start a fresh history.
+
 ## Storage and restart
 
 All paths are under `TN_HOME` (default `~/.tn`, overridable with `--home`).

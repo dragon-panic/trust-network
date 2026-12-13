@@ -16,6 +16,9 @@ pub struct Domain {
 
 #[derive(Serialize, Deserialize)]
 pub enum Access {
+    Copy {
+        stored: Box<Stored>,
+    },
     Initialize,
     Rotate {
         current: u32,

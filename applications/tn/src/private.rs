@@ -1,5 +1,6 @@
 //! Each collection has a private alias and one atomic local snapshot.
 //! Pending records remain signed and stable across timeouts and restarts.
+mod continuity;
 pub mod passwords;
 use crate::{
     catalog::Session,
@@ -41,6 +42,15 @@ pub struct Edit {
 
 #[derive(Subcommand)]
 pub enum Sharing {
+    /// Verify the signed history length, including edits and removals.
+    Cutoff { name: String },
+    /// Copy live heads into a fresh collection and retire this local alias.
+    Rollover {
+        name: String,
+        replacement: String,
+        #[arg(long)]
+        cutoff: u64,
+    },
     /// Freeze history for a verified provider or submit its signed handoff.
     Move {
         name: String,
@@ -155,6 +165,8 @@ pub enum Action {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct State {
+    #[serde(default)]
+    retired_to: Option<Id>,
     domain: Domain,
     writer: Credential,
     version: u32,
@@ -169,7 +181,7 @@ struct State {
 
 impl State {
     fn view(&self, pin: &Pin, name: &str) -> Value {
-        json!({"context":pin.label(),"name":name,"collection":self.domain.collection.collection.to_string(),
+        json!({"context":pin.label(),"name":name,"retired_to":self.retired_to.map(|id|id.to_string()),"collection":self.domain.collection.collection.to_string(),
             "subject":self.domain.collection.subject.to_string(),"network":pin.issuer.id.to_string(),
             "provider":self.host.as_ref().map(|a|a.locator.ids.id.to_string()),
             "cache":self.cache,"version":self.version,"last_verified":self.seen,
@@ -185,6 +197,10 @@ impl State {
     }
 
     fn owner(&self) -> Result<()> {
+        ensure!(
+            self.retired_to.is_none(),
+            "alias retired, inspect replacement"
+        );
         ensure!(
             self.writer.id == self.domain.collection.subject,
             "reader cannot write"
@@ -315,6 +331,7 @@ fn create(home: &Home, pin: &Pin, path: &Path, cache: bool, passwords: bool) -> 
         state
     } else {
         let state = State {
+            retired_to: None,
             domain: Domain {
                 issuer: pin.issuer,
                 collection: Collection {
@@ -623,7 +640,9 @@ fn sharing(home: &Home, pin: &Pin, dir: &Path, action: &Sharing, passwords: bool
             fingerprint,
             cache,
         } => return accept_reader(home, pin, name, file, *fingerprint, *cache, passwords),
-        Sharing::Share { name, .. }
+        Sharing::Rollover { name, .. }
+        | Sharing::Cutoff { name }
+        | Sharing::Share { name, .. }
         | Sharing::Move { name, .. }
         | Sharing::Grant { name, .. }
         | Sharing::Hide { name, .. }
@@ -633,7 +652,17 @@ fn sharing(home: &Home, pin: &Pin, dir: &Path, action: &Sharing, passwords: bool
     let path = dir.join(label(name)?);
     let mut state: State = load(&path)?;
     state.verify(pin)?;
-    state.owner()?;
+    if !matches!(
+        action,
+        Sharing::Withdraw { .. } | Sharing::Hide { .. } | Sharing::Cutoff { .. }
+    ) {
+        state.owner()?;
+    } else {
+        ensure!(
+            state.domain.collection.subject == pin.subject,
+            "expected owner"
+        );
+    }
     let c = state.domain.collection;
     let agent = home.agent();
     if passwords {
@@ -645,6 +674,20 @@ fn sharing(home: &Home, pin: &Pin, dir: &Path, action: &Sharing, passwords: bool
     let session = || Session::open(home, Some(pin));
     match action {
         Sharing::Accept { .. } => unreachable!(),
+        Sharing::Cutoff { .. } => continuity::cutoff(&session()?, &state),
+        Sharing::Rollover {
+            replacement,
+            cutoff,
+            ..
+        } => continuity::rollover(
+            home,
+            pin,
+            &path,
+            &mut state,
+            replacement,
+            *cutoff,
+            passwords,
+        ),
         Sharing::Share {
             request,
             file,
@@ -950,6 +993,7 @@ fn accept_reader(
         state
     } else {
         State {
+            retired_to: None,
             domain: info.domain,
             writer: s.signer.credential(),
             version: info.version,
@@ -1023,6 +1067,7 @@ pub fn received(home: &Home, pin: &Pin, key: &transfer::AccessKey) -> Result<()>
         state
     } else {
         State {
+            retired_to: None,
             domain: key.domain,
             writer: s.signer.credential(),
             version: key.version,

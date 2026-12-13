@@ -137,3 +137,21 @@ tn private get fruit NOTE --schema personal/note/1
 ```
 
 A retry of the same accepted parcel can complete local setup. The agent refuses a different parcel for an already consumed request. To cancel an outstanding request use `tn persona cancel TRANSACTION` at the receiving installation. Discard the files after use. The encrypted parcel carries a collection key, issuer, collection address, version and intended reader. It contains no signing authority. Losing this reader requires [withdrawing the grant](#give-a-separate-reader-access-to-ciphertext) and rotating any disclosed keys.
+
+## Roll over a collection
+
+Each accepted edit or removal consumes one of at most 1,024 revisions. A service can set a lower quota. A private value has [45 bytes plus the inner schema](../protocols/private-collections.md) of overhead within 32 KiB. Check the number of live entries as well as the signed cutoff. A new collection needs one revision per live entry. If all 1,024 entries are live, copying the whole set consumes the entire new quota. Keep room by starting another collection for new items early.
+
+Pause writes on every installation and reconcile pending work. Choose a fresh destination with enough space. Substitute the verified number of accepted revisions for COUNT.
+
+```sh
+tn private cutoff orchard
+tn private create spring --cache
+tn private rollover orchard spring --cutoff COUNT
+tn private show orchard
+tn private show spring
+```
+
+Check the old and new collection IDs at the agent. It decrypts each live value, preserves its opaque item key and inner schema, and encrypts revision one under the new collection key. These matching item keys can associate the collections. The owner signs the new records. A private local journal alongside the destination alias keeps the encrypted submissions. Repeat the same command after an uncertain write. An unrelated target edit or a changed cutoff stops rollover. Keep the original active and inspect both assignments before trying another empty destination.
+
+The client verifies both histories, moves the current context's collection defaults, groups and live bookmarks, then records `retired_to` on the old alias. Review `unchanged_bookmarks`, other installations, saved preference snapshots, links inside values and any published links separately. An exact reference still identifies its original signed revision. Issue new references explicitly as needed. The original history stays available. Local retirement cannot stop another writer or invalidate a copy of the old key. Recreate any intended reader grants and pair only the selected new keys. Retain the old keys as long as old records are needed. Retire an obsolete installation only after checking the new records and backups, including keys for every collection still using it.

@@ -25,10 +25,10 @@ def trial(root, bins, consumer):
         {"name": "publisher", "program": str(consumer), "interactive": True,
          "allow": [{"operation": "record"}, {"operation": "connect"}]}
     ]}))
-    first, other, unlock = [secrets.token_hex(25).encode() for _ in range(3)]
-    inputs = [first, other, unlock, app.password.strip()]
+    first, other, unlock, backup = [secrets.token_hex(25).encode() for _ in range(4)]
+    inputs = [first, other, unlock, backup, app.password.strip()]
 
-    with app.operator(2):
+    with app.operator(3):
         pid, fd = pty.fork()
         if not pid:
             os.execve(bins / "tn-agent", ["tn-agent", "serve", "--policy", str(policy)], app.env)
@@ -89,6 +89,18 @@ def trial(root, bins, consumer):
             command(["password", "show", items[0], "--vault", "personal"], [approve], True)
             app.tn("vault", "lock", "personal")
             assert app.tn("vault", "status", "personal")["locked"]
+            command(["vault", "unlock", "personal"], [approve, (b"Vault passphrase", unlock)])
+            archive = str(app.home / "archive")
+            proof = command(["vault", "export", "personal", archive],
+                            [approve, (b"New passphrase", backup), (b"Repeat passphrase", backup), approve])
+            app.tn("vault", "lock", "personal")
+            command(["vault", "create", "new", "--storage", "local"],
+                    [approve, (b"New passphrase", unlock), (b"Repeat passphrase", unlock)])
+            command(["vault", "unlock", "new"], [approve, (b"Vault passphrase", unlock)])
+            result = command(["vault", "restore", "new", archive, "--fingerprint", proof["fingerprint"]],
+                             [approve, (b"Backup passphrase", backup), *([approve] * 4)])
+            assert result["copied"] == 2
+            command(["password", "show", items[0], "--vault", "new"], [approve], True)
             app.tn("agent", "lock")
             assert os.waitpid(pid, 0)[1] == 0
             pid = None
@@ -102,7 +114,7 @@ def trial(root, bins, consumer):
             raw = path.read_bytes()
             assert all(value not in raw for value in inputs)
     assert info["ids"] != info["network"]["issuer"]
-    print("Verified private input, signing-only caller refusal and one terminal reveal")
+    print("Verified private input, signing-only caller refusal and one selected terminal reveal before and after restore")
 
 
 if __name__ == "__main__":

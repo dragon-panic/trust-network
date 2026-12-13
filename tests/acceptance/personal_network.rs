@@ -34,9 +34,13 @@ impl Drop for Node {
     }
 }
 pub(super) fn launch(root: &Path, decisions: &str) -> Result<Node> {
+    launch_with(root, decisions, &[])
+}
+pub(super) fn launch_with(root: &Path, decisions: &str, args: &[&str]) -> Result<Node> {
     let mut node = Node(
         client(root)
             .args(["start", "--console-stdin"])
+            .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(fs::File::create(root.join("operator-console"))?)

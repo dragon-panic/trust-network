@@ -87,20 +87,34 @@ pub fn resources(
     caller: &Caller,
     request: protocol::resources::Request,
 ) -> Result<protocol::resources::Reply> {
+    limited_resources(
+        lab,
+        provider,
+        caller,
+        request,
+        protocol::resources::transfer::MAX_REVISIONS,
+    )
+}
+
+pub(super) fn limited_resources(
+    lab: &Network,
+    provider: &Wallet,
+    caller: &Caller,
+    request: protocol::resources::Request,
+    limit: usize,
+) -> Result<protocol::resources::Reply> {
     let actor = caller.for_service(provider.credential(), request.pattern())?;
     let network = lab.attachment.role("network")?;
-    identity::collections::Collections::new(&lab.providers, provider, network).handle(
-        actor,
-        request,
-        |lookup| {
+    identity::collections::Collections::new(&lab.providers, provider, network)
+        .with_revision_limit(limit)
+        .handle(actor, request, |lookup| {
             if lab.access.is_some() {
                 lab.authority()?.private_lookup(provider, lookup)
             } else {
                 lab.directory()?
                     .answer_for(&lab.wallet("network")?, provider.credential(), lookup)
             }
-        },
-    )
+        })
 }
 
 pub fn serve_resources(lab: &Network, input: impl Read, output: impl Write) -> Result<()> {

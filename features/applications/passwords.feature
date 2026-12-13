@@ -24,3 +24,15 @@ Feature: A separate trusted console controls each password vault
     And she moves the vault to an independent host and grants the reader access
     Then only a paired and separately unlocked reader can list the hosted vault
     And withdrawal and rotation exclude that reader from new entries
+
+  Scenario: A verified vault export restores live entries independently of the old assignment
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she creates a separately locked local password vault
+    And she privately saves a disposable login and generates a second one
+    Then the agent confirms editing and removal before locking the vault
+    When the local operator caps each collection at four revisions
+    And she saves separate key and bulk backups before rolling over a vault
+    Then a missing revision or key-only package cannot restore a database
+    And a new vault restores just the live login under a fresh key
+    And a separate installation can recover only keys and still needs the live provider

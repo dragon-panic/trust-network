@@ -10,6 +10,8 @@ use std::{fs, path::Path, time::Duration};
 pub(super) struct Case {
     item: String,
     generated: String,
+    full: String,
+    keys: String,
 }
 const VAULT: &str = "personal";
 const SECRET: &str = "synthetic-amber-password-239731";
@@ -303,4 +305,179 @@ fn withdraw(w: &mut World) -> Result<()> {
         &["password", "list", "--vault", "shared"],
     )?;
     inspect(root)
+}
+
+#[when("she saves separate key and bulk backups before rolling over a vault")]
+fn export(w: &mut World) -> Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    agent(w, &format!("yes\n{PASS}\n{}", "yes\n".repeat(60)))?;
+    let root = &w.temp.0;
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(root.join("copies"))?;
+    tn(root, &["vault", "unlock", VAULT])?;
+    let failure = super::tn::client(root)
+        .args(["password", "generate", "--vault", VAULT])
+        .output()?;
+    ensure!(
+        !failure.status.success()
+            && String::from_utf8_lossy(&failure.stderr).contains("collection full"),
+        "wrong refusal: {:?}",
+        failure
+    );
+    let pending = tn(root, &["vault", "status", VAULT])?;
+    tn(
+        root,
+        &[
+            "vault",
+            "discard",
+            VAULT,
+            pending["pending"][0].as_str().unwrap(),
+        ],
+    )?;
+    let keys = tn(root, &["vault", "backup", VAULT, "copies/keys"])?;
+    assert_eq!(keys["data"], false);
+    let backup = tn(root, &["vault", "export", VAULT, "copies/full"])?;
+    assert_eq!(backup["cutoff"], 4);
+    w.passwords.full = backup["fingerprint"].as_str().unwrap().into();
+    w.passwords.keys = keys["fingerprint"].as_str().unwrap().into();
+    tn(root, &["vault", "create", "next", "--storage", "local"])?;
+    tn(root, &["vault", "unlock", "next"])?;
+    denied(root, &["vault", "rollover", VAULT, "next", "--cutoff", "3"])?;
+    let moved = tn(root, &["vault", "rollover", VAULT, "next", "--cutoff", "4"])?;
+    assert_eq!(moved["copied"], 1);
+    assert_eq!(
+        tn(root, &["password", "list", "--vault", "next"])?[0]["item"],
+        w.passwords.item
+    );
+    denied(root, &["password", "add", "--vault", VAULT])?;
+    tn(root, &["vault", "lock", VAULT])?;
+    inspect(root)
+}
+#[then("a missing revision or key-only package cannot restore a database")]
+fn missing(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let mut data: serde_json::Value = serde_json::from_slice(&fs::read(root.join("copies/full"))?)?;
+    data["history"]["records"].as_array_mut().unwrap().remove(1);
+    fs::write(root.join("copies/broken"), serde_json::to_vec(&data)?)?;
+    tn(root, &["vault", "create", "restored", "--storage", "local"])?;
+    tn(root, &["vault", "unlock", "restored"])?;
+    for (file, fp) in [
+        ("copies/broken", &w.passwords.full),
+        ("copies/keys", &w.passwords.keys),
+    ] {
+        denied(
+            root,
+            &["vault", "restore", "restored", file, "--fingerprint", fp],
+        )?;
+    }
+    assert_eq!(
+        tn(root, &["password", "list", "--vault", "restored"])?,
+        json!([])
+    );
+    Ok(())
+}
+#[then("a new vault restores just the live login under a fresh key")]
+fn restored(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let restored = tn(
+        root,
+        &[
+            "vault",
+            "restore",
+            "restored",
+            "copies/full",
+            "--fingerprint",
+            &w.passwords.full,
+        ],
+    )?;
+    assert_eq!(restored["copied"], 1);
+    assert_eq!(restored["cutoff"], 4);
+    assert_eq!(
+        tn(root, &["password", "list", "--vault", "restored"])?,
+        json!([{"item":w.passwords.item,"revision":1}])
+    );
+    inspect(root)
+}
+
+#[then("a separate installation can recover only keys and still needs the live provider")]
+fn keys_only(w: &mut World) -> Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    let root = &w.temp.0;
+    let phone = root.join("phone");
+    fs::DirBuilder::new().mode(0o700).create(&phone)?;
+    let signer = tn(
+        root,
+        &[
+            "key",
+            "backup",
+            "personal",
+            "initial",
+            "--file",
+            "phone/key",
+        ],
+    )?;
+    w.private.reader = Some(super::tn::start(&phone)?);
+    tn(
+        &phone,
+        &[
+            "network",
+            "attach",
+            "home",
+            "../client/operator/network/attachment.json",
+        ],
+    )?;
+    tn(
+        &phone,
+        &[
+            "key",
+            "restore",
+            "--file",
+            "key",
+            "--fingerprint",
+            signer["fingerprint"].as_str().unwrap(),
+        ],
+    )?;
+    tn(&phone, &["persona", "use", "personal", "--network", "home"])?;
+    w.private.reader = None;
+    w.private.reader = Some(with_decisions(
+        &phone,
+        "yes\nyes\nsecond choice\nsecond choice\nyes\nsecond choice\n",
+    )?);
+    let row = tn(
+        &phone,
+        &[
+            "vault",
+            "restore-keys",
+            "old",
+            "../copies/keys",
+            "--fingerprint",
+            &w.passwords.keys,
+        ],
+    )?;
+    assert_eq!(row["data"], false);
+    assert_eq!(tn(&phone, &["vault", "status", "old"])?["locked"], true);
+    tn(&phone, &["vault", "unlock", "old"])?;
+    let list = ["password", "list", "--vault", "old"];
+    assert_eq!(tn(&phone, &list)?[0]["item"], w.passwords.item);
+    tn(root, &["stop"])?;
+    ensure!(w.personal.node.take().unwrap().0.wait()?.success());
+    denied(&phone, &list)?;
+    inspect(root)
+}
+
+#[when("the local operator caps each collection at four revisions")]
+fn limit(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    tn(root, &["stop"])?;
+    ensure!(w.personal.node.take().unwrap().0.wait()?.success());
+    w.personal.node = Some(super::personal_network::launch_with(
+        root,
+        "yes\nyes\n",
+        &["--revision-limit", "4"],
+    )?);
+    let cutoff = tn(root, &["vault", "cutoff", VAULT])?;
+    assert_eq!(cutoff["cutoff"], 4);
+    assert_eq!(cutoff["live"], 1);
+    Ok(())
 }

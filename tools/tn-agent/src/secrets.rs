@@ -29,6 +29,7 @@ pub struct Safe {
     sealed: Vec<u8>,
 }
 pub struct Open {
+    restoring: Option<(Address, Keys)>,
     keys: Keys,
     wrapping: Secret,
     idle: Duration,
@@ -85,6 +86,7 @@ fn unlock(safe: &Safe, password: &[u8], idle: u64) -> Result<Open> {
     );
     let idle = Duration::from_secs(idle);
     Ok(Open {
+        restoring: None,
         keys,
         wrapping,
         idle,
@@ -192,6 +194,23 @@ impl Session<'_> {
         let mut result = None;
         let touch = !matches!(op, Status);
         match op {
+            Backup { checkpoint } => {
+                result = Some(Outcome::Backup(Box::new(
+                    self.backup_passwords(domain, &ask, checkpoint)?,
+                )));
+            }
+            Restore {
+                backup,
+                fingerprint,
+            } => {
+                self.restore_passwords(domain, &ask, *backup, fingerprint)?;
+            }
+            Copy { stored, backup } => {
+                result = Some(Outcome::Prepared(Box::new(
+                    self.copy_password(domain, &ask, &stored, backup)?,
+                )));
+            }
+            EndRestore => self.vault.active(domain)?.restoring = None,
             Create if index.is_none() => {
                 self.console.approve(
                     &format!("{ask}\nCreate an independent password vault?"),
@@ -386,5 +405,178 @@ impl Session<'_> {
         }
         self.vault.dirty = true;
         Ok(())
+    }
+}
+
+use trust_network::agent::secrets::Backup;
+const BACKUP: &str = "tn/vault-keys/1";
+fn binding(backup: &Backup) -> Result<Vec<u8>> {
+    Ok(serde_json::to_vec(&(
+        &backup.format,
+        backup.domain,
+        backup.checkpoint,
+        backup.salt,
+    ))?)
+}
+impl Session<'_> {
+    fn backup_passwords(
+        &mut self,
+        domain: Domain,
+        ask: &str,
+        checkpoint: Option<Address>,
+    ) -> Result<Backup> {
+        self.vault.active(domain)?;
+        let mode = checkpoint
+            .map(|p| format!("including history at checkpoint {p}"))
+            .unwrap_or_else(|| "KEYS ONLY, no entries".into());
+        self.console.approve(&format!("{ask}\nBack up all versions for this vault, {mode}? Use an independent backup passphrase."),self.until)?;
+        let pass = self.console.new_password()?;
+        let safe = self
+            .vault
+            .safes
+            .iter()
+            .find(|v| v.domain == domain)
+            .context("unknown vault")?;
+        ensure!(
+            !self.vault.same_password(&pass)? && unlock(safe, &pass, 1).is_err(),
+            "choose a separate backup passphrase"
+        );
+        let mut backup = Backup {
+            format: BACKUP.into(),
+            domain,
+            checkpoint,
+            salt: crypto::random()?,
+            sealed: vec![],
+        };
+        let wrapping = derive(&pass, &backup.salt)?;
+        let keys = &self.vault.active(domain)?.keys;
+        let mut clear = Zeroizing::new(Vec::with_capacity(1024 + keys.versions.len() * 180));
+        serde_json::to_writer(&mut *clear, keys)?;
+        backup.sealed = aead::seal(&wrapping, &binding(&backup)?, &clear)?;
+        self.console.approve(
+            &format!(
+                "Release encrypted backup {}? Keep this fingerprint separately.",
+                backup.fingerprint()?
+            ),
+            self.until,
+        )?;
+        self.vault.active(domain)?;
+        Ok(backup)
+    }
+    fn restore_passwords(
+        &mut self,
+        domain: Domain,
+        ask: &str,
+        backup: Backup,
+        fingerprint: Address,
+    ) -> Result<()> {
+        ensure!(
+            backup.format == BACKUP && backup.fingerprint()? == fingerprint,
+            "wrong backup"
+        );
+        let bulk = backup.checkpoint.is_some();
+        if bulk {
+            self.vault.active(domain)?;
+            ensure!(
+                domain.collection != backup.domain.collection,
+                "use an empty replacement vault"
+            );
+        } else {
+            ensure!(
+                backup.domain == domain && !self.vault.safes.iter().any(|v| v.domain == domain),
+                "existing or different vault"
+            );
+        }
+        let mode = if bulk {
+            "copy entries"
+        } else {
+            "install keys only"
+        };
+        self.console.approve(
+            &format!(
+                "{ask}\nRestore {fingerprint} from network {} owner {} vault {} to {mode}?",
+                backup.domain.issuer.id,
+                backup.domain.collection.subject,
+                backup.domain.collection.collection
+            ),
+            self.until,
+        )?;
+        let pass = self.console.password("Backup passphrase > ")?;
+        let wrapping = derive(&pass, &backup.salt)?;
+        let clear = Zeroizing::new(aead::open(&wrapping, &binding(&backup)?, &backup.sealed)?);
+        let keys: Keys = serde_json::from_slice(&clear)?;
+        ensure!(
+            keys.domain == backup.domain
+                && !keys.versions.is_empty()
+                && !keys.versions.contains_key(&0),
+            "invalid vault keys"
+        );
+        if bulk {
+            self.vault.active(domain)?.restoring = Some((fingerprint, keys));
+        } else {
+            let new = self.console.new_password()?;
+            ensure!(
+                *pass != *new && !self.vault.same_password(&new)?,
+                "choose a new vault passphrase"
+            );
+            let salt = crypto::random()?;
+            self.vault
+                .safes
+                .push(wrap(&keys, salt, &*derive(&new, &salt)?)?);
+            self.vault.dirty = true;
+        }
+        Ok(())
+    }
+    fn copy_password(
+        &mut self,
+        domain: Domain,
+        ask: &str,
+        stored: &Stored,
+        backup: Option<Address>,
+    ) -> Result<Record> {
+        let r = &stored.record.body;
+        let old = r.item.collection;
+        let item = domain.collection.item(r.item.key);
+        self.vault.active(domain)?;
+        self.console.approve(
+            &format!(
+                "{ask}\nCopy encrypted entry {} revision {} from collection {}?",
+                item.key, r.revision, old.collection
+            ),
+            self.until,
+        )?;
+        let source = if let Some(id) = backup {
+            let (expected, keys) = self
+                .vault
+                .active(domain)?
+                .restoring
+                .as_ref()
+                .context("restore expired")?;
+            ensure!(id == *expected, "different backup");
+            keys
+        } else {
+            ensure!(old.subject == domain.collection.subject, "wrong subject");
+            self.password_keys(Domain {
+                collection: old,
+                ..domain
+            })?
+        };
+        checked(stored, source.domain, item.key)?;
+        let secret = Secret(
+            source
+                .versions
+                .get(&private::version(r)?)
+                .context("missing source key")?
+                .0,
+        );
+        let target = &self.vault.active(domain)?.keys;
+        ensure!(target.versions.len() == 1, "expected a fresh vault");
+        private::copy_value(
+            &secret.0,
+            r,
+            &target.versions.get(&1).context("missing key")?.0,
+            item,
+            Some(INNER),
+        )
     }
 }

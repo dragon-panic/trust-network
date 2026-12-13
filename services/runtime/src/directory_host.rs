@@ -118,6 +118,22 @@ impl std::io::Write for Traffic<'_> {
 }
 
 pub fn serve(lab: &Network, role: &str, owner: &Wallet, stream: Pipe) -> Result<()> {
+    serve_with_limit(
+        lab,
+        role,
+        owner,
+        stream,
+        protocol::resources::transfer::MAX_REVISIONS,
+    )
+}
+
+pub fn serve_with_limit(
+    lab: &Network,
+    role: &str,
+    owner: &Wallet,
+    stream: Pipe,
+    limit: usize,
+) -> Result<()> {
     let mut stream = Traffic(role, stream);
     let bytes = transport::packet(&mut stream)?.context("missing question")?;
     let Ok(q) = serde_json::from_slice::<Question>(&bytes) else {
@@ -151,7 +167,9 @@ pub fn serve(lab: &Network, role: &str, owner: &Wallet, stream: Pipe) -> Result<
             input,
             stream,
             session.map(|(c, w)| (owner, c, w)),
-            |owner, caller, request| endpoint::resources(lab, owner, caller, request),
+            |owner, caller, request| {
+                endpoint::limited_resources(lab, owner, caller, request, limit)
+            },
         );
     };
     let result = decide(lab, role, owner, q.decision)

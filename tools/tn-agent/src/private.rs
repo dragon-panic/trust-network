@@ -40,6 +40,68 @@ impl Session<'_> {
             self.app.manager && self.app.allows(Operation::Private, "", "", &target),
             "private access denied"
         );
+        if let Access::Copy { stored } = access {
+            let record = &stored.record.body;
+            let old = record.item.collection;
+            ensure!(
+                old.subject == collection.subject
+                    && self.app.allows(
+                        Operation::Private,
+                        "",
+                        "",
+                        &Target {
+                            collection: Some(old.collection),
+                            ..target
+                        }
+                    ),
+                "copy outside scope"
+            );
+            stored.verify(
+                domain.issuer,
+                stored.receipt.issuer,
+                record.item,
+                private::SCHEMA,
+            )?;
+            self.console.approve(
+                &format!(
+                    "Re-encrypt item {} from collection {} into {} for {} on network {}?",
+                    record.item.key,
+                    old.collection,
+                    collection.collection,
+                    collection.subject,
+                    domain.issuer.id
+                ),
+                self.until,
+            )?;
+            let keys = |collection| {
+                self.vault
+                    .collections
+                    .iter()
+                    .find(|k| {
+                        k.domain
+                            == Domain {
+                                collection,
+                                ..domain
+                            }
+                    })
+                    .context("missing collection keys")
+            };
+            let source = &keys(old)?
+                .versions
+                .get(&private::version(record)?)
+                .context("missing key")?
+                .0;
+            let dest = keys(collection)?;
+            ensure!(dest.versions.len() == 1, "expected fresh collection");
+            let value = private::copy_value(
+                source,
+                record,
+                &dest.versions.get(&1).context("missing initial key")?.0,
+                collection.item(record.item.key),
+                None,
+            )?;
+            return Ok(Reply::Private(Output::Prepared(Box::new(value))));
+        }
         let keys = self
             .vault
             .collections
@@ -50,6 +112,7 @@ impl Session<'_> {
             .and_then(|k| k.versions.keys().last().copied())
             .unwrap_or_default();
         let details = match &access {
+            Access::Copy { .. } => unreachable!(),
             Access::Initialize => "Create private collection key".into(),
             Access::Rotate { current } => {
                 format!("Replace collection key version {current} for future writes")
@@ -75,6 +138,7 @@ impl Session<'_> {
             self.until,
         )?;
         let output = match access {
+            Access::Copy { .. } => unreachable!(),
             Access::Initialize => {
                 if last == 0 {
                     self.vault.collections.push(Keys {

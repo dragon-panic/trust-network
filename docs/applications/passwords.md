@@ -79,3 +79,39 @@ tn vault rotate personal
 ```
 
 Withdraw every applicable grant and close private lookup if no longer needed. Share the new version only with remaining readers. Previously disclosed entries and keys can survive withdrawal. Change exposed passwords at the affected sites, then update the vault.
+
+## Back up and restore a vault
+
+Unlock the source vault. Use a separate private directory on independent storage and a different backup passphrase for each file. Check the file fingerprint on the trusted agent terminal and keep it separately with the backup date, purpose and expected cutoff. Keep the passphrase available outside the vault.
+
+```sh
+tn vault cutoff personal
+tn vault backup personal /private/path/keys
+tn vault export personal /private/path/full
+```
+
+Each command selects this one vault and all its key versions. The keys file contains **no records**. The full file includes the signed encrypted history through the reported cutoff, including prior revisions and removals. Neither includes the signing keys. Keep these files private. Visible metadata includes provider routes, subjects, sizes, times and addresses. Anyone with a file and its passphrase can recover the included keys. A later rotation or edit requires another backup.
+
+To restore data, use a new local assignment under the chosen owner. Confirm the original network, subject and collection, the backup fingerprint, destination and each copy. Enter the backup passphrase only at the agent.
+
+```sh
+tn vault create restored --storage local
+tn vault unlock restored
+tn vault restore restored /private/path/full --fingerprint FULL_DIGEST
+tn password list --vault restored
+tn password show ENTRY --vault restored
+tn vault lock restored
+```
+
+Check the cutoff and copied count against separate evidence. An older complete snapshot can still verify. The original IDS can be offline. The destination needs its operator, a recognized owner and a writable assignment. Only live entries return, re-encrypted under the replacement key. The agent holds the source keyring temporarily during restore and drops it at completion, lock or expiry. If a submission is interrupted, retry with the same backup and destination.
+
+If the original IDS still holds the records, a fresh installation with the original pinned context and recognized owner can restore **only keys**. Enter a new local vault passphrase. The command refuses to overwrite an existing keyring. Check which versions were backed up before making further writes.
+
+```sh
+tn vault restore-keys original /private/path/keys --fingerprint KEYS_DIGEST
+tn vault unlock original
+tn vault sync original
+tn password list --vault original
+```
+
+For [rollover](private-collections.md#roll-over-a-collection), create an empty vault, unlock both and use `tn vault rollover personal next --cutoff COUNT`. Verify the new entries and make an independent backup before retiring any old key material.

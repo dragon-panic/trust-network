@@ -78,3 +78,32 @@ pub fn decrypt(key: &[u8; 32], record: &Record, schema: &str) -> Result<Vec<u8>>
     crypto::wipe(&mut msg);
     value.context("wrong private schema")
 }
+
+/// Rebind a live value to a fresh collection and key without exposing its
+/// private schema to the client. The caller verifies the source evidence.
+pub fn copy_value(
+    source: &[u8; 32],
+    record: &Record,
+    target: &[u8; 32],
+    item: Item,
+    schema: Option<&str>,
+) -> Result<Record> {
+    ensure!(
+        item.key == record.item.key && item.collection != record.item.collection,
+        "expected a replacement collection"
+    );
+    let bytes = envelope(record)?;
+    let ad = context(record.item, record.revision - 1, version(record)?)?;
+    let mut msg = aead::open(source, &ad, &bytes[4..])?;
+    let result = (|| {
+        let end = 1 + msg[0] as usize;
+        let inner = std::str::from_utf8(msg.get(1..end).context("invalid schema length")?)?;
+        ensure!(
+            versioned(inner) && schema.is_none_or(|s| s == inner),
+            "wrong private schema"
+        );
+        encrypt(target, 1, item, 0, inner, &msg[end..])
+    })();
+    crypto::wipe(&mut msg);
+    result
+}

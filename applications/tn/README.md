@@ -29,3 +29,5 @@ Use [reader pairing](../../docs/applications/private-collections.md#pair-a-reade
 [Bring selected personas to another installation](../../docs/applications/tn.md#bring-a-selected-persona-to-another-installation) with one-time recipient requests, independent terminal fingerprints and explicit preference review.
 
 [Password vaults](../../docs/applications/passwords.md) require a separate unlock. Sensitive fields stay in the trusted agent terminal. Reader pairing grants access to one selected password key version after independent approval.
+
+[Vault exports](../../docs/applications/passwords.md#back-up-and-restore-a-vault) bind separately protected keys to a signed history. A key-only backup requires a separate database.

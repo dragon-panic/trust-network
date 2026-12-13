@@ -21,3 +21,9 @@ See the [independent Python writer](../../interop/private_envelope.py), [example
 ## What remains visible
 
 Put names, links, notes, URLs, indexes, usernames, tags and private schema details inside the ciphertext. Providers see signer, assignment, opaque addresses, access patterns, item counts, revisions, removals, key versions, times, sizes and network metadata. Retained history counts toward the revision quota, including removals. Keep enough space for a planned rollover. Rotating a key protects future writes. Removing an old key also prevents local reads of unchanged values encrypted with it.
+
+## Password vault files
+
+The [vault archive](../../applications/tn/src/private/continuity.rs) is a JSON object with `keys` and `history`. History is null for keys only or the full IDS transfer package with a signed ordinary backup checkpoint. Verify the definition, all signed records, removals and receipts against that checkpoint. Keep the fingerprint from the agent separately. It is the address of the compact JSON serialization of [Backup](../../src/agent/secrets.rs) with fields `format`, `domain`, `checkpoint`, `salt`, `sealed` in order.
+
+Use format `tn/vault-keys/1`, the issuer credential and collection domain, the signed checkpoint reference or null, a fresh 16-byte salt and XChaCha20-Poly1305 with a fresh prepended nonce. Associated data is compact JSON of the first four fields as an array. Derive 32 bytes with the agent's Argon2id v1.3 parameters, 64 MiB, three passes, one lane. The encrypted plaintext is the compact JSON [keyring](../../tools/tn-agent/src/private.rs) with the same domain and a map from decimal version strings to 32-byte keys. The protected inner entry schema `tn/password/1` has six UTF-8 fields in order, title, URL, username, password, notes and tags. Separate fields with one zero byte. Each field is at most 1,024 bytes without control characters. Password is required.

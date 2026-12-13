@@ -77,6 +77,8 @@ tn password list --vault personal
 tn vault lock personal
 ```
 
+[Back up and restore a vault](docs/applications/passwords.md#back-up-and-restore-a-vault) before relying on the only installation. A key-only file needs a separate copy of the records.
+
 ### Use a second installation
 
 [Bring just `personal` to another installation](docs/applications/tn.md#bring-a-selected-persona-to-another-installation). Start a second home and agent, check the public attachment and run `tn persona receive` with a new request filename. On the source, `tn persona send` starts with an empty selection. Choose the keys, contexts and private data explicitly. Verify both fingerprints before accepting. A copied signing key works anywhere it is recognized. For independent withdrawal use a [separate reader](docs/applications/private-collections.md#give-a-separate-reader-access-to-ciphertext).

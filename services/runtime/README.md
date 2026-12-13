@@ -9,3 +9,5 @@ The network and IDS operator endpoints also accept signed circuit introductions 
 Run `cargo check -p trust-runtime --all-targets` from the workspace root.
 
 [Source](src/lib.rs) · [Scenarios](../../features/applications/kerux_operators.feature) · [Run tests](../../tests) · [Workspace guide](../../docs/architecture/workspace.md)
+
+The directory host's `serve_with_limit` passes a per-collection quota to the IDS. The default service entry point uses the protocol maximum.

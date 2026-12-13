@@ -76,3 +76,14 @@ Feature: A private collection uses ordinary signed records
     And three personas have several software keys while two empty installations attach
     Then an empty choice, an expired request and a cancelled recipient cannot install any keys
     And an interrupted local installation resumes without replacing an unrelated persona
+
+  Scenario: A verified cutoff protects rollover
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she stores an encrypted orchard entry in a local private collection
+    Then rollover checks the signed cutoff before moving live references and retiring the alias
+
+  Scenario: Interrupted and lost backups do not make signing depend on the destination
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    Then a refused backup leaves no package and losing a completed one leaves signing available

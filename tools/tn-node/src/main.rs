@@ -52,16 +52,27 @@ enum Action {
         alias: String,
     },
     Start {
+        /// Maximum accepted revisions per local IDS collection during this run.
+        #[arg(long,default_value_t=1024,value_parser=clap::value_parser!(u16).range(1..=1024))]
+        revision_limit: u16,
         #[arg(long)]
         console_stdin: bool,
     },
     Status,
     Stop,
     #[command(hide = true)]
-    Ids,
+    Ids {
+        revision_limit: u16,
+    },
 }
 
-fn host(lab: Arc<Network>, wallet: Arc<Wallet>, role: &'static str, path: &Path) -> Result<()> {
+fn host(
+    lab: Arc<Network>,
+    wallet: Arc<Wallet>,
+    role: &'static str,
+    path: &Path,
+    limit: u16,
+) -> Result<()> {
     let mut listener = Listener::bind(path)?;
     setup::private(path, true)?;
     thread::spawn(move || {
@@ -70,7 +81,8 @@ fn host(lab: Arc<Network>, wallet: Arc<Wallet>, role: &'static str, path: &Path)
                 let lab = lab.clone();
                 let wallet = wallet.clone();
                 thread::spawn(move || {
-                    let _ = directory_host::serve(&lab, role, &wallet, pipe);
+                    let _ =
+                        directory_host::serve_with_limit(&lab, role, &wallet, pipe, limit.into());
                 });
             }
         }
@@ -78,9 +90,9 @@ fn host(lab: Arc<Network>, wallet: Arc<Wallet>, role: &'static str, path: &Path)
     Ok(())
 }
 
-fn ids(home: &Path, pins: &Pins) -> Result<()> {
+fn ids(home: &Path, pins: &Pins, limit: u16) -> Result<()> {
     let (lab, wallet) = pins.service(home, "ids")?;
-    serve_ids(lab, wallet, &pins.network, pins.provider())
+    serve_ids(lab, wallet, &pins.network, pins.provider(), limit)
 }
 
 fn serve_ids(
@@ -88,10 +100,11 @@ fn serve_ids(
     wallet: Wallet,
     network: &client::Authority,
     provider: client::Authority,
+    limit: u16,
 ) -> Result<()> {
     let (lab, wallet) = (Arc::new(lab), Arc::new(wallet));
     let endpoint = provider.endpoint.clone();
-    host(lab.clone(), wallet.clone(), "ids", &endpoint)?;
+    host(lab.clone(), wallet.clone(), "ids", &endpoint, limit)?;
     if matches!(
         provider.ask(Decision::Route(wallet.id()))?,
         Reply::Route(None)
@@ -167,7 +180,7 @@ fn accept(listener: &UnixListener) -> Result<Option<UnixStream>> {
         Err(e) => Err(e.into()),
     }
 }
-fn start(home: &Path, pins: &Pins, console_stdin: bool) -> Result<()> {
+fn start(home: &Path, pins: &Pins, console_stdin: bool, limit: u16) -> Result<()> {
     let _guard = setup::lock(home)?;
     let (lab, admin) = pins.service(home, "network")?;
     let (lab, admin) = (Arc::new(lab), Arc::new(admin));
@@ -176,12 +189,14 @@ fn start(home: &Path, pins: &Pins, console_stdin: bool) -> Result<()> {
         admin.clone(),
         "network",
         &pins.network.endpoint,
+        limit,
     )?;
     let mut service = Service(
         Command::new(env::current_exe()?)
             .arg("--home")
             .arg(home)
             .arg("ids")
+            .arg(limit.to_string())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?,
@@ -243,8 +258,11 @@ fn main() -> Result<()> {
     let pins = Pins::open(&home)?;
     let stop = home.join("stop");
     match cli.action {
-        Action::Start { console_stdin } => start(&home, &pins, console_stdin),
-        Action::Ids => ids(&home, &pins),
+        Action::Start {
+            console_stdin,
+            revision_limit,
+        } => start(&home, &pins, console_stdin, revision_limit),
+        Action::Ids { revision_limit } => ids(&home, &pins, revision_limit),
         Action::Status => {
             let status = if setup::lock(&home).is_ok() {
                 "stopped"

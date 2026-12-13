@@ -214,3 +214,5 @@ Check for `verified_reader` in JSON. The first command decrypts and checks the c
 Each backup is a single operation. After rotation, decide whether to back up the replacement. To retire a file remove the chosen copy privately. To retire a hosted item use `tn private remove orchard ITEM --expected 1` after verifying its revision. The signed history and previously copied packages survive removal. Replace a compromised signing credential wherever it is still recognized. An IDS-only copy requires independent reader access and separate decryption material even after a loss.
 
 Use the [password policy](passwords.md#protection-and-permissions) to separate management, storage and terminal reveals. An idle password vault can lock while the signing agent stays active.
+
+Keep signing backups separate from [vault backups](passwords.md#back-up-and-restore-a-vault). The latter contain only the selected vault's protected keys and, for an export, signed encrypted history. A vault restore never installs a signer.

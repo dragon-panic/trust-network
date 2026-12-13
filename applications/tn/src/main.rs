@@ -68,6 +68,9 @@ enum Command {
     },
     /// Run the local operator in the foreground.
     Start {
+        /// Maximum accepted revisions per local IDS collection during this run.
+        #[arg(long,default_value_t=1024,value_parser=clap::value_parser!(u16).range(1..=1024))]
+        revision_limit: u16,
         /// Read operator decisions from a private supervisor pipe.
         #[arg(long)]
         console_stdin: bool,
@@ -401,7 +404,10 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             network,
             console_stdin,
         } => node::init(home, &network, console_stdin),
-        Command::Start { console_stdin } => node::start(home, console_stdin),
+        Command::Start {
+            console_stdin,
+            revision_limit,
+        } => node::start(home, console_stdin, revision_limit),
         Command::Status => node::status(home, false),
         Command::Stop => node::status(home, true),
         Command::Collection(CollectionCommand::Create(args)) => {

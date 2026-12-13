@@ -37,7 +37,13 @@ pub fn run(home: &Path, attachment: &Path) -> Result<()> {
             endpoint: provider.endpoint.clone(),
         },
     )?;
-    serve_ids(lab, wallet, &network, provider)
+    serve_ids(
+        lab,
+        wallet,
+        &network,
+        provider,
+        protocol::resources::transfer::MAX_REVISIONS as u16,
+    )
 }
 
 pub fn import(home: &Path, file: &Path, close: bool) -> Result<()> {

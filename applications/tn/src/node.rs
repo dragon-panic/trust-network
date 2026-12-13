@@ -68,9 +68,12 @@ pub fn init(home: &Home, alias: &str, console_stdin: bool) -> Result<Value> {
     Ok(view)
 }
 
-pub fn start(home: &Home, console_stdin: bool) -> Result<Value> {
+pub fn start(home: &Home, console_stdin: bool, limit: u16) -> Result<Value> {
     let mut start = node(home)?;
-    start.arg("start");
+    start
+        .arg("start")
+        .arg("--revision-limit")
+        .arg(limit.to_string());
     if console_stdin {
         start.arg("--console-stdin");
     }

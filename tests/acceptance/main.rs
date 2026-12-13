@@ -21,6 +21,7 @@ mod network;
 mod orders;
 mod personal_network;
 mod personas;
+mod private_collections;
 mod resource_access;
 mod resource_actions;
 mod resource_contracts;
@@ -51,6 +52,7 @@ struct World {
     second_network: Option<resource_operators::Operators>,
     agent: Option<tn::Agent>,
     personal: personal_network::Case,
+    private: private_collections::Case,
     temp: Sandbox,
     authorization: authorization::Case,
     contracts: resource_contracts::Case,

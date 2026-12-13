@@ -15,3 +15,5 @@ cargo test --locked --offline --test spec -- --input features/applications/tn.fe
 Run `cargo test --locked --offline --test spec -- --input features/applications/personas.feature` for the [persona journeys](../../features/applications/personas.feature). The [walkthrough](../../experiments/identity/tn.py) uses two independent client programs, two storage providers and an auditor.
 
 [Remember services and applications](../../docs/applications/tn.md#remember-services-and-applications) with `tn service add`, `tn service default` and `tn app remember`. Use `tn context show` to inspect local choices without consulting every provider. An export requires explicit inclusion.
+
+Use [private collections](../../docs/applications/private-collections.md) for encrypted notes, selective preference publication, offline cache and explicit reconciliation.

@@ -55,6 +55,18 @@ tn context show
 
 [Remember applications and export selected preferences](docs/applications/tn.md#remember-services-and-applications). A preferred service cannot move the notes.
 
+### Keep selected preferences private
+
+Mira can save the service she chose in an encrypted record on her own IDS. The alias stays local. The agent creates a collection key and asks separately before signing a revision.
+
+```sh
+tn private create orchard --cache
+tn private publish orchard --include services,apps
+tn private show orchard
+```
+
+[Preview a restore and work offline](docs/applications/private-collections.md) or review [key custody](docs/applications/signing-agent.md). The provider can still see addresses, revision counts, times and sizes.
+
 ## Explore the lab
 
 A group can set its own rules for membership and access, hire an archive or a payment provider, and cooperate with other groups on agreed terms. The practical test is what people can keep doing when one of those providers leaves.

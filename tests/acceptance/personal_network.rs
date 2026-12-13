@@ -20,20 +20,20 @@ use trust_network::{
 
 #[derive(Default)]
 pub(super) struct Case {
-    node: Option<Node>,
+    pub(super) node: Option<Node>,
     pins: Value,
     identity: Value,
     note: Value,
 }
 
-struct Node(Child);
+pub(super) struct Node(pub(super) Child);
 impl Drop for Node {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
 }
-fn launch(root: &Path, decisions: &str) -> Result<Node> {
+pub(super) fn launch(root: &Path, decisions: &str) -> Result<Node> {
     let mut node = Node(
         client(root)
             .args(["start", "--console-stdin"])

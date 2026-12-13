@@ -13,7 +13,8 @@ use trust_network::agent::Key;
 use zeroize::Zeroizing;
 
 const LEGACY: &str = "tn/argon2id13-m64-t3-secretbox/1";
-const FORMAT: &str = "tn/argon2id13-m64-t3-secretbox/2";
+const BOUND: &str = "tn/argon2id13-m64-t3-secretbox/2";
+const FORMAT: &str = "tn/argon2id13-m64-t3-secretbox/3";
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(deny_unknown_fields)]
@@ -137,6 +138,7 @@ pub struct Vault {
     key: Secret,
     ring: Ring,
     bindings: Bindings,
+    pub collections: Vec<crate::private::Keys>,
     previous: Option<Address>,
     pub dirty: bool,
 }
@@ -151,6 +153,7 @@ impl Vault {
             key: derive(password, &salt)?,
             ring: Ring::new(),
             bindings: Bindings::new(),
+            collections: Vec::new(),
             previous: None,
             dirty: true,
         }
@@ -161,7 +164,7 @@ impl Vault {
         let encrypted = snapshot(&path)?;
         let envelope: Envelope = serde_json::from_slice(&encrypted).context("invalid vault")?;
         ensure!(
-            matches!(envelope.format.as_str(), LEGACY | FORMAT),
+            matches!(envelope.format.as_str(), LEGACY | BOUND | FORMAT),
             "unsupported vault format"
         );
         let salt = envelope.salt;
@@ -169,10 +172,12 @@ impl Vault {
         let bytes = Zeroizing::new(
             crypto::open(&key, &envelope.sealed).context("wrong passphrase or damaged vault")?,
         );
-        let (ring, bindings) = if envelope.format == LEGACY {
-            serde_json::from_slice::<Ring>(&bytes).map(|ring| (ring, Bindings::new()))
+        let (ring, bindings, collections) = if envelope.format == LEGACY {
+            serde_json::from_slice::<Ring>(&bytes).map(|ring| (ring, Bindings::new(), Vec::new()))
+        } else if envelope.format == BOUND {
+            serde_json::from_slice::<(Ring, Bindings)>(&bytes).map(|(r, b)| (r, b, Vec::new()))
         } else {
-            serde_json::from_slice::<(Ring, Bindings)>(&bytes)
+            serde_json::from_slice(&bytes)
         }
         .map_err(|_| anyhow::anyhow!("invalid vault contents"))?;
         Ok(Self {
@@ -181,6 +186,7 @@ impl Vault {
             key,
             ring,
             bindings,
+            collections,
             previous: Some(Address::of(&encrypted)),
             dirty: false,
         })
@@ -248,9 +254,18 @@ impl Vault {
         // so Vec never reallocates and leaves an old plaintext buffer behind.
         let entries: usize = self.ring.values().map(BTreeMap::len).sum();
         let mut bytes = Zeroizing::new(Vec::with_capacity(
-            5 + entries * 512 + serde_json::to_vec(&self.bindings)?.len(),
+            8 + self
+                .collections
+                .iter()
+                .map(|k| 1024 + 180 * k.versions.len())
+                .sum::<usize>()
+                + entries * 512
+                + serde_json::to_vec(&self.bindings)?.len(),
         ));
-        serde_json::to_writer(&mut *bytes, &(&self.ring, &self.bindings))?;
+        serde_json::to_writer(
+            &mut *bytes,
+            &(&self.ring, &self.bindings, &self.collections),
+        )?;
         let envelope = Envelope {
             format: FORMAT.into(),
             salt: self.salt,

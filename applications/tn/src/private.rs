@@ -1,0 +1,554 @@
+//! Each collection has a private alias and one atomic local snapshot.
+//! Pending records remain signed and stable across timeouts and restarts.
+use crate::{
+    catalog::Session,
+    local::{Home, Pin, label, load, names, private_dir, save},
+};
+use anyhow::{Context, Result, ensure};
+use clap::{Args, Subcommand};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    os::unix::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
+};
+use trust_network::{
+    Address, Credential, Id, Signed, Signer,
+    agent::private::{Access, Domain, Output},
+    resolution::Assignment,
+    resources::{
+        Collection, Content, Cursor, Definition, Record, Stored, Target,
+        private::{self, SCHEMA},
+    },
+};
+
+#[derive(Args)]
+pub struct Edit {
+    name: String,
+    file: PathBuf,
+    #[arg(long)]
+    schema: String,
+    #[arg(long, requires = "expected")]
+    item: Option<Address>,
+    #[arg(long, requires = "item")]
+    expected: Option<u64>,
+    /// Explicitly keep a pending signed revision without contacting the IDS.
+    #[arg(long)]
+    offline: bool,
+}
+
+#[derive(Subcommand)]
+pub enum Action {
+    /// Assign a random collection on this network. Keep a local encrypted copy only on request.
+    Create {
+        name: String,
+        #[arg(long)]
+        cache: bool,
+    },
+    List,
+    Show {
+        name: String,
+    },
+    Put(Edit),
+    /// Publish only selected preferences in a new encrypted item.
+    Publish {
+        name: String,
+        #[arg(long, value_enum, value_delimiter = ',', required = true)]
+        include: Vec<crate::preferences::Include>,
+    },
+    /// Review the difference first. Supply the returned review digest to apply it.
+    Import {
+        name: String,
+        item: Address,
+        #[arg(long)]
+        apply: Option<Address>,
+    },
+    /// Return an encrypted signed edit for later submission.
+    Prepare(Edit),
+    /// Retry a prepared edit verbatim.
+    Submit {
+        name: String,
+        file: PathBuf,
+    },
+    Get {
+        name: String,
+        item: Address,
+        #[arg(long)]
+        schema: String,
+        #[arg(long)]
+        offline: bool,
+    },
+    Remove {
+        name: String,
+        item: Address,
+        #[arg(long)]
+        expected: u64,
+        #[arg(long)]
+        offline: bool,
+    },
+    Sync {
+        name: String,
+    },
+    /// Drop only a local pending revision.
+    Discard {
+        name: String,
+        item: Address,
+    },
+    /// Generate an independent key for future edits.
+    Rotate {
+        name: String,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct State {
+    domain: Domain,
+    writer: Credential,
+    version: u32,
+    cache: bool,
+    host: Option<Assignment>,
+    cursor: Option<Cursor>,
+    records: Vec<Stored>,
+    pending: Vec<Signed<Record>>,
+    // Keep high-water marks even without a cache. None indicates a missing item.
+    seen: std::collections::BTreeMap<String, (u64, Option<Address>)>,
+}
+
+impl State {
+    fn view(&self, pin: &Pin, name: &str) -> Value {
+        json!({"context":pin.label(),"name":name,"collection":self.domain.collection.collection.to_string(),
+            "subject":self.domain.collection.subject.to_string(),"network":pin.issuer.id.to_string(),
+            "provider":self.host.as_ref().map(|a|a.locator.ids.id.to_string()),
+            "cache":self.cache,"version":self.version,"last_verified":self.seen,
+            "pending":self.pending.iter().map(|p|p.body.item.key.to_string()).collect::<Vec<_>>()})
+    }
+
+    fn verify(&self, pin: &Pin) -> Result<()> {
+        ensure!(
+            self.domain.issuer == pin.issuer && self.writer.id == pin.subject,
+            "wrong collection context"
+        );
+        Ok(())
+    }
+
+    fn owner(&self) -> Result<()> {
+        ensure!(
+            self.writer.id == self.domain.collection.subject,
+            "reader cannot write"
+        );
+        Ok(())
+    }
+
+    fn queue(&mut self, path: &Path, record: Signed<Record>, offline: bool) -> Result<Value> {
+        self.owner()?;
+        let body = &record.body;
+        let item = body.item.key;
+        ensure!(!offline || self.cache, "offline edits require caching");
+        ensure!(
+            !self.pending.iter().any(|r| r.body.item == body.item),
+            "pending edit exists"
+        );
+        let view = json!({"item":item.to_string(),"revision":body.revision,"pending":true});
+        self.pending.push(record);
+        save(path, self, true)?;
+        Ok(view)
+    }
+
+    fn submit(&self, s: &Session, record: &Signed<Record>) -> Result<Value> {
+        self.owner()?;
+        let c = self.domain.collection;
+        let item = c.item(record.body.item.key);
+        let exact = Record::verify(record, s.signer.credential(), item, SCHEMA)?;
+        ensure!(
+            record.body.content == Content::Removed
+                || private::version(&record.body)? == self.version,
+            "unexpected key version"
+        );
+        let mut route = s.network.open_collection(&s.signer, c)?;
+        let revision = route.revision();
+        route.client().submit(revision, record.clone())?;
+        Ok(
+            json!({"item":item.key.to_string(),"revision":exact.revision,"digest":exact.digest.to_string(),"pending":false}),
+        )
+    }
+
+    fn refresh(&mut self, s: &Session) -> Result<()> {
+        let c = self.domain.collection;
+        let mut route = s.network.open_collection(&s.signer, c)?;
+        let host = route
+            .resolution()
+            .body
+            .assignment
+            .clone()
+            .context("missing assignment")?;
+        let mut client = route.client();
+        let target = Target::Collection(c);
+        let snapshot = client.snapshot(target)?;
+        let mut page = snapshot
+            .page
+            .context("missing collection read permission")?;
+        let mut records = Vec::new();
+        loop {
+            records.extend(page.records);
+            let Some(after) = page.next else { break };
+            page = client.continue_snapshot(target, snapshot.cursor, after)?;
+        }
+        let mut next = std::collections::BTreeMap::new();
+        for stored in &records {
+            let record = &stored.record;
+            let id = record.body.item.key.to_string();
+            let revision = record.body.revision;
+            let digest = record.reference()?;
+            ensure!(
+                record.body.schema == SCHEMA && private::version(&record.body)? > 0,
+                "expected private envelope"
+            );
+            if let Some((last, prior)) = self.seen.get(&id) {
+                ensure!(
+                    revision > *last || (revision == *last && *prior == Some(digest)),
+                    "older or conflicting revision"
+                );
+            }
+            next.insert(id, (revision, Some(digest)));
+        }
+        for (id, (revision, _)) in &self.seen {
+            next.entry(id.clone()).or_insert((*revision, None));
+        }
+        self.seen = next;
+        self.records = if self.cache { records } else { Vec::new() };
+        self.host = Some(host);
+        self.cursor = Some(snapshot.cursor);
+        self.writer = s.signer.credential();
+        Ok(())
+    }
+
+    fn sync(&mut self, s: &Session, path: &Path) -> Result<()> {
+        self.refresh(s)?;
+        save(path, self, true)?;
+        for record in &self.pending {
+            if let Some((revision, digest)) = self.seen.get(&record.body.item.key.to_string()) {
+                ensure!(
+                    (*revision < record.body.revision && digest.is_some())
+                        || (*revision == record.body.revision
+                            && *digest == Some(record.reference()?))
+                        || (digest.is_none() && record.body.content == Content::Removed),
+                    "conflicting revision or removal, inspect before discarding the pending edit"
+                );
+            }
+        }
+        while let Some(record) = self.pending.first() {
+            self.submit(s, record)?;
+            self.refresh(s)?;
+            self.pending.remove(0);
+            save(path, self, true)?;
+        }
+        Ok(())
+    }
+}
+
+fn create(home: &Home, pin: &Pin, path: &Path, cache: bool) -> Result<State> {
+    let session = Session::open(home, Some(pin))?;
+    let mut state = if path.try_exists()? {
+        let state: State = load(path)?;
+        state.verify(pin)?;
+        ensure!(
+            state.cache == cache && state.host.is_none(),
+            "name already in use"
+        );
+        state
+    } else {
+        let state = State {
+            domain: Domain {
+                issuer: pin.issuer,
+                collection: Collection {
+                    subject: pin.subject,
+                    collection: Id::new()?,
+                },
+            },
+            writer: session.signer.credential(),
+            version: 0,
+            cache,
+            host: None,
+            cursor: None,
+            records: vec![],
+            pending: vec![],
+            seen: Default::default(),
+        };
+        save(path, &state, false)?;
+        state
+    };
+    let c = state.domain.collection;
+    if state.version == 0 {
+        let Output::Version(v) = home.agent().private(state.domain, Access::Initialize)? else {
+            anyhow::bail!("expected key version")
+        };
+        state.version = v;
+        save(path, &state, true)?;
+    }
+    trust_network::local_operator::assign(&session.network, &session.signer, c)?;
+    let definition = Definition {
+        collection: c,
+        metadata: Default::default(),
+        schemas: vec![SCHEMA.into()],
+    };
+    session
+        .network
+        .open_collection(&session.signer, c)?
+        .client()
+        .define(definition)?;
+    state.refresh(&session)?;
+    save(path, &state, true)?;
+    Ok(state)
+}
+
+pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
+    let (pin, _) = home.context(ctx)?;
+    let dir = pin.directory(home)?.join("private");
+    private_dir(&dir)?;
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(dir.join(".lock"))?;
+    lock.lock()?;
+    let (action, import) = match action {
+        Action::Import { name, item, apply } => (
+            Action::Get {
+                name,
+                item,
+                schema: "tn/preferences/1".into(),
+                offline: false,
+            },
+            Some(apply),
+        ),
+        action => (action, None),
+    };
+    let name = match &action {
+        Action::List => {
+            let mut rows = vec![];
+            for name in names(&dir)? {
+                let state: State = load(&dir.join(&name))?;
+                state.verify(&pin)?;
+                rows.push(state.view(&pin, &name));
+            }
+            return Ok(json!(rows));
+        }
+        Action::Create { name, cache } => {
+            let state = create(home, &pin, &dir.join(label(name)?), *cache)?;
+            return Ok(state.view(&pin, name));
+        }
+        Action::Publish { name, .. }
+        | Action::Import { name, .. }
+        | Action::Show { name }
+        | Action::Rotate { name }
+        | Action::Sync { name }
+        | Action::Discard { name, .. }
+        | Action::Get { name, .. }
+        | Action::Remove { name, .. }
+        | Action::Submit { name, .. } => name.clone(),
+        Action::Put(e) | Action::Prepare(e) => e.name.clone(),
+    };
+    let path = dir.join(label(&name)?);
+    let mut state: State = load(&path)?;
+    state.verify(&pin)?;
+    let c = state.domain.collection;
+    ensure!(state.host.is_some(), "creation incomplete, retry create");
+    let session = || Session::open(home, Some(&pin));
+    let agent = home.agent();
+    let prepare = matches!(action, Action::Prepare(_));
+    let (record, offline) = match action {
+        Action::Import { .. } | Action::List | Action::Create { .. } => unreachable!(),
+        Action::Show { .. } => return Ok(state.view(&pin, &name)),
+        Action::Discard { item, .. } => {
+            let index = state
+                .pending
+                .iter()
+                .position(|r| r.body.item == c.item(item))
+                .context("no pending edit")?;
+            state.pending.remove(index);
+            save(&path, &state, true)?;
+            return Ok(state.view(&pin, &name));
+        }
+        Action::Sync { .. } => {
+            state.sync(&session()?, &path)?;
+            return Ok(state.view(&pin, &name));
+        }
+        Action::Rotate { .. } => {
+            state.owner()?;
+            ensure!(state.pending.is_empty(), "resolve pending edits first");
+            let Output::Version(version) = agent.private(
+                state.domain,
+                Access::Rotate {
+                    current: state.version,
+                },
+            )?
+            else {
+                anyhow::bail!("expected key version")
+            };
+            state.version = version;
+            save(&path, &state, true)?;
+            return Ok(state.view(&pin, &name));
+        }
+        Action::Get {
+            item,
+            schema,
+            offline,
+            ..
+        } => {
+            let stored = if offline {
+                ensure!(state.cache, "offline cache disabled");
+                state
+                    .records
+                    .iter()
+                    .find(|r| r.record.body.item == c.item(item))
+                    .context("no cached value")?
+                    .clone()
+            } else {
+                let s = session()?;
+                state.refresh(&s)?;
+                save(&path, &state, true)?;
+                s.network
+                    .open_collection(&s.signer, c)?
+                    .client()
+                    .read(c.item(item), SCHEMA)?
+            };
+            let verified = stored.verify_at(
+                state.domain.issuer,
+                state.host.as_ref().unwrap(),
+                c.item(item),
+                SCHEMA,
+            )?;
+            ensure!(
+                state.seen.get(&item.to_string())
+                    == Some(&(verified.revision, Some(verified.digest))),
+                "stale or changed record, refresh"
+            );
+            let Output::Opened(data) = agent.private(
+                state.domain,
+                Access::Read {
+                    stored: Box::new(stored),
+                    schema,
+                },
+            )?
+            else {
+                anyhow::bail!("expected private data")
+            };
+            if let Some(apply) = import {
+                return crate::preferences::restore(
+                    home,
+                    &pin,
+                    serde_json::from_slice(&data)?,
+                    apply,
+                );
+            }
+            let value = match String::from_utf8(data) {
+                Ok(text) => json!(text),
+                Err(error) => json!(error.into_bytes()),
+            };
+            return Ok(
+                json!({"item":item.to_string(),"revision":verified.revision,"cached":offline,"value":value,
+            "pending":state.pending.iter().any(|p|p.body.item==c.item(item))}),
+            );
+        }
+        Action::Submit { file, .. } => {
+            return state.submit(
+                &session()?,
+                &serde_json::from_value(load::<Value>(&file)?["edit"].take())?,
+            );
+        }
+        Action::Remove {
+            item,
+            expected,
+            offline,
+            ..
+        } => (
+            Record {
+                item: c.item(item),
+                schema: SCHEMA.to_owned(),
+                revision: expected.checked_add(1).context("revision exhausted")?,
+                content: Content::Removed,
+            },
+            offline,
+        ),
+        action @ (Action::Publish { .. } | Action::Put(_) | Action::Prepare(_)) => {
+            state.owner()?;
+            let (key, expected, schema, value, offline) = match action {
+                Action::Publish { include, .. } => (
+                    None,
+                    0,
+                    "tn/preferences/1".to_owned(),
+                    serde_json::to_vec(&crate::preferences::export(home, Some(&pin), &include)?)?,
+                    false,
+                ),
+                Action::Put(e) | Action::Prepare(e) => {
+                    ensure!(
+                        fs::metadata(&e.file)?.len()
+                            <= trust_network::resources::MAX_VALUE_BYTES as u64,
+                        "private value too large"
+                    );
+                    (
+                        e.item,
+                        e.expected.unwrap_or_default(),
+                        e.schema,
+                        fs::read(e.file)?,
+                        e.offline,
+                    )
+                }
+                _ => unreachable!(),
+            };
+            ensure!(
+                value.len()
+                    <= trust_network::resources::MAX_VALUE_BYTES
+                        .saturating_sub(private::OVERHEAD + schema.len()),
+                "private value too large"
+            );
+            let key = match key {
+                Some(k) => k,
+                None => Address::of(&serde_json::to_vec(&(Id::new()?, Id::new()?))?),
+            };
+            let Output::Prepared(record) = agent.private(
+                state.domain,
+                Access::Seal {
+                    key,
+                    expected,
+                    schema,
+                    value,
+                },
+            )?
+            else {
+                anyhow::bail!("expected encrypted edit")
+            };
+            ensure!(
+                record.item == c.item(key)
+                    && record.revision.checked_sub(1) == Some(expected)
+                    && private::version(&record)? == state.version,
+                "unexpected prepared edit"
+            );
+            (*record, offline)
+        }
+    };
+    state.owner()?;
+    let writer = if offline {
+        state.writer
+    } else {
+        session()?.signer.credential()
+    };
+    let signer = home.recognized(&pin.identity, writer)?.1;
+    let signed = signer.sign(record)?;
+    if prepare {
+        return Ok(json!({"edit":signed}));
+    }
+    ensure!(
+        offline || state.pending.is_empty(),
+        "resolve pending edits before writing"
+    );
+    let mut result = state.queue(&path, signed, offline)?;
+    if !offline {
+        state.sync(&session()?, &path)?;
+        result["pending"] = json!(false);
+    }
+    Ok(result)
+}

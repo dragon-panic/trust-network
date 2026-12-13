@@ -15,6 +15,7 @@ use trust_network::{Credential, Id, agent::Key};
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum Operation {
+    Private,
     List,
     Lock,
     Create,
@@ -64,9 +65,9 @@ impl Rule {
     // network-scoped rule cannot authorize a portable record.
     fn possible(&self) -> bool {
         let s = &self.scope;
-        (s.network.is_none() || matches!(self.operation, Connect | Register | Rotate))
+        (s.network.is_none() || matches!(self.operation, Connect | Register | Rotate | Private))
             && (s.service.is_none() || self.operation == Connect)
-            && (s.collection.is_none() || self.operation == Record)
+            && (s.collection.is_none() || matches!(self.operation, Record | Private))
             && (s.schema.is_none() || matches!(self.operation, Record | Schema))
     }
     fn names(&self, identity: &str, key: &str) -> bool {
@@ -134,7 +135,7 @@ impl Application {
                 r.possible()
                     && match r.operation {
                         Lock => r.names("", ""),
-                        List | Import => self.manager,
+                        Private | List | Import => self.manager,
                         Create => {
                             self.manager
                                 || self.interactive
@@ -195,8 +196,8 @@ impl Policy {
                     program: env::current_exe()?.with_file_name("tn"),
                     confirm_connect: false,
                     allow: [
-                        List, Lock, Create, Import, Connect, Register, Rotate, Record, Schema,
-                        Audit,
+                        Private, List, Lock, Create, Import, Connect, Register, Rotate, Record,
+                        Schema, Audit,
                     ]
                     .into_iter()
                     .map(|operation| Rule {

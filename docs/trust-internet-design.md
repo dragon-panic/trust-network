@@ -263,3 +263,7 @@ The economic objective is Coasian: reduce the transaction costs of assembling di
 Success is not measured by how much functionality the Trust Protocol contains, but by how little infrastructure an individual must recreate to build something useful.
 
 **The Trust Internet should make sophisticated cooperation available at human scale.**
+
+## Private values
+
+[Private collections](protocols/private-collections.md) separate the power to sign, permission to obtain ciphertext and access to an independent decryption key. Each assignment has one authoritative IDS. An offline edit stays pending until a conditional write succeeds. [Local preferences](applications/private-collections.md) can travel as selected encrypted fields without exporting the application policy.

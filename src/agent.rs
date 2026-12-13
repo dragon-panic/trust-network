@@ -1,5 +1,6 @@
 //! Local signing over a private Unix socket. Only public credentials and typed
 //! statements cross this boundary. Applications never receive a signing seed.
+pub mod private;
 use crate::{Authority, Credential, Id, Signed, Signer, Statement};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,10 @@ pub struct Key {
 /// Choose, Activate, then any number of SignAs requests until disconnect.
 /// Only the agent can decide whether that statement is supported.
 pub enum Request {
+    Private {
+        domain: private::Domain,
+        operation: private::Access,
+    },
     Applications,
     Manage {
         application: String,
@@ -85,6 +90,7 @@ pub struct Application {
 
 #[derive(Serialize, Deserialize)]
 pub enum Reply {
+    Private(private::Output),
     Applications(Vec<Application>),
     Selected(Id),
     Ready { credential: Credential, handle: Id },

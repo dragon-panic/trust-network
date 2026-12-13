@@ -1,0 +1,54 @@
+"""Publish selected preferences, disconnect and reconcile a disposable encrypted edit."""
+from pathlib import Path
+import secrets
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "network"))
+from local import Installation, require_offline
+
+
+def trial(root, bins):
+    app = Installation(root, bins)
+    for verb in ["create", "get", "put", "sync", "publish", "import"]:
+        assert b"Usage:" in app.run("private", verb, "--help")
+    app.tn("init", "--network", "home", "--console-stdin", data=app.password * 2)
+    marker = secrets.token_hex(16)
+    (root / "entry").write_text(marker)
+    with app.agent(24):
+        with app.operator(2):
+            app.tn("persona", "create", "personal")
+            app.tn("network", "enroll", "personal", "--network", "home")
+            app.tn("persona", "use", "personal", "--network", "home")
+            app.tn("service", "add", "desk", app.tn("status")["storage"], "--profile", "ids/1")
+            app.tn("service", "default", "desk", "--profile", "ids/1")
+            app.tn("private", "create", "orchard", "--cache")
+            published = app.tn("private", "publish", "orchard", "--include", "services")
+            app.tn("service", "remove", "desk")
+            restore = ["private", "import", "orchard", published["item"]]
+            review = app.tn(*restore)
+            assert not review["applied"]
+            assert app.tn(*restore, "--apply", review["review"])["applied"]
+            assert app.tn("context", "show")["preferences"]["service_defaults"]["ids/1"] == "desk"
+            put = ["private", "put", "orchard", "entry", "--schema", "personal/note/1"]
+            entry = app.tn(*put)
+            get = ["private", "get", "orchard", entry["item"], "--schema", "personal/note/1"]
+            assert app.tn(*get)["value"] == marker
+        assert app.tn(*get, "--offline")["cached"]
+        (root / "entry").write_text("next harvest")
+        assert app.tn(*put, "--item", entry["item"], "--expected", "1", "--offline")["pending"]
+        with app.operator():
+            assert not app.tn("private", "sync", "orchard")["pending"]
+            assert app.tn(*get)["value"] == "next harvest"
+    for path in app.home.rglob("*"):
+        if path.is_file():
+            raw = path.read_bytes()
+            assert marker.encode() not in raw
+            assert ",".join(map(str, marker.encode())).encode() not in raw
+    print("Verified selected preferences, private storage, offline read and committed revision 2.")
+
+
+if __name__ == "__main__":
+    require_offline()
+    with tempfile.TemporaryDirectory() as home:
+        trial(Path(home), Path("target/debug").resolve())

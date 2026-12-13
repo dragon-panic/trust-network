@@ -1,0 +1,22 @@
+Feature: A private collection uses ordinary signed records
+  Scenario: An operator can verify a revision without learning its fields
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she stores an encrypted orchard entry in a local private collection
+    Then the provider sees a neutral signed revision and no private text or links
+    And only the approved private reader reopens the entry after restarting the agent
+
+  Scenario: A pending encrypted edit cannot overwrite a concurrent owner
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she stores an encrypted orchard entry in a local private collection
+    And she takes the provider offline and queues a replacement
+    Then the cached answer shows its age and pending work
+    And a competing accepted edit blocks the pending write even after restart
+
+  Scenario: Published choices restore only the selected preferences
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she publishes just her service and application preferences in a private collection
+    Then she can preview each change and restore it without changing agent permissions
+    And a different persona cannot apply the same choices

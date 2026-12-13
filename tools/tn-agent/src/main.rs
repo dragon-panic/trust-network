@@ -2,6 +2,7 @@
 mod console;
 mod personas;
 mod policy;
+mod private;
 mod sign;
 mod vault;
 
@@ -81,6 +82,7 @@ fn action(request: &Request) -> &'static str {
         resources::{Record, schema::Schema},
     };
     match request {
+        Request::Private { .. } => "private",
         Request::Applications => "applications",
         Request::Manage { .. } => "manage",
         Request::Choose { .. } => "choose",

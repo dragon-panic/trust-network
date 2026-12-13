@@ -7,6 +7,7 @@ mod links;
 mod local;
 mod node;
 mod preferences;
+mod private;
 mod records;
 use catalog::Session;
 use display::print_result;
@@ -47,6 +48,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Manage encrypted private collections in this context.
+    #[command(subcommand)]
+    Private(private::Action),
     /// Initialize a local operator, attach the network and initialize a new vault if needed.
     Init {
         #[arg(long)]
@@ -347,6 +351,7 @@ impl Response {
 
 fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Result<Response> {
     let view = match command {
+        Command::Private(action) => private::run(home, ctx, action),
         Command::Init {
             network,
             console_stdin,

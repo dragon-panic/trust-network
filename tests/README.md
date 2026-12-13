@@ -44,3 +44,12 @@ cargo test --locked --offline --test spec -- --input features/services/archive_i
 ```
 
 The [Python client](../interop/identity_resources.py) uses public test seeds and the archive's original signed inventory. The [SDK test](integration/identity_resources.rs) checks portable schemas, named links, owner assignment pages and the [fixed envelopes and scopes](../interop/identity_resources.json), including a watchlist entry, a bookmark pinned to that entry, its removal and the two kinds of directory answer. The [resource scenarios](../features/services/resource_contracts.feature) run two cases with eight steps. The [archive scenarios](../features/services/archive_interop.feature) run fourteen cases across the Rust and SQLite hosts.
+
+## Private collections
+
+The [participant scenarios](../features/applications/private_collections.feature) inspect stored bytes, exercise restart, conditional retries and a competing edit, and verify selective preference import. Expect three scenarios and 16 steps. The [unattended trial](../experiments/identity/private_collections.py) reopens an encrypted note offline and submits revision 2.
+
+```sh
+~/.local/bin/tn-ipc-test spec features/applications/private_collections.feature
+~/.local/bin/tn-ipc-test experiment experiments/identity/private_collections.py
+```

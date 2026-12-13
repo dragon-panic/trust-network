@@ -243,6 +243,7 @@ impl Session<'_> {
                 return Ok(Reply::Locked);
             }
             _ if !self.app.manager => anyhow::bail!("management denied"),
+            Request::Private { domain, operation } => return self.private(domain, operation),
             Request::Applications => return self.applications(),
             Request::Manage {
                 application,

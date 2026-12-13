@@ -313,3 +313,96 @@ fn preview(home: &Home, pin: &Pin, name: &str, schema: &str, execute: bool) -> R
     }
     Ok(result)
 }
+
+/// Replace exactly the categories the owner published. Bind approval to
+/// the old state, proposed fields, installed policy and selected network.
+pub fn restore(home: &Home, pin: &Pin, document: Value, apply: Option<Address>) -> Result<Value> {
+    use trust_network::resources::address::ResourceAddress;
+    let (_, network) = home.context(Some(pin))?;
+    ensure!(
+        document["format"] == "tn/preferences/1"
+            && document["subject"] == json!(pin.subject)
+            && document["issuer"] == json!(pin.issuer),
+        "wrong preferences context"
+    );
+    let fields = document["preferences"]
+        .as_object()
+        .context("expected preferences")?;
+    ensure!(!fields.is_empty(), "no preferences selected");
+    for (entries, defaults) in [("apps", "app_defaults"), ("services", "service_defaults")] {
+        ensure!(
+            fields.contains_key(entries) == fields.contains_key(defaults),
+            "partial category"
+        );
+    }
+    let incoming: Preferences = serde_json::from_value(document["preferences"].clone())?;
+    for (name, service) in &incoming.services {
+        label(name)?;
+        service.verify(&network)?;
+    }
+    for (profile, name) in &incoming.service_defaults {
+        ensure!(
+            incoming
+                .services
+                .get(name)
+                .is_some_and(|s| s.profile == *profile),
+            "unverified default"
+        );
+    }
+    for (schema, name) in &incoming.app_defaults {
+        ensure!(
+            versioned(schema) && incoming.apps.contains(name),
+            "invalid application default"
+        );
+    }
+    for name in incoming.groups.keys().chain(incoming.apps.iter()) {
+        label(name)?;
+    }
+    for schema in incoming.collections.keys() {
+        ensure!(versioned(schema), "invalid default schema");
+    }
+    for (alias, uri) in &incoming.bookmarks {
+        for part in alias
+            .strip_prefix('@')
+            .context("expected bookmark name")?
+            .split('/')
+        {
+            label(part)?;
+        }
+        let parsed: ResourceAddress = uri.parse()?;
+        ensure!(
+            parsed.network == Some(pin.issuer.id),
+            "untrusted bookmark network"
+        );
+    }
+    let installed = home.agent().applications()?;
+    let apps: Vec<_> = incoming
+        .apps
+        .iter()
+        .map(|n| readiness(n, &installed, pin))
+        .collect();
+    let dir = pin.directory(home)?;
+    let review = |p: &mut Preferences| -> Result<Value> {
+        let mut next = json!(p);
+        let mut changes = json!({});
+        for (name, value) in fields {
+            if next[name] != *value {
+                changes[name] = json!({"before":next[name],"after":value});
+                next[name] = value.clone();
+            }
+        }
+        let digest = Address::of(&serde_json::to_vec(&(pin, &*p, &document, &installed))?);
+        if let Some(approval) = apply {
+            ensure!(approval == digest, "review changed, preview again");
+            *p = serde_json::from_value(next)?;
+        }
+        Ok(
+            json!({"changes":changes,"applications":apps,"review":digest.to_string(),"applied":apply.is_some()}),
+        )
+    };
+    if apply.is_some() {
+        update(&dir, review)
+    } else {
+        review(&mut read(&dir)?)
+    }
+}

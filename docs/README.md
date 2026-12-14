@@ -14,6 +14,7 @@
 | [`applications/`](applications/) | How does someone use these services to accomplish something? | [Use tn](applications/tn.md), [join another network](applications/invitations.md), [recover after a loss](applications/recovery.md), [print a recovery drill](applications/recovery-drill.md), [recognize a peer record](applications/federation.md), [keep selected values private](applications/private-collections.md), [manage signing keys](applications/signing-agent.md), [use a password vault](applications/passwords.md), [try the local runner and offline player](applications/tn-app.md), [build a screening room client](applications/first-application.md) or [stream a film with Kerux](applications/kerux-streaming.md) |
 | [`decisions/`](decisions/) | Why did we choose this architecture? | [Browse decisions by topic](#architectural-decisions) |
 | [`experiments/`](experiments/) | What have we tested, and what did we learn? | [Local Wasm, isolated media and offline playback](experiments/local-applications.md), [moving a watchlist](experiments/identity-resources.md), [a screening after the organizer leaves](experiments/kerux-exit.md) and [pricing experiments](experiments/kerux-experiments.md) |
+| [`research/`](research/) | Which alternatives are worth testing, and what can we learn from other systems? | [A browser for Trust Network applications](research/README.md) |
 
 The [experiment guide](../experiments/README.md) explains how to reproduce the trials. See [Milestones](../MILESTONES.md) for acceptance criteria and results.
 

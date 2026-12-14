@@ -1,0 +1,51 @@
+{
+  "cpu": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+  "logical_cpus": 16,
+  "kernel": "7.2.11-arch1-1",
+  "rustc": "rustc 1.89.0 (29483883e 2025-08-04)",
+  "cargo": "cargo 1.89.0 (c24e10642 2025-06-23)",
+  "cache": "fresh build directories, local registry, warm filesystem, no engine cache",
+  "launches": 20,
+  "selections": 100,
+  "idle_seconds": 3,
+  "results": {
+    "signed": {
+      "build_seconds": 42.748,
+      "installed_bytes": 20831172,
+      "files": {
+        "tn-app": 886992,
+        "tn-worker": 17072520,
+        "list.tnapp": 28636,
+        "ld-linux-x86-64.so.2": 263152,
+        "libc.so.6": 2215072,
+        "libgcc_s.so.1": 182512,
+        "libseccomp.so.2.6.0": 182288
+      },
+      "dependencies": 110,
+      "launch_ms": {
+        "median": 30.7119,
+        "p95": 32.3109,
+        "maximum": 32.706
+      },
+      "selection_ms": {
+        "median": 0.0339,
+        "p95": 0.0671,
+        "maximum": 0.2406
+      },
+      "idle_cpu_percent": [
+        0.01721,
+        0.0
+      ],
+      "first_frame_peak_kib": {
+        "median": 17104.0,
+        "p95": 17404,
+        "maximum": 17408
+      },
+      "idle_rss_kib": {
+        "median": 17104.0,
+        "p95": 17404,
+        "maximum": 17408
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+[package]
+name = "tn-pack"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+wit-component = "=0.236.1"
+wasmparser = "=0.236.1"

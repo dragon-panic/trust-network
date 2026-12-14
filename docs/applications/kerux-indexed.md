@@ -4,6 +4,8 @@ The indexed edition carries the publisher’s title, Kerux CAS v1 format, encryp
 
 The commands below exercise local publisher preparation and a private preview. The staging directory contains the share needed to decrypt the film. Keep it private. An edition file alone identifies the cut. A public screening also needs custody, access and delivery arrangements.
 
+For a terminal catalog and a separate player window, try the [offline screening](tn-app.md#play-cached-kerux-films-offline). The installed source verifies the signed indexed edition against an existing paid membership. It only reads locally held blocks.
+
 ## Publish, seek and resume
 
 Run from the repository root after [setup](../../README.md#build-and-test-on-linux). The subshell keeps the working directory unchanged for the next example.

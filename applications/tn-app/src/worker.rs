@@ -1,0 +1,190 @@
+//! One outstanding call on private pipes to the operator-installed sibling.
+use crate::script::{Event, Reply, View};
+use rustix::{
+    event::{PollFd, PollFlags, Timespec, poll},
+    fs::{OFlags, fcntl_getfl, fcntl_setfl},
+};
+use std::{
+    io::{self, Read, Write},
+    os::fd::AsFd,
+    process::{Child, Command, Stdio},
+    rc::Rc,
+    time::{Duration, Instant},
+};
+
+const MAX_FRAME: usize = 256 * 1024;
+const STARTUP: Duration = Duration::from_secs(2);
+const CALL: Duration = Duration::from_millis(250);
+
+fn nonblocking(pipe: &impl AsFd) -> io::Result<()> {
+    fcntl_setfl(pipe, fcntl_getfl(pipe)? | OFlags::NONBLOCK)?;
+    Ok(())
+}
+
+// A short transfer never renews the budget. Poll alone is insufficient for
+// writes larger than the available space in the kernel pipe buffer.
+fn wait(pipe: &impl AsFd, flags: PollFlags, end: Instant) -> io::Result<()> {
+    loop {
+        let left = end
+            .checked_duration_since(Instant::now())
+            .ok_or(io::ErrorKind::TimedOut)?;
+        let timeout = Timespec::try_from(left).unwrap();
+        match poll(&mut [PollFd::new(pipe, flags)], Some(&timeout)) {
+            Ok(0) => return Err(io::ErrorKind::TimedOut.into()),
+            Ok(_) => return Ok(()),
+            Err(rustix::io::Errno::INTR) => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+}
+
+fn send(pipe: &mut (impl Write + AsFd), mut bytes: &[u8], end: Instant) -> io::Result<()> {
+    while !bytes.is_empty() {
+        wait(pipe, PollFlags::OUT, end)?;
+        match pipe.write(bytes) {
+            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+            Ok(n) => bytes = &bytes[n..],
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+                ) =>
+            {
+                continue;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+fn receive(pipe: &mut (impl Read + AsFd), mut bytes: &mut [u8], end: Instant) -> io::Result<()> {
+    while !bytes.is_empty() {
+        wait(pipe, PollFlags::IN, end)?;
+        match pipe.read(bytes) {
+            Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+            Ok(n) => bytes = &mut bytes[n..],
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+                ) =>
+            {
+                continue;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+fn expect(child: &mut Child, expected: &[u8; 4], end: Instant) -> io::Result<()> {
+    let mut header = [0; 4];
+    receive(child.stdout.as_mut().unwrap(), &mut header, end)?;
+    if &header != expected {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(())
+}
+
+pub struct Release {
+    pub name: String,
+    pub bytes: Vec<u8>,
+}
+
+pub struct Worker {
+    child: Option<Child>,
+    pub release: Option<Rc<Release>>,
+}
+
+impl Worker {
+    pub fn spawn(release: Option<Rc<Release>>) -> io::Result<Self> {
+        let end = Instant::now() + STARTUP;
+        let path = std::env::current_exe()?.with_file_name("tn-worker");
+        let mut command = Command::new(path);
+        if release.is_some() {
+            command.arg("--load");
+        }
+        let child = command
+            .env_clear()
+            .current_dir("/")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let mut worker = Self {
+            child: Some(child),
+            release,
+        };
+        let child = worker.child.as_mut().unwrap();
+        nonblocking(child.stdin.as_ref().unwrap())?;
+        nonblocking(child.stdout.as_ref().unwrap())?;
+        if let Some(release) = &worker.release {
+            // Only the restricted build acknowledges policy setup. Keep the
+            // inspected bytes across restarts. Never reopen the package path.
+            expect(child, b"TNR1", end)?;
+            let input = child.stdin.as_mut().unwrap();
+            send(input, &(release.bytes.len() as u32).to_le_bytes(), end)?;
+            send(input, &release.bytes, end)?;
+        }
+        expect(child, b"TNA1", end)?;
+        Ok(worker)
+    }
+
+    // Between calls neither a queued reply nor EOF is valid.
+    pub fn idle(&self) -> bool {
+        let Some(child) = &self.child else {
+            return false;
+        };
+        let output = child.stdout.as_ref().unwrap();
+        matches!(
+            poll(
+                &mut [PollFd::new(output, PollFlags::IN)],
+                Some(&Timespec::default())
+            ),
+            Ok(0)
+        )
+    }
+
+    pub fn step(&mut self, view: Option<&View>, event: Event<'_>) -> io::Result<Option<Reply>> {
+        let end = Instant::now() + CALL;
+        if !self.idle() {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let child = self.child.as_mut().unwrap();
+        let request = serde_json::to_vec(&(view, event))?;
+        if request.len() > MAX_FRAME {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let input = child.stdin.as_mut().unwrap();
+        send(input, &(request.len() as u32).to_le_bytes(), end)?;
+        send(input, &request, end)?;
+        let output = child.stdout.as_mut().unwrap();
+        let mut header = [0; 4];
+        receive(output, &mut header, end)?;
+        let len = u32::from_le_bytes(header) as usize;
+        if !(1..=MAX_FRAME).contains(&len) {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let mut bytes = vec![0; len];
+        receive(output, &mut bytes, end)?;
+        let reply = serde_json::from_slice(&bytes)?;
+        if Instant::now() >= end || !self.idle() {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        Ok(reply)
+    }
+
+    pub fn stop(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}

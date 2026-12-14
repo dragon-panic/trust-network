@@ -1,0 +1,155 @@
+{
+  "cpu": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+  "logical_cpus": 16,
+  "kernel": "7.2.11-arch1-1",
+  "rustc": "rustc 1.89.0 (29483883e 2025-08-04)",
+  "cargo": "cargo 1.89.0 (c24e10642 2025-06-23)",
+  "cache": "fresh build directories, local registry, warm filesystem, no engine cache",
+  "launches": 20,
+  "selections": 100,
+  "idle_seconds": 3,
+  "results": {
+    "line": {
+      "build_seconds": 0.278,
+      "installed_bytes": 3170888,
+      "files": {
+        "tn-app": 510152,
+        "ld-linux-x86-64.so.2": 263152,
+        "libc.so.6": 2215072,
+        "libgcc_s.so.1": 182512
+      },
+      "dependencies": 0,
+      "launch_ms": {
+        "median": 0.3322,
+        "p95": 0.4586,
+        "maximum": 0.6268
+      },
+      "selection_ms": {
+        "median": 0.0074,
+        "p95": 0.0215,
+        "maximum": 0.0979
+      },
+      "idle_cpu_percent": [
+        0.0
+      ],
+      "first_frame_peak_kib": {
+        "median": 2348.0,
+        "p95": 2376,
+        "maximum": 2384
+      },
+      "idle_rss_kib": {
+        "median": 2348.0,
+        "p95": 2376,
+        "maximum": 2384
+      }
+    },
+    "tui": {
+      "build_seconds": 1.825,
+      "installed_bytes": 3187784,
+      "files": {
+        "tn-app": 527048,
+        "ld-linux-x86-64.so.2": 263152,
+        "libc.so.6": 2215072,
+        "libgcc_s.so.1": 182512
+      },
+      "dependencies": 3,
+      "launch_ms": {
+        "median": 0.286,
+        "p95": 0.589,
+        "maximum": 0.623
+      },
+      "selection_ms": {
+        "median": 0.0166,
+        "p95": 0.0376,
+        "maximum": 0.1707
+      },
+      "idle_cpu_percent": [
+        0.01763
+      ],
+      "first_frame_peak_kib": {
+        "median": 2446.0,
+        "p95": 2464,
+        "maximum": 2464
+      },
+      "idle_rss_kib": {
+        "median": 2446.0,
+        "p95": 2464,
+        "maximum": 2464
+      }
+    },
+    "component": {
+      "build_seconds": 44.88,
+      "installed_bytes": 20415432,
+      "files": {
+        "tn-app": 736624,
+        "tn-worker": 17018072,
+        "ld-linux-x86-64.so.2": 263152,
+        "libc.so.6": 2215072,
+        "libgcc_s.so.1": 182512
+      },
+      "dependencies": 94,
+      "added_over_tui": 91,
+      "launch_ms": {
+        "median": 27.8989,
+        "p95": 31.9486,
+        "maximum": 32.3939
+      },
+      "selection_ms": {
+        "median": 0.047,
+        "p95": 0.1101,
+        "maximum": 0.5268
+      },
+      "idle_cpu_percent": [
+        0.01734,
+        0.0
+      ],
+      "first_frame_peak_kib": {
+        "median": 16438.0,
+        "p95": 16640,
+        "maximum": 16760
+      },
+      "idle_rss_kib": {
+        "median": 16438.0,
+        "p95": 16640,
+        "maximum": 16760
+      }
+    },
+    "interpreter": {
+      "build_seconds": 16.64,
+      "installed_bytes": 6349584,
+      "files": {
+        "tn-app": 736624,
+        "tn-worker": 2952224,
+        "ld-linux-x86-64.so.2": 263152,
+        "libc.so.6": 2215072,
+        "libgcc_s.so.1": 182512
+      },
+      "dependencies": 21,
+      "added_over_tui": 18,
+      "launch_ms": {
+        "median": 3.1574,
+        "p95": 3.7947,
+        "maximum": 4.2931
+      },
+      "selection_ms": {
+        "median": 0.1046,
+        "p95": 0.1323,
+        "maximum": 1.3439
+      },
+      "idle_cpu_percent": [
+        0.01429,
+        0.0
+      ],
+      "first_frame_peak_kib": {
+        "median": 7108.0,
+        "p95": 7236,
+        "maximum": 7312
+      },
+      "idle_rss_kib": {
+        "median": 6830.0,
+        "p95": 6912,
+        "maximum": 6956
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+[package]
+name = "tn-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["tui"]
+tui = ["dep:rustix"]
+component = ["dep:rustix", "dep:serde", "dep:serde_json"]
+signed = ["component", "dep:ed25519-dalek", "dep:sha2"]
+media = ["signed"]
+
+[dependencies]
+ed25519-dalek = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+rustix = { workspace = true, features = ["termios"], optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }

@@ -16,6 +16,7 @@ Build release binaries with `cargo build --release --locked` from the repository
 
 | Area | What to run |
 | --- | --- |
+| [Local applications](local-applications/) | [Compare two Wasm engines and play cached films offline](../docs/experiments/local-applications.md) |
 | [Identity](identity) | [Changing a player, routing to two providers and moving a collection](../docs/experiments/identity-resources.md) |
 | [Network](network) | [Screening costs and season economics](../docs/experiments/kerux-experiments.md) |
 | [Storage](storage) | [Indexed reads, discovery and paid partial custody](../docs/architecture/cas-swarm-walkthrough.md) |

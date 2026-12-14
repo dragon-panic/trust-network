@@ -1,0 +1,74 @@
+"""Provision disposable paid memberships and an offline-only viewing directory."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+BIN = ROOT / "target/debug"
+WALLET = "village/wallets/jo.json"
+
+
+def command(root, name, *args):
+    return subprocess.check_output([BIN / name, *args], cwd=root)
+
+
+def prepare(root, library):
+    """Use only a fresh lab. Keep the lab and all signing keys outside the library."""
+    library = library.resolve()
+    library.mkdir(mode=0o700)
+
+    def swarm(*args):
+        return command(root, "trust-share", "swarm", *args)
+
+    def kerux(*args):
+        return command(root, "kerux", *args)
+
+    command(root, "trust-share", "init", "village")
+    swarm("issue", "village", "jo", "10000")
+    hosts = ("alice", "bob", "carol")
+    for host in hosts:
+        swarm("init", host, "--capacity", "67108864", "--period-seconds", "3600",
+              "--installment", "12", "--credits-per-kib", "1")
+        swarm("enroll", "village", f"{host}/offer.json", "mira", "jo", "reader", "observer")
+    shutil.copy(root / "village/attachment.json", library)
+    (library / "viewer").write_text("jo")
+    for index, (title, script) in enumerate([("Night screening", "kerux-indexed-film.sh"),
+                                             ("The ferry", "kerux-fixture.sh")], 1):
+        source = root / f"source{index}"
+        subprocess.run(["sh", ROOT / "experiments/kerux" / script, source], check=True)
+        folder = library / str(index)
+        folder.mkdir(mode=0o700)
+        staging = root / f"staging{index}"
+        publisher = "village/wallets/mira.json"
+        edition = folder / "edition"
+        kerux("index", publisher, source / "film.m3u8", title, staging, edition)
+        draft = json.loads((staging / "draft.json").read_bytes())
+        terms = []
+        for i, host in enumerate(hosts):
+            offer = f"{host}/offer.json"
+            agreement, receipt = f"{host}-{index}.agreement", f"{host}-{index}.receipt"
+            inventory = [a for n, a in enumerate(draft["data"]) if n % 3 != i] + draft["index"]
+            (root / "inventory").write_text("\n".join(bytes(a).hex() for a in inventory))
+            swarm("agree", offer, publisher, bytes(draft["child"]["share"]["root"]).hex(),
+                  staging / "blocks", "inventory", agreement)
+            swarm("place", "village", offer, publisher, agreement, staging / "blocks", receipt)
+            terms += ["--custody", offer, agreement, receipt]
+        access = f"offer{index}"
+        kerux("offer", "village", staging, access, "--credits", "100", *terms)
+        kerux("buy", "village", WALLET, access, folder / "pass", "--max-credits", "100")
+        kerux("member-share", "village", WALLET, folder / "pass", folder / "share")
+        # Local handoff of ciphertext. No paid network delivery in this trial.
+        shutil.copytree(staging / "blocks", folder / "blocks")
+    assert json.loads(swarm("balance", "village", "jo"))["available"] == 9800
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    with tempfile.TemporaryDirectory() as temp:
+        prepare(Path(temp), Path(sys.argv[1]))
+    print("Private lab library created. Access expires with the fixture memberships.")

@@ -18,6 +18,7 @@ mod history;
 mod identity_resources;
 mod interop;
 mod key_recognition;
+mod local_applications;
 mod media;
 mod network;
 mod orders;
@@ -52,6 +53,7 @@ impl Drop for Sandbox {
 
 #[derive(cucumber::World, Default)]
 struct World {
+    simulation: String,
     measurements: Vec<collection_cost::Trial>,
     handoff: Box<collection_exit::Case>,
     calendars: Box<collection_resolution::Case>,
@@ -135,6 +137,8 @@ fn main() {
         "trust-share",
         "--bin",
         "tn",
+        "--bin",
+        "tn-app",
         "--bin",
         "tn-agent",
         "--bin",

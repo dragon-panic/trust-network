@@ -1,0 +1,7 @@
+# tn-app
+
+A Linux terminal runner. Its default simulation has two built-in lists. Run `cargo run --locked --offline -p tn-app -- --tui` from the workspace root. Press Enter to request playback, y to approve and q to exit. See the [guide](../../docs/applications/tn-app.md) for line mode, keyboard controls and the limits of the simulation.
+
+The [script](src/script.rs) proposes an ordered view and an optional presentation request. The [host](src/host.rs) validates the response, owns approvals and advances the simulated session. [Line and screen layouts](src/render.rs) share the same model. Only the [terminal loop](src/terminal.rs) changes terminal settings. The optional [component trial](../../docs/applications/tn-app.md#run-the-trusted-wasm-fixture) runs a trusted built-in guest in a separate worker. The baseline worker has no OS isolation. The [signed developer fixture](../../docs/applications/tn-app.md#open-a-signed-developer-fixture) requires the restricted worker and a known component. The optional media build uses [local files](../../docs/applications/tn-app.md#play-a-trusted-local-film) or a [trusted installed source](../../docs/applications/tn-app.md#play-cached-kerux-films-offline). The presenter owns the window and audio. A separate restricted process decodes each stream.
+
+Run `cargo test --locked --offline -p tn-app` with Python 3.11 or newer for the pseudo-terminal test. The [acceptance scenarios](../../features/applications/local_applications.feature) exercise the binary in an empty directory.

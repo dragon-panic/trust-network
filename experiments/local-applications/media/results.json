@@ -1,0 +1,77 @@
+{
+  "machine": "7.2.11-arch1-1 x86_64",
+  "cpu": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+  "rustc": "rustc 1.89.0 (29483883e 2025-08-04)",
+  "libraries": {
+    "dav1d": "1.5.4",
+    "opus": "1.6.1",
+    "libseccomp": "2.6.0"
+  },
+  "ffmpeg": "ffmpeg version n9.0.2 Copyright (c) 2000-2026 the FFmpeg developers",
+  "executable_bytes": {
+    "dav1d": 477232,
+    "rav1d_safe": 4684840
+  },
+  "short": {
+    "bytes": 637358,
+    "frames": 100,
+    "samples": 192000,
+    "first_ms": 0,
+    "video_sha256": "4336b5cf2d546459f29e7d8d58ae8dc7ea7f5cc720a2306f27ec196b98360e10",
+    "audio_sha256": "805e6dc0bce827f3be8d55081541b3831a84dbe79f2e569704c346bb4ebe74f3",
+    "dav1d": {
+      "elapsed_s": 0.1041,
+      "cpu_s": 0.1011,
+      "fps": 960.7,
+      "startup_kib": 4320
+    },
+    "rav1d_safe": {
+      "elapsed_s": 0.181,
+      "cpu_s": 0.1784,
+      "fps": 552.3,
+      "startup_kib": 5488
+    },
+    "encode_s": 0.4056
+  },
+  "long": {
+    "bytes": 19606573,
+    "frames": 1000,
+    "samples": 1920000,
+    "first_ms": 0,
+    "video_sha256": "199de25d0112153f5036a7f820e226a57a4fcfeba5f2816a3ecf29f00ba0c4e9",
+    "audio_sha256": "4527cc998ee2e618c01bd7b1529cd97dbbfde16ae1dabfa252420acbb12d8c25",
+    "dav1d": {
+      "elapsed_s": 1.4525,
+      "cpu_s": 1.4316,
+      "fps": 688.4,
+      "startup_kib": 4420
+    },
+    "rav1d_safe": {
+      "elapsed_s": 2.166,
+      "cpu_s": 2.1457,
+      "fps": 461.7,
+      "startup_kib": 5504
+    },
+    "encode_s": 5.0344
+  },
+  "cold": {
+    "bytes": 14731220,
+    "frames": 750,
+    "samples": 1440000,
+    "first_ms": 10000,
+    "video_sha256": "eda0e4c94968772f482014d6c85b5daf48b592f1402938329dd84fd6a66e7399",
+    "audio_sha256": "dc177994af00e882b49696bad401df604419a288e781adab418a2b9efaa57f9a",
+    "dav1d": {
+      "elapsed_s": 1.1023,
+      "cpu_s": 1.0887,
+      "fps": 680.4,
+      "startup_kib": 4600
+    },
+    "rav1d_safe": {
+      "elapsed_s": 1.6387,
+      "cpu_s": 1.6243,
+      "fps": 457.7,
+      "startup_kib": 5504
+    }
+  }
+}

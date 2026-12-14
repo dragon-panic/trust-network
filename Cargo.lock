@@ -1278,6 +1278,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tn-app"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "tn-node"
 version = "0.1.0"
 dependencies = [

@@ -66,9 +66,11 @@ Use the signing and reference rules above. The following fields appear in order.
 | Collection | `subject, collection`, both GUIDs |
 | Item | `collection, key`, the collection structure followed by a 32-byte key |
 | `ids/record/1` | `item, schema, revision, content` |
-| Content | `{"Value":bytes}`, [`{"Linked":{"target":link,"value":bytes}}`](service-profiles.md#link-an-extension) or a [Document](service-profiles.md#resource-references-and-named-links) with up to 32,768 value bytes, `{"Digest":address}` for the SHA-256 of the original value bytes, or the string `"Removed"` |
+| Content | `{"Value":bytes}`, [`{"Linked":{"target":link,"value":bytes}}`](service-profiles.md#link-an-extension), a [Document](service-profiles.md#resource-references-and-named-links), `{"Digest":address}` for the SHA-256 of the original value bytes, or the string `"Removed"` |
 | `ids/exact/1` | `item, schema, revision, digest` where the digest covers the entire signed record |
 | Submission | `provider, assignment_revision, expected_revision, record` where the last field holds the signed envelope |
+
+For interoperability with the [current Rust clients and IDS](../services/identity.md#open-a-collection), keep the inline value of `Value`, `Linked` or `Document` within 32,768 bytes. Their shared validator rejects larger inline values. This bound does not apply to the content identified by a digest.
 
 Use a positive unsigned 64-bit revision. The first submission expects zero. Each edit or removal signs the next revision. A reader supplies the recognized owner credential, expected address and schema to `resources::Record::verify`. It checks the subject against the issuer and returns an exact reference. To bookmark that revision, sign a second record with schema `ids/exact/1` containing the compact JSON of the reference. Use `Exact::verify` when the target is retrieved. A different revision at the same address fails that check.
 

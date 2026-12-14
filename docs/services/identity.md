@@ -55,7 +55,9 @@ Use `kerux serve-ids NETWORK_HOME` as a subprocess endpoint for `with_channel`. 
 | `read(item, schema)` | Return a verified current item. An absent or removed key is unavailable. |
 | `list(query)` | Filter the current entries by optional schema and [link target](../protocols/service-profiles.md#link-an-extension) and return up to six in bytewise key order. Pass the last returned key as `after` when `next` is present. |
 
-Queries use independent read snapshots. Current pages can change between requests. The maximum inline value is 32 KiB. A page of six maximum-size values including their signed receipts fits the 1 MiB transport frame. Each private collection has its own [event stream](../../services/identity/src/collections.rs) and a quota of up to 1,024 accepted revisions including removals. A provider can offer a lower limit. A full collection leaves the directory available. [Roll over private records](../applications/private-collections.md#roll-over-a-collection) at a verified cutoff.
+Queries use independent read snapshots. Current pages can change between requests. The [Rust record validator](../../crates/trust-protocol/src/resources.rs) limits inline values to 32 KiB. A page of six such values including their signed receipts fits the [1 MiB transport frame](../../crates/trust-transport/src/lib.rs). A signed `Digest` can identify content of any practical size. Reading that record returns the digest alone. The current IDS client has no operation to stream the underlying bytes.
+
+Each private collection has its own [event stream](../../services/identity/src/collections.rs) and a quota of up to 1,024 accepted revisions including removals. A provider can offer a lower limit. A full collection leaves the directory available. [Roll over private records](../applications/private-collections.md#roll-over-a-collection) at a verified cutoff.
 
 ## Follow changes
 

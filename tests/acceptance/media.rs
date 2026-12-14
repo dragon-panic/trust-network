@@ -189,12 +189,47 @@ impl Run<'_> {
             .traffic()?
             .retrieval_bytes)
     }
-    fn full(&self) -> Result<Vec<u8>> {
-        let mut bytes = Vec::new();
-        for i in 0..4 {
-            bytes.extend(self.read(&format!("source/cut-{i:02}.ts"))?);
+    // A successful decoder exit alone can conceal a truncated or concatenated film.
+    fn check_webm(&self, path: &str, frames: u64) -> Result<()> {
+        let probe = self.ok(
+            "ffprobe",
+            &[
+                "-v",
+                "error",
+                "-count_frames",
+                "-show_entries",
+                "stream=codec_name,nb_read_frames,pix_fmt",
+                "-of",
+                "json",
+                path,
+            ],
+        )?;
+        let info: Value = serde_json::from_slice(&probe.stdout)?;
+        let streams = info["streams"].as_array().context("expected tracks")?;
+        assert_eq!(streams.len(), 2);
+        assert_eq!(streams[0]["codec_name"], "av1");
+        assert_eq!(streams[0]["pix_fmt"], "yuv420p");
+        assert_eq!(streams[0]["nb_read_frames"], frames.to_string());
+        assert_eq!(streams[1]["codec_name"], "opus");
+        let decoded = self.ok(
+            "ffmpeg",
+            &[
+                "-nostdin", "-v", "error", "-xerror", "-i", path, "-map", "0:v:0", "-f", "null",
+                "-", "-map", "0:a:0", "-f", "s16le", "pipe:1",
+            ],
+        )?;
+        // The fixture's continuous mono soundtrack must survive every cut and resume.
+        let samples = decoded.stdout.len() / 2;
+        if frames == 25 {
+            // A fresh decoder applies Opus pre-skip and can start on a packet boundary.
+            assert!(samples.abs_diff(48_000) <= 1_920);
+        } else {
+            assert_eq!(samples as u64, frames * 48_000 / 25);
         }
-        Ok(bytes)
+        Ok(())
+    }
+    fn full(&self) -> Result<Vec<u8>> {
+        self.read("source/film.webm")
     }
 }
 
@@ -228,8 +263,8 @@ fn seek(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     r.admit("2000000")?;
     r.open("catalog-b")?;
-    let part = r.stats(&["--start", "2", "--count", "1"], "seek.ts")?;
-    let full = r.stats(&[], "whole.ts")?;
+    let part = r.stats(&["--start", "2", "--count", "1"], "seek.webm")?;
+    let full = r.stats(&[], "whole.webm")?;
     fs::write(w.temp.0.join("stats"), serde_json::to_vec(&[part, full])?)?;
     Ok(())
 }
@@ -245,22 +280,10 @@ fn decoded(w: &mut World) -> Result<()> {
     assert!(
         v[0]["ciphertext_bytes"].as_u64().unwrap() < v[1]["ciphertext_bytes"].as_u64().unwrap()
     );
-    assert_eq!(r.read("seek.ts")?, r.read("source/cut-02.ts")?);
-    assert_eq!(r.read("whole.ts")?, r.full()?);
-    r.ok(
-        "ffmpeg",
-        &[
-            "-v", "error", "-xerror", "-i", "seek.ts", "-map", "0:v:0", "-map", "0:a:0", "-f",
-            "null", "-",
-        ],
-    )?;
-    r.ok(
-        "ffmpeg",
-        &[
-            "-v", "error", "-xerror", "-i", "whole.ts", "-map", "0:v:0", "-map", "0:a:0", "-f",
-            "null", "-",
-        ],
-    )?;
+    assert_eq!(r.read("seek.webm")?, r.read("source/cut-02.webm")?);
+    assert_eq!(r.read("whole.webm")?, r.full()?);
+    r.check_webm("seek.webm", 25)?;
+    r.check_webm("whole.webm", 100)?;
     Ok(())
 }
 #[then("duplicate filings produce one signed cumulative delivery statement")]
@@ -373,8 +396,8 @@ fn survivor(w: &mut World) -> Result<()> {
         ],
     )?;
     assert_eq!(r.read("edition")?, r.read("listing")?);
-    r.stats(&[], "fresh.ts")?;
-    assert_eq!(r.read("fresh.ts")?, r.full()?);
+    r.stats(&[], "fresh.webm")?;
+    assert_eq!(r.read("fresh.webm")?, r.full()?);
     Ok(())
 }
 #[when("an observer browses the catalog and attempts playback with the reader's pass")]
@@ -515,8 +538,8 @@ fn independent(w: &mut World) -> Result<()> {
             "pass",
         ],
     )?;
-    r.stats(&["--start", "1", "--count", "1"], "from-jo.ts")?;
-    assert_eq!(r.read("from-jo.ts")?, r.read("source/cut-01.ts")?);
+    r.stats(&["--start", "1", "--count", "1"], "from-jo.webm")?;
+    assert_eq!(r.read("from-jo.webm")?, r.read("source/cut-01.webm")?);
     Ok(())
 }
 
@@ -524,8 +547,8 @@ fn independent(w: &mut World) -> Result<()> {
 fn interrupted(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     r.open("catalog-b")?;
-    // The first 181 KB segment takes three full 64 KiB content blocks plus the manifest.
-    let source = r.read("source/cut-00.ts")?;
+    // The first segment takes three full 64 KiB content blocks plus the manifest.
+    let source = r.read("source/cut-00.webm")?;
     let cap = (source.len().div_ceil(trust_tests::archive::BLOCK)
         * (trust_tests::archive::BLOCK + 40)
         + 8192)
@@ -536,13 +559,13 @@ fn interrupted(w: &mut World) -> Result<()> {
         !run.status.success() && String::from_utf8_lossy(&run.stderr).contains("byte limit"),
         "later batch should exhaust the allowance"
     );
-    fs::write(w.temp.0.join("prefix.ts"), run.stdout)?;
+    fs::write(w.temp.0.join("prefix.webm"), run.stdout)?;
     Ok(())
 }
 #[then("the player has already emitted exactly the first independently decodable segment")]
 fn prefix(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    assert_eq!(r.read("prefix.ts")?, r.read("source/cut-00.ts")?);
+    assert_eq!(r.read("prefix.webm")?, r.read("source/cut-00.webm")?);
     r.ok(
         "ffmpeg",
         &[
@@ -550,7 +573,7 @@ fn prefix(w: &mut World) -> Result<()> {
             "error",
             "-xerror",
             "-i",
-            "prefix.ts",
+            "prefix.webm",
             "-map",
             "0:v:0",
             "-map",

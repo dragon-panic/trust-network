@@ -36,7 +36,7 @@ pub struct Edition {
     pub segments: Vec<Span>,
 }
 impl Statement for Edition {
-    const SCHEMA: &'static str = "kerux/vod-mpegts/2";
+    const SCHEMA: &'static str = "kerux/vod-webm-av1-opus/2";
 }
 impl Edition {
     pub fn validate(&self) -> Result<()> {
@@ -55,7 +55,6 @@ impl Edition {
             ensure!(
                 s.offset == offset
                     && (1..=MAX_FILE as u64).contains(&s.bytes)
-                    && s.bytes.is_multiple_of(188)
                     && (1..=3_600_000_000).contains(&s.duration_us),
                 "invalid indexed segment"
             );
@@ -279,9 +278,8 @@ impl Screening<'_> {
                 &mut bytes,
             )?;
             ensure!(bytes.len() as u64 == s.bytes, "incomplete indexed segment");
-            output.segment(&bytes)?;
+            stats.media_bytes += output.webm(&bytes)?;
             stats.segments += 1;
-            stats.media_bytes += s.bytes;
             stats.duration_us += s.duration_us;
         }
         Ok(stats)
@@ -318,7 +316,7 @@ mod tests {
             title: "Test".into(),
             format: Format::KeruxCasV1,
             root: Address::of(b"root"),
-            logical_bytes: 376,
+            logical_bytes: 377,
             segments: vec![
                 Span {
                     offset: 0,
@@ -327,7 +325,7 @@ mod tests {
                 },
                 Span {
                     offset: 188,
-                    bytes: 188,
+                    bytes: 189,
                     duration_us: 1,
                 },
             ],

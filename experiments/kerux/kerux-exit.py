@@ -123,9 +123,10 @@ class Trial(Screening):
     def prepare(self):
         script = HERE / ("kerux-programme.sh" if self.paced else "kerux-indexed-film.sh")
         self.run("sh", script, "source")
-        source = sorted((self.root / "source").glob("*.ts"))
+        source = sorted((self.root / "source").glob("cut-*.webm"))
         self.segments = [p.read_bytes() for p in source]
-        self.original = b"".join(self.segments)
+        self.original = (self.root / "source/film.webm").read_bytes()
+        self.init_size = (self.root / "source/init.webm").stat().st_size
         assert self.paced or len(self.original) > 16 * 1024**2
         # Pick the nearest segment boundary whose successor requires a cold block.
         boundaries = [sum(map(len, self.segments[:i])) for i in range(len(self.segments)+1)]
@@ -133,7 +134,7 @@ class Trial(Screening):
                       math.ceil(boundaries[i+1]/262099) > math.ceil(boundaries[i]/262099)]
         self.first = min(candidates, key=lambda i:abs(i-len(self.segments)/3))
         self.summary.update(recipe=script.name, script_sha256=sha(script.read_bytes()),
-                            source_sha256=sha(self.original), size=len(self.original),
+                            source_sha256=sha(self.original), size=sum(map(len, self.segments)),
                             binaries={name:sha((BIN / name).read_bytes()) for name in ["kerux","trust-share"]},
                             ffmpeg=subprocess.check_output(["ffmpeg","-version"],text=True).splitlines()[0])
         if self.paced:
@@ -204,11 +205,12 @@ class Trial(Screening):
         return json.loads(self.k("screen-status","jo/session"))
 
     def play(self):
-        self.player = Player(self.root / "jo/film.ts", self.paced)
-        self.screen("--count",self.first,"--output","jo/film.ts")
-        prefix = (self.root / "jo/film.ts").read_bytes()
-        assert prefix == b"".join(self.segments[:self.first])
-        self.run("ffmpeg","-nostdin","-v","error","-xerror","-i","jo/film.ts",
+        self.player = Player(self.root / "jo/film.webm", self.paced)
+        self.screen("--count",self.first,"--output","jo/film.webm")
+        prefix = (self.root / "jo/film.webm").read_bytes()
+        length = sum(map(len, self.segments[:self.first])) - (self.first - 1) * self.init_size
+        assert prefix == self.original[:length]
+        self.run("ffmpeg","-nostdin","-v","error","-xerror","-i","jo/film.webm",
                  "-map","0:v","-map","0:a","-f","null","-")
         self.note("first third",sha256=sha(prefix),segments=self.first)
         self.seed_range()
@@ -225,11 +227,11 @@ class Trial(Screening):
                 remaining.remove(lost)
                 self.note("household offline",host=lost,upcoming=upcoming)
                 assert set(self.data).difference(cached).issubset(set().union(*(self.groups[h] for h in remaining)))
-            self.screen("--resume","--output","jo/film.ts",*self.lost_reply("society-client"),
+            self.screen("--resume","--output","jo/film.webm",*self.lost_reply("society-client"),
                         host=remaining[0],refuse="peer closed before reply")
             status = self.status()
             verified, = [t for t in status["spending"]["transfers"] if t["state"] == "verified"]
-            assert (self.root / "jo/film.ts").read_bytes() == prefix
+            assert (self.root / "jo/film.webm").read_bytes() == prefix
             assert any(p["output_bytes"]==len(prefix) for p in status["progress"])
             self.note("posting reply lost",request=verified["request"],progress=len(prefix))
             write(self.report / "fault-status.json",status)
@@ -255,13 +257,13 @@ class Trial(Screening):
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
             seeker = pool.submit(self.seek, remaining[0] if remaining else "alice")
             if remaining:
-                self.screen("--resume","--output","jo/film.ts",library=True,host=remaining[0])
+                self.screen("--resume","--output","jo/film.webm",library=True,host=remaining[0])
             else:
-                self.screen("--resume","--output","jo/film.ts",library=True,refuse="no reachable tracker")
+                self.screen("--resume","--output","jo/film.webm",library=True,refuse="no reachable tracker")
             self.summary["seeks"] = seeker.result()
         self.note("suffix acquisition ended",seconds=round(time.monotonic()-start,2))
         self.summary.update(self.player.finish())
-        output = (self.root / "jo/film.ts").read_bytes()
+        output = (self.root / "jo/film.webm").read_bytes()
         complete = output == self.original
         assert complete == bool(remaining) and self.original.startswith(output)
         if self.paced and complete:
@@ -336,11 +338,11 @@ def export(root):
                      for h in [*HOSTS,"seed"]}
         write(report/"exposure.json",exposures)
     events = json.loads((report/"events.json").read_bytes())
-    output = (root / "jo/film.ts").read_bytes()
+    output = (root / "jo/film.webm").read_bytes()
     if sha(output)!=meta["output_sha256"]:
         raise ValueError("recorded output differs from screening")
     if meta["completed"]:
-        subprocess.run(["ffmpeg","-nostdin","-v","error","-xerror","-i",root/"jo/film.ts",
+        subprocess.run(["ffmpeg","-nostdin","-v","error","-xerror","-i",root/"jo/film.webm",
                         "-map","0:v","-map","0:a","-f","null","-"],check=True)
     rebuild = any(e["event"]=="projections rebuilt" for e in events)
     if not rebuild:

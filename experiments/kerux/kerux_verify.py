@@ -42,7 +42,7 @@ def audit(path):
     meta = read("run.json")
     payment = key("payment")
     edition = public("edition")
-    film = signed(edition, "kerux/vod-mpegts/2", key("mira"))
+    film = signed(edition, "kerux/vod-webm-av1-opus/2", key("mira"))
     access = public("access")
     offer = signed(access, "kerux/access-offer/1", key("mira"))
     check(offer["edition"] == ref(edition) and meta["edition"] == hexid(ref(edition))

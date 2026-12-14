@@ -6,6 +6,8 @@ Jo has a half-watched film on his machine. Its publisher has gone home, the cata
 
 ## What happened
 
+The recorded comparisons use the MPEG-TS fixture. New runs use [AV1 and Opus in WebM](../applications/kerux-streaming.md#webm-cut-format). Stored bytes include initialization in each cut. The expected playback digest covers the continuous stream with one header. Encoded size affects the number of paid blocks.
+
 In the [recorded runs](../../experiments/kerux/kerux-exit-measurements.json), Jo paid 100 credits for membership and spent exactly 8,960 credits on 35 verified blocks of the paced edition. He earned 512 from the opening range. Bob disappeared after earning 768 of Jo's credits. Alice earned 2,048 and Carol 6,144. The custodian held Bob's separate 12-credit retention installment pending resolution of the inconclusive audit. There was no second membership fee, extra delivery, unacknowledged dispatch or call to the publisher or a fixture administrator.
 
 | Paced case | Decoded video frames | First frame | Long gaps | Committed credits |
@@ -44,7 +46,7 @@ The summary goes to `measurements.json`. Each `report/` directory retains the pu
 
 ## Sequence and checks
 
-1. Mira signs a single indexed MPEG-TS release. Three households sign inventory receipts under funded agreements. The society and library list byte-identical copies. Every index page has three copies and every payload has at least two. No household in the swarm case has the whole release.
+1. Mira signs a single indexed WebM release. Three households sign inventory receipts under funded agreements. The society and library list byte-identical copies. Every index page has three copies and every payload has at least two. No household in the swarm case has the whole release.
 2. Jo buys membership for 100 cooperative credits and approves one credit per stored KiB up to the exact cost of the edition. The reader has an independent 100-credit membership and delivery cap. Jo plays through the nearest segment boundary to one third whose successor needs another block. He explicitly leases the encrypted index and opening payload from his cache. The second member buys those blocks through Jo's endpoint.
 3. The driver takes the studio, source, staging area, publisher wallet and first catalog offline. It identifies the cheapest eligible household for the next absent block, breaking ties by provider identity. It stops that process and checks that the other inventories cover the suffix. A relay drops exactly one posting reply across the competing file transfers. The control with only one route must lose its reply before that route goes down.
 4. Jo deletes his retained key, rotates at the society and library directories and opens the original edition at the library. A fresh introduction with the former credential fails. The delegate confirms the original activation and the remaining households issue their own permits. Reconciliation files the verified order again. Both the original bill and the signed posting remain unchanged.
@@ -57,7 +59,7 @@ The [operator walkthrough](../applications/kerux-operators.md) describes the nam
 
 The control gives Alice the full film and permits delivery only through her. Both cases retain the three funded agreements required for this publication. This isolates the effect of delivery alternatives and keeps the price of retention fixed. It does not estimate the market cost of storing just one copy. The single-host control carries extra dormant inventory. The per-period tariff is flat.
 
-Each paced case has its own aggregate ciphertext queue shared by households, seed and seeker. Its rate in bytes per second is twice the source file size divided by 600. Provider lookup, quote, fetch and acknowledgment replies carry an application delay of 80 ms with seeded jitter of up to 20 ms. Seed 457 and the shared message ordinal determine each delay. The queue charges the actual stored ciphertext length. JSON framing, service discovery outside the household protocol and the local accounting services are outside that bandwidth model. The test is a local link simulation. It does not measure a physical network.
+Each paced case has its own aggregate ciphertext queue shared by households, seed and seeker. Its rate in bytes per second is twice the continuous film size divided by 600. Provider lookup, quote, fetch and acknowledgment replies carry an application delay of 80 ms with seeded jitter of up to 20 ms. Seed 457 and the shared message ordinal determine each delay. The queue charges the actual stored ciphertext length. JSON framing, service discovery outside the household protocol and the local accounting services are outside that bandwidth model. The test is a local link simulation. It does not measure a physical network.
 
 Time to first frame runs from decoder launch to the first observed decoded video frame. Stalls count wall-clock gaps exceeding the corresponding presentation-time advance by more than 300 ms. The driver inserts no deliberate playback pause. It records the first member's output separately from the second member's seeks. The seed sale and identity rotation can run while the decoder consumes an already acquired prefix. The interrupted single-host case attempts the seeks and records their failure. The failed screening contributes all its costs, even when no later block can be bought.
 

@@ -145,7 +145,7 @@ fn clearing_loss(w: &mut World) -> Result<()> {
         .as_mut()
         .context("no player output")?
         .read_exact(&mut first)?;
-    assert_eq!(first[0], r.read("source/cut-00.ts")?[0]);
+    assert_eq!(first[0], r.read("source/cut-00.webm")?[0]);
     player.kill()?;
     ensure!(
         !player.wait()?.success(),
@@ -227,7 +227,7 @@ fn archive_exit(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     r.open("catalog-a")?;
     r.admit("2000000")?;
-    r.stats(&["--count", "2"], "first-half.ts")?;
+    r.stats(&["--count", "2"], "first-half.webm")?;
     fs::rename(
         w.temp.0.join("village/wallets/archive.json"),
         w.temp.0.join("offline-archive"),
@@ -271,7 +271,7 @@ fn fallback_consent(w: &mut World) -> Result<()> {
             &r,
             "offer-only",
             "village/wallets/reader.json",
-            &["--start", "2", "--max-picodollars", "20000000"],
+            &["--resume", "--max-picodollars", "20000000"],
         )?,
         "no delivery grant",
     )?;
@@ -303,7 +303,7 @@ fn fallback_price(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let wallet = "village/wallets/reader.json";
     refused(
-        play_offer(&r, "fallback", wallet, &["--start", "2"])?,
+        play_offer(&r, "fallback", wallet, &["--resume"])?,
         "fallback archive requires",
     )?;
     refused(
@@ -311,7 +311,7 @@ fn fallback_price(w: &mut World) -> Result<()> {
             &r,
             "fallback",
             wallet,
-            &["--start", "2", "--max-picodollars", "6999999"],
+            &["--resume", "--max-picodollars", "6999999"],
         )?,
         "exceeds authorized cost ceiling",
     )?;
@@ -331,16 +331,19 @@ fn fallback_resume(w: &mut World) -> Result<()> {
         &r,
         "fallback",
         "village/wallets/reader.json",
-        &["--start", "2", "--max-picodollars", "7000000"],
+        &["--resume", "--max-picodollars", "7000000"],
     )?;
     ensure!(
         result.status.success(),
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    let mut film = r.read("first-half.ts")?;
+    let mut film = r.read("first-half.webm")?;
     film.extend(result.stdout);
-    assert_eq!(film, r.full()?);
+    ensure!(
+        film == r.full()?,
+        "resumed film differs from continuous WebM"
+    );
     let invoice = r.ok(
         crate::kerux_bin(),
         &[
@@ -372,7 +375,7 @@ fn viewer_rotates(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     r.admit("2000000")?;
     r.open("catalog-a")?;
-    r.stats(&["--count", "1"], "before-rotation.ts")?;
+    r.stats(&["--count", "1"], "before-rotation.webm")?;
     let lab = Lab::open(&w.temp.0.join("village"))?;
     let old = lab.wallet("reader")?;
     let new = Wallet::for_id(old.id())?;
@@ -470,7 +473,7 @@ fn refresh_offer(w: &mut World) -> Result<()> {
         "{}",
         String::from_utf8_lossy(&played.stderr)
     );
-    assert_eq!(played.stdout, r.read("source/cut-02.ts")?);
+    assert_eq!(played.stdout, r.read("source/cut-02.webm")?);
     Ok(())
 }
 
@@ -481,7 +484,7 @@ fn withdraw_keys(w: &mut World) -> Result<()> {
     r.admit("2000000")?;
     r.stats(
         &["--key-cache", "private-share", "--count", "1"],
-        "first.ts",
+        "first.webm",
     )?;
     r.ok(crate::kerux_bin(), &["withdraw", "village", "pass", "key"])?;
     Ok(())
@@ -505,9 +508,9 @@ fn cached_play(w: &mut World) -> Result<()> {
             "--count",
             "1",
         ],
-        "cached.ts",
+        "cached.webm",
     )?;
-    assert_eq!(r.read("cached.ts")?, r.read("source/cut-02.ts")?);
+    assert_eq!(r.read("cached.webm")?, r.read("source/cut-02.webm")?);
     Ok(())
 }
 
@@ -608,9 +611,9 @@ fn funded_retry(w: &mut World) -> Result<()> {
     assert_eq!(debit, r.traffic()?);
     let played = r.stats(
         &["--count", "1", "--max-picodollars", "20000000"],
-        "recovered.ts",
+        "recovered.webm",
     )?;
-    assert_eq!(r.read("recovered.ts")?, r.read("source/cut-00.ts")?);
+    assert_eq!(r.read("recovered.webm")?, r.read("source/cut-00.webm")?);
     let acknowledged = played["ciphertext_bytes"]
         .as_u64()
         .context("missing byte count")?;
@@ -626,7 +629,7 @@ fn dispatch_without_signed_order(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     r.admit("2000000")?;
     r.open("catalog-a")?;
-    r.stats(&["--count", "1"], "first.ts")?;
+    r.stats(&["--count", "1"], "first.webm")?;
     let lab = Lab::open(&w.temp.0.join("village"))?;
     let events = lab
         .providers
@@ -712,7 +715,7 @@ fn independent_outages(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     r.admit("2000000")?;
     r.open("catalog-a")?;
-    r.stats(&["--count", "1"], "first.ts")?;
+    r.stats(&["--count", "1"], "first.webm")?;
     let before = r.traffic()?;
     let wallets = w.temp.0.join("village/wallets");
     for (a, c) in [(false, true), (true, false), (false, false), (true, true)] {
@@ -772,14 +775,14 @@ fn interrupt_outputs(w: &mut World) -> Result<()> {
     r.open("catalog-a")?;
     let file = r.play(
         "village/wallets/reader.json",
-        &["--output", "play.ts", "--count", "1"],
+        &["--output", "play.webm", "--count", "1"],
     )?;
     ensure!(
         file.status.success() && file.stdout.is_empty(),
         "{}",
         String::from_utf8_lossy(&file.stderr)
     );
-    assert_eq!(r.read("play.ts")?, r.read("source/cut-00.ts")?);
+    assert_eq!(r.read("play.webm")?, r.read("source/cut-00.webm")?);
     let mut player = Command::new(crate::kerux_bin())
         .args([
             "play",
@@ -808,7 +811,7 @@ fn interrupt_outputs(w: &mut World) -> Result<()> {
         assert_eq!(c["next_segment"], 1);
         assert_eq!(c["writing_segment"], c["file"].is_null());
     }
-    assert!(s["locally_acknowledged_bytes"].as_u64().unwrap() > r.read("play.ts")?.len() as u64);
+    assert!(s["locally_acknowledged_bytes"].as_u64().unwrap() > r.read("play.webm")?.len() as u64);
     Ok(())
 }
 
@@ -817,14 +820,14 @@ fn resume_outputs(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let file = r.play(
         "village/wallets/reader.json",
-        &["--output", "play.ts", "--resume"],
+        &["--output", "play.webm", "--resume"],
     )?;
     ensure!(
         file.status.success(),
         "{}",
         String::from_utf8_lossy(&file.stderr)
     );
-    assert_eq!(r.read("play.ts")?, r.full()?);
+    assert_eq!(r.read("play.webm")?, r.full()?);
     let pipe = r.play("village/wallets/reader.json", &["--resume"])?;
     ensure!(
         pipe.status.success(),
@@ -832,7 +835,14 @@ fn resume_outputs(w: &mut World) -> Result<()> {
         String::from_utf8_lossy(&pipe.stderr)
     );
     assert!(String::from_utf8_lossy(&pipe.stderr).contains("may repeat"));
-    assert_eq!(pipe.stdout, r.full()?[r.read("source/cut-00.ts")?.len()..]);
+    // The interrupted pipe started at cut 1. A replay of that first cut needs
+    // initialization again, while subsequent cuts carry only the clusters.
+    let mut expected = r.read("source/init.webm")?;
+    expected.extend_from_slice(&r.full()?[r.read("source/cut-00.webm")?.len()..]);
+    ensure!(
+        pipe.stdout == expected,
+        "wrong initialization on interrupted seek"
+    );
     let before = r.traffic()?;
     assert_eq!(r.account()?.reference()?, r.account()?.reference()?);
     assert_eq!(r.traffic()?, before);

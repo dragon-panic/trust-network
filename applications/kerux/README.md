@@ -1,6 +1,6 @@
 # kerux
 
-Catalog selection, signed video editions, membership publication, playback and operator composition.
+Catalog selection, signed [AV1 and Opus WebM editions](../../docs/applications/kerux-streaming.md#webm-cut-format), membership publication, playback and operator composition.
 
 Build the player and the lab CLI from the repository root with `cargo build --locked -p kerux -p trust-cli`. Run `target/debug/kerux --help` or `target/debug/kerux operator --help` for the [commands](src/main.rs).
 

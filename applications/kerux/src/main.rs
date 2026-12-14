@@ -176,7 +176,7 @@ enum Action {
         #[arg(long)]
         bytes: u64,
     },
-    /// Publish a local MPEG-TS VOD playlist and export the signed edition.
+    /// Publish a local AV1/Opus WebM VOD playlist and export the signed edition.
     Publish {
         #[arg(long, default_value = "mira")]
         publisher: String,
@@ -254,7 +254,7 @@ enum Action {
         #[command(flatten)]
         client: Client,
     },
-    /// Stream verified MPEG-TS segments to stdout and keep signed delivery evidence.
+    /// Stream verified AV1/Opus WebM segments to stdout and keep signed delivery evidence.
     Play {
         /// Write to a new file. On resume, repair the interrupted final segment.
         #[arg(long)]

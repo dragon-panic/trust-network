@@ -168,7 +168,7 @@ class Screening(Operators):
 
 def trial(e):
     e.run("sh", HERE / "kerux-fixture.sh", "source")
-    original = b"".join(p.read_bytes() for p in sorted((e.root / "source").glob("*.ts")))
+    original = (e.root / "source/film.webm").read_bytes()
     e.provision()
     e.publish(alternate=True, refuse_renewal="bob")
     e.cap += 256
@@ -176,13 +176,13 @@ def trial(e):
     assert e.buy() == e.buy()
     e.buy("reader", "public/no-delegate")
     e.k("member-share", "society-client", e.wallet("jo"), "jo/pass", "jo/key")
-    e.screen("--count", 1, "--output", "jo/play.ts")
-    prefix = (e.root / "jo/play.ts").read_bytes()
+    e.screen("--count", 1, "--output", "jo/play.webm")
+    prefix = (e.root / "jo/play.webm").read_bytes()
     assert original.startswith(prefix) and 0 < len(prefix) < len(original)
     bad = e.root / "jo/session/blocks" / e.data[1]
     assert not bad.exists()
     bad.write_bytes(bytes(262144))
-    e.screen("--resume", "--output", "jo/play.ts", refuse="wrong stored address")
+    e.screen("--resume", "--output", "jo/play.webm", refuse="wrong stored address")
     bad.unlink()
     stopped = json.loads(e.k("screen-status", "jo/session"))
     uncertain, = [t for t in stopped["spending"]["transfers"] if t["state"] == "dispatch uncertain"]
@@ -214,12 +214,12 @@ def trial(e):
         permit = json.loads(e.renew(host))
         assert permit["body"]["viewer"] == e.new
     assert e.bill(library=True) == before
-    e.screen("--resume", "--output", "jo/play.ts", library=True, refuse="uncertain dispatch")
-    e.screen("--resume", "--output", "jo/play.ts", "--replace-order", uncertain["request"],
+    e.screen("--resume", "--output", "jo/play.webm", library=True, refuse="uncertain dispatch")
+    e.screen("--resume", "--output", "jo/play.webm", "--replace-order", uncertain["request"],
              *e.lost_reply("library-client"), library=True, refuse="peer closed before reply")
     recorded = e.bill(library=True)
     assert recorded["delivery"]["body"]["posted"] == 768
-    assert (e.root / "jo/play.ts").read_bytes() == prefix
+    assert (e.root / "jo/play.webm").read_bytes() == prefix
     for _ in range(2):
         for service in ["payment", "clearer"]:
             e.stop(service)
@@ -227,8 +227,8 @@ def trial(e):
         report = json.loads(e.k("reconcile-screen", "library-client", "jo/new", "jo/session"))
         assert report["spending"]["posted"] == 768
         assert e.bill(library=True) == recorded
-    e.screen("--resume", "--output", "jo/play.ts", library=True)
-    assert (e.root / "jo/play.ts").read_bytes() == original
+    e.screen("--resume", "--output", "jo/play.webm", library=True)
+    assert (e.root / "jo/play.webm").read_bytes() == original
     after = e.bill(library=True)
     assert after["membership"] == before["membership"]
     assert after["delivery"]["body"]["reserved"] == 256

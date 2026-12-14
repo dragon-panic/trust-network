@@ -24,7 +24,7 @@ The [experiment guide](../experiments/README.md) explains how to reproduce the t
 - **Personal network and custody**  [personal networks](decisions/0015-personal-network.md), [context preferences](decisions/0016-context-preferences.md), [private collections](decisions/0017-private-collections.md), [scoped readers](decisions/0018-private-readers.md), [recipient packages](decisions/0019-recipient-packages.md), [software key backups](decisions/0020-software-key-backups.md), [password custody](decisions/0021-password-custody.md), [verified private checkpoints](decisions/0022-private-checkpoints.md)
 - **Connections and peers**  [connection methods](decisions/0023-connection-methods.md), [invitations](decisions/0024-invitations.md), [item readers](decisions/0025-item-readers.md), [scoped federation](decisions/0026-scoped-federation.md)
 - **Recovery**  [recovery agreements](decisions/0027-recovery-service.md), [local recovery](decisions/0028-local-recovery.md)
-- **Applications**  [local application authority](decisions/0030-local-application-authority.md)
+- **Applications**  [Kerux WebM editions](decisions/0029-kerux-webm.md), [local application authority](decisions/0030-local-application-authority.md)
 
 ## Where to put a document
 

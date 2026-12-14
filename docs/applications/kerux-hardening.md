@@ -20,10 +20,10 @@ The viewer queries each service separately. Another viewer process can spend an 
 To try a file resume, use the variables from the [short screening](kerux-streaming.md#run-a-screening) after opening the listing. Start with a fresh destination.
 
 ```sh
-"$k" play --output "$work/movie.ts" --count 1 "$work/listing" "$work/pass" "$work/receipts" "$attachment" "$viewer" -- "$t" serve "$v"
+"$k" play --output "$work/movie.webm" --count 1 "$work/listing" "$work/pass" "$work/receipts" "$attachment" "$viewer" -- "$t" serve "$v"
 "$k" status "$work/pass" "$work/receipts" "$attachment" "$viewer" -- "$t" serve "$v"
-"$k" play --output "$work/movie.ts" --resume "$work/listing" "$work/pass" "$work/receipts" "$attachment" "$viewer" -- "$t" serve "$v"
-cat "$work"/source/cut-*.ts | cmp - "$work/movie.ts"
+"$k" play --output "$work/movie.webm" --resume "$work/listing" "$work/pass" "$work/receipts" "$attachment" "$viewer" -- "$t" serve "$v"
+cmp "$work/source/film.webm" "$work/movie.webm"
 ```
 
 Each checkpoint records the edition, first and next segment, output byte count and whether a write began without a recorded completion. File resume checks the original file identity and prefix digest before removing the uncommitted tail. Keep the same receipt directory and output path. A pipe has one cursor per viewer and root in that directory. Use a separate directory for independent pipe sessions. With `--resume` the player warns if the receiving application might see the interrupted segment twice. Output progress cannot establish what someone watched. Resuming the archive profile can incur fresh delivery charges.
@@ -53,10 +53,10 @@ sh experiments/kerux/kerux-fixture.sh "$work/source"
 "$k" publish "$v" "$work/source/film.m3u8" 'Night screening' "$cut"
 "$k" admit "$v" "$cut" reader --bytes 2000000 "$pass"
 if "$k" play "$cut" "$pass" "$book" "$a" "$wallet" -- \
-  python3 experiments/kerux/kerux-link.py --drop-role archive "$a" "$t" serve "$v" > "$work/interrupted.ts"
+  python3 experiments/kerux/kerux-link.py --drop-role archive "$a" "$t" serve "$v" > "$work/interrupted.webm"
 then exit 1
 fi
-test ! -s "$work/interrupted.ts"
+test ! -s "$work/interrupted.webm"
 "$k" file-dispatches "$v" -- "$t" serve "$v" > "$work/archive-filing.json"
 "$k" status "$pass" "$book" "$a" "$wallet" -- "$t" serve "$v" > "$work/after-loss.json"
 python3 - "$work/after-loss.json" <<'PY'
@@ -68,11 +68,11 @@ assert a["spendable_bytes"] == 2_000_000 - a["dispatched_bytes"]
 assert s["locally_acknowledged_bytes"] == s["clearing"]["body"]["accrued_picodollars"] == 0
 PY
 "$k" play --max-picodollars 20000000 --count 2 "$cut" "$pass" "$book" "$a" "$wallet" \
-  -- "$t" serve "$v" > "$work/first.ts"
+  -- "$t" serve "$v" > "$work/first.webm"
 "$k" reconcile "$pass" "$book" "$a" "$wallet" -- "$t" serve "$v" > "$work/primary-fee.json"
 ```
 
-The second archive starts with zero capacity for this publisher. Its operator grants storage and the publisher offers the original ciphertext from its private publication outbox. The second pass reuses the identical signed membership and binds a new spending authorization to the second archive's credential. The viewer chooses its own fallback maximum. The selected restart point is the next complete segment, numbered from zero.
+The second archive starts with zero capacity for this publisher. Its operator grants storage and the publisher offers the original ciphertext from its private publication outbox. The second pass reuses the identical signed membership and binds a new spending authorization to the second archive's credential. The viewer chooses its own fallback maximum. The checkpoint selects segment two. Use `--resume` to continue the same WebM stream across archives. A fresh `--start 2` includes another WebM header and belongs in a separate file. After a partial pipe write, discard the incomplete tail before appending. Use file output for automatic repair.
 
 ```sh
 mv "$v/wallets/archive.json" "$work/primary-archive-offline"
@@ -81,17 +81,16 @@ mv "$v/wallets/archive.json" "$work/primary-archive-offline"
 fallback="$work/fallback"
 "$k" admit "$v" "$cut" reader --archive archive-b --bytes 1000000 \
   --picodollars-per-byte 7 "$fallback"
-if "$k" play --start 2 --max-picodollars 6999999 "$cut" "$fallback" "$book" "$a" "$wallet" \
-  -- "$t" serve "$v" > "$work/refused.ts"
+if "$k" play --resume --max-picodollars 6999999 "$cut" "$fallback" "$book" "$a" "$wallet" \
+  -- "$t" serve "$v" > "$work/refused.webm"
 then exit 1
 fi
-test ! -s "$work/refused.ts"
-"$k" play --start 2 --max-picodollars 7000000 "$cut" "$fallback" "$book" "$a" "$wallet" \
-  -- "$t" serve "$v" > "$work/second.ts"
-cat "$work/first.ts" "$work/second.ts" > "$work/resumed.ts"
-cat "$work"/source/cut-*.ts > "$work/original.ts"
-cmp "$work/original.ts" "$work/resumed.ts"
-ffmpeg -v error -xerror -i "$work/resumed.ts" -map 0:v:0 -map 0:a:0 -f null -
+test ! -s "$work/refused.webm"
+"$k" play --resume --max-picodollars 7000000 "$cut" "$fallback" "$book" "$a" "$wallet" \
+  -- "$t" serve "$v" > "$work/second.webm"
+cat "$work/first.webm" "$work/second.webm" > "$work/resumed.webm"
+cmp "$work/source/film.webm" "$work/resumed.webm"
+ffmpeg -v error -xerror -i "$work/resumed.webm" -map 0:v:0 -map 0:a:0 -f null -
 "$k" reconcile "$fallback" "$book" "$a" "$wallet" -- "$t" serve "$v" > "$work/fallback-fee.json"
 ```
 
@@ -115,7 +114,7 @@ cargo test --locked --offline --test spec -- --input features/applications/media
 
 ## Measure playback under delay
 
-The longer fixture contains 600 seconds of moving video at 128 × 96 and 5 frames per second, plus a 32 kHz audio track. It fits the implementation's 16 MiB edition limit. The playlist has 60 independently decodable ten-second segments. The relay adds 80 ms to every introduction and application round trip. Both viewers use separate wallets, signed offers and receipt journals at the same archive. The relay imposes latency only. This setup measures a local process transport with added delay.
+The longer fixture contains 600 seconds of moving video at 128 × 96 and 5 frames per second, plus a 48 kHz Opus audio track. It fits the implementation's 16 MiB edition limit. The playlist has 60 independently decodable ten-second segments. The relay adds 80 ms to every introduction and application round trip. Both viewers use separate wallets, signed offers and receipt journals at the same archive. The relay imposes latency only. This setup measures a local process transport with added delay.
 
 The primary FFmpeg decoder runs at playback speed and decodes both tracks. Startup runs from launching Kerux to the first decoded video frame. A stall is a gap whose wall time exceeds its video timestamp interval by more than 350 ms. Stall duration sums the excess over the timestamp intervals for those gaps. A second viewer starts a fresh decoder and seeks at 2, 30, 300 and 580 seconds. Seek latency includes fresh introductions, key issuance, the encrypted manifest, the selected data and decoding the first frame. The archive counts stored ciphertext bytes. Transport framing and signatures add further wire bytes.
 
@@ -133,7 +132,7 @@ python3 experiments/kerux/kerux-history.py "$history"
 
 `kerux play --measure` records the archive samples when its operator runs `trust-share serve --measure-archive`. The ordinary endpoint keeps its stream length private. The decision timer covers the archive lock, replay, reading and validating the retained blocks, and committing the dispatch. Introductions and network delay fall outside that timer. The history control issues nine identical one-block manifest reads early and nine late in the same archive, with 250 or more genuine delivery events between the groups. It keeps the signed offer, bytes, client, access pattern and release build fixed. [Screening driver](../../experiments/kerux/kerux-screening.py) · [History control](../../experiments/kerux/kerux-history.py) · [Long-form acceptance criteria](../../experiments/kerux/kerux-performance.feature)
 
-In the recorded history control each sample read the same 1,242-byte encrypted manifest. Median decision time across the nine early reads was 0.205 ms at 3–19 prior events. The nine late reads took a median 3.042 ms at 271–287 prior events. The archive replays the stream under the same lock that protects the allowance check and debit.
+The recorded history and paced measurements below use the MPEG-TS baseline. New trials use the WebM fixture. In the recorded history control each sample read the same 1,242-byte encrypted manifest. Median decision time across the nine early reads was 0.205 ms at 3–19 prior events. The nine late reads took a median 3.042 ms at 271–287 prior events. The archive replays the stream under the same lock that protects the allowance check and debit.
 
 In the recorded paced run the primary viewer decoded all 3,000 frames in 599.69 seconds, with a first frame at 0.568 seconds and zero stalls above the stated threshold. Its 62 batches carried 8,849,071 ciphertext bytes for 8,827,916 bytes of MPEG-TS. The concurrent viewer's four seeks each consumed 212,483 ciphertext bytes. Time to first frame ranged from 0.486 to 0.493 seconds. Each seek fetched the encrypted manifest and the data blocks for a single segment. The long-form test checked these totals against the archive's signed balance for each viewer. [Raw decision samples and measurements](../../experiments/kerux/kerux-measurements.json)
 

@@ -55,15 +55,15 @@ fn seek_resume(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let seek = ["--start", "12", "--count", "1"];
     let (bytes, cold) = play(&r, &seek)?;
-    assert_eq!(bytes, r.read("film/cut-12.ts")?);
+    assert_eq!(bytes, r.read("film/cut-12.webm")?);
     assert!((2..=7).contains(&cold["fetched_blocks"].as_u64().unwrap()));
     fs::rename(w.temp.0.join("staging/blocks"), w.temp.0.join("offline"))?;
     let (same, warm) = play(&r, &seek)?;
     assert_eq!(same, bytes);
     assert_eq!(warm["fetched_blocks"], 0);
     fs::rename(w.temp.0.join("offline"), w.temp.0.join("staging/blocks"))?;
-    let (_, start) = play(&r, &["--output", "copy.ts", "--count", "7"])?;
-    let (_, end) = play(&r, &["--output", "copy.ts", "--resume"])?;
+    let (_, start) = play(&r, &["--output", "copy.webm", "--count", "7"])?;
+    let (_, end) = play(&r, &["--output", "copy.webm", "--resume"])?;
     let fetched = [cold, start, end]
         .iter()
         .map(|s| s["fetched_blocks"].as_u64().unwrap())
@@ -78,18 +78,9 @@ fn seek_resume(w: &mut World) -> Result<()> {
 #[then("the indexed cut decodes exactly and a cached replay uses no source blocks")]
 fn verify(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    let mut original = Vec::new();
-    for i in 0..20 {
-        original.extend(r.read(&format!("film/cut-{i:02}.ts"))?);
-    }
-    assert_eq!(r.read("copy.ts")?, original);
-    r.ok(
-        "ffmpeg",
-        &[
-            "-v", "error", "-xerror", "-i", "copy.ts", "-map", "0:v:0", "-map", "0:a:0", "-f",
-            "null", "-",
-        ],
-    )?;
+    let original = r.read("film/film.webm")?;
+    assert_eq!(r.read("copy.webm")?, original);
+    r.check_webm("copy.webm", 1000)?;
     fs::rename(w.temp.0.join("staging/blocks"), w.temp.0.join("offline"))?;
     let (copy, stats) = play(&r, &[])?;
     assert_eq!(copy, original);
@@ -102,11 +93,11 @@ fn invalid_range(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let o = playback(
         &r,
-        &["--start", "19", "--count", "2", "--output", "invalid.ts"],
+        &["--start", "19", "--count", "2", "--output", "invalid.webm"],
     )?;
     assert!(!o.status.success());
     assert!(String::from_utf8_lossy(&o.stderr).contains("invalid playback range"));
-    assert!(!w.temp.0.join("invalid.ts").exists());
+    assert!(!w.temp.0.join("invalid.webm").exists());
     assert!(!w.temp.0.join("session/blocks").exists());
     Ok(())
 }
@@ -127,5 +118,71 @@ fn corrupt(w: &mut World) -> Result<()> {
     let o = playback(&r, &[])?;
     assert!(!o.status.success() && o.stdout.is_empty());
     assert!(String::from_utf8_lossy(&o.stderr).contains("wrong stored address"));
+    Ok(())
+}
+
+#[given("a local playlist of WebM cuts")]
+fn webm_playlist(w: &mut World) -> Result<()> {
+    let r = Run(&w.temp.0);
+    let script = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../experiments/kerux/kerux-fixture.sh"
+    );
+    r.ok("sh", &[script, "source"])?;
+    r.ok(crate::share_bin(), &["init", "village"])?;
+    Ok(())
+}
+
+#[then(
+    "the archive and index refuse other codecs, changed headers and incomplete cuts before publication"
+)]
+fn require_webm(w: &mut World) -> Result<()> {
+    let r = Run(&w.temp.0);
+    let file = "source/cut-01.webm";
+    let original = r.read(file)?;
+    let mut cases = vec![
+        (
+            original[..original.len() - 1].to_vec(),
+            "truncated WebM element",
+        ),
+        (vec![0; 188], "invalid WebM ID"),
+    ];
+    for (marker, reason) in [
+        ("V_AV1", "expected AV1 video and Opus audio"),
+        ("A_OPUS", "expected AV1 video and Opus audio"),
+        ("OpusHead", "WebM initialization changed"),
+    ] {
+        let mut cut = original.clone();
+        let pos = cut
+            .windows(marker.len())
+            .position(|s| s == marker.as_bytes())
+            .context("missing track metadata")?;
+        let changed = pos + if marker == "OpusHead" { 10 } else { 0 };
+        cut[changed] ^= 1;
+        cases.push((cut, reason));
+    }
+    for (bad, reason) in cases {
+        fs::write(w.temp.0.join(file), bad)?;
+        for args in [
+            &["publish", "village", "source/film.m3u8", "Test", "edition"][..],
+            &[
+                "index",
+                "village/wallets/mira.json",
+                "source/film.m3u8",
+                "Test",
+                "staging",
+                "edition",
+            ],
+        ] {
+            let result = r.cmd(crate::kerux_bin(), args)?;
+            let error = String::from_utf8_lossy(&result.stderr);
+            ensure!(
+                !result.status.success() && error.contains(reason),
+                "expected {reason}, got {error}"
+            );
+            assert!(!w.temp.0.join("edition").exists());
+            assert!(!w.temp.0.join("staging").exists());
+        }
+    }
     Ok(())
 }

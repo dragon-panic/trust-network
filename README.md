@@ -127,7 +127,7 @@ The [economic model](docs/trust-internet-design.md#the-economics-of-infrastructu
 
 ## Build and test on Linux
 
-Use Rust 1.89 or later with Cargo, a linker and the libsodium and zlib development libraries. The lab uses local files, locks, hard links and named pipes. The full test suite also needs Python 3.8 or later with SQLite, GNU coreutils, qrencode, zbarimg and FFmpeg with MPEG-2 video, MP2 audio and HLS support. On Debian or Ubuntu, install the native dependencies alongside Rust with `sudo apt install build-essential libsodium-dev zlib1g-dev python3 coreutils qrencode zbar-tools ffmpeg`.
+Use Rust 1.89 or later with Cargo, a linker and the libsodium and zlib development libraries. The lab uses local files, locks, hard links and named pipes. The full test suite also needs Python 3.8 or later with SQLite, GNU coreutils, qrencode, zbarimg and FFmpeg and FFprobe with libaom-av1 and libopus encoding, WebM segmentation and AV1 and Opus decoding. On Debian or Ubuntu, install the native dependencies alongside Rust with `sudo apt install build-essential libsodium-dev zlib1g-dev python3 coreutils qrencode zbar-tools ffmpeg`.
 
 Run from the repository root. The tests inspect the workspace and a separate SDK client offline, so fetch dependencies for both on the first run.
 
@@ -203,7 +203,7 @@ The [Archive service guide](docs/services/archive.md) includes the wire format, 
 
 ### Stream a Kerux film
 
-Generate a four-second film, publish it and issue a viewing pass. Ask [Kerux](applications/kerux) for the third second alone. Segment numbering starts at zero.
+Generate a four-second AV1 and Opus film in WebM, publish it and issue a viewing pass. Ask [Kerux](applications/kerux) for the third second alone. Segment numbering starts at zero.
 
 ```sh
 work=$(mktemp -d)
@@ -215,8 +215,8 @@ sh experiments/kerux/kerux-fixture.sh "$work/source"
 "$k" publish "$v" "$work/source/film.m3u8" 'Night screening' "$work/edition"
 "$k" admit "$v" "$work/edition" reader --bytes 2000000 "$work/pass"
 "$k" play --start 2 --count 1 "$work/edition" "$work/pass" "$work/receipts" \
-  "$v/attachment.json" "$v/wallets/reader.json" -- "$t" serve "$v" > "$work/seek.ts"
-cmp "$work/seek.ts" "$work/source/cut-02.ts"
+  "$v/attachment.json" "$v/wallets/reader.json" -- "$t" serve "$v" > "$work/seek.webm"
+cmp "$work/seek.webm" "$work/source/cut-02.webm"
 ```
 
 A silent `cmp` confirms the selected segment matches the source. Continue with [catalog browsing and playback](docs/applications/kerux-streaming.md), [recovery after a lost reply](docs/applications/kerux-hardening.md) or [buying delivery from households](docs/applications/kerux-indexed.md#buy-access-and-play-from-households). The [organizer exit trial](docs/experiments/kerux-exit.md) tests whether a member can finish the film after losing the studio, a catalog and a delivery provider.

@@ -72,7 +72,7 @@ Use the signing and reference rules above. The following fields appear in order.
 
 Use a positive unsigned 64-bit revision. The first submission expects zero. Each edit or removal signs the next revision. A reader supplies the recognized owner credential, expected address and schema to `resources::Record::verify`. It checks the subject against the issuer and returns an exact reference. To bookmark that revision, sign a second record with schema `ids/exact/1` containing the compact JSON of the reference. Use `Exact::verify` when the target is retrieved. A different revision at the same address fails that check.
 
-A `media/watchlist-entry/1` value is compact JSON with `edition_schema, edition, note`. The edition is the digest of a signed `kerux/vod-mpegts/1` or `kerux/vod-mpegts/2` envelope. The note is null or up to 4,096 UTF-8 bytes. A `cas/retention/1` filing contains the complete signed inventory. Verify the outer filing with the holder's credential and the inner receipt with the archive's credential. [Run the signed examples](../../tests/README.md#reproduce-the-signed-resource-examples).
+A `media/watchlist-entry/1` value is compact JSON with `edition_schema, edition, note`. The edition is the digest of a signed `kerux/vod-webm-av1-opus/1` or `kerux/vod-webm-av1-opus/2` envelope. The note is null or up to 4,096 UTF-8 bytes. A `cas/retention/1` filing contains the complete signed inventory. Verify the outer filing with the holder's credential and the inner receipt with the archive's credential. [Run the signed examples](../../tests/README.md#reproduce-the-signed-resource-examples).
 
 ### Directory evidence
 

@@ -1,4 +1,4 @@
-//! Import a local finite HLS media playlist. The player uses the signed edition thereafter.
+//! Import a local finite WebM cut list. The player uses the signed edition thereafter.
 use super::{MAX_SEGMENTS, Segment};
 use anyhow::{Context, Result, bail, ensure};
 use archive::MAX_FILE;
@@ -60,11 +60,9 @@ pub(super) fn scan(
     File::open(path)?.take(262145).read_to_string(&mut text)?;
     ensure!(text.len() <= 262144, "playlist too large");
     let mut lines = text.lines();
-    ensure!(
-        lines.next() == Some("#EXTM3U"),
-        "expected an HLS media playlist"
-    );
+    ensure!(lines.next() == Some("#EXTM3U"), "expected an WebM cut list");
     let mut segments = Vec::new();
+    let mut initialization = None;
     let mut pending = None;
     let mut ended = false;
     let mut independent = false;
@@ -109,15 +107,10 @@ pub(super) fn scan(
                 .take(MAX_FILE as u64 + 1)
                 .read_to_end(&mut bytes)?;
             ensure!(bytes.len() <= MAX_FILE, "segment exceeds media limit");
+            let header = super::webm::init(&bytes)?;
             ensure!(
-                !bytes.is_empty()
-                    && bytes.len() % 188 == 0
-                    && bytes
-                        .as_chunks::<188>()
-                        .0
-                        .iter()
-                        .all(|packet| packet[0] == 0x47),
-                "expected MPEG-TS packets"
+                initialization.get_or_insert_with(|| header.to_vec()) == header,
+                "WebM initialization changed"
             );
             accept(&segment, &bytes)?;
             segments.push(Segment {

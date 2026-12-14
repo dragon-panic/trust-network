@@ -25,6 +25,7 @@ use meter::Pass;
 use screening::{BlockProfile, Screening, Terms};
 mod playlist;
 mod progress;
+mod webm;
 const MAX_SEGMENTS: usize = 512;
 const TERM: u64 = 7 * 86400;
 
@@ -41,7 +42,7 @@ pub struct Edition {
     pub segments: Vec<Segment>,
 }
 impl Statement for Edition {
-    const SCHEMA: &'static str = "kerux/vod-mpegts/1";
+    const SCHEMA: &'static str = "kerux/vod-webm-av1-opus/1";
 }
 impl Edition {
     pub fn validate(&self) -> Result<usize> {
@@ -60,8 +61,8 @@ impl Edition {
                 s.duration_us > 0
                     && s.duration_us <= 3_600_000_000
                     && s.bytes > 0
-                    && s.bytes % 188 == 0,
-                "invalid MPEG-TS segment"
+                    && s.bytes <= MAX_FILE,
+                "invalid WebM segment"
             );
             total
                 .checked_add(s.bytes)
@@ -592,8 +593,7 @@ pub fn play_selection(
                     }
                     blocks.pop_front().context("missing block")
                 })?;
-                output.segment(&bytes)?;
-                stats.media_bytes += segment.bytes as u64;
+                stats.media_bytes += output.webm(&bytes)?;
                 stats.segments += 1;
                 stats.duration_us += segment.duration_us;
                 offset += segment.bytes;

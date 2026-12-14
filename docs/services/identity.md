@@ -36,7 +36,7 @@ The [fixed example](../../interop/identity_resources.json) includes a publisher-
 
 | Field | Example |
 | --- | --- |
-| `edition_schema` | `kerux/vod-mpegts/1` |
+| `edition_schema` | `kerux/vod-webm-av1-opus/1` |
 | `edition` | The same 32 bytes as the item key |
 | `note` | `"Watch on Sunday"` |
 

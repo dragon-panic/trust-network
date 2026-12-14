@@ -222,14 +222,14 @@ fn begin(w: &mut World) -> Result<()> {
         &r,
         "session",
         "1024",
-        &["--count", "1", "--output", "paid.ts"],
+        &["--count", "1", "--output", "paid.webm"],
     )?;
     ensure!(
         start.status.success(),
         "{}",
         String::from_utf8_lossy(&start.stderr)
     );
-    assert_eq!(r.read("paid.ts")?, r.read("source/cut-00.ts")?);
+    assert_eq!(r.read("paid.webm")?, r.read("source/cut-00.webm")?);
     assert_eq!(balance(&r, "jo")?.available, 9900 - 512);
     for file in ["village/wallets/mira.json", "staging", "bob/wallet.json"] {
         let path = w.temp.0.join(file);
@@ -301,13 +301,18 @@ fn ready(w: &mut World) -> Result<()> {
 #[then("Jo finishes the exact cut and replay adds no membership or delivery charge")]
 fn finish(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    let resumed = screen(&r, "session", "1024", &["--resume", "--output", "paid.ts"])?;
+    let resumed = screen(
+        &r,
+        "session",
+        "1024",
+        &["--resume", "--output", "paid.webm"],
+    )?;
     ensure!(
         resumed.status.success(),
         "{}",
         String::from_utf8_lossy(&resumed.stderr)
     );
-    assert_eq!(r.read("paid.ts")?, r.full()?);
+    assert_eq!(r.read("paid.webm")?, r.full()?);
     let bill = || -> Result<Value> {
         Ok(serde_json::from_slice(
             &r.ok(
@@ -531,7 +536,7 @@ fn replay_post(w: &mut World) -> Result<()> {
         &r,
         "session",
         "1280",
-        &["--count", "1", "--output", "paid.ts"],
+        &["--count", "1", "--output", "paid.webm"],
     )?;
     ensure!(
         replay.status.success(),
@@ -553,7 +558,7 @@ fn replay_post(w: &mut World) -> Result<()> {
     );
     assert_eq!(balance(&r, "jo")?.reserved, 256);
     assert_eq!(log["posted"], 512);
-    assert_eq!(r.read("paid.ts")?, r.read("source/cut-00.ts")?);
+    assert_eq!(r.read("paid.webm")?, r.read("source/cut-00.webm")?);
     Ok(())
 }
 
@@ -568,14 +573,21 @@ fn lost_block(w: &mut World) -> Result<()> {
             fs::rename(path, r.0.join(format!("{host}.missing")))?;
         }
     }
-    let resume = || screen(&r, "session", "1280", &["--resume", "--output", "paid.ts"]);
+    let resume = || {
+        screen(
+            &r,
+            "session",
+            "1280",
+            &["--resume", "--output", "paid.webm"],
+        )
+    };
     let stopped = resume()?;
     ensure!(
         !stopped.status.success() && String::from_utf8_lossy(&stopped.stderr).contains(&address),
         "{}",
         String::from_utf8_lossy(&stopped.stderr)
     );
-    let prefix = r.read("paid.ts")?;
+    let prefix = r.read("paid.webm")?;
     let status: Value = serde_json::from_slice(
         &r.ok(crate::kerux_bin(), &["screen-status", "session"])?
             .stdout,
@@ -587,7 +599,7 @@ fn lost_block(w: &mut World) -> Result<()> {
             .iter()
             .any(|p| p["output_bytes"] == prefix.len())
     );
-    assert!(prefix.len() >= r.read("source/cut-00.ts")?.len() && r.full()?.starts_with(&prefix));
+    assert!(prefix.len() >= r.read("source/cut-00.webm")?.len() && r.full()?.starts_with(&prefix));
     for host in HOSTS {
         let path = r.0.join(format!("{host}.missing"));
         if path.try_exists()? {
@@ -600,7 +612,7 @@ fn lost_block(w: &mut World) -> Result<()> {
         "{}",
         String::from_utf8_lossy(&done.stderr)
     );
-    assert_eq!(r.read("paid.ts")?, r.full()?);
+    assert_eq!(r.read("paid.webm")?, r.full()?);
     let bill = statement(&r)?;
     let usage = &bill["delivery"]["body"];
     assert_eq!(usage["posted"], 1024);
@@ -620,7 +632,7 @@ fn seed(w: &mut World) -> Result<()> {
         "{}",
         String::from_utf8_lossy(&prefix.stderr)
     );
-    assert_eq!(prefix.stdout, r.read("source/cut-00.ts")?);
+    assert_eq!(prefix.stdout, r.read("source/cut-00.webm")?);
     let draft: Draft = load(&r.0.join("staging/draft.json"))?;
     let root = draft.child.share.root.to_string();
     let attachment: Value = load(&r.0.join("village/attachment.json"))?;
@@ -774,7 +786,7 @@ fn earn(w: &mut World) -> Result<()> {
     for _ in 0..2 {
         assert_eq!(
             r.ok(crate::kerux_bin(), &args)?.stdout,
-            r.read("source/cut-00.ts")?
+            r.read("source/cut-00.webm")?
         );
     }
     let report = exposure(&r, "seed")?;
@@ -856,7 +868,7 @@ exec "$1" serve village
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    assert_eq!(result.stdout, r.read("source/cut-00.ts")?);
+    assert_eq!(result.stdout, r.read("source/cut-00.webm")?);
     Ok(())
 }
 #[then("Jo finds Carol through a surviving tracker without restarting or buying the index twice")]

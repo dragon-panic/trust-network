@@ -31,7 +31,7 @@ kerux operator open library-client jo/new public/shelves.json "$edition" jo/shel
 kerux operator renew library-client jo/new jo/pass public/alice.offer
 kerux operator renew library-client jo/new jo/pass public/carol.offer
 kerux screen library-client jo/new jo/pass jo/shelves.film public/alice.offer jo/session \
-  --cap 1280 --resume --output jo/play.ts --replace-order "$request"
+  --cap 1280 --resume --output jo/play.webm --replace-order "$request"
 kerux reconcile-screen library-client jo/new jo/session
 kerux bill library-client jo/new jo/pass
 ```

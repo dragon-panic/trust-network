@@ -19,14 +19,16 @@ def run(root, count):
     work.mkdir()
     subprocess.run([BIN / "trust-share", "init", "village"], cwd=work, check=True,
                    stdout=subprocess.DEVNULL)
-    segment = (root / "source/cut-01.ts").read_bytes()
-    (work / "clip.ts").write_bytes(segment)
+    segment = (root / "source/cut-01.webm").read_bytes()
+    (work / "clip.webm").write_bytes(segment)
     (work / "film.m3u8").write_text(
         "#EXTM3U\n#EXT-X-INDEPENDENT-SEGMENTS\n" +
-        "#EXTINF:2,\nclip.ts\n" * count + "#EXT-X-ENDLIST\n")
+        "#EXTINF:2,\nclip.webm\n" * count + "#EXT-X-ENDLIST\n")
     expected = hashlib.sha256()
+    init = (root / "source/init.webm").read_bytes()
+    expected.update(init)
     for _ in range(count):
-        expected.update(segment)
+        expected.update(segment[len(init):])
     k = BIN / "kerux"
     _, _, publish_peak = measured(
         [k, "index", "village/wallets/mira.json", "film.m3u8", "Test", "staging", "edition"],

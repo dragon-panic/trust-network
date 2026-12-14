@@ -23,6 +23,7 @@ pub struct Checkpoint {
     pub writing_segment: bool,
     file: Option<(u64, u64)>,
     prefix: Address,
+    initialization: Option<Address>,
 }
 
 fn folder(dir: &Path, member: Id, root: Address) -> PathBuf {
@@ -109,6 +110,7 @@ impl<W: Write> Output<W> {
                 writing_segment: false,
                 file: None,
                 prefix: Address::of(&[]),
+                initialization: None,
             }
         };
         let end = match dest.count {
@@ -206,7 +208,25 @@ impl<W: Write> Output<W> {
         Ok(())
     }
 
-    pub fn segment(&mut self, bytes: &[u8]) -> Result<()> {
+    /// A fresh seek needs the full header. Continuing a file or pipe needs only clusters.
+    pub fn webm(&mut self, cut: &[u8]) -> Result<u64> {
+        let init = super::webm::init(cut)?;
+        let digest = Address::of(init);
+        let bytes = if self.cursor.next_segment == self.cursor.first_segment {
+            self.cursor.initialization = Some(digest);
+            cut
+        } else {
+            ensure!(
+                self.cursor.initialization == Some(digest),
+                "WebM initialization changed"
+            );
+            &cut[init.len()..]
+        };
+        self.segment(bytes)?;
+        Ok(bytes.len() as u64)
+    }
+
+    fn segment(&mut self, bytes: &[u8]) -> Result<()> {
         ensure!(
             self.cursor.next_segment < self.end,
             "output past selected range"
@@ -234,7 +254,7 @@ mod tests {
             .clone()
             .map(PathBuf::from)
             .unwrap_or(std::env::temp_dir().join(format!("kerux-file-{}", Id::new()?)));
-        let target = dir.join("out.ts");
+        let target = dir.join("out.webm");
         let id_path = dir.join("member");
         if child.is_none() {
             fs::create_dir(&dir)?;

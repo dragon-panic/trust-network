@@ -1,32 +1,32 @@
 [
   {
     "segments": 32,
-    "segment_bytes": 1050168,
-    "media_bytes": 33605376,
-    "publish_peak_kib": 7120,
-    "play_peak_kib": 6536,
-    "sha256": "e172852a2ebcff1022598aeb6be317dcc3983cc8776b729ac9839a8725a518a7",
+    "segment_bytes": 1003128,
+    "media_bytes": 32100096,
+    "publish_peak_kib": 8264,
+    "play_peak_kib": 7744,
+    "sha256": "0230c8625ccc6227d210a1564a068e4402a37d2b00d4e0504b560adc6f8186af",
     "playback": {
-      "fetched_blocks": 130,
+      "fetched_blocks": 124,
       "playback": {
         "duration_us": 64000000,
-        "media_bytes": 33605376,
+        "media_bytes": 32076164,
         "segments": 32
       }
     }
   },
   {
     "segments": 256,
-    "segment_bytes": 1050168,
-    "media_bytes": 268843008,
-    "publish_peak_kib": 7040,
-    "play_peak_kib": 6616,
-    "sha256": "125c09e958db0dfce35b4b3502b44656fd8e6f551f5ee0bc7cfab4894b6d34eb",
+    "segment_bytes": 1003128,
+    "media_bytes": 256800768,
+    "publish_peak_kib": 8396,
+    "play_peak_kib": 7820,
+    "sha256": "62b6552fdd03dacbf252d25e3159fb31a5835bbeb25479517aed61631384373d",
     "playback": {
-      "fetched_blocks": 1027,
+      "fetched_blocks": 981,
       "playback": {
         "duration_us": 512000000,
-        "media_bytes": 268843008,
+        "media_bytes": 256603908,
         "segments": 256
       }
     }

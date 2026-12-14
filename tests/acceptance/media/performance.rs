@@ -52,7 +52,7 @@ fn programme_decoded(w: &mut World) -> Result<()> {
     assert_eq!(seeks.len(), 4);
     for (seek, expected) in seeks.iter().zip([40, 12, 40, 40]) {
         assert_eq!(seek["segment"], expected);
-        let segment = run.join(format!("source/cut-{expected:02}.ts"));
+        let segment = run.join(format!("source/cut-{expected:02}.webm"));
         assert_eq!(seek["media_bytes"], fs::metadata(segment)?.len());
         assert_eq!(seek["duration_us"], 10_000_000);
         assert_eq!(seek["decoded_frames"], 50);

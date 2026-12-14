@@ -1,6 +1,6 @@
 # A signed indexed film
 
-The indexed edition carries the publisher’s title, Kerux CAS v1 format, encrypted root, logical size and contiguous MPEG-TS segment ranges with durations. The signature schema is `kerux/vod-mpegts/2`. Hosts and prices can change without changing the edition. The [archive commands](kerux-streaming.md) use a separate format limited to 16 MiB per edition.
+The indexed edition carries the publisher’s title, Kerux CAS v1 format, encrypted root, logical size and contiguous [WebM cut ranges](kerux-streaming.md#webm-cut-format) with durations. The signature schema is `kerux/vod-webm-av1-opus/2`. Hosts and prices can change without changing the edition. The [archive commands](kerux-streaming.md) use a separate format limited to 16 MiB per edition.
 
 The commands below exercise local publisher preparation and a private preview. The staging directory contains the share needed to decrypt the film. Keep it private. An edition file alone identifies the cut. A public screening also needs custody, access and delivery arrangements.
 
@@ -25,30 +25,30 @@ sh experiments/kerux/kerux-indexed-film.sh "$work/source"
       "$k" play-indexed edition staging/share.json staging/blocks session \
         village/attachment.json village/wallets/reader.json "$@"
   }
-  play_indexed_film --start 12 --count 1 > seek.ts
-  cmp seek.ts source/cut-12.ts
-  play_indexed_film --output movie.ts --count 7
-  play_indexed_film --output movie.ts --resume
-  cat source/cut-*.ts | cmp - movie.ts
-  ffmpeg -v error -xerror -i movie.ts -map 0:v:0 -map 0:a:0 -f null -
+  play_indexed_film --start 12 --count 1 > seek.webm
+  cmp seek.webm source/cut-12.webm
+  play_indexed_film --output movie.webm --count 7
+  play_indexed_film --output movie.webm --resume
+  cmp source/film.webm movie.webm
+  ffmpeg -v error -xerror -i movie.webm -map 0:v:0 -map 0:a:0 -f null -
   mv staging/blocks offline
-  play_indexed_film > replay.ts
-  cmp replay.ts movie.ts
+  play_indexed_film > replay.webm
+  cmp replay.webm movie.webm
 )
 ```
 
 The final play reports zero fetched blocks. `session/blocks` retains verified ciphertext on disk. The player reopens the index from that cache for each segment and reuses the block shared by neighboring segments. The same [output recovery rules](kerux-hardening.md#recover-progress-during-an-outage) apply to file and pipe output. `--publisher` selects another trusted role from the attachment.
 
-Publication scans the source to validate its framing and collect lengths and digests. Packing checks each segment against that scan and streams the concatenation into the indexed writer. Retrying the same input in the same staging directory reuses the completed private draft and restores a missing edition export. A different cut needs its own staging directory. This profile permits up to 512 segments and bounds each segment at 16 MiB. The input playlist must describe independent segments.
+Publication scans the source to validate its framing and collect lengths and digests. Packing checks each segment against that scan and streams all complete cuts into the indexed writer. The logical size includes repeated WebM headers. The player emits a single header across a continuous output, including file resumes. Retrying the same input in the same staging directory reuses the completed private draft and restores a missing edition export. A different cut needs its own staging directory. This profile permits up to 512 segments and bounds each segment at 16 MiB. The input playlist must describe independent segments.
 
 ## What the memory experiment measures
 
-The [release experiment](../../experiments/kerux/kerux-indexed-memory.py) repeats one 1,050,168-byte segment to hold the buffer size fixed. Both runs use a four-address preparation window, read one segment at a time and use the filesystem for the persistent block cache. The script samples Linux process high-water memory and checks the full stdout digest. The cache can occupy roughly another copy of the encrypted film on disk. The measurements exclude the filesystem page cache and decoder. The separate forty-second fixture tests actual audio and video decoding.
+The [release experiment](../../experiments/kerux/kerux-indexed-memory.py) repeats one segment to hold the buffer size fixed. In this run each WebM cut occupies 1,003,128 bytes, including a 772-byte header. The stored total counts every header. Output includes only the first one. Both runs use a four-address preparation window, read one segment at a time and use the filesystem for the persistent block cache. The script samples Linux process high-water memory and checks the full stdout digest. The cache can occupy roughly another copy of the encrypted film on disk. The measurements exclude the filesystem page cache and decoder. The separate forty-second fixture tests actual audio and video decoding.
 
-| Media bytes | Publish peak KiB | Playback peak KiB | Source blocks |
-| ---: | ---: | ---: | ---: |
-| 33,605,376 | 7,120 | 6,536 | 130 |
-| 268,843,008 | 7,040 | 6,616 | 1,027 |
+| Stored bytes | Emitted bytes | Publish peak KiB | Playback peak KiB | Source blocks |
+| ---: | ---: | ---: | ---: | ---: |
+| 32,100,096 | 32,076,164 | 8,264 | 7,744 | 124 |
+| 256,800,768 | 256,603,908 | 8,396 | 7,820 | 981 |
 
 [Recorded digests and measurements](../../experiments/kerux/kerux-indexed-memory.json) · [Acceptance scenarios](../../features/applications/indexed_media.feature)
 
@@ -132,11 +132,11 @@ kerux offer village staging access --credits 100 \
   --custody carol/offer.json carol.agreement carol.receipt
 kerux buy village village/wallets/jo.json access member --max-credits 100
 kerux screen village village/wallets/jo.json member indexed alice/offer.json session \
-  --cap 1024 --count 1 --output paid.ts
+  --cap 1024 --count 1 --output paid.webm
 (cd session/blocks && printf '%s\n' *) > cached
 kerux screen village village/wallets/jo.json member indexed alice/offer.json session \
-  --cap 1024 --resume --output paid.ts
-cat source/cut-*.ts | cmp - paid.ts
+  --cap 1024 --resume --output paid.webm
+cmp source/film.webm paid.webm
 kerux bill village village/wallets/jo.json member > bill.json
 ```
 
@@ -159,7 +159,7 @@ Skip this block after a successful play. For a session with an uncertain dispatc
 ```sh
 kerux reconcile-screen village village/wallets/jo.json session
 kerux screen village village/wallets/jo.json member indexed alice/offer.json session \
-  --cap 1024 --resume --output paid.ts --replace-order "$request"
+  --cap 1024 --resume --output paid.webm --replace-order "$request"
 ```
 
 The first reservation still consumes capacity. With a 1,024-credit limit, adding a 256-credit replacement to a film that needs all four blocks will leave the viewer short by 256 credits until the custodian returns the first reservation. The recovery scenario starts with a 1,280-credit limit. It finishes with 1,024 posted, 256 reserved and zero unused. Once the claim window has closed, `trust-share swarm refund-delivery village village/wallets/jo.json session "$address" --request "$request"` asks the custodian to release that specific unacknowledged reservation. Repeating it cannot release the money twice.
@@ -191,8 +191,8 @@ trust-share swarm announce village seed seed/offer.json "$root"
 trust-share swarm permit village seed seed.agreement reader
 kerux buy village village/wallets/reader.json access second --max-credits 100
 kerux screen village village/wallets/reader.json second indexed seed/offer.json second-session \
-  --cap 1024 --count 1 --output second.ts
-cmp second.ts source/cut-00.ts
+  --cap 1024 --count 1 --output second.webm
+cmp second.webm source/cut-00.webm
 kerux bill village village/wallets/jo.json member > after-seeding.json
 python3 - <<'PYTHON'
 import json

@@ -9,3 +9,7 @@ Feature: A signed indexed film can exceed the 16 MiB archive limit
     Given a forty-second indexed film in the publisher's private staging store
     When the player requests a range beyond the indexed film
     Then a corrupted index also fails before emitting any media
+
+  Scenario: Only one consistent AV1 and Opus profile can be published
+    Given a local playlist of WebM cuts
+    Then the archive and index refuse other codecs, changed headers and incomplete cuts before publication

@@ -69,11 +69,8 @@ fn finished(w: &mut World) -> Result<()> {
     assert_eq!(report["posted"], 1024);
     assert_eq!(r.read("jo/club.film")?, r.read("jo/shelves.film")?);
     assert_eq!(r.read("jo/third.film")?, r.read("jo/shelves.film")?);
-    let mut expected = vec![];
-    for n in 0..4 {
-        expected.extend(r.read(&format!("offline-source/cut-{n:02}.ts"))?);
-    }
-    assert_eq!(r.read("jo/play.ts")?, expected);
+    let expected = r.read("offline-source/film.webm")?;
+    assert_eq!(r.read("jo/play.webm")?, expected);
     Ok(())
 }
 

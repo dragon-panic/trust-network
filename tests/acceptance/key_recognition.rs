@@ -187,6 +187,7 @@ fn routed(w: &World) -> Result<()> {
         admin.id(),
         &lab.wallet("mira")?,
         lab.attachment.role("calculator")?,
+        "addition/1",
     )?;
     let mut listener = Listener::bind(&authority.endpoint)?;
     std::thread::scope(|scope| {

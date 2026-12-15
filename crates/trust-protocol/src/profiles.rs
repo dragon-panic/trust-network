@@ -80,6 +80,10 @@ fn reference(kind: &str) -> Resource {
     Resource::Reference(kind.into())
 }
 
+pub const IRS: &str = "identity-directory/1";
+pub const ARCHIVE: &str = "content-archive/2";
+pub const DIRECTORY: &str = "directory/1";
+pub const IDS: &str = "ids/2";
 pub const COLLECTION: &str = "collection/1";
 pub const PUBLISH: &str = "PublishEdition";
 pub const ATTACH: &str = "AttachInspection";
@@ -107,9 +111,19 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
             ],
         ),
         profile(
-            "directory/1",
+            DIRECTORY,
+            vec![
+                command("Publish", reference("DirectoryKey")),
+                query("Lookup", reference("DirectoryKey")),
+                command("Withdraw", reference("DirectoryKey")),
+            ],
+        ),
+        profile(
+            IRS,
             vec![
                 command("Register", id("Identity")),
+                command("RegisterService", id("Identity")),
+                command("WithdrawService", id("Identity")),
                 command("ChangeKey", id("Identity")),
                 command("Assign", reference("IdsCollection")),
                 command("Switch", reference("IdsCollection")),
@@ -126,7 +140,7 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
             ],
         ),
         profile(
-            "ids/1",
+            "ids/2",
             vec![
                 command("PublishDescriptor", id("Identity")),
                 command("Define", reference("IdsCollection")),
@@ -192,26 +206,16 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
             ],
         ),
         profile(
-            "content-archive/1",
+            ARCHIVE,
             vec![
-                command("Provision", id("Owner")),
-                command("Retain", reference("Root")),
-                command("GrantDelivery", reference("Root")),
-                acknowledged(
-                    "RevokeDelivery",
-                    reference("Root"),
-                    RevocationReceipt::SCHEMA,
-                ),
-                command("ReadBlock", reference("Root")),
-                command("AuditBlock", reference("Root")),
-                command("ReadBlockMeasured", reference("Root")),
-                command("DispatchBatch", reference("Root")),
-                command("StreamGet", reference("Root")),
-                Operation {
-                    produces: vec!["cas/retention/1".into()],
-                    ..query("Inventory", reference("Root"))
-                },
-                query("StreamBalance", reference("Root")),
+                query("StorageQuote", reference("Inventory")),
+                command("Accept", id("Agreement")),
+                command("Put", id("Agreement")),
+                acknowledged("Finish", id("Agreement"), "archive/inventory/1"),
+                query("Status", id("Agreement")),
+                query("Have", reference("Block")),
+                query("DeliveryQuote", reference("Block")),
+                command("Fetch", reference("Block")),
             ],
         ),
         profile(
@@ -276,7 +280,7 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
         profile(
             "audit/1",
             vec![Operation {
-                requires: vec!["cas/retention/1".into()],
+                requires: vec!["archive/inventory/1".into()],
                 produces: vec!["cas/audit-sample/1".into()],
                 ..command("SampleInventory", reference("Inventory"))
             }],
@@ -293,6 +297,8 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
         profile(
             "metering/1",
             vec![
+                command("StreamGet", reference("Terms")),
+                query("StreamBalance", reference("Terms")),
                 command("Request", reference("Terms")),
                 command("Report", reference("Terms")),
                 command("FileLookup", reference("Terms")),
@@ -300,30 +306,19 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
             ],
         ),
         profile(
-            "tracking/1",
-            vec![
-                command("Introduce", id("Provider")),
-                command("Record", id("Provider")),
-                command("RecordBatch", id("Provider")),
-                query("Find", Service),
-                query("HavePublished", reference("Block")),
-            ],
-        ),
-        profile(
-            "custody/1",
+            "custody/2",
             vec![
                 command("Accept", reference("Agreement")),
                 command("AcceptFunded", reference("Agreement")),
                 command("Put", reference("Agreement")),
                 command("Finish", reference("Agreement")),
                 command("End", reference("Agreement")),
-                command("Renew", reference("Agreement")),
-                command("Fetch", reference("Root")),
-                command("Acknowledge", reference("Root")),
+                command("Fetch", reference("Block")),
+                command("Acknowledge", reference("Block")),
                 command("Audit", reference("Agreement")),
                 query("Status", reference("Agreement")),
                 query("Have", reference("Root")),
-                query("Quotes", reference("Root")),
+                query("Quotes", reference("Block")),
             ],
         ),
         profile(
@@ -373,20 +368,29 @@ impl Descriptor {
     /// Resolve the built-in vocabulary, including names in existing lab descriptors.
     /// Verify the signed descriptor against a recognized credential separately.
     pub fn permissions(&self) -> Option<&'static ServiceProfile> {
-        find(match self.profile.as_str() {
-            "network" => "directory/1",
-            "ids" => "ids/1",
-            "ncs" => "ncs/1",
-            "collection" => COLLECTION,
-            "clearer" => "clearing/1",
-            "payment" => "payment/1",
-            "relay" => "relay/1",
-            "discovery" => "discovery/1",
-            "arbiter" => "arbitration/1",
-            "insurer" => "insurance/1",
-            name => name,
-        })
+        for_role(&self.profile)
     }
+}
+
+pub fn for_role(role: &str) -> Option<&'static ServiceProfile> {
+    find(match role {
+        "calculator" => "addition/1",
+        "catalog" | "catalog-a" | "catalog-b" => "kerux/catalog/1",
+        "runner" => "file-inspection/1",
+        "archive" | "archive-b" => ARCHIVE,
+        "delegate" => "kerux/membership/1",
+        "network" => IRS,
+        "ids" => "ids/2",
+        "ncs" => "ncs/1",
+        "collection" => COLLECTION,
+        "clearer" => "clearing/1",
+        "payment" => "payment/1",
+        "relay" => "relay/1",
+        "discovery" => "discovery/1",
+        "arbiter" => "arbitration/1",
+        "insurer" => "insurance/1",
+        name => name,
+    })
 }
 
 /// Match locally against the selected schemas. Only operations with explicit

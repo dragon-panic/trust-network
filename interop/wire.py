@@ -1,4 +1,4 @@
-"""Archive profile 1 framing and libsodium operations, using only the Python stdlib."""
+"""Archive profile 2 framing and libsodium operations, using only the Python stdlib."""
 import ctypes as c
 from ctypes.util import find_library
 import hashlib
@@ -128,9 +128,9 @@ def decrypt(key, data):
     return json.loads(buf.raw)
 
 
-def accept(claim, network, wallet, pinned):
+def accept(claim, network, wallet, pinned, service_profile):
     supplied = claim["body"]
-    body = {"profile": PROFILE, "network": network, "service": identity(wallet),
+    body = {"profile": PROFILE, "service_profile": service_profile, "network": network, "service": identity(wallet),
             "recipient": list(octets(supplied["recipient"], 32))}
     require(body == supplied, "unrecognized circuit parameters")
     signed = verify(claim, "ncs/connect/1", pinned, body)

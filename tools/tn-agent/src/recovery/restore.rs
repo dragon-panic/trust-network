@@ -196,7 +196,7 @@ pub(super) fn fetch(tty: &mut Console, path: &Path, archive: Option<&Path>) -> R
         };
         let r = &receipt.body;
         let ad = ::backup::binding(receipt.issuer, r.agreement, r.version, r.predecessor)?;
-        let bytes = ::backup::open(&recipient, &ad, &data)?;
+        let bytes = ::backup::open_history(&recipient, &ad, &data)?;
         let bundle: Bundle = serde_json::from_slice(&bytes)?;
         bundle.verify(&card.body.minimum)?;
         copies.push(Observation {
@@ -245,14 +245,14 @@ pub(super) fn fetch(tty: &mut Console, path: &Path, archive: Option<&Path>) -> R
     }
     let archive = archive
         .map(|file| -> Result<Archive> {
-            let data = read(file, 17 * 1024 * 1024)?;
+            let data = read(file, ::backup::MAX_HISTORY_ENVELOPE)?;
             ensure!(
                 Some(Address::of(&data)) == contents.archive,
                 "mismatched independent archive"
             );
             let ad = snapshot::archive_ad(&contents.operator)?;
             let archive: Archive =
-                serde_json::from_slice(&::backup::open(&recipient, &ad, &data)?)?;
+                serde_json::from_slice(&::backup::open_history(&recipient, &ad, &data)?)?;
             contents.operator.verify(Some(&archive.bulk))?;
             Ok(archive)
         })
@@ -269,12 +269,21 @@ pub(super) fn fetch(tty: &mut Console, path: &Path, archive: Option<&Path>) -> R
     })
 }
 
-#[derive(Serialize, Deserialize)]
-struct Stage {
-    salt: [u8; 16],
-    sealed: Vec<u8>,
+// Keep the stage binary. A JSON array of ciphertext integers can exceed
+// the local recovery limit several times over even for a modest recording.
+const FORMAT: &[u8] = b"tn/recovery-stage/2";
+const STAGE_LIMIT: u64 = ::backup::MAX_HISTORY as u64 + 64 * 1024 * 1024;
+
+fn staged(path: &Path, pass: &[u8]) -> Result<(Recovered, Zeroizing<[u8; 32]>)> {
+    let bytes = read(path, STAGE_LIMIT)?;
+    let salt = bytes
+        .get(..16)
+        .context("truncated recovery stage")?
+        .try_into()?;
+    let key = crate::vault::derive(pass, &salt)?;
+    let plain = Zeroizing::new(crypto::aead::open(&key, FORMAT, &bytes[16..])?);
+    Ok((serde_json::from_slice(&plain)?, key))
 }
-const FORMAT: &[u8] = b"tn/recovery-stage/1";
 
 pub(super) fn run(home: &Path, tty: &mut Console, args: Restore) -> Result<Value> {
     let stage = home.join("recovery-stage");
@@ -292,10 +301,7 @@ pub(super) fn run(home: &Path, tty: &mut Console, args: Restore) -> Result<Value
         let state = fetch(tty, &card, args.archive.as_deref())?;
         let pass = if stage.exists() {
             let pass = tty.password("Passphrase > ")?;
-            let saved: Stage = load(&stage)?;
-            let key = crate::vault::derive(&pass, &saved.salt)?;
-            let plain = Zeroizing::new(crypto::aead::open(&key, FORMAT, &saved.sealed)?);
-            let prior: Recovered = serde_json::from_slice(&plain)?;
+            let (prior, _) = staged(&stage, &pass)?;
             ensure!(
                 state.manifest == prior.manifest
                     && state.archive.is_some()
@@ -310,14 +316,15 @@ pub(super) fn run(home: &Path, tty: &mut Console, args: Restore) -> Result<Value
         let key = crate::vault::derive(&pass, &salt)?;
         let bytes = Zeroizing::new(serde_json::to_vec(&state)?);
         let sealed = crypto::aead::seal(&key, FORMAT, &bytes)?;
-        save(&stage, &Stage { salt, sealed }, stage.exists())?;
+        ensure!(
+            sealed.len() as u64 + 16 <= STAGE_LIMIT,
+            "recovery stage too large"
+        );
+        write(&stage, &[salt.as_slice(), &sealed].concat(), stage.exists())?;
         return Ok(state.view());
     }
-    let envelope: Stage = load(&stage)?;
     let pass = tty.password("Passphrase > ")?;
-    let key = crate::vault::derive(&pass, &envelope.salt)?;
-    let bytes = Zeroizing::new(crypto::aead::open(&key, FORMAT, &envelope.sealed)?);
-    let state: Recovered = serde_json::from_slice(&bytes)?;
+    let (state, key) = staged(&stage, &pass)?;
     let (selection, new, reader, prepare) = match args.action.context("use --card or inspect")? {
         Install::Inspect => return state.inspect(),
         Install::Activate { selection, prepare } => {
@@ -437,7 +444,14 @@ fn operator(dir: &Path, home: &Path, state: &Recovered, owners: &[Id]) -> Result
                 || name.starts_with("ids/providers/"),
             "unexpected operator component"
         );
-        put(dir, name, bytes.as_bytes())?;
+        if name.starts_with("ids/providers/")
+            && name.contains("/payloads/")
+            && name.ends_with("/bytes")
+        {
+            put(dir, name, &::backup::operator::decode_payload(bytes)?)?;
+        } else {
+            put(dir, name, bytes.as_bytes())?;
+        }
     }
     let pins: Value = load(&dir.join("pins"))?;
     let original: PathBuf = serde_json::from_value(pins["network"]["endpoint"].clone())?;
@@ -497,7 +511,7 @@ fn hashes(
                     .to_str()
                     .context("invalid path")?
                     .into(),
-                Address::of(&read(&path, 64 * 1024 * 1024)?),
+                Address::of(&read(&path, ::backup::MAX_HISTORY as u64)?),
             );
         }
     }
@@ -544,7 +558,7 @@ fn install(
         for (name, hash) in prepared.files {
             let actual = match files.remove(&name) {
                 Some(h) => h,
-                None => Address::of(&read(&home.join(name), 64 * 1024 * 1024)?),
+                None => Address::of(&read(&home.join(name), ::backup::MAX_HISTORY as u64)?),
             };
             ensure!(actual == hash, "staged data changed");
         }

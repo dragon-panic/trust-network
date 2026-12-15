@@ -1,8 +1,8 @@
 use anyhow::Result;
 use std::collections::BTreeMap;
 use trust_tests::{
-    archive::{BLOCK, MAX_FILE, ObjectReader, pack},
     crypto::Address,
+    objects::{BLOCK, MAX_FILE, ObjectReader, pack},
 };
 
 #[test]

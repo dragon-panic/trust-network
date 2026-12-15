@@ -128,13 +128,11 @@ enum Action {
         #[arg(required = true)]
         schemas: Vec<String>,
     },
-    /// File the signed inventory and issue the auditor a bounded audit allowance.
+    /// File the signed inventory and grant the auditor access to its IDS item.
     PrepareAudit {
         network: PathBuf,
         ticket: PathBuf,
         inventory: PathBuf,
-        #[arg(long)]
-        bytes: u64,
     },
     /// Observe ciphertext using a signed inventory file or one IDS item.
     Sample {
@@ -151,7 +149,7 @@ enum Action {
         #[arg(last=true,required=true,num_args=1..)]
         peer: Vec<OsString>,
     },
-    /// Sample one retained block under the publisher's separate audit allowance.
+    /// Sample one retained block at zero price.
     Audit { network: PathBuf, ticket: PathBuf },
     /// Rebuild the operator's account, job and traffic views.
     Status { network: PathBuf },
@@ -353,14 +351,9 @@ fn main() -> Result<()> {
             network,
             ticket,
             inventory,
-            bytes,
         } => {
-            let digest = files::inventory::prepare(
-                &Network::open(&network)?,
-                &load(&ticket)?,
-                &inventory,
-                bytes,
-            )?;
+            let digest =
+                files::inventory::prepare(&Network::open(&network)?, &load(&ticket)?, &inventory)?;
             println!("{digest}");
         }
         Action::Sample {

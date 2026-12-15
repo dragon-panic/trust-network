@@ -8,6 +8,8 @@ use trust_network::{
     with_channel,
 };
 
+mod document;
+
 fn main() -> Result<()> {
     if env::args_os().nth(1).is_some_and(|s| s == "--recovery") {
         use trust_network::{
@@ -89,6 +91,14 @@ fn main() -> Result<()> {
     let attachment = fs::read(args.next().expect("public attachment"))?;
     let pins = Attachment::from_json(&attachment)?;
     let source = args.next().expect("client wallet or --agent");
+    if source == "--document" {
+        return document::trial(
+            &Authority::from_attachment(&attachment)?,
+            &Wallet::from_json(&fs::read(args.next().unwrap())?)?,
+            args.next().unwrap().to_string_lossy().parse()?,
+            args.next().unwrap().to_string_lossy().parse()?,
+        );
+    }
     if source == "--denied-vault" {
         use trust_network::agent::{private::Domain, secrets::Operation};
         let agent = Agent::new(args.next().expect("socket"));
@@ -106,6 +116,66 @@ fn main() -> Result<()> {
         println!("denied");
         return Ok(());
     }
+    if source == "--item" {
+        use trust_network::{
+            archive::Pool,
+            resources::{Data, address::ResourceAddress},
+        };
+        let network = Authority::from_attachment(&attachment)?;
+        let actor = Wallet::from_json(&fs::read(args.next().unwrap())?)?;
+        let address: ResourceAddress = args.next().unwrap().to_string_lossy().parse()?;
+        assert_eq!(address.network, Some(network.issuer.id));
+        let item = address.link.item();
+        let mut route = network.open_collection(&actor, item.collection)?;
+        let mut client = route.client();
+        let mut reader = client.open_item(item, address.link.schema())?;
+        assert!(address.link.matches(reader.pin()));
+        match reader.data() {
+            Data::ByteStream => reader.copy(&(), std::io::stdout())?,
+            Data::ArchiveLink { service, .. } => {
+                let suppliers = args
+                    .map(|arg| arg.to_string_lossy().parse())
+                    .collect::<Result<Vec<_>>>()?;
+                let pool = Pool::connect(&network, &actor, *service, &suppliers, &())?;
+                reader.copy(&pool, std::io::stdout())?;
+            }
+        }
+        assert!(reader.verified());
+        return Ok(());
+    }
+    if source == "--block" {
+        use std::io::Write;
+        let network = Authority::from_attachment(&attachment)?;
+        let actor = Wallet::from_json(&fs::read(args.next().unwrap())?)?;
+        let provider = network
+            .resolve(args.next().unwrap().to_string_lossy().parse()?)?
+            .credential;
+        let hash = args.next().unwrap().to_string_lossy().parse()?;
+        let bytes = trust_network::archive::open(&network, &actor, provider)?.buy(hash)?;
+        std::io::stdout().write_all(&bytes)?;
+        return Ok(());
+    }
+    if source == "--directory" {
+        let network = Authority::from_attachment(&attachment)?;
+        let actor = Wallet::from_json(&fs::read(args.next().unwrap())?)?;
+        let service = network
+            .resolve(args.next().unwrap().to_string_lossy().parse()?)?
+            .credential;
+        let mut directory = network.directory(&actor, service)?;
+        let page = directory.lookup(trust_network::Address::of(b"orchard"), None)?;
+        assert!(page.complete && page.next.is_none());
+        assert_eq!(page.records.len(), 2);
+        assert_ne!(page.records[0].issuer.id, page.records[1].issuer.id);
+        let mut values: Vec<_> = page
+            .records
+            .into_iter()
+            .map(|r| r.body.value.unwrap())
+            .collect();
+        values.sort();
+        assert_eq!(values, [vec![], vec![0, 255, 0]]);
+        println!("two independent publishers");
+        return Ok(());
+    }
     if source == "--personal" {
         let network = Authority::from_attachment(&attachment)?;
         let network = Authority::bootstrap(network.issuer, &network.connection_method()?)?;
@@ -118,8 +188,18 @@ fn main() -> Result<()> {
         let (credential, host, _) = network.public_provider(owner)?;
         assert_eq!(credential.id, owner);
         assert_eq!(host.issuer, ids);
-        let (profile, route) = network.service(ids.id, "ids/1")?;
+        let (profile, route) = network.detailed_service(ids.id, "ids/2")?;
         profile.verify(ids)?;
+        let public = network.resolve(ids.id)?;
+        assert!(public.assignment.is_none());
+        let offering = public
+            .services
+            .iter()
+            .find(|item| item.body.profile == "ids/2")
+            .unwrap();
+        offering.verify(ids)?;
+        assert_eq!(network.locate(ids.id, "ids/2")?.endpoint, route.endpoint);
+        assert!(network.locate(ids.id, "ids/42").is_err());
         assert_eq!(route.credential, ids);
         assert_eq!(route.endpoint, host.endpoint);
         println!("Verified public placement and signed IDS route");
@@ -137,7 +217,14 @@ fn main() -> Result<()> {
             if role == "close" {
                 break;
             }
-            let result = Opening::begin(pins.role("network")?.id, &actor, pins.role(&role)?);
+            let result = Opening::begin(
+                pins.role("network")?.id,
+                &actor,
+                pins.role(&role)?,
+                &trust_network::profiles::for_role(&role)
+                    .expect("service role")
+                    .name,
+            );
             println!("{}", if result.is_ok() { "signed" } else { "denied" });
         }
         return actor.close();
@@ -163,9 +250,14 @@ fn main() -> Result<()> {
                 name: "initial".into(),
                 credential: pins.role("mira")?,
             });
-            let error = Opening::begin(pins.role("network")?.id, &actor, pins.role("calculator")?)
-                .err()
-                .expect("pinned call denied");
+            let error = Opening::begin(
+                pins.role("network")?.id,
+                &actor,
+                pins.role("calculator")?,
+                "addition/1",
+            )
+            .err()
+            .expect("pinned call denied");
             assert_eq!(error.to_string(), "agent denied connect");
         }
         return Ok(());
@@ -183,9 +275,16 @@ fn query(pins: Attachment, actor: impl Signer, peer: Vec<std::ffi::OsString>) ->
         let item = Collection::named(pins.role("mira")?.id, "media/watchlist/1").item(key);
         let network = pins.role("network")?;
         let provider = pins.role("ids")?;
-        let stored = with_channel(&peer[2..], network.id, &actor, provider, |channel| {
-            resource_channel(network, provider, channel).read(item, "media/watchlist-entry/1")
-        })?;
+        let stored = with_channel(
+            &peer[2..],
+            network.id,
+            &actor,
+            provider,
+            "ids/2",
+            |channel| {
+                resource_channel(network, provider, channel).read(item, "media/watchlist-entry/1")
+            },
+        )?;
         let entry = stored.record.body.content.json()?;
         let pinned = entry["edition"].as_array().is_some_and(|bytes| {
             bytes.len() == 32
@@ -212,6 +311,7 @@ fn query(pins: Attachment, actor: impl Signer, peer: Vec<std::ffi::OsString>) ->
         pins.role("network")?.id,
         &actor,
         pins.role("calculator")?,
+        "addition/1",
         |channel| channel.call(Pattern::Query, &(19_i64, 23_i64)),
     )?;
     assert_eq!(answer, 42);

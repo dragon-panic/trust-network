@@ -39,7 +39,7 @@ Feature: A participant controls which identity each application sees
 
   Scenario: Spend as a different auditor
     Given the same signed inventory is available from a file and Mira's IDS
-    And the auditor has an audit allowance and no private ticket
+    And the auditor has the receipt and no private ticket
     When the inventory reader declines cross-persona dispatch
-    Then no allowance has been spent
+    Then no block has been purchased by the auditor
     And explicit cross-persona dispatch charges only the auditor

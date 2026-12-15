@@ -10,19 +10,19 @@ pub fn serve<I: DeserializeOwned, O: Serialize>(
     lab: &Network,
     mut input: impl Read,
     mut output: impl Write,
-    exposed: &[&str],
+    exposed: &[(&str, &str)],
     mut handle: impl FnMut(&str, &Wallet, &Caller, I) -> Result<O>,
 ) -> Result<()> {
     serve_endpoint(
         lab,
         &mut input,
         &mut output,
-        |target| {
+        |target, profile| {
             let (name, _) = lab
                 .attachment
                 .roles
                 .iter()
-                .find(|(name, key)| **key == target && exposed.contains(&name.as_str()))
+                .find(|(name, key)| **key == target && exposed.contains(&(name.as_str(), profile)))
                 .context("service unavailable on this access point")?;
             Ok((name.clone(), lab.wallet(name)?))
         },
@@ -35,13 +35,13 @@ pub fn serve_endpoint<I: DeserializeOwned, O: Serialize>(
     lab: &Network,
     mut input: impl Read,
     output: impl Write,
-    select: impl FnOnce(Credential) -> Result<(String, Wallet)>,
+    select: impl FnOnce(Credential, &str) -> Result<(String, Wallet)>,
     mut handle: impl FnMut(&str, &Wallet, &Caller, I) -> Result<O>,
 ) -> Result<()> {
     let bytes = packet(&mut input)?.context("no introduction")?;
     let request: Signed<Connect> = serde_json::from_slice(&bytes)?;
     let open = (|| -> Result<_> {
-        let (name, service) = select(request.body.service)?;
+        let (name, service) = select(request.body.service, &request.body.service_profile)?;
         let (circuit, welcome) = if let Some(access) = &lab.access {
             let authority = access.authority(request.body.network)?;
             Circuit::accept_remote(authority, &service, &request)?
@@ -93,6 +93,7 @@ pub fn resources(
         caller,
         request,
         protocol::resources::transfer::MAX_REVISIONS,
+        None,
     )
 }
 
@@ -102,19 +103,27 @@ pub(super) fn limited_resources(
     caller: &Caller,
     request: protocol::resources::Request,
     limit: usize,
+    placement: Option<&identity::collections::Placement<'_>>,
 ) -> Result<protocol::resources::Reply> {
+    ensure!(
+        caller.profile() == protocol::profiles::IDS,
+        "wrong IDS profile"
+    );
     let actor = caller.for_service(provider.credential(), request.pattern())?;
     let network = lab.attachment.role("network")?;
-    identity::collections::Collections::new(&lab.providers, provider, network)
-        .with_revision_limit(limit)
-        .handle(actor, request, |lookup| {
-            if lab.access.is_some() {
-                lab.authority()?.private_lookup(provider, lookup)
-            } else {
-                lab.directory()?
-                    .answer_for(&lab.wallet("network")?, provider.credential(), lookup)
-            }
-        })
+    let mut ids = identity::collections::Collections::new(&lab.providers, provider, network)
+        .with_revision_limit(limit);
+    if let Some(retain) = placement {
+        ids = ids.with_placement(retain);
+    }
+    ids.handle(actor, request, |lookup| {
+        if lab.access.is_some() {
+            lab.authority()?.private_lookup(provider, lookup)
+        } else {
+            lab.directory()?
+                .answer_for(&lab.wallet("network")?, provider.credential(), lookup)
+        }
+    })
 }
 
 pub fn serve_resources(lab: &Network, input: impl Read, output: impl Write) -> Result<()> {
@@ -122,7 +131,7 @@ pub fn serve_resources(lab: &Network, input: impl Read, output: impl Write) -> R
         lab,
         input,
         output,
-        &["ids"],
+        &[("ids", protocol::profiles::IDS)],
         |_, provider, caller, request| resources(lab, provider, caller, request),
     )
 }

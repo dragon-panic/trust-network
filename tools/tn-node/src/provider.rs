@@ -9,7 +9,7 @@ use protocol::{resolution::Registration, resources::transfer::Package};
 use runtime::{Network, directory_host};
 use std::{fs, path::Path};
 
-pub fn run(home: &Path, attachment: &Path) -> Result<()> {
+pub fn run(home: &Path, attachment: &Path, supplier: Option<crypto::Id>) -> Result<()> {
     setup::create(home)?;
     let _guard = setup::lock(&home.join("ids"))?;
     let network: Authority = store::load(attachment)?;
@@ -43,6 +43,7 @@ pub fn run(home: &Path, attachment: &Path) -> Result<()> {
         &network,
         provider,
         protocol::resources::transfer::MAX_REVISIONS as u16,
+        supplier,
     )
 }
 

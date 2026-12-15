@@ -2,12 +2,12 @@ Feature: Applications exchange selected items and optional extensions
 
   Scenario: An auditor needs only the inventory and audit authority
     Given the same signed inventory is available from a file and Mira's IDS
-    And the auditor has an audit allowance and no private ticket
+    And the auditor has the receipt and no private ticket
     When Mira lists actions for the inventory
-    Then no allowance has been spent
+    Then no block has been purchased by the auditor
     When she runs the audit with each source
     Then both reports identify the same inventory
-    And only the audit allowance has decreased
+    And the dispatched byte increase matches the samples
 
   Scenario: A new photo revision keeps the rating and leaves the old recipe behind
     Given Jo rated the photo address and Mira developed its first revision

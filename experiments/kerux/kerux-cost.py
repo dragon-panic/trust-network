@@ -46,7 +46,6 @@ def experiment(work, mode, payment, custody):
             f.write(hashlib.shake_256(str(n).encode()).digest(2 ** 20))
     expected = hashlib.sha256(source.read_bytes()).hexdigest()
     run("cas", "pack", "source", "blocks", "share")
-    root = bytes(json.loads((work / "share").read_text())["share"]["root"]).hex()
     inventory = sorted(p.name for p in (work / "blocks").iterdir())
     assert len(inventory) == 130
     (work / "inventory").write_text("\n".join(inventory))
@@ -55,10 +54,8 @@ def experiment(work, mode, payment, custody):
     swarm("init", "home", "--capacity", 50000000, "--period-seconds", 7200,
           "--installment", 0, "--credits-per-kib", 1)
     swarm("enroll", "village", offer, "mira", "jo", offer)
-    swarm("agree", offer, wallet, root, "blocks", "inventory", "term")
+    swarm("agree", offer, wallet, "blocks", "inventory", "term")
     swarm("place", "village", offer, wallet, "term", "blocks", "receipt")
-    swarm("announce", "village", "home", offer, root, "--ttl", 3600)
-    swarm("permit", "village", "home", "term", "jo")
     # These independent prefix events leave the buyer's funds and the
     # household's effective capacity identical in all four cells.
     for _ in range(payment):

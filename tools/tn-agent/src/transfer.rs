@@ -139,7 +139,7 @@ impl Session<'_> {
                 let target = trust_network::resources::Target::Collection(c);
                 ensure!(
                     grant.issuer.id == c.subject
-                        && grant.body.profile == "ids/1"
+                        && grant.body.profile == "ids/2"
                         && grant.body.scope == target.scope()?
                         && grant
                             .body

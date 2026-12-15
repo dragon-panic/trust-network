@@ -2,6 +2,22 @@
 
 On 13 December 2026, both Wasm workers met all three pilot targets on one Linux machine. Opening the list took under 500 ms at the median, a warm selection took under 50 ms at the 95th percentile and the sum of peak resident sizes through the first frame stayed below 64 MiB. The [engine comparison](../../experiments/local-applications/README.md#repeat-the-comparison) uses trusted fixtures and simulated playback. Separate trials cover the [restricted worker](#worker-limits), [real decoding](#local-media-trial) and [cached films](#offline-screening).
 
+## Files and Viewer
+
+The [signed application trial](../../experiments/local-applications/files_trial.py) used separate restricted workers and a four-second WebM recording. Files saved a folder and exited. Viewer opened the accepted private item, checked its signed digest, then decoded video and audio to virtual devices. The harness summed the stored block lengths from the operator's delivery orders.
+
+| Viewer operation | Additional Archive payload bytes |
+| --- | ---: |
+| First play | 1,048,576 |
+| Replay in a new process | 0 |
+| First play in another installation | 1,048,576 |
+| Declined play with warm cache | 0 |
+| Authorized reader on the first installation using a share link | 0 |
+
+The second installation began with the same network pin and encrypted vault. It had no application catalog or block cache. Removing a download left the share at revision 2 in both homes. With Archive stopped, a clean workspace rebuilt the index from IDS and found the same publication by its title, tag and member name. The named reader still had to open the share at the IDS before host cache reuse. Viewer rejected an unsupported text item. A private draft remained invisible until the owner saved the edit. When the IDS accepted the bytes but refused the description, Viewer kept the previous version. Replaying the saved request recovered the same acceptance, then reported a conflict after a competing edit.
+
+Follow the [walkthrough](../applications/files.md) or run `"$HOME/.local/bin/tn-ipc-test" experiment experiments/local-applications/files.py`.
+
 ## What the user waits for
 
 | Configuration | Launch median / p95 / max (ms) | Selection median / p95 / max (ms) | Peak through first frame, maximum (KiB) | Idle CPU, host / worker (% of one core) |

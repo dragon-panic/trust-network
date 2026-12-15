@@ -45,7 +45,16 @@ type Limits = wasmtime::StoreLimits;
 #[cfg(not(feature = "restricted"))]
 type Limits = ();
 
+mod resources {
+    wasmtime::component::bindgen!({
+        path: "../wit-resources",
+        world: "workspace",
+        additional_derives: [serde::Deserialize, serde::Serialize],
+    });
+}
+
 pub struct Runtime {
+    resources: bool,
     engine: Engine,
     component: Component,
     linker: Linker<Limits>,
@@ -69,22 +78,33 @@ impl Runtime {
         // No unsafe native image deserialization or linker-provided imports.
         let component = Component::new(&engine, bytes)?;
         let ty = component.component_type();
+        let exports = ty
+            .exports(&engine)
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>();
+        let resources = exports == ["tn:local/resources@0.2.0"];
         if ty.imports(&engine).len() != 0
-            || !ty
-                .exports(&engine)
-                .map(|(name, _)| name)
-                .eq(["tn:local/application@0.1.0"])
+            || (!resources && exports != ["tn:local/application@0.1.0"])
         {
             return Err("unsupported component world".into());
         }
         let linker = Linker::new(&engine);
         let runtime = Self {
+            resources,
             engine,
             component,
             linker,
         };
         // Type check and instantiate before signalling readiness for any data.
-        Player::instantiate(&mut runtime.store()?, &runtime.component, &runtime.linker)?;
+        if resources {
+            resources::Workspace::instantiate(
+                &mut runtime.store()?,
+                &runtime.component,
+                &runtime.linker,
+            )?;
+        } else {
+            Player::instantiate(&mut runtime.store()?, &runtime.component, &runtime.linker)?;
+        }
         Ok(runtime)
     }
 
@@ -117,6 +137,28 @@ impl Runtime {
     }
 
     pub fn step(&self, request: &[u8]) -> super::Result<Vec<u8>> {
+        if self.resources {
+            let model: resources::exports::tn::local::resources::Model =
+                serde_json::from_slice(request)?;
+            if model.entries.len() > 24
+                || model.page.len() > 32
+                || model.activation.as_ref().is_some_and(|a| a.len() > 32)
+                || model
+                    .entries
+                    .iter()
+                    .any(|e| e.label.len() > 512 || e.status.len() > 128)
+            {
+                return Err("invalid resource view".into());
+            }
+            let mut store = self.store()?;
+            let guest =
+                resources::Workspace::instantiate(&mut store, &self.component, &self.linker)?;
+            let result = guest
+                .tn_local_resources()
+                .call_step(&mut store, &model)?
+                .ok();
+            return Ok(serde_json::to_vec(&result)?);
+        }
         let (previous, event): (Option<View>, Event) = serde_json::from_slice(request)?;
         match (&previous, &event) {
             (None, Event::Open((rows, heading))) => check_rows(rows, heading, None)?,

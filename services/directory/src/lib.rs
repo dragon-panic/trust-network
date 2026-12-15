@@ -2,7 +2,8 @@
 use anyhow::{Context, Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement, Wallet};
 pub use protocol::resolution::{
-    Assignment, ChangeProof, KeyChange, Locator, Lookup, LookupPermission, Registration, Resolution,
+    Assignment, ChangeProof, KeyChange, Locator, Lookup, LookupPermission, MAX_SERVICES,
+    Registration, Resolution, ServiceRegistration,
 };
 use protocol::resources::transfer::Handoff;
 use serde::{Deserialize, Serialize};
@@ -29,10 +30,11 @@ enum Event {
     Considered(Box<Decision>),
     Enrolled {
         key: Signed<Recognition>,
-        placement: Box<Signed<Recognition>>,
+        placement: Option<Box<Signed<Recognition>>>,
         recovery: Credential,
         evidence: Box<Evidence>,
     },
+    Service(Signed<ServiceRegistration>),
     Changed {
         key: Signed<Recognition>,
         proof: Box<ChangeProof>,
@@ -56,6 +58,9 @@ enum Event {
 
 #[derive(Default)]
 struct State {
+    service_revision: u64,
+    services: BTreeMap<String, Signed<ServiceRegistration>>,
+    withdrawals: BTreeMap<String, Signed<ServiceRegistration>>,
     offers: BTreeMap<(Id, Option<Id>), Signed<Agreement>>,
     decisions: BTreeMap<(Id, Option<Id>), Decision>,
     recovery: Option<Credential>,
@@ -174,7 +179,21 @@ impl Aggregate for State {
             } => {
                 self.recovery = Some(*recovery);
                 self.insert(key);
-                self.insert(placement);
+                if let Some(placement) = placement {
+                    self.insert(placement);
+                }
+            }
+            Event::Service(record) => {
+                self.service_revision = record.body.revision;
+                if record.body.methods.is_empty() {
+                    self.services.remove(&record.body.profile);
+                    self.withdrawals
+                        .insert(record.body.profile.clone(), record.clone());
+                } else {
+                    self.withdrawals.remove(&record.body.profile);
+                    self.services
+                        .insert(record.body.profile.clone(), record.clone());
+                }
             }
             Event::Visibility {
                 collection,
@@ -184,7 +203,11 @@ impl Aggregate for State {
                 let decision = self.readers.entry((*collection, *reader)).or_default();
                 *decision = (*allowed, decision.1 + 1);
             }
-            Event::Changed { key, .. } => self.insert(key),
+            Event::Changed { key, .. } => {
+                self.services.clear();
+                self.withdrawals.clear();
+                self.insert(key);
+            }
             Event::Assigned(record)
             | Event::Switched { record, .. }
             | Event::Recognized(record) => self.insert(record),
@@ -227,7 +250,7 @@ impl Directory {
         &self,
         admin: &Wallet,
         proof: Signed<Registration>,
-        locator: Locator,
+        locator: impl Into<Option<Locator>>,
     ) -> Result<Vec<Signed<Recognition>>> {
         proof.verify(proof.issuer)?;
         ensure!(
@@ -239,7 +262,7 @@ impl Directory {
             proof.issuer,
             proof.body.recovery,
             Evidence::Registration(proof),
-            locator,
+            locator.into(),
         )
     }
 
@@ -262,11 +285,10 @@ impl Directory {
         Ok(true)
     }
 
-    pub fn register_service<T: Statement>(
+    pub fn enroll_household<T: Statement>(
         &self,
         admin: &Wallet,
         offer: &Signed<T>,
-        locator: Locator,
     ) -> Result<Vec<Signed<Recognition>>> {
         ensure!(
             T::SCHEMA == "swarm/provider-offer/1",
@@ -278,7 +300,7 @@ impl Directory {
             offer.issuer,
             self.authority,
             Evidence::ServiceOffer(offer.reference()?),
-            locator,
+            None,
         )
     }
 
@@ -288,11 +310,13 @@ impl Directory {
         credential: Credential,
         recovery: Credential,
         evidence: Evidence,
-        locator: Locator,
+        locator: Option<Locator>,
     ) -> Result<Vec<Signed<Recognition>>> {
         self.authorize(admin)?;
         ensure!(
-            (1..=1024).contains(&locator.access_point.len()),
+            locator
+                .as_ref()
+                .is_none_or(|l| (1..=1024).contains(&l.access_point.len())),
             "invalid access point length"
         );
         let subject = credential.id;
@@ -303,24 +327,63 @@ impl Directory {
                 revision: 1,
             })?;
             // The public descriptor collection uses its subject's GUID.
-            let placement = admin.sign(Recognition::Placement {
-                subject,
-                assignment: Assignment {
-                    collection: subject,
-                    locator,
-                    revision: 1,
-                },
-            })?;
-            let records = vec![key.clone(), placement.clone()];
+            let placement = locator
+                .map(|locator| {
+                    admin.sign(Recognition::Placement {
+                        subject,
+                        assignment: Assignment {
+                            collection: subject,
+                            locator,
+                            revision: 1,
+                        },
+                    })
+                })
+                .transpose()?;
+            let mut records = vec![key.clone()];
+            records.extend(placement.iter().cloned());
             Ok((
                 Some(Event::Enrolled {
                     key,
-                    placement: Box::new(placement),
+                    placement: placement.map(Box::new),
                     recovery,
                     evidence: Box::new(evidence),
                 }),
                 records,
             ))
+        })
+    }
+
+    /// The signature authorizes exactly one profile change at the next
+    /// service revision. No operator or storage key can sign for the subject.
+    pub fn register_service(
+        &self,
+        admin: &Wallet,
+        record: Signed<ServiceRegistration>,
+    ) -> Result<Address> {
+        self.authorize(admin)?;
+        let subject = record.body.subject;
+        self.stream(subject).decide(|state, _| {
+            let (key, revision) = state.key(self.authority)?;
+            ServiceRegistration::verify(&record, admin.id(), key, revision)?;
+            let digest = record.reference()?;
+            let old = state.services.get(&record.body.profile);
+            if state.withdrawals.get(&record.body.profile) == Some(&record) || old == Some(&record)
+            {
+                return Ok((None, digest));
+            }
+            ensure!(
+                state.service_revision.checked_add(1) == Some(record.body.revision),
+                "service revision conflict"
+            );
+            if record.body.methods.is_empty() {
+                ensure!(old.is_some(), "unknown service profile");
+            } else {
+                ensure!(
+                    old.is_some() || state.services.len() < MAX_SERVICES,
+                    "too many services"
+                );
+            }
+            Ok((Some(Event::Service(record)), digest))
         })
     }
 
@@ -577,6 +640,22 @@ impl Directory {
             credential,
             credential_revision,
             assignment,
+            service_revision: if lookup.collection.is_none() {
+                state.service_revision
+            } else {
+                0
+            },
+            services: if lookup.collection.is_none() {
+                state
+                    .services
+                    .into_values()
+                    .filter(|r| {
+                        r.issuer == credential && r.body.credential_revision == credential_revision
+                    })
+                    .collect()
+            } else {
+                vec![]
+            },
         })
     }
 }

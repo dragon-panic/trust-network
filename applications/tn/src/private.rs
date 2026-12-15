@@ -798,7 +798,7 @@ fn relocate(
         .services
         .get(name)
         .context("pin the replacement IDS with service add")?;
-    ensure!(service.profile == "ids/1", "expected an IDS");
+    ensure!(service.profile == "ids/2", "expected an IDS");
     let route = service.verify(&s.network)?;
     let destination = Locator {
         ids: route.credential,
@@ -829,7 +829,7 @@ fn relocate(
                 provider: destination.ids,
             },
         )?;
-        drop(s.network.channel(&s.signer, destination.ids)?);
+        drop(s.network.channel(&s.signer, destination.ids, "ids/2")?);
         let package = source.client().export(c, &assignment, Some(destination))?;
         save(&file, &package, false)?;
         return Ok(

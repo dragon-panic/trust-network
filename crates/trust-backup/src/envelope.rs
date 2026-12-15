@@ -5,6 +5,9 @@ use crypto::{EphemeralKey, aead};
 use std::ffi::c_ulong;
 use zeroize::Zeroizing;
 const MAX: usize = 16 * 1024 * 1024;
+/// A separate owner archive can hold a full Files batch as encoded ciphertext.
+pub const MAX_HISTORY: usize = 320 * 1024 * 1024;
+pub const MAX_HISTORY_ENVELOPE: u64 = (MAX_HISTORY + 1024 * 1024) as u64;
 #[link(name = "sodium")]
 unsafe extern "C" {
     fn crypto_auth_hmacsha256(out: *mut u8, m: *const u8, n: u64, key: *const u8) -> i32;
@@ -50,7 +53,16 @@ pub fn verify_tag(key: &[u8; 32], bytes: &[u8], tag: &[u8; 32]) -> Result<()> {
     Ok(())
 }
 pub fn seal(public: &[u8; 32], ad: &[u8], data: &[u8]) -> Result<Vec<u8>> {
-    ensure!((1..=MAX).contains(&data.len()), "invalid component length");
+    seal_bounded(public, ad, data, MAX)
+}
+pub fn seal_history(public: &[u8; 32], ad: &[u8], data: &[u8]) -> Result<Vec<u8>> {
+    seal_bounded(public, ad, data, MAX_HISTORY)
+}
+fn seal_bounded(public: &[u8; 32], ad: &[u8], data: &[u8], limit: usize) -> Result<Vec<u8>> {
+    ensure!(
+        (1..=limit).contains(&data.len()),
+        "invalid component length"
+    );
     let key = Zeroizing::new(crypto::random()?);
     let mut bytes = crypto::deliver_key(public, &key)?;
     // SAFETY: bounded input, result specifies the required output capacity.
@@ -74,14 +86,32 @@ pub fn seal(public: &[u8; 32], ad: &[u8], data: &[u8]) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 pub fn open(recipient: &EphemeralKey, ad: &[u8], data: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+    open_bounded(recipient, ad, data, MAX)
+}
+pub fn open_history(
+    recipient: &EphemeralKey,
+    ad: &[u8],
+    data: &[u8],
+) -> Result<Zeroizing<Vec<u8>>> {
+    open_bounded(recipient, ad, data, MAX_HISTORY)
+}
+fn open_bounded(
+    recipient: &EphemeralKey,
+    ad: &[u8],
+    data: &[u8],
+    limit: usize,
+) -> Result<Zeroizing<Vec<u8>>> {
+    // Include the sealed key, authenticated length and AEAD overhead.
+    // SAFETY: limit is a small constant within zlib's supported range.
+    let bound = unsafe { compressBound(limit as c_ulong) } as usize + 124;
     ensure!(
-        (124..=MAX + 65536).contains(&data.len()),
+        (124..=bound).contains(&data.len()),
         "invalid envelope length"
     );
     let key = Zeroizing::new(recipient.receive(&data[..80])?);
     let packed = Zeroizing::new(aead::open(&key, ad, &data[80..])?);
     let size = u32::from_be_bytes(packed[..4].try_into()?) as usize;
-    ensure!((1..=MAX).contains(&size), "invalid plaintext size");
+    ensure!((1..=limit).contains(&size), "invalid plaintext size");
     let mut output = Zeroizing::new(vec![0; size]);
     let mut len = size as c_ulong;
     // SAFETY: bounded output allocation and authenticated input slice.

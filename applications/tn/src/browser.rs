@@ -41,6 +41,7 @@ impl Browser<'_> {
                 address: address.clone(),
                 schema: None,
                 export: None,
+                archive: None,
             },
             false,
         )?;

@@ -116,13 +116,23 @@ fn cutoff(home: &Path, pins: &Pins, retired: bool, restore: bool) -> Result<(Ope
         }
     }
     for (subject, collection) in collections {
-        storage.audit_offline(
+        let payloads = storage.audit_offline(
             Collection {
                 subject,
                 collection,
             },
             restore,
         )?;
+        // Include only accepted data, excluding incomplete uploads and mutable
+        // placement hints. Recovery serves these bytes directly.
+        for path in payloads {
+            let name = path
+                .strip_prefix(home)?
+                .to_str()
+                .context("invalid path")?
+                .to_owned();
+            bulk.insert(name, backup::operator::encode_payload(&fs::read(path)?));
+        }
     }
     let record = Cutoff {
         network: admin.credential(),

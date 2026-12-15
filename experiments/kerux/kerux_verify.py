@@ -121,13 +121,13 @@ def audit(path):
               "unexpected provider terms")
         agreement = public(host+".agreement")
         agreements[host]=agreement
-        contract = signed(agreement,"swarm/retention-agreement/1",key(owner))
+        contract = signed(agreement,"swarm/retention-agreement/2",key(owner))
         receipt = public(host+".receipt")
         storage = signed(receipt,"swarm/upload-receipt/1",key(host))
         inventory=contract["inventory"]
         data=len(inventory).to_bytes(8,"big")+b"".join(
             bytes(item["address"]) for item in inventory)
-        check(contract["root"]==film["root"] and contract["offer"]==ref(provider)
+        check("root" not in contract and contract["offer"]==ref(provider)
               and storage["agreement"]==ref(agreement) and digest(data)==storage["inventory"]
               and storage["block_count"]==len(inventory) and storage["stored_bytes"]==262144*len(inventory),
               "invalid signed inventory")
@@ -170,13 +170,8 @@ def audit(path):
           "incomplete redundancy")
     if meta["case"].startswith("swarm"):
         check(all(len(v)<len(copies) for v in meta["inventory"].values()), "whole copy in swarm")
-    rotated = []
-    for host in HOSTS:
-        if (path/(host+".permit")).exists():
-            permit=signed(read(host+".permit"),"swarm/delivery-grant/1",key(host))
-            check(permit["agreement"]==ref(agreements[host]) and permit["root"]==film["root"] and
-                  permit["viewer"]["id"]==ids["jo"] and permit["viewer"]!=key("jo"),"permit did not rotate")
-            rotated.append(permit["viewer"])
+    rotated = [read("rotated.json")]
+    check(rotated[0]["id"]==ids["jo"] and rotated[0]!=key("jo"),"unexpected replacement credential")
     check(not rotated or all(k==rotated[0] for k in rotated),"different replacement credentials")
     bills = {w:read(w+".bill") for w in VIEWERS}
     delivery, earnings, posted_by_member = {}, [], {}
@@ -204,18 +199,20 @@ def audit(path):
             viewer=order["request"]["issuer"]
             check(viewer==key(who) or (who=="jo" and viewer in rotated),"unknown historical credential")
             credentials.add(hexid(viewer["key"]))
-            request=signed(order["request"],"swarm/block-order/1",viewer)
+            request=signed(order["request"],"swarm/block-order/2",viewer)
+            check(request["ceiling"]==limit["cap"], "order ceiling differs from viewer limit")
             quote=request["quote"]
             provider=evidence["provider"]
             host=next(h for h,p in providers.items() if p==provider)
-            grant=signed(quote["permit"],"swarm/delivery-grant/1",key(host))
-            item=quote["item"]
+            sale=signed(quote,"archive/delivery-quote/1",key(host))
+            item={"address":sale["block"]["hash"],"bytes":sale["block"]["bytes"]}
+            terms=sale["terms"]
             dispatch=signed(evidence["dispatch"],"swarm/block-dispatched/1",key(host))
             ack=signed(evidence["ack"],"swarm/block-verified/1",viewer)
             reference=ref(order["request"])
-            check(grant["root"]==film["root"] and grant["offer"]==ref(provider) and grant["viewer"]==viewer
-                  and grant["agreement"]==ref(agreements[host]) and item in agreements[host]["body"]["inventory"]
-                  and dispatch["served"]<grant["until"] and dispatch["request"]==reference
+            check(terms["offer"]==ref(provider) and terms["payout"]==provider["body"]["payout"]
+                  and terms["price"]==item["bytes"]//1024 and item in agreements[host]["body"]["inventory"]
+                  and dispatch["served"]<terms["expires"] and dispatch["request"]==reference
                   and dispatch["reservation"]==ref(order["funds"]) and dispatch["item"]==item==ack["item"]
                   and ack["dispatch"]==ref(evidence["dispatch"]),"unmatched delivery evidence")
             price=item["bytes"]//1024
@@ -258,7 +255,7 @@ def audit(path):
           "unmatched dispatch or unacknowledged payload")
     calls=read("calls.json")
     check(not any(c["after_publication"] and c["command"] in
-              ("enroll","recognize","fund","permit","issue","advertise","list","offer","index","place","agree")
+              ("enroll","recognize","fund","issue","advertise","list","offer","index","place","agree")
               for c in calls),"setup operation after publication")
     if meta["paced"]:
         observed=meta["link"]["bytes"]

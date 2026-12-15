@@ -3,9 +3,9 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{fs, io::Write, path::Path};
 use {
-    archive::{DeliveryGrant, MAX_FILE, ObjectReader, Parcel, Purpose, Share, pack},
     circuit::Pattern,
     crypto::{Address, Id, Signed, Statement},
+    objects::{MAX_FILE, ObjectReader, Parcel, Share, pack},
     runtime::Network,
     screening::access::{KeyDesk, Membership},
     store::atomic_write,
@@ -135,9 +135,9 @@ pub fn replicate(
     .retain(&owner, &draft.parcel, draft.through, now()?)?;
     custody.verify(host.credential())?;
     ensure!(
-        custody.body.root == edition.body.root
-            && custody.body.owner == owner.id()
-            && custody.body.through == draft.through,
+        custody.body.inventory.block(edition.body.root).is_ok()
+            && custody.body.inventory.customer == owner.id()
+            && custody.body.inventory.through == draft.through,
         "archive returned different custody terms"
     );
     Ok(custody)
@@ -212,10 +212,9 @@ pub fn publish(
 
 #[derive(Serialize, Deserialize)]
 struct Admission {
-    grant: DeliveryGrant,
     pass: Pass,
 }
-/// Re-exporting a membership uses its original delivery grant and preserves spent bytes.
+/// Re-exporting a membership preserves the signed screening terms and spent bytes.
 pub struct DeliveryOffer<'a> {
     pub archive: &'a str,
     pub limit: u64,
@@ -275,19 +274,24 @@ pub fn admit_offer(
         &owner,
         archive,
         Pattern::Query,
-        &root,
-        |server, caller, root| archive::Archive::at(&lab.providers, server).inventory(caller, root),
+        &archive::Request::Status(Id::for_obligation(root)),
+        |server, caller, r| archive::Archive::at(&lab.providers, server).handle(caller, r, now()?),
     )?;
+    let archive::Reply::Inventory(inventory) = inventory else {
+        anyhow::bail!("missing retention receipt")
+    };
     inventory.verify(host.credential())?;
     ensure!(
-        inventory.body.owner == owner.id() && inventory.body.through >= now()?,
+        inventory.body.inventory.customer == owner.id()
+            && inventory.body.inventory.block(root).is_ok()
+            && inventory.body.inventory.through >= now()?,
         "no current custody for this edition"
     );
     let access = owner.sign(Membership {
         service: lab.attachment.role("collection")?,
         member: reader,
         release: root,
-        through: inventory.body.through,
+        through: inventory.body.inventory.through,
     })?;
     let dir = lab.path.join("outbox").join("members");
     fs::create_dir_all(&dir)?;
@@ -321,14 +325,6 @@ pub fn admit_offer(
             referral_bps: 0,
         })?;
         Ok(Admission {
-            grant: DeliveryGrant {
-                reference: Some(session),
-                root,
-                reader,
-                purpose: Purpose::Retrieval,
-                through: access.body.through,
-                byte_limit: limit,
-            },
             pass: Pass {
                 access: access.clone(),
                 terms,
@@ -339,7 +335,7 @@ pub fn admit_offer(
         admission.pass.access == access
             && admission.pass.terms.body.viewer == viewer
             && admission.pass.terms.body.providers == [host.credential()]
-            && admission.grant.byte_limit == limit
+            && admission.pass.terms.body.allowance == limit
             && admission.pass.terms.body.delivery_picodollars_per_byte == rate,
         "existing membership has different terms"
     );
@@ -348,88 +344,38 @@ pub fn admit_offer(
         ensure!(fs::read(output)? == bytes, "membership output conflict");
     }
     Screening::open(&lab.providers, clearer.credential(), &admission.pass.terms)?;
-    let authorization = admission.pass.terms.reference()?;
-    lab.call(
-        &owner,
-        archive,
-        Pattern::Command,
-        &admission.grant,
-        |server, c, g| {
-            archive::Archive::at(&lab.providers, server).authorize_for(c, g, Some(authorization))
-        },
-    )?;
     install_or_compare(output, &bytes)
-}
-
-pub enum Authority {
-    Key,
-    Delivery,
 }
 
 pub fn withdraw(
     lab: &Network,
     publisher: &str,
     pass: &Pass,
-    authority: Authority,
 ) -> Result<Signed<protocol::authorization::RevocationReceipt>> {
     use protocol::authorization::RevocationReceipt;
     meter::quote(&lab.attachment, pass)?;
     let owner = lab.wallet(publisher)?;
     pass.access.verify(owner.credential())?;
-    match authority {
-        Authority::Key => {
-            let receipt =
-                lab.call(
-                    &owner,
-                    "collection",
-                    Pattern::Command,
-                    &pass.access,
-                    |service, caller, membership| {
-                        KeyDesk::at(&lab.providers, service.credential(), owner.credential())
-                            .withdraw(service, caller, &membership)
-                    },
-                )?;
-            RevocationReceipt::verify(
-                &receipt,
-                lab.attachment.role("collection")?,
-                "keydesk/1",
-                pass.access.reference()?,
-            )?;
-            Ok(receipt)
-        }
-        Authority::Delivery => {
-            let (name, _) = lab
-                .attachment
-                .roles
-                .iter()
-                .find(|(_, cred)| **cred == pass.terms.body.providers[0])
-                .context("unknown archive")?;
-            let grant = DeliveryGrant {
-                reference: Some(pass.terms.body.session),
-                root: pass.access.body.release,
-                reader: pass.access.body.member,
-                purpose: Purpose::Retrieval,
-                through: pass.access.body.through,
-                byte_limit: pass.terms.body.allowance,
-            };
-            let receipt = lab.call(
-                &owner,
-                name,
-                Pattern::Command,
-                &grant,
-                |service, caller, grant| {
-                    archive::Archive::at(&lab.providers, service).revoke(caller, &grant)
-                },
-            )?;
-            RevocationReceipt::verify(
-                &receipt,
-                pass.terms.body.providers[0],
-                "content-archive/1",
-                grant.digest()?,
-            )?;
-            Ok(receipt)
-        }
-    }
+    let receipt = lab.call(
+        &owner,
+        "collection",
+        Pattern::Command,
+        &pass.access,
+        |service, caller, membership| {
+            KeyDesk::at(&lab.providers, service.credential(), owner.credential()).withdraw(
+                service,
+                caller,
+                &membership,
+            )
+        },
+    )?;
+    RevocationReceipt::verify(
+        &receipt,
+        lab.attachment.role("collection")?,
+        "keydesk/1",
+        pass.access.reference()?,
+    )?;
+    Ok(receipt)
 }
 
 #[derive(Default, Serialize)]
@@ -531,6 +477,7 @@ pub fn play_selection(
             net,
             reader.wallet,
             reader.attachment.role("collection")?,
+            "keydesk/1",
             |c| {
                 c.call(
                     Pattern::Query,
@@ -558,6 +505,7 @@ pub fn play_selection(
         net,
         reader.wallet,
         pass.terms.body.providers[0],
+        "metering/1",
         |c| {
             let mut stats = Playback {
                 decisions: selection.measure.then(Vec::new),

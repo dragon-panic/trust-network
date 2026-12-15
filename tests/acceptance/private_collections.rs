@@ -228,10 +228,10 @@ fn publish(w: &mut World) -> Result<()> {
             "desk",
             status["storage"].as_str().unwrap(),
             "--profile",
-            "ids/1",
+            "ids/2",
         ],
     )?;
-    tn(root, &["service", "default", "desk", "--profile", "ids/1"])?;
+    tn(root, &["service", "default", "desk", "--profile", "ids/2"])?;
     tn(root, &["app", "remember", "calendar"])?;
     tn(
         root,
@@ -290,7 +290,7 @@ fn prefs(w: &mut World) -> Result<()> {
         ],
     )?;
     let current = tn(root, &["context", "show"])?;
-    assert_eq!(current["preferences"]["service_defaults"]["ids/1"], "desk");
+    assert_eq!(current["preferences"]["service_defaults"]["ids/2"], "desk");
     assert_eq!(current["preferences"]["apps"][0], "calendar");
     assert_eq!(before, tn(root, &["app", "list"])?);
     Ok(())
@@ -822,7 +822,7 @@ pub(super) fn host(w: &mut World) -> Result<()> {
     let id = info["storage"].as_str().unwrap();
     ensure!(tn(root, &["status"])?["storage"] != id);
     if tn(root, &["service", "list"])?["barn"].is_null() {
-        tn(root, &["service", "add", "barn", id, "--profile", "ids/1"])?;
+        tn(root, &["service", "add", "barn", id, "--profile", "ids/2"])?;
     } else {
         assert_eq!(
             tn(root, &["service", "show", "barn", "--refresh"])?["guid"],

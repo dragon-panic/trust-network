@@ -98,7 +98,7 @@ fn issuers(w: &mut World) -> Result<()> {
     let e = w.contracts.examples.as_ref().unwrap();
     let receipt = w.contracts.inventory.as_ref().unwrap();
     receipt.verify(e.host)?;
-    assert_eq!(receipt.body.owner, e.owner.id);
+    assert_eq!(receipt.body.inventory.customer, e.owner.id);
     assert_eq!(receipt.reference()?, e.filing.body.item.key);
     assert!(receipt.verify(e.owner).is_err());
     assert!(e.filing.verify(e.host).is_err());

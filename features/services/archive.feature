@@ -1,16 +1,15 @@
 @cas
 Feature: A host keeps ciphertext under explicit retention and delivery terms
 
-  Scenario: Knowing a root and reaching the archive does not grant retrieval
+  Scenario: A block purchase discloses no key
     Given a private multiblock file retained for Mira
     And an observer who can reach the archive
-    When the observer presents just the root and a block address
-    Then the archive refuses delivery
-    And the archive has recorded zero retrieval bytes
+    When the observer buys a known hash without a private share
+    Then the observer receives only the ciphertext
 
-  Scenario: A granted reader reconstructs the exact bytes
+  Scenario: A reader with the key reconstructs the exact bytes
     Given a private multiblock file retained for Mira
-    When Mira grants a reader enough delivery and gives her the private share
+    When Mira gives the reader the private share
     Then the reader reconstructs every byte including the zero bytes
     And the host's retained blocks contain ciphertext
 
@@ -19,16 +18,15 @@ Feature: A host keeps ciphertext under explicit retention and delivery terms
     When one stored block changes after acceptance
     Then the receiver cannot produce a verified file
 
-  Scenario: Auditing uses real bandwidth under its own agreement
+  Scenario: Auditing measures delivered ciphertext
     Given a private multiblock file retained for Mira
-    When a named auditor retrieves one inventory block within the agreed budget
+    When a named auditor buys one inventory block by hash
     Then the sample matches the accepted address
     And the audit byte count equals the size of the returned ciphertext
-    And the archive has recorded zero retrieval bytes
 
-  Scenario: A retention receipt outlives a delivery grant
+  Scenario: The signed receipt remains evidence after the term
     Given a private multiblock file retained for Mira
-    When an authorized reader returns after her delivery term expires
+    When a buyer returns after retention expires
     Then the archive refuses delivery
     And the signed retention receipt still verifies
 
@@ -47,9 +45,3 @@ Feature: A host keeps ciphertext under explicit retention and delivery terms
     Given a private multiblock file retained for Mira
     When the sampled bytes arrive after the agreed deadline
     Then the auditor records the bytes as late and the host retains its original receipt
-    And the archive has recorded zero retrieval bytes
-
-  Scenario: A lost authorization reply cannot revive a withdrawn delivery grant
-    Given a private multiblock file retained for Mira
-    When Mira withdraws a reader's grant and the old authorization arrives again
-    Then the old grant stays revoked

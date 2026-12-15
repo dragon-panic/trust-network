@@ -271,7 +271,7 @@ fn snapshot_pages_and_notices_follow_only_the_selected_history() -> Result<()> {
             content: Content::Value(vec![revision as u8]),
         })
     };
-    let cursor = lab.session(&owner, &host, |c| {
+    let cursor = lab.session(&owner, &host, "ids/2", |c| {
         let mut client = runtime::resource_client(&lab, &host, c)?;
         client.define(Definition {
             metadata: Default::default(),
@@ -306,7 +306,7 @@ fn snapshot_pages_and_notices_follow_only_the_selected_history() -> Result<()> {
         Ok(snapshot.cursor)
     })?;
     let lab = lab::Lab::open(&path)?;
-    lab.session(&owner, &host, |c| {
+    lab.session(&owner, &host, "ids/2", |c| {
         let mut client = runtime::resource_client(&lab, &host, c)?;
         let notices = client.poll(all, cursor)?.notices;
         assert_eq!(notices[0].item, first);
@@ -361,7 +361,7 @@ fn authorized_feed_continues_after_recovery_without_resigning_old_values() -> Re
         content: Content::Value(vec![revision as u8]),
     };
     let signed = old.sign(record(1))?;
-    lab.session(&old, &provider, |c| {
+    lab.session(&old, &provider, "ids/2", |c| {
         let mut client = runtime::resource_client(&lab, &provider, c)?;
         client.define(Definition {
             metadata: Default::default(),
@@ -375,7 +375,7 @@ fn authorized_feed_continues_after_recovery_without_resigning_old_values() -> Re
                 issuance: Id::new()?,
                 service: provider.id(),
                 subject: society.id(),
-                profile: "ids/1".into(),
+                profile: "ids/2".into(),
                 scope: target.scope()?,
                 rights: Rights::Direct(vec![target.read(), target.subscribe()]),
                 through: u64::MAX,
@@ -383,7 +383,7 @@ fn authorized_feed_continues_after_recovery_without_resigning_old_values() -> Re
         )?;
         Ok(())
     })?;
-    lab.session(&society, &provider, |c| {
+    lab.session(&society, &provider, "ids/2", |c| {
         let mut client = runtime::resource_client(&lab, &provider, c)?;
         let snapshot = client.snapshot(target)?;
         let change = KeyChange {
@@ -400,7 +400,7 @@ fn authorized_feed_continues_after_recovery_without_resigning_old_values() -> Re
             },
         )?;
         assert_eq!(client.read(item, schema)?.record, signed);
-        lab.session(&new, &provider, |c| {
+        lab.session(&new, &provider, "ids/2", |c| {
             runtime::resource_client(&lab, &provider, c)?.submit(1, new.sign(record(2))?)?;
             Ok(())
         })?;

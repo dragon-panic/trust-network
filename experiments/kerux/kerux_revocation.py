@@ -3,7 +3,7 @@ import json
 import sys
 
 sys.dont_write_bytecode = True
-from kerux_screen import HERE, HOSTS, Screening
+from kerux_screen import HERE, Screening
 
 sys.path.insert(0, str(HERE.parents[1] / "interop"))
 from control import Client, Denied
@@ -24,16 +24,14 @@ def trial(e):
     def connect(name, pattern):
         route = {"network": e.keys["library"]["id"], "host": e.keys[name],
                  "command": [e.kerux, "operator", "relay", e.root / "library-client", e.key(name)]}
-        return Client(route, e.file("jo/new"), pattern)
+        profile = "kerux/membership/1"
+        return Client(route, e.file("jo/new"), pattern, profile)
 
     def present(name, revoked=False):
-        with connect(name, "Command" if name in HOSTS else "Query") as client:
+        with connect(name, "Query") as client:
             try:
-                if name in HOSTS:
-                    result = client.call("Renew", {"pass": membership, "confirmation": proof})
-                else:
-                    request = {"Confirm": membership} if name == "delegate" else {"Issue": [membership, proof]}
-                    result = client.call("KeruxV1", {"Membership": request})
+                request = {"Confirm": membership} if name == "delegate" else {"Issue": [membership, proof]}
+                result = client.call("KeruxV1", {"Membership": request})
             except Denied as err:
                 assert revoked and "membership delegation revoked" in str(err), (name, err)
                 return
@@ -44,65 +42,52 @@ def trial(e):
     offer = e.file("public/access")
     claim = sign(e.file("jo/new"), "authorization/revoke/1", {"grant": digest(compact(offer))})
     notice = {"offer": offer, "claim": claim}
-    for name, role in [("delegate", "Delegate"), ("collection", "KeyService"), ("alice", None)]:
+    for name, role in [("delegate", "Delegate"), ("collection", "KeyService")]:
         with connect(name, "Command") as client:
             try:
-                if role:
-                    client.call("KeruxV1", {"Membership": {"RevokeDelegation": [role, notice]}})
-                else:
-                    client.call("RevokeDelegation", notice)
+                client.call("KeruxV1", {"Membership": {"RevokeDelegation": [role, notice]}})
                 raise AssertionError("accepted withdrawal from viewer")
             except Denied as err:
                 assert "expected publisher withdrawal" in str(err), err
 
     proof = present("delegate")
     present("collection")
-    present("alice")
     outbox = e.root / "mira" / "withdrawal"
 
-    def withdraw(who="mira", terms=e.terms, **kwargs):
+    def withdraw(who="mira", **kwargs):
         return e.k("revoke-delegation", "society-client", e.wallet(who),
-                   "public/access", outbox, *terms, **kwargs)
+                   "public/access", outbox, **kwargs)
 
     withdraw("reader", refuse="expected publisher withdrawal")
-    withdraw(terms=e.terms[:-4], refuse="expected three funded custody terms")
-    withdraw(terms=e.terms[:-4] + e.terms[:4], refuse="duplicate custody provider")
     assert not outbox.exists()
-    e.stop("bob")
+    e.stop("collection")
     partial = json.loads(withdraw(refuse="pending at 1 service"))
-    assert [p[0] for p in partial["pending"]] == [e.keys["bob"]["id"]]
-    assert len(partial["acknowledged"]) == 4
-    for name in ["delegate", "collection", "alice", "carol"]:
-        e.stop(name)
-        e.start(name, "swarm" if name in HOSTS else name, advertise=False)
-        present(name, revoked=True)
-        if name == "collection":
-            e.k("member-share", "society-client", e.wallet("reader"), "reader/pass", "reader/key")
-
-    # An independent delegation for the very same edition, viewer and operators survives.
-    e.k("member-share", "library-client", "jo/new", "jo/second", "jo/second-key")
-    e.op("renew", "library-client", "jo/new", "jo/second", e.offer("carol"))
-    for name in ["delegate", "collection", "alice", "carol"]:
-        e.stop(name)
-
-    # An offline recipient still accepts the old confirmation until its own commit.
-    e.start("bob", "swarm", advertise=False)
-    present("bob")
+    assert [p[0] for p in partial["pending"]] == [e.keys["collection"]["id"]]
+    assert partial["acknowledged"] == [e.keys["delegate"]["id"]]
+    e.stop("delegate")
+    e.start("delegate","delegate",advertise=False)
+    present("delegate",revoked=True)
+    e.start("collection","collection",advertise=False)
+    present("collection")
     complete = json.loads(withdraw())
-    assert not complete["pending"] and len(complete["acknowledged"]) == 5
-    present("bob", revoked=True)
+    assert not complete["pending"] and len(complete["acknowledged"])==2
+    e.stop("collection")
+    e.start("collection","collection",advertise=False)
+    present("collection",revoked=True)
+    e.k("member-share","society-client",e.wallet("reader"),"reader/pass","reader/key")
+    e.k("member-share","library-client","jo/new","jo/second","jo/second-key")
 
     def receipt(name):
         return next(p for p in outbox.glob("*.json") if p.name != "withdrawal.json"
                     and json.loads(p.read_bytes())["issuer"] == e.keys[name])
 
-    bob = receipt("bob")
-    original = bob.read_bytes()
-    bob.write_bytes(receipt("alice").read_bytes())
-    assert json.loads(withdraw(refuse="pending at 1 service"))["pending"][0][0] == e.keys["bob"]["id"]
-    bob.rename(e.root / "substituted")
-    assert json.loads(withdraw()) == complete and bob.read_bytes() == original
-    e.stop("bob")
+    saved = receipt("collection")
+    original = saved.read_bytes()
+    saved.write_bytes(receipt("delegate").read_bytes())
+    assert json.loads(withdraw(refuse="pending at 1 service"))["pending"][0][0] == e.keys["collection"]["id"]
+    saved.rename(e.root / "substituted")
+    assert json.loads(withdraw()) == complete and saved.read_bytes() == original
+    e.stop("collection")
     assert json.loads(withdraw()) == complete
     print(json.dumps(complete))
 

@@ -12,7 +12,7 @@ On private copies of one original payment journal and two household custody jour
 
 ## Architecture
 
-The [metadata rules](../../tests/architecture/check.py) inspected all 43 packages. The SDK resolves to ten local packages including itself. It brings in no service implementations, persistence crate, lab, applications or test support. The [independent build check](../../tests/architecture/verify.sh) built the SDK, identity, payment, archive, tracking, swarm and all three applications in separate Cargo invocations. The [outside client](../../tests/architecture/consumer) called a real calculator subprocess. Mira received 42 and the observer received an explicit circuit refusal.
+The [metadata rules](../../tests/architecture/check.py) check each package. The SDK brings in no service implementations, persistence crate, lab, applications or test support. The [independent build check](../../tests/architecture/verify.sh) built the SDK, identity, payment, Archive, record Directory, swarm, storage and application packages in separate Cargo invocations. The [outside client](../../tests/architecture/consumer) called a real calculator subprocess. Mira received 42 and the observer received an explicit circuit refusal.
 
 ## Other experiments
 
@@ -22,7 +22,7 @@ These measurements are checks on output and accounting. Several drivers ran conc
 | --- | --- |
 | [Archive interoperability](../../interop/experiment.py) | Twelve verified reads across Rust and Python SQLite hosts, fresh and reused circuits, three trials per combination. |
 | [Content index](../../experiments/storage/cas-index.py) | SHA-256 matched for 32 MiB and 256 MiB. The larger read peaked at 6,276 KiB. |
-| [Discovery](../../experiments/storage/cas-discovery.py) | Both runs confirmed nine blocks. Root leases used 27 presence queries and block leases used 11. |
+| [Discovery](../../experiments/storage/cas-discovery.py) | [Measured lookup costs](block-market.md#directory-lookup) separate local and forwarded exchanges. |
 | [Paid swarm](../../experiments/storage/cas-paid-swarm.feature) | Two or more households served concurrent requests. The 32 MiB output recovered without duplicate reads and the final balances matched. |
 | [Indexed media](../../experiments/kerux/kerux-indexed-memory.py) | Both 32- and 256-segment plays matched their source hashes. The larger play peaked at 7,252 KiB. |
 | [Archive screening](../../experiments/kerux/kerux-performance.feature) | With 80 ms of added round-trip delay, the ten-minute programme decoded 3,000 frames. First frame arrived at 0.573 seconds. The driver recorded zero stalls and four correct concurrent seeks. |

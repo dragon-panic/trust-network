@@ -242,6 +242,29 @@ impl Session<'_> {
             }
             Request::Secrets { domain, op } => return self.secrets(domain, *op),
             _ if !self.app.manager => anyhow::bail!("management denied"),
+            Request::Retention {
+                key,
+                offer,
+                agreement,
+            } => {
+                use trust_network::custody::{Agreement, inventory};
+                offer.verify(offer.issuer)?;
+                let service = offer.issuer;
+                let address = offer.reference()?;
+                let terms = offer.body;
+                return self.sign(key,serde_json::to_string(&agreement)?,crate::policy::Operation::Retain, |a:&Agreement|{
+                    let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
+                    let duration=a.end.checked_sub(a.start).context("negative duration")?;
+                    let step=terms.period_seconds;
+                    ensure!(a.offer==address && a.end>now && step>0 && duration.is_multiple_of(step)
+                       && (1..=128).contains(&(duration/step)), "invalid retention terms");
+                    let (digest, bytes)=inventory(&a.inventory)?;
+                    ensure!(bytes<=terms.capacity, "inventory exceeds capacity");
+                    let cost=terms.installment.checked_mul(duration/step).context("price overflow")?;
+                    Ok((Target{service:Some(service),..Default::default()},
+                        format!("Retain {} blocks ({bytes} bytes, inventory {digest}) at {} from {} through {}. Pay {} up to {cost} credits for this agreement",a.inventory.len(),service.id,a.start,a.end,terms.payout.id)))
+                });
+            }
             Request::Backup(op) => return self.backup(*op),
             Request::Transfer(op) => return self.transfer(*op),
             Request::Reader {
@@ -314,13 +337,28 @@ impl Session<'_> {
             Request::Sign { key, schema, body } => (key, schema, body),
         };
         let issuer = key.credential;
+        use trust_network::custody::{Ack, Order};
         match schema.as_str() {
+            Order::SCHEMA if self.app.manager => self.sign(key,body,crate::policy::Operation::Delivery,|o:&Order|{
+                let q=&o.quote.0;
+                q.verify(q.issuer)?;
+                let b=q.body.block;
+                let t=&q.body.terms;
+                let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
+                ensure!(t.expires>now && t.price<=o.ceiling && matches!(b.bytes,4096|262144), "invalid delivery quote");
+                Ok((Target{service:Some(q.issuer),..Default::default()},
+                    format!("Buy {} ({} bytes) from {} for {} credits payable to {}, expires {}. Session {} ceiling {} credits", b.hash,b.bytes,q.issuer.id,t.price,t.payout.id,t.expires,o.session,o.ceiling)))
+            }),
+            Ack::SCHEMA if self.app.manager => self.sign(key,body,crate::policy::Operation::Delivery,|a:&Ack|{
+                ensure!(matches!(a.item.bytes,4096|262144), "invalid delivery");
+                Ok((Target::default(),format!("Acknowledge verified block {} ({} bytes), dispatch {} for settlement",a.item.address,a.item.bytes,a.dispatch)))
+            }),
             Connect::SCHEMA => self.sign(
                 key,
                 body,
                 crate::policy::Operation::Connect,
                 |b: &Connect| {
-                    ensure!(b.profile == protocol::PROFILE, "invalid profile");
+                    ensure!(b.profile == protocol::PROFILE && protocol::resources::versioned(&b.service_profile), "invalid profile");
                     Ok((
                         Target {
                             network: Some(b.network),
@@ -328,10 +366,10 @@ impl Session<'_> {
                             ..Default::default()
                         },
                         format!(
-                            "network {} service {} key {}",
+                            "network {} service {} key {} profile {}",
                             b.network,
                             b.service.id,
-                            Address::of(&b.service.key)
+                            Address::of(&b.service.key), b.service_profile
                         ),
                     ))
                 },

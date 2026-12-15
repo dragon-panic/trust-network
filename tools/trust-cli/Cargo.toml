@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+trust-network = { path = "../.." }
 anyhow.workspace = true
 calculator.workspace = true
 cas.workspace = true

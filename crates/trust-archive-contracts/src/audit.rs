@@ -42,12 +42,12 @@ pub fn sample_inventory(
 ) -> Result<Signed<Audit>> {
     receipt.verify(host)?;
     ensure!(
-        count > 0 && count <= receipt.body.blocks.len(),
+        count > 0 && count <= receipt.body.inventory.blocks.len(),
         "invalid audit sample size"
     );
     let mut choices = Vec::new();
-    for address in &receipt.body.blocks {
-        choices.push((random::<16>()?, *address));
+    for address in &receipt.body.inventory.blocks {
+        choices.push((random::<16>()?, address.hash));
     }
     choices.sort_unstable();
     let mut samples = Vec::with_capacity(count);

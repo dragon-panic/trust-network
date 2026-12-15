@@ -72,14 +72,11 @@ class Screening(Operators):
             self.start(name, "swarm" if name in HOSTS else "catalog" if name in CATALOGS else name)
         if seed:
             self.start("seed", "swarm")
-        for name in HOSTS[1:]:
-            self.swarm("join", name, name, self.offer("alice"))
 
-    def publish(self, alternate=False, refuse_renewal=None, control=False, seeker=False):
+    def publish(self, alternate=False, control=False, seeker=False):
         self.k("index", self.wallet("mira"), "source/film.m3u8", "Night screening",
                "staging", "public/edition")
         draft = self.file("staging/draft.json")
-        self.root_id = bytes(draft["child"]["share"]["root"]).hex()
         self.data = [bytes(a).hex() for a in draft["data"]]
         self.pages = [bytes(a).hex() for a in draft["index"]]
         self.cap = (len(self.data) + len(self.pages)) * 256
@@ -96,18 +93,14 @@ class Screening(Operators):
             inventory.write_text("\n".join(items))
             agreement = self.public / (host + ".agreement")
             receipt = self.public / (host + ".receipt")
-            self.swarm("agree", self.offer(host), self.wallet("mira"), self.root_id,
+            self.swarm("agree", self.offer(host), self.wallet("mira"),
                        "staging/blocks", inventory, agreement)
             self.swarm("place", "mira", self.offer(host), self.wallet("mira"),
                        agreement, "staging/blocks", receipt)
             terms += ["--custody", self.offer(host), agreement, receipt]
             self.swarm("exposure", host, "--bytes", 2097152)
-            if not control or host == "alice":
-                self.swarm("permit", host, host, agreement, "jo",
-                           *([] if host == refuse_renewal else ["--renewable"]))
-                if seeker:
-                    self.swarm("permit", host, host, agreement, "reader")
-                self.swarm("announce", host, host, self.offer("alice"), self.root_id, "--ttl", 3600)
+        write(self.public / "suppliers", [self.file("public/" + n + ".offer")
+                                        for n in (HOSTS[:1] if control else HOSTS)])
         self.terms = terms
         self.k("offer", "mira", "staging", "public/access", "--credits", 100, "--delegate", *terms)
         if alternate:
@@ -134,7 +127,7 @@ class Screening(Operators):
         network, wallet, catalog = (("library-client", "jo/new", "shelves")
                                     if library else ("society-client", self.wallet("jo"), "club"))
         return self.run(self.kerux, "screen", network, wallet, "jo/pass", "jo/" + catalog + ".film",
-                        self.offer(host), "jo/session", "--cap", self.cap, *options, **kwargs)
+                        self.public / "suppliers", "jo/session", "--cap", self.cap, *options, **kwargs)
 
     def bill(self, library=False):
         network, wallet = ("library-client", "jo/new") if library else ("society-client", self.wallet("jo"))
@@ -154,11 +147,8 @@ class Screening(Operators):
     def rotate(self):
         self.new = self.rotate_viewer("jo")
         assert self.new["id"] == self.keys["jo"]["id"] and self.new != self.keys["jo"]
-        self.op("introduce", "library-client", self.wallet("jo"), self.key("shelves"),
+        self.op("introduce", "library-client", self.wallet("jo"), self.key("shelves"), "kerux/catalog/1",
                 refuse="unrecognized signer")
-
-    def renew(self, host, **kwargs):
-        return self.op("renew", "library-client", "jo/new", "jo/pass", self.offer(host), **kwargs)
 
     def close_studio(self):
         self.stop("club")
@@ -170,7 +160,7 @@ def trial(e):
     e.run("sh", HERE / "kerux-fixture.sh", "source")
     original = (e.root / "source/film.webm").read_bytes()
     e.provision()
-    e.publish(alternate=True, refuse_renewal="bob")
+    e.publish(alternate=True)
     e.cap += 256
     e.open_film("society", "club", e.wallet("jo"))
     assert e.buy() == e.buy()
@@ -206,13 +196,9 @@ def trial(e):
     e.open_film("library", "shelves", "jo/new")
     e.list_film("third")
     e.open_film("library", "third", "jo/new")
-    e.renew("bob", refuse="household has not authorized")
     e.stop("bob")
     e.stop("carol")
     e.start("carol", "swarm", route="carol-moved")
-    for host in ["alice", "carol"]:
-        permit = json.loads(e.renew(host))
-        assert permit["body"]["viewer"] == e.new
     assert e.bill(library=True) == before
     e.screen("--resume", "--output", "jo/play.webm", library=True, refuse="uncertain dispatch")
     e.screen("--resume", "--output", "jo/play.webm", "--replace-order", uncertain["request"],

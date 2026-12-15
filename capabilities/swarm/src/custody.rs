@@ -16,10 +16,6 @@ use std::{
 pub use custody::{Agreement, UploadReceipt, inventory};
 #[derive(Serialize, Deserialize)]
 enum Event {
-    DeliveryPermitted(Signed<super::delivery::Permit>),
-    Renewable(Address, Id),
-    DelegationRevoked(Signed<protocol::authorization::Revoke>),
-    Dispatched(Address),
     ExposureLimit(u64),
     Sent {
         request: Address,
@@ -42,14 +38,10 @@ enum Event {
 }
 #[derive(Default, Serialize, Deserialize)]
 struct State {
-    renewable: std::collections::BTreeSet<(Address, Id)>,
-    revoked_delegations: std::collections::BTreeSet<Address>,
     limit: Option<u64>,
+    dispatched: std::collections::BTreeSet<Address>,
     #[serde(with = "store::pairs")]
     awaiting: BTreeMap<Address, (Credential, Stored)>,
-    #[serde(with = "store::pairs")]
-    grants: BTreeMap<(Address, Id), Signed<super::delivery::Permit>>,
-    dispatched: std::collections::BTreeSet<Address>,
     #[serde(with = "store::pairs")]
     agreements: BTreeMap<Address, Signed<Agreement>>,
     #[serde(with = "store::pairs")]
@@ -76,16 +68,6 @@ impl Aggregate for State {
     type Event = Event;
     fn apply(&mut self, e: &Event) {
         match e {
-            Event::DelegationRevoked(claim) => {
-                self.revoked_delegations.insert(claim.body.grant);
-            }
-            Event::Renewable(agreement, viewer) => {
-                self.renewable.insert((*agreement, *viewer));
-            }
-            Event::DeliveryPermitted(p) => {
-                self.grants
-                    .insert((p.body.agreement, p.body.viewer.id), p.clone());
-            }
             Event::ExposureLimit(limit) => self.limit = Some(*limit),
             Event::Sent {
                 request,
@@ -98,9 +80,6 @@ impl Aggregate for State {
             }
             Event::Acknowledged(ack) => {
                 self.awaiting.remove(&ack.body.dispatch);
-            }
-            Event::Dispatched(r) => {
-                self.dispatched.insert(*r);
             }
             Event::Accepted(a) | Event::FundingAttached { agreement: a, .. } => {
                 let reference = a.reference().expect("serializable agreement");
@@ -373,22 +352,8 @@ impl<'a> Custody<'a> {
         }
         Ok(freed)
     }
-    pub fn have(
-        &self,
-        caller: &Caller,
-        root: Address,
-        addresses: &[Address],
-        now: u64,
-    ) -> Result<Vec<bool>> {
+    pub fn have(&self, caller: &Caller, addresses: &[Address], now: u64) -> Result<Vec<bool>> {
         caller.for_service(self.wallet.credential(), Pattern::Query)?;
-        self.available(Some(root), addresses, now)
-    }
-    pub(crate) fn available(
-        &self,
-        root: Option<Address>,
-        addresses: &[Address],
-        now: u64,
-    ) -> Result<Vec<bool>> {
         ensure!(
             !addresses.is_empty()
                 && addresses.len() <= 1024
@@ -406,7 +371,6 @@ impl<'a> Custody<'a> {
             .filter(|(r, a)| {
                 s.receipts.contains_key(r)
                     && !s.ended.contains(r)
-                    && root.is_none_or(|root| a.body.root == root)
                     && a.body.start <= now
                     && now < a.body.end
             })

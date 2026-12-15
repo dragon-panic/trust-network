@@ -285,7 +285,7 @@ fn audit(w: &mut World) -> Result<()> {
 #[then("the audit consumed bandwidth with the full reservation still open")]
 fn audited(w: &mut World) -> Result<()> {
     let status: Value = serde_json::from_str(&cli(w, &["status", "village"])?)?;
-    assert!(status["archive"]["audit_bytes"].as_u64().unwrap() > 0);
+    assert!(status["archive"]["dispatched_bytes"].as_u64().unwrap() > 0);
     assert_eq!(status["production"]["reserved"], 120);
     assert_eq!(status["production"]["postings"], 0);
     Ok(())

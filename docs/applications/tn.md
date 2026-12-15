@@ -12,7 +12,7 @@ Use `tn -o json status` for scripts and `tn -o json identity show NAME` for a co
 
 ## Remember services and applications
 
-Continue from [Mira's note](../../README.md#start-a-personal-network) with both consoles running. To choose the local IDS, [save it as desk](../../README.md#remember-your-storage-service). For any other provider, use `tn service add NAME GUID --profile PROFILE` with the specific service and versioned profile you intend to trust. The client checks the directory credential, the signed service statement with its receipt and the current signed route. It saves the credential and statement digest. It makes no discovery search.
+Continue from [Mira's note](../../README.md#start-a-personal-network) with both consoles running. To choose the local IDS, [save it as desk](../../README.md#remember-your-storage-service). For any other provider, use `tn service add NAME GUID --profile PROFILE` with the specific service and versioned profile you intend to trust. The client verifies the signed [IRS registration](../services/directory.md#look-up-a-key-or-a-route) and saves the credential and profile. Add `--pin-descriptor` to also verify and save the digest of a detailed service statement in a public IDS collection. Refreshing that pin needs both services. An ordinary refresh verifies the current registration even when the provider is offline.
 
 ```sh
 tn service list
@@ -34,7 +34,7 @@ The preview checks the default IDS against the current private assignment. It di
 
 | Category | Contents |
 | --- | --- |
-| `services` | Aliases, credentials, expected profiles, signed statement digests and service defaults |
+| `services` | Aliases, credentials, expected profiles, optional signed statement digests and service defaults |
 | `apps` | Favorite names and intended schema defaults |
 | `collections` | Default collection addresses by schema |
 | `groups` | Named lists of collection addresses |
@@ -178,7 +178,7 @@ Once you have collections named household and studio that accept `calendar/event
 
 Use `ls --limit 1` through `--limit 6` and continue with `--after KEY` when the result has a next key. Each list page observes its own read snapshot. A schema query searches all pages of matching collections in the last complete catalog. Repeat `--in COLLECTION` to select sources explicitly. Groups and defaults persist per context. Only `--default` narrows a query to the default. An empty page is successful. A query reports errors by source and exits 2 for incomplete results. A failed single read exits 1. Diagnostics go to stderr.
 
-`get` previews JSON or UTF-8 when possible. Use `--export NEW_FILE` for the exact inline bytes. `describe item` includes the signed record, original directory lookup and acceptance evidence. Use `OWNER_GUID/COLLECTION_GUID/KEY` to read a shared item directly.
+`get` previews JSON or UTF-8 when possible. Use `--export NEW_FILE` for the exact bytes, including [streamed items](#submit-and-export-an-item-stream). `describe item` includes the signed record, original directory lookup and acceptance evidence. Use `OWNER_GUID/COLLECTION_GUID/KEY` to read a shared item directly.
 
 A watch starts with one snapshot, then polls once a second and prints batches with changes. Use `--once` to exit after one snapshot or resumed batch. A notice-only grant returns a cursor without records. Use `--schema NAME` for a filtered collection or `--key KEY` for one item. Save the cursor after processing each JSON line and pass it to `--cursor` with the same context and target. Retrying a cursor can repeat notices. After expiry or a provider move, start without a cursor and reconcile the fresh snapshot. Access withdrawal stops the next unauthorized request.
 
@@ -222,7 +222,7 @@ A rating is the signer's independent statement. To assert a relationship between
 
 ## Browse a working network
 
-The [walkthrough](../../experiments/identity/tn.py) creates a network, two separate IDS processes and an archive with its own attachment. It files a signed inventory, switches to an empty client directory and imports only Mira's wallet and network attachment. Mira rediscovers her receipts and reports, starts a watch and selects an inventory. An auditor uses a separate wallet and allowance. Mira files its signed report and links it to the exact inventory. The launcher builds two copies of the outside SDK client offline. A calendar uses Mira's identity and a publisher selects Nightingale's rotated key. Each signs for its own provider and receives a refusal for a different target. Nightingale declines and then signs a rating that links to Mira's exact report. The browser starts back in Mira's context. The launcher discards all temporary identities on exit.
+The [walkthrough](../../experiments/identity/tn.py) creates a network, two separate IDS processes and an archive with its own attachment. It files a signed inventory, switches to an empty client directory and imports only Mira's wallet and network attachment. Mira rediscovers her receipts and reports, starts a watch and selects an inventory. An auditor uses a separate wallet and block orders. Mira files its signed report and links it to the exact inventory. The launcher builds two copies of the outside SDK client offline. A calendar uses Mira's identity and a publisher selects Nightingale's rotated key. Each signs for its own provider and receives a refusal for a different target. Nightingale declines and then signs a rating that links to Mira's exact report. The browser starts back in Mira's context. The launcher discards all temporary identities on exit.
 
 Run from the repository root after [setup](../../README.md#build-and-test-on-linux).
 
@@ -252,7 +252,7 @@ Omit `--browse` from the launcher to run the checks unattended. The archive and 
 
 ## Inspect and run an action
 
-`tn actions --schema cas/retention/1` shows local matches without opening a circuit. `tn actions ADDRESS` first reads the signed item. The menu shows required and optional schemas, output types, permissions and the installed command, if any. Matching a profile grants no authority. The photo editor is an external application. The built-in `audit` command runs `audit/1`'s `SampleInventory`.
+`tn actions --schema archive/inventory/1` shows local matches without opening a circuit. `tn actions ADDRESS` first reads the signed item. The menu shows required and optional schemas, output types, permissions and the installed command, if any. Matching a profile grants no authority. The photo editor is an external application. The built-in `audit` command runs `audit/1`'s `SampleInventory`.
 
 For the [archive lab](../../applications/trust-share/README.md#audit-without-the-private-ticket), use the inventory file, trusted attachment and auditor's wallet from the preparation step. Keep the same shell variables. Use a running agent as above, with the same `TN_HOME` as the client. Run the preview first.
 
@@ -266,7 +266,7 @@ deadline=$(( $(date +%s) + 60 ))
     --identity auditor --deadline "$deadline" --execute -- "$bin" serve "$v" > "$work/report.json"
 ```
 
-The preview verifies the inventory and identifies the provider, auditor, sample count and inventory size. Use `--provider ROLE` to select the pin in the archive attachment. Use `--item ADDRESS` instead of `--file FILE` to read through the selected IDS context. The archive circuit uses the specified auditor identity and local key (`--key`, default `initial`). Supply a trusted executable and arguments after `--` for the provider transport. The preview shows the reader GUID (null for a file), auditor GUID, destination network and provider. Check `cross_persona`. When the reader and auditor differ, execution requires both `--execute` and `--allow-cross-persona`. Without this consent the client stops before opening the delivery channel. For a file or a single identity, `--execute` suffices. The archive checks the auditor's separate grant and debits the actual ciphertext bytes dispatched. The sample size varies. A retry can spend more. The agent asks to sign the resulting observation after delivery. Declining that signature leaves the debit in place.
+The preview verifies the inventory and identifies the provider, auditor, sample count and inventory size. Use `--provider ROLE` to select the pin in the archive attachment. Use `--item ADDRESS` instead of `--file FILE` to read through the selected IDS context. The archive circuit uses the specified auditor identity and local key (`--key`, default `initial`). Supply a trusted executable and arguments after `--` for the provider transport. The preview shows the reader GUID (null for a file), auditor GUID, destination network and provider. Check `cross_persona`. When the reader and auditor differ, execution requires both `--execute` and `--allow-cross-persona`. Without this consent the client stops before opening the delivery channel. For a file or a single identity, `--execute` suffices. The auditor buys samples by hash at zero price. The Archive records each dispatch. The agent asks to sign the observation after delivery. Declining that signature leaves the dispatch in place.
 
 The result is a signed `cas/audit-sample/1` statement. Check each observation. A report can record a mismatch, a late delivery or no reply, including refusal. A signed report alone does not mean all samples matched. It can be filed with `tn put` in a collection accepting that schema.
 
@@ -349,3 +349,19 @@ If you want family to rely on a particular home credential, [exchange signed evi
 ## Recover on a trusted installation
 
 Use [the recovery ceremony](recovery.md) to select credentials, protect the card and verify independent backups. The [loss exercise](recovery-drill.md) checks the original note and a family relationship after losing all participant files. Keep recovery separate from [selective transfer](#bring-a-selected-persona-to-another-installation).
+
+## Submit and export an item stream
+
+For an ordinary file without portable document fields, select a collection with an application-defined schema. This example signs the exact file bytes. The IDS can read them. For encryption and a private library use [Files](files.md).
+
+```sh
+tn collection create recordings --schema personal/recording/1
+tn collections
+key=$(printf 'spring' | sha256sum | cut -d' ' -f1)
+tn put "recordings/$key" recording.webm --stream --schema personal/recording/1 --expected 0
+tn get "recordings/$key"
+tn get "recordings/$key" --export restored.webm
+cmp recording.webm restored.webm
+```
+
+Use a fresh export filename. If the IDS offers an Archive link, include `--archive SUPPLIER_GUID` with `--export` to approve that zero-price source. Reading the metadata alone fetches no stream. The CLI computes a commitment, rewinds the selected regular file and checks it again during submission. Only the matching complete stream can commit. Use inline records for outgoing links and portable document validation.

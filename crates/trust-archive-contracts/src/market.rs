@@ -1,0 +1,190 @@
+//! A provider quotes an exact retention inventory or a single block delivery.
+//! Ciphertext addresses are independent of the customer's application.
+use anyhow::{Result, ensure};
+use crypto::{Address, Credential, Id, Signed, Statement};
+use serde::{Deserialize, Serialize};
+
+pub const BLOCK_LIMIT: usize = 256 * 1024;
+pub const PART: usize = 128 * 1024;
+pub const BATCH: usize = 512;
+pub const QUOTE_SECONDS: u64 = 300;
+pub const STAGE_SECONDS: u64 = 3600;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Block {
+    pub hash: Address,
+    pub bytes: u32,
+}
+impl Block {
+    pub fn of(bytes: &[u8]) -> Result<Self> {
+        ensure!(
+            !bytes.is_empty() && bytes.len() <= BLOCK_LIMIT,
+            "invalid block length"
+        );
+        Ok(Self {
+            hash: Address::of(bytes),
+            bytes: bytes.len() as u32,
+        })
+    }
+    pub fn check(&self) -> Result<()> {
+        ensure!(
+            (1..=BLOCK_LIMIT).contains(&(self.bytes as usize)),
+            "invalid block length"
+        );
+        Ok(())
+    }
+    pub fn part(&self, offset: u32) -> Result<usize> {
+        self.check()?;
+        ensure!(
+            offset < self.bytes && (offset as usize).is_multiple_of(PART),
+            "invalid part offset"
+        );
+        Ok(PART.min((self.bytes - offset) as usize))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Retention {
+    pub agreement: Id,
+    pub customer: Id,
+    pub blocks: Vec<Block>,
+    pub through: u64,
+}
+impl Retention {
+    pub fn bytes(&self) -> Result<u64> {
+        ensure!(
+            (1..=BATCH).contains(&self.blocks.len())
+                && self.blocks.windows(2).all(|p| p[0].hash < p[1].hash),
+            "invalid retention inventory"
+        );
+        let mut sum = 0;
+        for block in &self.blocks {
+            block.check()?;
+            sum += u64::from(block.bytes);
+        }
+        Ok(sum)
+    }
+    pub fn block(&self, hash: Address) -> Result<Block> {
+        let i = self
+            .blocks
+            .binary_search_by_key(&hash, |b| b.hash)
+            .map_err(|_| anyhow::anyhow!("block outside agreement"))?;
+        Ok(self.blocks[i])
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Terms {
+    pub offer: Address,
+    pub payout: Credential,
+    pub price: u64,
+    pub expires: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StorageQuote {
+    pub retention: Retention,
+    pub terms: Terms,
+}
+impl Statement for StorageQuote {
+    const SCHEMA: &'static str = "archive/storage-quote/1";
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Receipt {
+    pub quote: Address,
+    pub inventory: Retention,
+    pub bytes: u64,
+}
+impl Statement for Receipt {
+    const SCHEMA: &'static str = "archive/inventory/1";
+}
+impl Receipt {
+    pub fn check(signed: &Signed<Self>, provider: Credential, wanted: &Retention) -> Result<()> {
+        signed.verify(provider)?;
+        ensure!(
+            signed.body.inventory == *wanted && signed.body.bytes == wanted.bytes()?,
+            "incomplete retention coverage"
+        );
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeliveryQuote {
+    pub block: Block,
+    pub terms: Terms,
+}
+impl Statement for DeliveryQuote {
+    const SCHEMA: &'static str = "archive/delivery-quote/1";
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Dispatch {
+    pub buyer: Id,
+    pub order: Id,
+    pub quote: Address,
+    pub block: Block,
+    pub served: u64,
+}
+impl Statement for Dispatch {
+    const SCHEMA: &'static str = "archive/dispatched/1";
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Request {
+    StorageQuote(Retention),
+    Accept(Signed<StorageQuote>),
+    Put {
+        agreement: Id,
+        hash: Address,
+        offset: u32,
+        bytes: Vec<u8>,
+    },
+    Finish(Id),
+    Status(Id),
+    Have(Address),
+    DeliveryQuote(Address),
+    Fetch {
+        order: Id,
+        quote: Signed<DeliveryQuote>,
+        offset: u32,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Reply {
+    StorageQuote(Signed<StorageQuote>),
+    Staging {
+        missing: Vec<Address>,
+    },
+    Stored,
+    Inventory(Signed<Receipt>),
+    Absent,
+    Present(Block),
+    DeliveryQuote(Signed<DeliveryQuote>),
+    Part {
+        dispatch: Signed<Dispatch>,
+        offset: u32,
+        bytes: Vec<u8>,
+    },
+}
+
+/// Namespace the lookup separately from both the raw digest and the IRS GUID.
+pub fn availability_key(hash: Address) -> Address {
+    Address::of(&[b"archive/availability/1".as_slice(), hash.as_bytes()].concat())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Availability {
+    pub provider: Id,
+    pub hash: Address,
+    pub offer: Address,
+}

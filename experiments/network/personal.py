@@ -51,7 +51,7 @@ def trial(root, bins):
         address = note(home, "personal", "home", "Meet at the orchard")
         original = home.tn("describe", "item", address)["evidence"]
         uri = home.tn("address", address)
-        home.tn("service", "add", "desk", home.tn("status")["storage"], "--profile", "ids/1")
+        home.tn("service", "add", "desk", home.tn("status")["storage"], "--profile", "ids/2")
         folder = root / "phone"
         folder.mkdir(mode=0o700)
         phone = Installation(folder, bins)

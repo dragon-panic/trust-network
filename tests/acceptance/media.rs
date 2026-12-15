@@ -8,7 +8,6 @@ use std::{
     process::{Command, Output},
 };
 use trust_tests::{
-    archive::{Archive, Purpose},
     circuit::Pattern,
     crypto::Signed,
     lab::Lab,
@@ -185,9 +184,7 @@ impl Run<'_> {
     }
     fn traffic(&self) -> Result<u64> {
         let n = Lab::open(&self.0.join("village"))?;
-        Ok(Archive::at(&n.providers, &n.wallet("archive")?)
-            .traffic()?
-            .retrieval_bytes)
+        transfer::meter::traffic(&n, &n.wallet("archive")?)
     }
     // A successful decoder exit alone can conceal a truncated or concatenated film.
     fn check_webm(&self, path: &str, frames: u64) -> Result<()> {
@@ -428,25 +425,20 @@ fn budget(w: &mut World) -> Result<()> {
     let n = Lab::open(&w.temp.0.join("village"))?;
     let e: Signed<Edition> = load(&w.temp.0.join("edition"))?;
     let actor = n.wallet("reader")?;
-    let err = n
-        .call(
-            &actor,
-            "archive",
-            Pattern::Command,
-            &e.body.root,
-            |host, c, root| {
-                Archive::at(&n.providers, host).fetch(c, root, root, Purpose::Retrieval, now()?)
-            },
-        )
-        .unwrap_err();
-    ensure!(err.to_string().contains("matching accounting terms"));
+    let host = n.wallet("archive")?;
+    let block = transfer::archive_client::ArchiveClient {
+        network: &n,
+        host: &host,
+    }
+    .read(&actor, now()?, |f| f(e.body.root))?;
+    ensure!(trust_tests::crypto::Address::of(&block) == e.body.root);
     assert_eq!(r.traffic()?, 0);
     let rejected = r.play("village/wallets/reader.json", &[])?;
     assert!(!rejected.status.success() && rejected.stdout.is_empty());
     ensure!(String::from_utf8_lossy(&rejected.stderr).contains("byte limit"));
     Ok(())
 }
-#[then("the ordinary read is refused and the first unfunded batch emits no segment")]
+#[then("the direct purchase succeeds and the first unfunded batch emits no segment")]
 fn bounded(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let used = r.traffic()?;
@@ -549,8 +541,8 @@ fn interrupted(w: &mut World) -> Result<()> {
     r.open("catalog-b")?;
     // The first segment takes three full 64 KiB content blocks plus the manifest.
     let source = r.read("source/cut-00.webm")?;
-    let cap = (source.len().div_ceil(trust_tests::archive::BLOCK)
-        * (trust_tests::archive::BLOCK + 40)
+    let cap = (source.len().div_ceil(trust_tests::objects::BLOCK)
+        * (trust_tests::objects::BLOCK + 40)
         + 8192)
         .to_string();
     r.admit(&cap)?;
@@ -608,7 +600,6 @@ fn root_order(
         introduction: None,
     })?;
     Ok(Get {
-        root: pass.access.body.release,
         terms: pass.terms.clone(),
         order,
         salt,

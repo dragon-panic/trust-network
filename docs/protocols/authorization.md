@@ -65,22 +65,26 @@ Use the signing and reference rules above. The following fields appear in order.
 | --- | --- |
 | Collection | `subject, collection`, both GUIDs |
 | Item | `collection, key`, the collection structure followed by a 32-byte key |
-| `ids/record/1` | `item, schema, revision, content` |
+| `ids/record/2` | `item, schema, revision, content`, followed by `inline` for inline values |
 | Content | `{"Value":bytes}`, [`{"Linked":{"target":link,"value":bytes}}`](service-profiles.md#link-an-extension), a [Document](service-profiles.md#resource-references-and-named-links), `{"Digest":address}` for the SHA-256 of the original value bytes, or the string `"Removed"` |
 | `ids/exact/1` | `item, schema, revision, digest` where the digest covers the entire signed record |
 | Submission | `provider, assignment_revision, expected_revision, record` where the last field holds the signed envelope |
 
 For interoperability with the [current Rust clients and IDS](../services/identity.md#open-a-collection), keep the inline value of `Value`, `Linked` or `Document` within 32,768 bytes. Their shared validator rejects larger inline values. This bound does not apply to the content identified by a digest.
 
+The `inline` commitment and the streamed `Data` variant each contain `length, sha256` for the exact bytes. For a private record those bytes include the entire sealed envelope.
+
 Use a positive unsigned 64-bit revision. The first submission expects zero. Each edit or removal signs the next revision. A reader supplies the recognized owner credential, expected address and schema to `resources::Record::verify`. It checks the subject against the issuer and returns an exact reference. To bookmark that revision, sign a second record with schema `ids/exact/1` containing the compact JSON of the reference. Use `Exact::verify` when the target is retrieved. A different revision at the same address fails that check.
 
-A `media/watchlist-entry/1` value is compact JSON with `edition_schema, edition, note`. The edition is the digest of a signed `kerux/vod-webm-av1-opus/1` or `kerux/vod-webm-av1-opus/2` envelope. The note is null or up to 4,096 UTF-8 bytes. A `cas/retention/1` filing contains the complete signed inventory. Verify the outer filing with the holder's credential and the inner receipt with the archive's credential. [Run the signed examples](../../tests/README.md#reproduce-the-signed-resource-examples).
+A `media/watchlist-entry/1` value is compact JSON with `edition_schema, edition, note`. The edition is the digest of a signed `kerux/vod-webm-av1-opus/1` or `kerux/vod-webm-av1-opus/2` envelope. The note is null or up to 4,096 UTF-8 bytes. A `archive/inventory/1` filing contains the complete signed inventory. Verify the outer filing with the holder's credential and the inner receipt with the archive's credential. [Run the signed examples](../../tests/README.md#reproduce-the-signed-resource-examples).
 
 ### Directory evidence
 
 [Owner enumeration](../services/directory.md#rediscover-your-collections) uses an authenticated private query with its own request and page format.
 
-For a [lookup](../../crates/trust-protocol/src/resolution.rs), encode `nonce, subject, collection` with a fresh nonce GUID. Set collection to null for a key alone. A network signs `irs/resolution/1` with `request, credential, credential_revision, assignment`. The request digest covers the compact lookup. The issuer identifies the pinned network and the credential identifies the requested subject.
+For a [lookup](../../crates/trust-protocol/src/resolution.rs), encode `nonce, subject, collection` with a fresh nonce GUID. Set collection to null for a key and its public registrations. A network signs `irs/resolution/1` with `request, credential, credential_revision, assignment, service_revision, services`. The request digest covers the compact lookup. The issuer identifies the pinned network and the credential identifies the requested subject.
+
+The `identity-directory/1` service returns a subject-wide service counter starting at zero. Each entry in `services` is an `irs/service-registration/1` signed by the recognized key over `network, subject, credential_revision, profile, methods, revision`. A profile is an exact versioned name. Each method carries `method, endpoint`. Check [sizes and ordering](../services/directory.md#look-up-a-key-or-a-route) and the signature before using the endpoint. A collection lookup omits routes by returning zero and an empty list in those two fields.
 
 An assignment is null for a key lookup. Otherwise it carries `collection, locator, revision` for just the selected collection. The locator contains `ids, access_point`, a provider credential and an access point of 1 to 1,024 UTF-8 bytes. Both revision counters are positive and advance independently. Verify the answer with `Lookup::verify` against the original lookup and the network credential. Replaying a signed answer against a fresh nonce fails.
 
@@ -96,9 +100,8 @@ Track each recipient as pending until its receipt verifies. A lost reply can mea
 
 | Recipient | Receipt profile | Value of `grant` |
 | --- | --- | --- |
-| Collection or IDS | `collection/1` or `ids/1` | Reference of the signed grant |
+| Collection or IDS | `collection/1` or `ids/2` | Reference of the signed grant |
 | Key desk | `keydesk/1` | Reference of the signed membership |
-| [Archive](../services/archive.md) | `content-archive/1` | SHA-256 of the exact delivery terms in compact field order |
 | [Paid delegation recipients](../applications/kerux-operators.md#withdraw-a-paid-delegation) | `kerux/membership/1` | Reference of the signed access offer |
 
 The runner returns its own `function/revocation/1` with `grant, entry` for the purchase cutoff. The network signs a separate `ncs/permission/1` decision with `actor, service, allowed, revision`. The revision counts changes to that pair, starting at zero for default denial. Check the signer and pair and retain the latest revision. A later permission change can reopen connectivity. The [IRS signs a separate decision](../services/directory.md#route-two-private-calendars) for permission to locate a private collection.
@@ -107,11 +110,11 @@ The runner returns its own `function/revocation/1` with `grant, entry` for the p
 
 Collection serializes grants, withdrawals and writes in its collection stream. An unknown withdrawal fails. Repeating a recorded withdrawal succeeds without another event. Replaying a withdrawn grant fails. Another grant for the same permission survives. Each query and cursor poll uses the same snapshot for authorization and content. A withdrawal applies to subsequent snapshots, including requests on open circuits. An earlier reply can still arrive. Revocation cannot recover copies already delivered.
 
-The [runner](../../services/runner) interprets `AcceptOrder` under a specialized signed purchase grant. It binds a delegate credential, verifies the offer and enforces per-order and cumulative limits when recording acceptance. Revocation leaves earlier accepted orders intact. The [archive](../services/archive.md) treats `ReadBlock` as a command because it debits bytes. It recognizes the inventory owner's delivery authorization for a particular reader, root and purpose. Both services retain their existing input formats. Sending a generic grant alone cannot spend credits or retrieve ciphertext.
+The [runner](../../services/runner) interprets `AcceptOrder` under a specialized signed purchase grant. It binds a delegate credential, verifies the offer and enforces per-order and cumulative limits when recording acceptance. Revocation leaves earlier accepted orders intact. The [Archive market](../services/archive.md) records a dispatch for `Fetch` under the supplier’s quote for a block hash. An admitted buyer needs no permission from the depositor. IDS item access, key release and [metered screening](../applications/kerux-hardening.md) have their own authorities.
 
 ## Delegate access to identity resources
 
-Under `ids/1`, a private collection starts with owner access alone. The IDS accepts `Grant` and `Withdraw` commands from the recognized owner on that owner's circuit. Each grant names the delegate GUID, IDS GUID, profile, exact [scope](#address-an-identity-resource), rights and inclusive Unix deadline. A fresh issuance has its own reference. The service checks the current caller credential on every dispatch. An accepted grant follows the delegate's GUID across key rotation.
+Under `ids/2`, a private collection starts with owner access alone. The IDS accepts `Grant` and `Withdraw` commands from the recognized owner on that owner's circuit. Each grant names the delegate GUID, IDS GUID, profile, exact [scope](#address-an-identity-resource), rights and inclusive Unix deadline. A fresh issuance has its own reference. The service checks the current caller credential on every dispatch. An accepted grant follows the delegate's GUID across key rotation.
 
 | Permission | Scope | When the IDS checks it |
 | --- | --- | --- |

@@ -90,12 +90,10 @@ for i, host in enumerate(["alice", "bob", "carol"]):
     blocks = [b for n, b in enumerate(draft["data"]) if n % 3 != i]
     addresses = [bytes(b).hex() for b in blocks + draft["index"]]
     Path(host + ".inventory").write_text("\n".join(addresses))
-Path("root").write_text(bytes(draft["child"]["share"]["root"]).hex())
 PYTHON
-root=$(cat root)
 ```
 
-Mira funds the storage agreements. Each household grants Jo permission to buy deliveries. The trackers advertise where to ask for blocks. Complete the screening within the 600-second custody term.
+Mira funds the storage agreements. Jo chooses a list of signed offers and asks each supplier for quotes by hash. Complete the screening within the 600-second custody term.
 
 ```sh
 for host in alice bob carol
@@ -104,23 +102,17 @@ do
   trust-share swarm init "$host" --capacity 1048576 --period-seconds 600 \
     --installment 12 --credits-per-kib 1
   trust-share swarm enroll village "$offer" mira jo
-  trust-share swarm agree "$offer" village/wallets/mira.json "$root" \
+  trust-share swarm agree "$offer" village/wallets/mira.json \
     staging/blocks "$host.inventory" "$host.agreement"
   trust-share swarm place village "$offer" village/wallets/mira.json \
     "$host.agreement" staging/blocks "$host.receipt"
 done
-for host in alice bob carol
-do
-  trust-share swarm enroll village "$host/offer.json" alice/offer.json bob/offer.json carol/offer.json
-  if [ "$host" != alice ]; then
-    trust-share swarm join village "$host" alice/offer.json
-  fi
-done
-for host in alice bob carol
-do
-  trust-share swarm permit village "$host" "$host.agreement" jo
-  trust-share swarm announce village "$host" alice/offer.json "$root"
-done
+python3 - <<'PYTHON'
+from pathlib import Path
+import json
+offers = [json.loads(Path(name, "offer.json").read_text()) for name in ("alice", "bob", "carol")]
+Path("suppliers").write_text(json.dumps(offers))
+PYTHON
 ```
 
 The publisher sets the membership price. Jo buys access, plays one segment and resumes the same output. Before resuming, save the two addresses in Jo’s cache for the optional seeding example. Check that the completed film matches the source.
@@ -131,10 +123,10 @@ kerux offer village staging access --credits 100 \
   --custody bob/offer.json bob.agreement bob.receipt \
   --custody carol/offer.json carol.agreement carol.receipt
 kerux buy village village/wallets/jo.json access member --max-credits 100
-kerux screen village village/wallets/jo.json member indexed alice/offer.json session \
+kerux screen village village/wallets/jo.json member indexed suppliers session \
   --cap 1024 --count 1 --output paid.webm
 (cd session/blocks && printf '%s\n' *) > cached
-kerux screen village village/wallets/jo.json member indexed alice/offer.json session \
+kerux screen village village/wallets/jo.json member indexed suppliers session \
   --cap 1024 --resume --output paid.webm
 cmp source/film.webm paid.webm
 kerux bill village village/wallets/jo.json member > bill.json
@@ -152,13 +144,13 @@ Even with cached blocks, `screen` contacts the key service and custodian. To pla
 
 ### When a block goes missing
 
-`kerux screen-status session` reads the local checkpoints and spending journal offline. Each attempt has its own request reference, payee, fee and state. A verified block can still be awaiting a posting or acknowledgment. A missing payload stops output at a complete segment and the error names the address. Restore a copy or arrange another household's permission, then resume the same session. While running, the player queries trackers again if a provider disappears or no one quotes a required block.
+`kerux screen-status session` reads the local checkpoints and spending journal offline. Each attempt has its own request reference, payee, fee and state. A verified block can still be awaiting a posting or acknowledgment. A missing payload stops output at a complete segment and the error names the address. Restore a copy or add another signed offer to the supplier list, then resume the same session.
 
 Skip this block after a successful play. For a session with an uncertain dispatch, use these operations separately. The first retries saved filings without a key, new reservation or delivery. The second authorizes an additional purchase for one uncertain dispatch. Replace the shell variable with the 64-character hexadecimal request reference from the local report.
 
 ```sh
 kerux reconcile-screen village village/wallets/jo.json session
-kerux screen village village/wallets/jo.json member indexed alice/offer.json session \
+kerux screen village village/wallets/jo.json member indexed suppliers session \
   --cap 1024 --resume --output paid.webm --replace-order "$request"
 ```
 
@@ -170,7 +162,7 @@ The first reservation still consumes capacity. With a 1,024-credit limit, adding
 
 `trust-share swarm exposure alice --bytes 262144` allows Alice to have one large block awaiting acknowledgment per viewer. Omit the byte option to inspect the configured limit, total dispatches and outstanding bytes. Zero pauses new deliveries. The household checks the limit when quoting and again under its journal lock when dispatching. The viewer stores verified ciphertext and signed evidence before returning the acknowledgment. A later reconciliation can repeat the acknowledgment even if clearing already succeeded.
 
-In the [second-member scenario](../../features/applications/paid_media.feature), Jo explicitly selects two ciphertext addresses from his cache, the index and first payload. Continue in the same working directory. The first play saved both addresses in `cached`. Extract Jo’s public payout credential from the attachment. The lab operator enrolls the seed endpoint, and Jo grants the second member a permit. The seed advertises to its own tracker for this example.
+In the [second-member scenario](../../features/applications/paid_media.feature), Jo explicitly selects two ciphertext addresses from his cache, the index and first payload. Continue in the same working directory. The first play saved both addresses in `cached`. Extract Jo’s public payout credential from the attachment. The lab operator admits the reader to the seed endpoint. The reader uses its offer directly.
 
 ```sh
 python3 - <<'PYTHON'
@@ -185,10 +177,8 @@ trust-share swarm init seed --capacity 524288 --period-seconds 600 \
   --installment 0 --credits-per-kib 2 --payout payout
 trust-share swarm enroll village seed/offer.json seed/offer.json jo reader
 trust-share swarm exposure seed --bytes 262144
-trust-share swarm agree seed/offer.json village/wallets/jo.json "$root" session/blocks cached seed.agreement
+trust-share swarm agree seed/offer.json village/wallets/jo.json session/blocks cached seed.agreement
 trust-share swarm place village seed/offer.json village/wallets/jo.json seed.agreement session/blocks seed.receipt
-trust-share swarm announce village seed seed/offer.json "$root"
-trust-share swarm permit village seed seed.agreement reader
 kerux buy village village/wallets/reader.json access second --max-credits 100
 kerux screen village village/wallets/reader.json second indexed seed/offer.json second-session \
   --cap 1024 --count 1 --output second.webm

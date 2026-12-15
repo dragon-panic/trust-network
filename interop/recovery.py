@@ -190,7 +190,7 @@ def session(reader, writer, path, network, wallet, policy):
                 return
             hello = json.loads(packet(reader))
             actor = credential(hello["issuer"])
-            welcome, circuit, key = accept(hello, network, wallet, actor)
+            welcome, circuit, key = accept(hello, network, wallet, actor, "recovery/1")
             send(writer, compact({"Ok": welcome}))
             seq = 0
             while (data := packet(reader)) is not None:

@@ -13,7 +13,7 @@ cargo run --locked --manifest-path tests/architecture/consumer/Cargo.toml -- \
   target/debug/trust-calculator "$work/home"
 ```
 
-For agent use, replace the wallet argument with `--agent SOCKET`. The client calls `agent.persona(None, false)` for the selected initial credential. Select Mira for this fixture. Configure the executable and [connect rule](../../../docs/applications/signing-agent.md#specify-applications-and-targets) first. For an operator attachment, use `agent.persona(Some(&authority), false)` to resolve the network's current credential. The [process test](../agent.py) supplies that policy and verifies refusal for an unrelated target. In calculator mode the rest form the command that opens the provider stream. Only the calculator needs the home directory argument. Run `tests/architecture/verify.sh` to check both Mira’s result and the observer’s refusal.
+For agent use, replace the wallet argument with `--agent SOCKET`. The client calls `agent.persona(None, false)` for the selected initial credential. Select Mira for this fixture. Configure the executable and [connect rule](../../../docs/applications/signing-agent.md#specify-applications-and-targets) first. For an operator attachment, use `agent.persona(Some(&authority), false)` to resolve the network's current credential. The [process test](../agent.py) supplies that policy and verifies refusal for an unrelated target. In calculator mode the rest form the command that opens the provider stream. Only the calculator needs the home directory argument. Run `"$HOME/.local/bin/tn-ipc-test" architecture` to check both Mira’s result and the observer’s refusal.
 
 In player mode, insert `--watchlist EDITION_KEY` before the provider command. The client reads one verified entry over a circuit to the IDS and checks its edition key, schema and note. [Run the complete example](../../../docs/applications/first-application.md#open-one-film-in-another-application), including the refusal after withdrawal.
 
@@ -24,3 +24,7 @@ The [personal network trial](../../../experiments/network/local.py) uses `ATTACH
 Run `outside-client --private` to check that a standalone application can sign and authenticate a private record with only the SDK.
 
 The [password terminal check](../passwords.py) invokes the standalone client with signing permissions and verifies that an unlocked vault still refuses its metadata request.
+
+The [item scenarios](../../../features/services/item_data.feature) run `ATTACHMENT --item WALLET ADDRESS [SUPPLIER_GUID ...]` with direct and Archive delivery. The output is provisional until the process exits successfully. The separate `--document` fixture opens a signed note with an exact attachment, seeks to the tail and interrupts a full read. It reopens the same revision on a fresh circuit, reuses cached blocks and verifies the complete payload before emitting it.
+
+The [Directory scenario](../../../features/services/record_directory.feature) uses `ATTACHMENT --directory WALLET PROVIDER_GUID` with the same fixture against local and peered providers. Only the chosen provider needs to admit the reader.

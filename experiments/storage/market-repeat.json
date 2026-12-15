@@ -1,0 +1,152 @@
+{
+  "logical_bytes": 33554432,
+  "sha256": "6702105a64d6bf8d60abc21f4a17f2532488cc6cf667e5abe926690e988da71b",
+  "stored_block_count": 130,
+  "stored_bytes": 34078720,
+  "provider_inventory_counts": {
+    "alice": 86,
+    "bob": 87,
+    "carol": 88
+  },
+  "baseline": {
+    "first_seconds": 0.062,
+    "peak_kib": 19396,
+    "seconds": 1.586,
+    "output_bytes": 33554432,
+    "dispatches": 130,
+    "failed_queries": 0,
+    "peak_concurrent_gets": 4,
+    "peak_concurrent_providers": 1,
+    "quote_queries": 34
+  },
+  "cold": {
+    "first_seconds": 0.114,
+    "peak_kib": 20840,
+    "seconds": 2.73,
+    "output_bytes": 33554432,
+    "dispatches": 130,
+    "failed_queries": 0,
+    "peak_concurrent_gets": 4,
+    "peak_concurrent_providers": 2,
+    "quote_queries": 102
+  },
+  "warm": {
+    "first_seconds": 0.01,
+    "peak_kib": 7272,
+    "seconds": 0.227,
+    "output_bytes": 33554432,
+    "dispatches": 0,
+    "failed_queries": 0,
+    "peak_concurrent_gets": 0,
+    "peak_concurrent_providers": 0,
+    "quote_queries": 0
+  },
+  "supplier_bytes": {
+    "reader-session": {
+      "carol": {
+        "index": 0,
+        "data": 10223616
+      },
+      "alice": {
+        "index": 0,
+        "data": 22282240
+      },
+      "bob": {
+        "index": 262144,
+        "data": 1310720
+      }
+    },
+    "baseline": {
+      "single": {
+        "index": 262144,
+        "data": 33816576
+      }
+    },
+    "tail-probe": {
+      "single": {
+        "index": 262144,
+        "data": 262144
+      }
+    },
+    "from-seed": {
+      "seed": {
+        "index": 262144,
+        "data": 262144
+      }
+    },
+    "cold": {
+      "bob": {
+        "index": 262144,
+        "data": 22544384
+      },
+      "alice": {
+        "index": 0,
+        "data": 11272192
+      }
+    }
+  },
+  "warm_hits": 130,
+  "interrupted": {
+    "first_seconds": 0.166,
+    "peak_kib": 20752,
+    "seconds": 2.491,
+    "output_bytes": 33548672,
+    "dispatches": 129,
+    "failed_queries": 31,
+    "peak_concurrent_gets": 4,
+    "peak_concurrent_providers": 2,
+    "quote_queries": 102
+  },
+  "resumed": {
+    "first_seconds": 0.01,
+    "peak_kib": 11952,
+    "seconds": 0.257,
+    "output_bytes": 33554432,
+    "dispatches": 1,
+    "failed_queries": 1,
+    "peak_concurrent_gets": 1,
+    "peak_concurrent_providers": 1,
+    "quote_queries": 3
+  },
+  "cached_range": {
+    "first_seconds": 0.01,
+    "peak_kib": 16,
+    "seconds": 0.01,
+    "output_bytes": 8,
+    "dispatches": 0,
+    "failed_queries": 0,
+    "peak_concurrent_gets": 0,
+    "peak_concurrent_providers": 0,
+    "quote_queries": 0
+  },
+  "baseline_mib_per_second": 20.18,
+  "recovery_mib_per_second": 11.64,
+  "duplicate_gets": 0,
+  "missing_address": "4e018bd4ed99e62ab3d96b893a671a3570781093134912f93efec2b6d14dc1f2",
+  "session_fees": {
+    "reader-session": 43264,
+    "baseline": 33280,
+    "tail-probe": 512,
+    "from-seed": 1024,
+    "cold": 33280
+  },
+  "retention": {
+    "alice": 12,
+    "bob": 12,
+    "carol": 12
+  },
+  "delivery": {
+    "alice": 32768,
+    "bob": 23808,
+    "carol": 19968,
+    "single": 33792,
+    "seed": 1024
+  },
+  "closing_provider_balances": {
+    "alice": 32780,
+    "bob": 23820,
+    "carol": 19980,
+    "single": 33792,
+    "seed": 1024
+  }
+}

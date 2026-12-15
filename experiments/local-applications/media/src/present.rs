@@ -232,6 +232,27 @@ impl Input {
             }
             return Ok(input);
         }
+        if revision == Some("sealed") {
+            use rustix::fs::{SealFlags, fcntl_get_seals};
+            let (pid, fd) = path
+                .to_str()
+                .and_then(|s| s.split_once('/'))
+                .ok_or(ErrorKind::InvalidInput)?;
+            let pid = pid.parse::<u32>().map_err(|_| ErrorKind::InvalidInput)?;
+            let fd = fd.parse::<u32>().map_err(|_| ErrorKind::InvalidInput)?;
+            let source = File::from(open(
+                format!("/proc/{pid}/fd/{fd}"),
+                OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY,
+                Mode::empty(),
+            )?);
+            check(
+                fcntl_get_seals(&source)?
+                    .contains(SealFlags::WRITE | SealFlags::GROW | SealFlags::SHRINK),
+            )?;
+            let info = source.metadata()?;
+            check(info.is_file() && info.len() <= 64 << 20)?;
+            return Ok(Self::File(source));
+        }
         Self::local(path, revision)
     }
 

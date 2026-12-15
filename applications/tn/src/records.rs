@@ -22,7 +22,10 @@ pub struct Get {
     pub address: String,
     #[arg(long)]
     pub schema: Option<String>,
-    /// Write the original inline bytes to a new file.
+    /// Permit disclosure to this Archive only at zero price.
+    #[arg(long, requires = "export")]
+    pub archive: Option<trust_network::Id>,
+    /// Write the verified bytes to a new file.
     #[arg(long)]
     pub export: Option<PathBuf>,
 }
@@ -69,15 +72,26 @@ fn summary(stored: &Stored) -> Result<Value> {
     )
 }
 
-fn export_bytes(file: &Path, bytes: &[u8]) -> Result<()> {
+/// A partial response stays provisional until its exact payload verifies.
+fn export(file: &Path, write: impl FnOnce(&mut fs::File) -> Result<()>) -> Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
-    fs::OpenOptions::new()
+    let file = std::path::absolute(file)?;
+    let dir = file.parent().context("missing destination directory")?;
+    let temp = dir.join(format!(".{}", trust_network::Id::new()?));
+    let mut out = fs::OpenOptions::new()
         .create_new(true)
         .write(true)
         .mode(0o600)
-        .open(file)?
-        .write_all(bytes)?;
-    Ok(())
+        .open(&temp)?;
+    let result = (|| -> Result<()> {
+        write(&mut out)?;
+        out.sync_all()?;
+        fs::hard_link(&temp, file.as_path())?;
+        Ok(())
+    })();
+    fs::remove_file(temp)?;
+    fs::File::open(dir)?.sync_all()?;
+    result
 }
 
 impl Session {
@@ -112,7 +126,7 @@ impl Session {
                 | Content::Document { value: bytes, .. }
                 | Content::Linked { value: bytes, .. } => {
                     if let Some(file) = args.export {
-                        export_bytes(&file, bytes)?;
+                        export(&file, |output| Ok(output.write_all(bytes)?))?;
                     }
                     out["size"] = json!(bytes.len());
                     out["value"] = match serde_json::from_slice::<Value>(bytes) {
@@ -121,6 +135,36 @@ impl Session {
                             .map(|s| json!(s))
                             .unwrap_or(Value::Null),
                     };
+                }
+                Content::Data(payload) => {
+                    out["size"] = json!(payload.length);
+                    out["value_digest"] = json!(payload.sha256.to_string());
+                    if let Some(file) = args.export {
+                        let r = &stored.record.body;
+                        let mut route = self
+                            .network
+                            .open_collection(&self.signer, r.item.collection)?;
+                        let mut client = route.client();
+                        let mut reader = client.open_item(r.item, &r.schema)?;
+                        ensure!(reader.metadata() == &stored, "item changed");
+                        export(&file, |output| match reader.data() {
+                            trust_network::resources::Data::ByteStream => reader.copy(&(), output),
+                            trust_network::resources::Data::ArchiveLink { service, .. } => {
+                                ensure!(
+                                    args.archive == Some(*service),
+                                    "approve zero-price delivery with --archive {service}"
+                                );
+                                let pool = trust_network::archive::Pool::connect(
+                                    &self.network,
+                                    &self.signer,
+                                    *service,
+                                    &[*service],
+                                    &(),
+                                )?;
+                                reader.copy(&pool, output)
+                            }
+                        })?;
+                    }
                 }
                 Content::Digest(hash) => {
                     ensure!(args.export.is_none(), "record contains only a digest");

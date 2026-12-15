@@ -181,7 +181,7 @@ fn replace(w: &mut World) -> Result<()> {
         .permit(&lab.wallet("ncs")?, clearer.id(), next.id(), true)?;
     let service = Payment::at(&lab.providers, &next);
     service.admit(clearer.credential())?;
-    let result = lab.session(&clearer, &next, |c| {
+    let result = lab.session(&clearer, &next, "payment/1", |c| {
         c.call(
             Pattern::Command,
             &w.accounts.settlement.as_ref().unwrap().instruction,

@@ -7,10 +7,10 @@ Start with the person who can make the decision. When a reader acknowledges a de
 | Location | Responsibility | Starting point |
 | --- | --- | --- |
 | Root | Public Rust SDK for third-party callers | [Exports](../../src/lib.rs) and [external client](../../tests/architecture/consumer/src/main.rs) |
-| [crates](../../crates) | Values, signatures, contracts, channels and local persistence | [Client](../../crates/trust-client), [protocol](../../crates/trust-protocol), [store](../../crates/trust-store) |
-| [services](../../services) | Decisions under the selected authority and any provider-local state | [Directory](../../services/directory), [identity](../../services/identity), [circuit](../../services/circuit), [payment](../../services/payment) |
-| [capabilities](../../capabilities) | Reusable object formats, evidence and multi-provider operations | [Custody](../../capabilities/custody), [swarm](../../capabilities/swarm), [archive transfer](../../capabilities/transfer) |
-| [applications](../../applications) | Choices specific to a caller's job | [Calculator](../../applications/calculator), [file sharing](../../applications/trust-share), [Kerux](../../applications/kerux) |
+| [crates](../../crates) | Values, signatures, contracts, channels and local persistence | [Client](../../crates/trust-client), [protocol](../../crates/trust-protocol), [store](../../crates/trust-store), [custody](../../crates/trust-custody), [host storage](../../crates/trust-local-storage) |
+| [services](../../services) | Decisions under the selected authority and any provider-local state | [IRS](../../services/directory), [Directory](../../services/record-directory), [identity](../../services/identity), [circuit](../../services/circuit), [payment](../../services/payment) |
+| [capabilities](../../capabilities) | Reusable object formats, evidence and multi-provider operations | [CAS adapters](../../capabilities/content-addressing), [swarm](../../capabilities/swarm), [archive transfer](../../capabilities/transfer) |
+| [applications](../../applications) | Choices specific to a caller's job | [Calculator](../../applications/calculator), [Files](../applications/files.md), [file inspection](../../applications/trust-share), [Kerux](../../applications/kerux) |
 | [tools](../../tools) | Command-line entry points, demonstration setup and measurement | [Personal network operator](../../tools/tn-node), [signing agent](../../tools/tn-agent), [CLI](../../tools/trust-cli), [laboratory](../../tools/trust-lab), [benchmark](../../tools/trust-bench) |
 | [tests](../../tests) | Cross-package behavior, fixtures and architectural checks | [Acceptance](../../tests/acceptance), [integration](../../tests/integration), [architecture](../../tests/architecture) |
 
@@ -19,7 +19,7 @@ Cargo uses short local names for dependencies in the [workspace manifest](../../
 The [dependency check](../../tests/architecture/check.py) follows direct and indirect dependencies, including build and test dependencies.
 
 - Foundation crates use only other foundations within this workspace. The SDK uses foundations and excludes `trust-store`.
-- Services and capabilities can use foundations and one another. Payment, identity, directory and circuit must also stay independent of capabilities, archive contracts, archive hosting and tracking. Directory resolves credentials independently of identity storage.
+- Services and capabilities can use foundations and one another. Payment, identity, directory and circuit must also stay independent of capabilities, archive contracts, archive hosting and delivery. Directory resolves credentials independently of identity storage.
 - The [persona contract](../decisions/0014-personas.md) is local. The root [SDK](../../src/agent.rs) resolves a selected subject through the trusted network and verifies signatures. The [agent](../../tools/tn-agent/) identifies the caller, owns the console and encrypted bindings, and checks each typed request. The trusted management CLI keeps private preferences by subject and network credential. Ordinary clients receive one credential and a connection-bound signer. No provider depends on this local protocol.
 - Applications can use the SDK, foundations, services and capabilities. Tools can also use applications and other tools. The trust-share CLI stays independent of Kerux. The [tn participant client](../../applications/tn/) uses the public SDK as its only direct workspace dependency.
 - Only tests can depend on test support. The outside client has its own Cargo workspace and depends only on the SDK.
@@ -32,10 +32,10 @@ Follow the [documentation map](../README.md) to place and name the service guide
 
 ## Follow a call
 
-1. A caller obtains a trusted public attachment and a signer. A participant can use an [agent handle](../applications/signing-agent.md) and a lab fixture can supply a direct wallet. The [SDK example](../../tests/architecture/consumer) opens a subprocess channel to the pinned calculator. With a routed attachment, `Authority::channel` asks the [directory](../services/directory.md) for the service key and its public collection assignment. It verifies the route from the assigned IDS against the recognized service key before connecting.
+1. A caller obtains a trusted public attachment and a signer. A participant can use an [agent handle](../applications/signing-agent.md) and a lab fixture can supply a direct wallet. The [SDK example](../../tests/architecture/consumer) opens a subprocess channel to the pinned calculator. With a routed attachment, `Authority::channel` asks the [directory](../services/directory.md) for the service credential and signed registration. It verifies the chosen profile and endpoint against that credential before connecting.
 2. The [endpoint](../../services/runtime/src/endpoint.rs) selects a service wallet locally. Circuit admission binds the request to that service. Every subsequent dispatch checks both keys and the circuit permission again. The [calculator](../../applications/calculator/src/lib.rs) receives an authenticated caller and the two integers.
 3. In the [file application](../../applications/trust-share/src/sharing.rs), a publisher instead buys an inspection. The [runner](../../services/runner) enforces the grant. The [reader](../../applications/trust-share/src/reader.rs) verifies the output before signing the pickup. The [clearer](../../services/clearing) computes earnings. [Payment](../../services/payment) applies the instruction once against the original reservation.
-4. Kerux adds a [signed edition](../../applications/kerux/src/media/indexed.rs), a catalog and a playback cursor. The [membership exchange](../../capabilities/swarm/src/membership.rs) binds access to an edition reference, payment and issuer. The [tracker](../../services/tracking) works with keys and leases. It has no need to interpret a film.
+4. Kerux adds a [signed edition](../../applications/kerux/src/media/indexed.rs), a catalog and a playback cursor. The [membership exchange](../../capabilities/swarm/src/membership.rs) binds access to an edition reference, payment and issuer. The [record Directory](../../services/record-directory) can locate signed advertisements for ciphertext hashes. A client can also use an explicit supplier list.
 
 For a [private calendar](../services/directory.md#route-two-private-calendars), the application first selects a collection from its local catalog. The [SDK](../../crates/trust-client/src/routing.rs) asks the pinned IRS over an encrypted circuit for just that assignment. It connects directly to the returned IDS. The [handler](../../services/runtime/src/endpoint.rs) obtains a fresh signed resolution and the [IDS](../../services/identity/src/collections.rs) checks the target, signature, grant and expected revision before committing. A studio outage leaves the household source available. A disputed signing key blocks both.
 
@@ -47,8 +47,8 @@ Follow the [Linux setup and dependency fetch](../../README.md#build-and-test-on-
 cargo doc --workspace --no-deps --locked --offline
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --offline --locked -- -D warnings
-cargo test --workspace --locked --offline
-tests/architecture/verify.sh
+"$HOME/.local/bin/tn-ipc-test" workspace
+"$HOME/.local/bin/tn-ipc-test" architecture
 ```
 
 For the long experiments, build the release executables. Allow time for real playback. The [exit trial](../experiments/kerux-exit.md) uses Python 3.11 or later and the Linux isolation support described in the [operator guide](../applications/kerux-operators.md).

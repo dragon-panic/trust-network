@@ -1,11 +1,13 @@
 # Kerux screening recovery and archive exit
 
+The lab role named `archive` here runs the [metered screening service](../../capabilities/transfer/src/meter/). Its viewer allowance, orders and dispatch journal belong to the screening. The independent [Archive block market](../services/archive.md) sells ciphertext by hash.
+
 A final batch can consume the last byte at the archive while earning a fee of zero. The archive commits its debit before replying. The viewer signs only after verifying the ciphertext, and clearing accrues a fee when the two reports match. A lost reply leaves those three parties with different, legitimate records. The player keeps its signed order before sending it and its signed receipt before emitting the segment. After a restart, `kerux status` combines evidence from three sources.
 
 | Field | Who can establish it |
 | --- | --- |
 | `archive.body.dispatched_bytes` | The archive sums committed dispatches for this viewer, edition root and authorization, including dispatches whose replies disappeared. |
-| `archive.body.spendable_bytes` | The archive checks the current grant, its term, the caller's credential and previous debits. Withdrawal or a superseded spending credential can reduce this to zero. |
+| `archive.body.spendable_bytes` | The metered service checks the current grant, its term, the caller's credential and previous debits. Withdrawal or a superseded spending credential can reduce this to zero. |
 | `locally_acknowledged_bytes` | The viewer counts distinct signed receipts in the supplied local journal. A copied receipt counts once. |
 | `clearing.body.matched_bytes` and `accrued_picodollars` | The clearer signs the cumulative match and fee. Its `remaining_bytes` describes the unused clearing allowance. |
 
@@ -102,7 +104,7 @@ The publisher can withdraw key issuance at the key service or delivery at one ar
 
 | Withdrawal | Fresh key request | Viewer with a cached key requesting more ciphertext |
 | --- | --- | --- |
-| Key only | Refused | Can play within the live archive grant |
+| Key only | Refused | Can play within the live screening grant |
 | Delivery only | Succeeds | Archive refuses dispatch |
 | Both | Refused | Archive refuses dispatch |
 

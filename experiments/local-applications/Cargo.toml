@@ -1,5 +1,5 @@
 [workspace]
-members = ["guest", "screening", "worker", "pack"]
+members = ["guest", "screening", "worker", "pack", "files", "viewer"]
 default-members = ["worker"]
 resolver = "3"
 
@@ -14,5 +14,13 @@ opt-level = "s"
 strip = "debuginfo"
 
 [profile.release.package.tn-list]
+opt-level = "s"
+strip = "debuginfo"
+
+[profile.release.package.tn-files]
+opt-level = "s"
+strip = "debuginfo"
+
+[profile.release.package.tn-viewer]
 opt-level = "s"
 strip = "debuginfo"

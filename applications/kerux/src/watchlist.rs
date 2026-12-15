@@ -71,7 +71,7 @@ impl Action {
                 && placement.locator.access_point == "local",
             "watchlist is not hosted by the local IDS"
         );
-        lab.session(&owner, &provider, |circuit| {
+        lab.session(&owner, &provider, "ids/2", |circuit| {
             let mut client = runtime::resource_client(lab, &provider, circuit)?;
             match self {
                 Self::Save {
@@ -108,7 +108,7 @@ impl Action {
                         issuance: Id::new()?,
                         subject: lab.attachment.role(&reader)?.id,
                         service: provider.id(),
-                        profile: "ids/1".into(),
+                        profile: "ids/2".into(),
                         scope: target.scope()?,
                         rights: Rights::Direct(vec![target.read()]),
                         through,

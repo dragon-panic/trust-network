@@ -73,13 +73,12 @@ def trial(env, tn, browse):
     for host in ("family", "studio"):
         env.start(host, "ids")
 
-    # The archive maintains a separate delivery allowance for its auditor.
+    # Audit buys a sample by hash from a signed retention receipt.
     archive = env.root / "archive"
     env.run(env.share, "init", archive)
     (env.root / "film").write_bytes(b"Friday screening")
     env.run(env.share, "share", archive, "film", "ticket", "--to", "reader")
-    key = env.run(env.share, "prepare-audit", archive, "ticket", "inventory",
-                  "--bytes", "131152").stdout.decode().strip()
+    key = env.run(env.share, "prepare-audit", archive, "ticket", "inventory").stdout.decode().strip()
 
     def run(*args):
         return json.loads(env.run(tn, "--home", client, "-o", "json", *args).stdout)
@@ -96,11 +95,11 @@ def trial(env, tn, browse):
         assert run("identity", "list") == []
         print("Agent allowed inspection and declined key creation")
         restore()
-        run("define", "receipts", "--schema", "cas/retention/1")
+        run("define", "receipts", "--schema", "archive/inventory/1")
         run("define", "reports", "--schema", "cas/audit-sample/1")
         run("collections")
         item = "receipts/" + key
-        run("put", item, "inventory", "--schema", "cas/retention/1", "--expected", 0)
+        run("put", item, "inventory", "--schema", "archive/inventory/1", "--expected", 0)
 
     client = env.root / "fresh-client"
     decisions = b"yes\n" * 8 + b"remember mira\nonce nightingale\nno\nyes\n"
@@ -119,11 +118,11 @@ def trial(env, tn, browse):
         assert preview["cross_persona"] and not preview["executed"]
         env.run(tn, "--home", client, *args, "--execute", "--", env.share, "serve", archive,
                 refuse="--allow-cross-persona")
-        assert json.loads(env.run(env.share, "status", archive).stdout)["archive"]["audit_bytes"] == 0
+        before = json.loads(env.run(env.share, "status", archive).stdout)["archive"]["dispatched_bytes"]
         report = run(*args, "--execute", "--allow-cross-persona", "--", env.share, "serve", archive)
         sample = report["body"]["samples"][0]
         assert sample["outcome"] == "Matched"
-        assert json.loads(env.run(env.share, "status", archive).stdout)["archive"]["audit_bytes"] == sample["bytes"]
+        assert json.loads(env.run(env.share, "status", archive).stdout)["archive"]["dispatched_bytes"] == before + sample["bytes"]
         print("Audit matched", sample["bytes"], "bytes")
         write(env.root / "report", report)
         address = "reports/" + hashlib.sha256(b"Friday audit").hexdigest()

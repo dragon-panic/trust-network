@@ -30,17 +30,7 @@ fn filed(w: &mut World) -> Result<()> {
     w.init(true)?;
     fs::write(w.temp.0.join("film"), b"The ferry")?;
     cli(w, &["share", "village", "film", "ticket", "--to", "reader"])?;
-    let key = cli(
-        w,
-        &[
-            "prepare-audit",
-            "village",
-            "ticket",
-            "inventory",
-            "--bytes",
-            "131152",
-        ],
-    )?;
+    let key = cli(w, &["prepare-audit", "village", "ticket", "inventory"])?;
     let receipt: Signed<Inventory> = store::load(&w.temp.0.join("inventory"))?;
     let lab = w.lab()?;
     receipt.verify(lab.attachment.role("archive")?)?;
@@ -48,8 +38,8 @@ fn filed(w: &mut World) -> Result<()> {
     let item =
         Collection::named(lab.wallet("mira")?.id(), "cas/inventories/1").item(receipt.reference()?);
     let ids = lab.wallet("ids")?;
-    lab.session(&lab.wallet("auditor")?, &ids, |c| {
-        let stored = runtime::resource_client(lab, &ids, c)?.read(item, "cas/retention/1")?;
+    lab.session(&lab.wallet("auditor")?, &ids, "ids/2", |c| {
+        let stored = runtime::resource_client(lab, &ids, c)?.read(item, "archive/inventory/1")?;
         assert_eq!(
             stored.record.body.content,
             Content::Value(serde_json::to_vec(&receipt)?)
@@ -59,33 +49,16 @@ fn filed(w: &mut World) -> Result<()> {
     w.actions.receipt = Some(receipt);
     Ok(())
 }
-#[given("the auditor has an audit allowance and no private ticket")]
+#[given("the auditor has the receipt and no private ticket")]
 fn separate(w: &mut World) -> Result<()> {
     fs::remove_file(w.temp.0.join("ticket"))?;
     let lab = w.lab()?;
-    let observer = lab.wallet("auditor")?;
-    let host = lab.wallet("archive")?;
-    let root = w.actions.receipt.as_ref().unwrap().body.root;
-    let client = transfer::archive_client::ArchiveClient {
-        network: lab,
-        host: &host,
-    };
-    let error = client
-        .read(
-            &observer,
-            root,
-            archive::Purpose::Retrieval,
-            sharing::now()?,
-            |fetch| fetch(root),
-        )
-        .unwrap_err();
-    assert_eq!(error.to_string(), "no delivery grant");
     w.actions.before = Some(sharing::status(lab)?);
     Ok(())
 }
 #[when("Mira lists actions for the inventory")]
 fn actions(w: &mut World) -> Result<()> {
-    let menu = cli(w, &["actions", "cas/retention/1"])?;
+    let menu = cli(w, &["actions", "archive/inventory/1"])?;
     let entry: Value = serde_json::from_str(&menu)?;
     assert_eq!(entry[0], "audit/1");
     assert_eq!(entry[1]["permission"]["Command"], "SampleInventory");
@@ -93,7 +66,7 @@ fn actions(w: &mut World) -> Result<()> {
     assert!(cli(w, &["actions", "cas/root/1"])?.is_empty());
     Ok(())
 }
-#[then("no allowance has been spent")]
+#[then("no block has been purchased by the auditor")]
 fn unchanged(w: &mut World) -> Result<()> {
     assert_eq!(w.actions.before.as_ref(), Some(&sharing::status(w.lab()?)?));
     Ok(())
@@ -134,13 +107,13 @@ fn match_reports(w: &mut World) -> Result<()> {
         assert_eq!(report.body.inventory, receipt.reference()?);
         assert_eq!(report.body.samples.len(), 1);
         let sample = &report.body.samples[0];
-        assert!(receipt.body.blocks.contains(&sample.expected));
+        assert!(receipt.body.inventory.block(sample.expected).is_ok());
         assert_eq!(sample.outcome, Observation::Matched);
         assert_eq!(sample.received, Some(sample.expected));
     }
     Ok(())
 }
-#[then("only the audit allowance has decreased")]
+#[then("the dispatched byte increase matches the samples")]
 fn charged(w: &mut World) -> Result<()> {
     let mut expected = w.actions.before.clone().unwrap();
     let bytes: u64 = w
@@ -150,8 +123,8 @@ fn charged(w: &mut World) -> Result<()> {
         .map(|r| r.body.samples[0].bytes)
         .sum();
     assert!(bytes > 0);
-    assert_eq!(expected["archive"]["audit_bytes"], 0);
-    expected["archive"]["audit_bytes"] = bytes.into();
+    expected["archive"]["dispatched_bytes"] =
+        (expected["archive"]["dispatched_bytes"].as_u64().unwrap() + bytes).into();
     assert_eq!(expected, sharing::status(w.lab()?)?);
     Ok(())
 }
@@ -198,7 +171,7 @@ fn setup(lab: &Lab, author: &Wallet, collection: Collection, schema: &str) -> Re
             access_point: "local".into(),
         },
     )?;
-    lab.session(author, &ids, |c| {
+    lab.session(author, &ids, "ids/2", |c| {
         runtime::resource_client(lab, &ids, c)?.define(Definition {
             metadata: Default::default(),
             collection,
@@ -220,7 +193,7 @@ fn original(w: &mut World, inline: BTreeMap<String, Vec<u8>>) -> Result<()> {
         inline,
     };
     let record = photo.sign(&mira, image(lab)?, 1)?;
-    let pin = lab.session(&mira, &ids, |c| {
+    let pin = lab.session(&mira, &ids, "ids/2", |c| {
         runtime::resource_client(lab, &ids, c)?.submit(1, record.clone())
     })?;
     w.actions.original = Some(record);
@@ -234,12 +207,12 @@ fn share(lab: &Lab, owner: &Wallet, subject: Id, target: Target) -> Result<()> {
         issuance: Id::new()?,
         subject,
         service: ids.id(),
-        profile: "ids/1".into(),
+        profile: "ids/2".into(),
         scope: target.scope()?,
         rights: Rights::Direct(vec![target.read()]),
         through: u64::MAX,
     })?;
-    lab.session(owner, &ids, |c| {
+    lab.session(owner, &ids, "ids/2", |c| {
         runtime::resource_client(lab, &ids, c)?.grant(target, grant)?;
         Ok(())
     })
@@ -255,7 +228,7 @@ fn linked(w: &mut World) -> Result<()> {
     setup(lab, &mira, recipes(lab)?, photo::DEVELOPMENT)?;
     setup(lab, &jo, ratings(lab)?, photo::RATING)?;
     share(lab, &mira, jo.id(), Target::Item(image(lab)?))?;
-    lab.session(&jo, &ids, |c| {
+    lab.session(&jo, &ids, "ids/2", |c| {
         let mut client = runtime::resource_client(lab, &ids, c)?;
         let view = photo::open(&mut client, image(lab)?)?;
         assert!(
@@ -267,7 +240,7 @@ fn linked(w: &mut World) -> Result<()> {
         Ok(())
     })?;
     share(lab, &jo, mira.id(), Target::Collection(ratings(lab)?))?;
-    lab.session(&mira, &ids, |c| {
+    lab.session(&mira, &ids, "ids/2", |c| {
         let mut client = runtime::resource_client(lab, &ids, c)?;
         let view = photo::open(&mut client, image(lab)?)?;
         let target = Target::links(recipes(lab)?, image(lab)?, photo::DEVELOPMENT);
@@ -299,7 +272,7 @@ fn replace(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let mira = lab.wallet("mira")?;
     let ids = lab.wallet("ids")?;
-    let pin = lab.session(&mira, &ids, |c| {
+    let pin = lab.session(&mira, &ids, "ids/2", |c| {
         let mut client = runtime::resource_client(lab, &ids, c)?;
         let view = photo::open(&mut client, image(lab)?)?;
         client.submit(1, view.crop(&mira, &crop())?)
@@ -312,7 +285,7 @@ fn replace(w: &mut World) -> Result<()> {
 fn display(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let ids = lab.wallet("ids")?;
-    lab.session(&lab.wallet("jo")?, &ids, |c| {
+    lab.session(&lab.wallet("jo")?, &ids, "ids/2", |c| {
         let view = photo::open(&mut runtime::resource_client(lab, &ids, c)?, image(lab)?)?;
         assert_eq!(view.photo.pixels, [50, 100, 200, 250]);
         assert_eq!(Some(&view.pin), w.actions.photo.as_ref());
@@ -323,7 +296,7 @@ fn display(w: &mut World) -> Result<()> {
 fn find(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let ids = lab.wallet("ids")?;
-    lab.session(&lab.wallet("mira")?, &ids, |c| {
+    lab.session(&lab.wallet("mira")?, &ids, "ids/2", |c| {
         let mut client = runtime::resource_client(lab, &ids, c)?;
         let view = photo::open(&mut client, image(lab)?)?;
         let found = view.extensions(&mut client, ratings(lab)?, photo::RATING)?;
@@ -352,7 +325,7 @@ fn edit(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let mira = lab.wallet("mira")?;
     let ids = lab.wallet("ids")?;
-    let result = lab.session(&mira, &ids, |c| {
+    let result = lab.session(&mira, &ids, "ids/2", |c| {
         let mut client = runtime::resource_client(lab, &ids, c)?;
         let view = photo::open(&mut client, image(lab)?)?;
         client.submit(1, view.crop(&mira, &crop())?)
@@ -368,7 +341,7 @@ fn declined(w: &mut World) -> Result<()> {
     );
     let lab = w.lab()?;
     let ids = lab.wallet("ids")?;
-    lab.session(&lab.wallet("mira")?, &ids, |c| {
+    lab.session(&lab.wallet("mira")?, &ids, "ids/2", |c| {
         let current = runtime::resource_client(lab, &ids, c)?.read(image(lab)?, photo::PHOTO)?;
         assert_eq!(Some(&current.record), w.actions.original.as_ref());
         Ok(())

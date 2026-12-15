@@ -46,6 +46,8 @@ fn run() -> Result<()> {
             const APPROVED: &[&[u8]] = &[
                 include_bytes!("../../fixtures/list.wasm"),
                 include_bytes!("../../fixtures/screening.wasm"),
+                include_bytes!("../../fixtures/files.wasm"),
+                include_bytes!("../../fixtures/viewer.wasm"),
             ];
             if !APPROVED.contains(&bytes.as_slice()) {
                 return Err("unknown developer fixture".into());

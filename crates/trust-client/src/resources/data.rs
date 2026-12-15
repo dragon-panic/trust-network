@@ -1,0 +1,254 @@
+//! A read pins one authenticated response. A sink can cancel by returning an
+//! error. Treat its output as provisional until a complete read succeeds.
+use super::*;
+use anyhow::Context;
+use crypto::Id;
+use protocol::resources::{Data, FRAME_BYTES, Payload, transfer::Backing};
+use sha2::{Digest, Sha256};
+use std::{io, ops::Range};
+
+/// Compute the commitment before signing. Submission verifies the second
+/// pass over the source against this exact length and digest.
+pub fn measure(mut source: impl Read) -> Result<Payload> {
+    let mut hash = Sha256::new();
+    let length = io::copy(&mut source, &mut hash)?;
+    Ok(Payload {
+        length,
+        sha256: Address::from_bytes(hash.finalize().into()),
+    })
+}
+
+pub trait Blocks {
+    fn fetch(&self, service: Id, hash: Address) -> Result<Vec<u8>>;
+    fn prepare(&self, _service: Id, _hashes: &[Address]) -> Result<()> {
+        Ok(())
+    }
+}
+/// Allow IDS streaming without disclosing anything to an Archive.
+impl Blocks for () {
+    fn fetch(&self, _: Id, _: Address) -> Result<Vec<u8>> {
+        anyhow::bail!("Archive delivery requires approval")
+    }
+}
+
+pub struct Reader<'a, F> {
+    client: &'a mut ResourceClient<F>,
+    metadata: Stored,
+    pin: Exact,
+    data: Data,
+    payload: Payload,
+    progress: u64,
+    verified: bool,
+}
+struct Output<'a, W> {
+    sink: W,
+    sent: &'a mut u64,
+    limit: u64,
+    hash: Sha256,
+}
+impl<W: Write> Write for Output<'_, W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if buf.len() as u64 > self.limit - *self.sent {
+            return Err(io::Error::other("excess payload bytes"));
+        }
+        let n = self.sink.write(buf)?;
+        self.hash.update(&buf[..n]);
+        *self.sent += n as u64;
+        Ok(n)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.sink.flush()
+    }
+}
+impl<F: FnMut(Request) -> Result<Reply>> Reader<'_, F> {
+    pub fn metadata(&self) -> &Stored {
+        &self.metadata
+    }
+    pub fn pin(&self) -> &Exact {
+        &self.pin
+    }
+    pub fn data(&self) -> &Data {
+        &self.data
+    }
+    pub fn payload(&self) -> Payload {
+        self.payload
+    }
+    pub fn progress(&self) -> u64 {
+        self.progress
+    }
+    pub fn verified(&self) -> bool {
+        self.verified
+    }
+    pub fn copy(&mut self, archive: &impl Blocks, out: impl Write) -> Result<()> {
+        self.range(0..self.payload.length, archive, out)
+    }
+    pub fn range(
+        &mut self,
+        range: Range<u64>,
+        archive: &impl Blocks,
+        out: impl Write,
+    ) -> Result<()> {
+        self.verified = false;
+        self.progress = 0;
+        ensure!(
+            range.start <= range.end && range.end <= self.payload.length,
+            "range outside signed item"
+        );
+        let mut sink = Output {
+            sink: out,
+            sent: &mut self.progress,
+            limit: range.end - range.start,
+            hash: Sha256::new(),
+        };
+        match &self.data {
+            Data::ArchiveLink { service, root } => {
+                layout::read_child_batched(
+                    &layout::Child {
+                        share: root.clone(),
+                        logical_bytes: self.payload.length,
+                    },
+                    range.clone(),
+                    |hash| archive.fetch(*service, hash),
+                    |batch| archive.prepare(*service, batch),
+                    &mut sink,
+                )?;
+            }
+            Data::ByteStream => {
+                if let Some(bytes) = self.metadata.record.body.content.inline() {
+                    sink.write_all(&bytes[range.start as usize..range.end as usize])?;
+                } else if !range.is_empty() {
+                    let start = range.start / FRAME_BYTES as u64 * FRAME_BYTES as u64;
+                    for offset in (start..range.end).step_by(FRAME_BYTES) {
+                        let frame = self.client.part(&self.pin, self.payload, offset, false)?;
+                        let left = range.start.saturating_sub(offset) as usize;
+                        let end = (range.end - offset).min(frame.len() as u64) as usize;
+                        sink.write_all(&frame[left..end])?;
+                    }
+                }
+            }
+        }
+        ensure!(*sink.sent == sink.limit, "truncated item data");
+        if range == (0..self.payload.length) {
+            ensure!(
+                Address::from_bytes(sink.hash.finalize().into()) == self.payload.sha256,
+                "item payload digest mismatch"
+            );
+            self.verified = true;
+        }
+        Ok(())
+    }
+}
+
+impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
+    pub fn open_item(&mut self, item: Item, schema: &str) -> Result<Reader<'_, F>> {
+        let (metadata, data) = self.item(item, Some(schema))?;
+        let body = &metadata.record.body;
+        let payload = body.content.payload().context("item has no byte data")?;
+        let pin = Record::verify(
+            &metadata.record,
+            metadata.resolution.body.credential,
+            item,
+            schema,
+        )?;
+        Ok(Reader {
+            client: self,
+            metadata,
+            pin,
+            data,
+            payload,
+            progress: 0,
+            verified: false,
+        })
+    }
+
+    pub fn submit_data(
+        &mut self,
+        assignment_revision: u64,
+        record: Signed<Record>,
+        mut source: impl Read,
+    ) -> Result<Exact> {
+        let body = &record.body;
+        Record::verify(&record, record.issuer, body.item, &body.schema)?;
+        let Content::Data(payload) = body.content else {
+            anyhow::bail!("expected stream metadata")
+        };
+        let submission = Submission {
+            provider: self.provider.id,
+            assignment_revision,
+            expected_revision: body.revision - 1,
+            record,
+        };
+        let mut hash = Sha256::new();
+        for offset in (0..payload.length).step_by(FRAME_BYTES) {
+            let mut bytes = vec![0; payload.part(offset)?];
+            source.read_exact(&mut bytes)?;
+            hash.update(&bytes);
+            ensure!(
+                matches!(
+                    (self.call)(Request::Stage(Box::new(submission.clone()), offset, bytes))?,
+                    Reply::Staged
+                ),
+                "upload failed"
+            );
+        }
+        ensure!(
+            source.read(&mut [0])? == 0
+                && Address::from_bytes(hash.finalize().into()) == payload.sha256,
+            "source changed"
+        );
+        self.submit(assignment_revision, submission.record)
+    }
+
+    fn part(
+        &mut self,
+        pin: &Exact,
+        payload: Payload,
+        expected: u64,
+        export: bool,
+    ) -> Result<Vec<u8>> {
+        let request = if export {
+            Request::ExportData(pin.clone(), expected)
+        } else {
+            Request::Part(pin.clone(), expected)
+        };
+        let Reply::Part { offset, bytes } = (self.call)(request)? else {
+            anyhow::bail!("missing item frame")
+        };
+        ensure!(
+            expected == offset && bytes.len() == payload.part(offset)?,
+            "incorrect item frame"
+        );
+        Ok(bytes)
+    }
+
+    pub(super) fn export_data(&mut self, records: &[Stored]) -> Result<Vec<Backing>> {
+        let mut result = Vec::new();
+        for r in records {
+            let body = &r.record.body;
+            if let Content::Data(p) = body.content {
+                let pin = Record::verify(
+                    &r.record,
+                    r.resolution.body.credential,
+                    body.item,
+                    &body.schema,
+                )?;
+                let Reply::Source(data) = (self.call)(Request::ExportData(pin.clone(), u64::MAX))?
+                else {
+                    anyhow::bail!("missing delivery information")
+                };
+                result.push(match data {
+                    Data::ArchiveLink { service, root } => Backing::Archive { service, root },
+                    Data::ByteStream => {
+                        let mut bytes = vec![];
+                        for offset in (0..p.length).step_by(FRAME_BYTES) {
+                            bytes.extend(self.part(&pin, p, offset, true)?);
+                        }
+                        ensure!(Payload::of(&bytes) == p, "wrong exported payload");
+                        Backing::Bytes(bytes)
+                    }
+                });
+            }
+        }
+        Ok(result)
+    }
+}

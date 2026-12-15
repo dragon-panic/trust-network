@@ -9,7 +9,7 @@ Feature: Sharing a real file composes autonomous providers
     And the retained evidence accounts for a single 90 credit fee
     And replaying the streams reconstructs the same balances and transfer counts
 
-  Scenario: Giving another participant the share cannot spend a delivery grant
+  Scenario: An observer cannot claim the named reader’s pickup
     Given a fresh file-sharing network and a binary file of 45 KiB
     When Mira publishes it for the named reader
     And an uninvited observer tries to fetch the same share

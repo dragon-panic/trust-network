@@ -3,11 +3,11 @@ use anyhow::{Context, Result};
 use cucumber::{given, then, when};
 use files::FileRoles;
 use trust_tests::{
-    archive::{Parcel, Share, pack},
     circuit::Pattern,
     collection::{Collection, Edition},
     crypto::{Address, Id, Signed},
     lab::Lab,
+    objects::{Parcel, Share, pack},
     orders::{
         Acceptance, Completion, Function, Grant, HistoricalAuthority, OrderId, OrderRecord, Price,
         Terms, historical_authority,

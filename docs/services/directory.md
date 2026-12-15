@@ -17,8 +17,8 @@ Look for four [recognition scenarios](../../features/network/key_recognition.fea
 ## Enroll one subject
 
 1. The participant runs `kerux operator register WALLET NETWORK RECOVERY`. The last two files contain public credentials. The wallet signs `irs/registration/1` with fields `network, recovery`. The issuer proves control of the proposed key and designates the recovery signer. Each network requires its own application.
-2. The operator selects the signed applications it accepts. Its setup JSON has `participants` (signed applications), `identity` (the initial IDS credential and path as `issuer, endpoint`) and `permissions` (pairs of actor and service GUIDs). Run `kerux operator enroll HOME SETUP` in the network installation. The network wallet stays in that installation.
-3. The [directory](../../services/directory/src/lib.rs) records the application and two signed decisions in the subject's stream. The credential and the assignment of the public descriptor collection both start at revision 1. This collection uses the subject GUID as its collection GUID. Circuit permissions enter a separate NCS stream. The [lab operator](../../tools/trust-lab/src/lib.rs) can also enroll a household from its signed storage offer, keeping the offer reference and designating the network as recovery signer.
+2. The operator selects the signed applications it accepts. Its setup JSON has `participants` (signed applications), optional `identity` (the initial IDS credential and path as `issuer, endpoint`) and `permissions` (pairs of actor and service GUIDs). Run `kerux operator enroll HOME SETUP` in the network installation. The network wallet stays in that installation.
+3. The [directory](../../services/directory/src/lib.rs) records the application and signed credential decision in the subject's stream. Include `identity` to also assign the public descriptor collection. Each starts at revision 1. This collection uses the subject GUID as its collection GUID. Circuit permissions enter a separate NCS stream. The [lab operator](../../tools/trust-lab/src/lib.rs) can also enroll a household from its signed storage offer, keeping the offer reference and designating the network as recovery signer.
 
 [Scoped federation](../applications/federation.md) binds a single local recognition to a recipient, monotonic revision and inclusive deadline. The recipient signs a decision and checks validity on each fresh lookup including owner discovery. Stopping reliance retains the highest revision. An issuer withdrawal closes that scope. Existing unscoped imports must be withdrawn before entering this arrangement. The operator cannot bypass a scoped decision with an unscoped import.
 
@@ -26,11 +26,15 @@ The operator can give a peer individual signed `irs/recognition/1` records from 
 
 ## Look up a key or a route
 
-Use `kerux operator resolve NETWORK_HOME SUBJECT` with the subject's public credential file. Only the GUID selects the subject. The SDK's `Authority::resolve` asks for the current signing credential and revision. It verifies the [request-bound answer](../protocols/authorization.md#directory-evidence) using the network pin. The answer contains no storage location. Local admission reads the same directory state directly.
+Use `kerux operator resolve NETWORK_HOME SUBJECT` with the subject's public credential file. The GUID selects the subject. The SDK's `Authority::resolve` verifies the [request-bound answer](../protocols/authorization.md#directory-evidence) and each service signature. The IRS profile is `identity-directory/1`. A `network` descriptor selects that vocabulary. The general `directory/1` vocabulary covers signed key-value records. Its `Withdraw` targets a directory key. The IRS operation of the same name concerns a peer network.
 
-For a service route, `kerux operator locate NETWORK_HOME SUBJECT` asks the directory for the key and public assignment together. The client requests the descriptor at that IDS and verifies the service signature against the recognized key. The [operator guide](../applications/kerux-operators.md#wire-examples-for-the-operator-profile) shows the wire messages. Public directory queries expose only the key and public descriptor assignment.
+Run `kerux operator advertise HOME NETWORK PROFILE ENDPOINT` in the service installation. NETWORK names a pinned network in the attachment. Use a versioned profile such as `kerux/catalog/1` and an absolute local pipe directory. Repeat with a different endpoint to move that profile. Use `--withdraw` in place of ENDPOINT to retire it. Register independently at each network that recognizes the key. Importing a peer's key carries no routes.
 
-If recognized keys disagree, the IRS refuses fresh authentication for that subject. A disagreement over the provider of one collection blocks just that placement. For example, a local calculator with a known endpoint can still serve a query during a dispute over its public descriptor collection. A routed client that needs that descriptor cannot find the endpoint. The client never tries another provider on a failed lookup.
+Each service update advances the subject's service counter by one under the same lock as key changes. The signed statement names the current credential revision. A withdrawal has an empty method list. A competing update at the same revision fails. Save the signed change from `Authority::service_change` and resubmit it with `Authority::register_service` to recover an interrupted reply. A key replacement removes the routes until the service signs new registrations. Collection assignments retain their independent revisions.
+
+A subject can offer 32 profiles. Each signed registration fits in 8,192 compact JSON bytes and lists up to eight distinct methods with endpoints of 1 to 1,024 bytes. A new client runs `kerux operator locate NETWORK_HOME SUBJECT PROFILE` or calls `Authority::locate(id, profile)`. It checks the exact registration and selects a supported [connection method](../architecture/transport.md). `Authority::channel` also checks the caller's credential pin for the service and signs the selected profile into the introduction. Admission and service permissions remain independent.
+
+A disputed key stops fresh introductions. A disputed public collection prevents reading detailed descriptors from that collection. The [calculator scenarios](../../features/network/service_registration.feature) exercise profile changes and direct calls with all IDS operators offline.
 
 ## Change the signing key
 
@@ -53,7 +57,7 @@ Mira keeps household appointments with the family cooperative and production boo
 
 | Request | Who can ask | Information in the signed answer |
 | --- | --- | --- |
-| Key | Public | Subject credential and its revision |
+| Key | Public | Subject credential, its revision and current signed service registrations |
 | Public descriptors | Public | Credential plus assignment for the subject’s public collection |
 | Private calendar | The owner, the assigned IDS, the network operator or an explicitly permitted reader | Credential plus that calendar’s assignment, including the provider credential, access point and independent revision |
 

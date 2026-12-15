@@ -5,7 +5,7 @@ use super::{
 };
 use anyhow::{Result, ensure};
 use cucumber::{given, then, when};
-use trust_network::{Authority, ConnectionMethod, Descriptor, Id};
+use trust_network::{Authority, ConnectionMethod, Id};
 
 #[given("independent operators for a directory and two storage services")]
 fn operators(w: &mut World) -> Result<()> {
@@ -21,30 +21,22 @@ fn unsupported() -> ConnectionMethod {
 
 #[when("an owner publishes a signed route with an unavailable method")]
 fn publish(w: &mut World) -> Result<()> {
-    use client::{Decision, Reply};
     let ops = w.operators.as_ref().unwrap();
-    let (_, host, revision) = ops.authority.public_provider(ops.mira.id())?;
-    let record = Descriptor {
-        profile: Descriptor::ROUTE.into(),
-        description: serde_json::to_string(&unsupported())?,
-    }
-    .submission(&ops.mira, host.issuer.id, revision, 0)?;
-    let digest = record.record.reference()?;
-    let Reply::Route(Some(accepted)) = host.ask(Decision::Advertise {
-        network: ops.network.id(),
-        submission: Box::new(record),
-    })?
-    else {
-        anyhow::bail!("expected signed publication")
-    };
-    ensure!(accepted.reference()? == digest);
+    let record = ops
+        .authority
+        .service_change(&ops.mira, "addition/1", vec![unsupported()])?;
+    ensure!(ops.authority.register_service(&record)? == record.reference()?);
     Ok(())
 }
 
 #[then("both bootstrap and service routes reject unsupported methods and disallowed IPC paths")]
 fn methods(w: &mut World) -> Result<()> {
     let ops = w.operators.as_ref().unwrap();
-    let error = ops.authority.locate(ops.mira.id()).err().unwrap();
+    let error = ops
+        .authority
+        .locate(ops.mira.id(), "addition/1")
+        .err()
+        .unwrap();
     ensure!(
         error.to_string().contains("unsupported connection method"),
         "{error:#}"
@@ -77,7 +69,13 @@ fn unavailable(w: &mut World) -> Result<()> {
     let refusal = ops.authority.resolve(Id::new()?).err().unwrap();
     ensure!(refusal.is::<trust_network::Refusal>(), "{refusal:#}");
     ops.stop(FIRST)?;
-    let error = ops.authority.locate(ops.mira.id()).err().unwrap();
+    let error = ops
+        .authority
+        .public_provider(ops.mira.id())?
+        .1
+        .resolve(ops.mira.id())
+        .err()
+        .unwrap();
     ensure!(
         !error.is::<trust_network::Refusal>() && error.to_string().contains("unavailable"),
         "{error:#}"
@@ -521,7 +519,7 @@ fn move_note(w: &mut World) -> Result<()> {
             "local",
             initial["storage"].as_str().unwrap(),
             "--profile",
-            "ids/1",
+            "ids/2",
         ],
     )?;
     let frozen = tn(

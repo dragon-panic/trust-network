@@ -166,6 +166,7 @@ impl Authority {
             self.issuer.id,
             actor,
             assignment.locator.ids,
+            protocol::profiles::IDS,
         )?;
         Ok(RoutedCollection {
             lookup,

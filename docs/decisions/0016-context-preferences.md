@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-13.
 
+[ADR 0035](0035-irs-service-registration.md) revises the descriptor requirement below by resolving service profiles and routes through the IRS while retaining explicit descriptor pins.
+
 A saved name such as storage has to survive a participant key rotation and a provider address change. Copying a working installation to another computer would also copy executable locations and approvals. Publishing a service list would expose the participant's relationships.
 
 ## Decisions

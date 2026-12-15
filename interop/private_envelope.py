@@ -2,7 +2,7 @@
 import ctypes as c
 import json
 import struct
-from wire import N, P, compact, require, sign, sodium
+from wire import digest, N, P, compact, require, sign, sodium
 
 encrypt = sodium.crypto_aead_xchacha20poly1305_ietf_encrypt
 encrypt.argtypes = [P, P, P, N, P, N, P, P, P]
@@ -25,5 +25,6 @@ require(encrypt(out, None, message, len(message), aad, len(aad), None, nonce, ke
         "encryption failed")
 envelope = struct.pack(">I", version) + nonce + out.raw
 body = dict(item=item, schema=schema, revision=expected + 1, content={"Value": list(envelope)})
-record = sign(wallet, "ids/record/1", body)
+body["inline"] = dict(length=len(envelope), sha256=digest(envelope))
+record = sign(wallet, "ids/record/2", body)
 print(json.dumps(dict(key=list(key), record=record), indent=2))

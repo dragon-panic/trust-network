@@ -7,6 +7,7 @@ rust-version.workspace = true
 [dependencies]
 anyhow.workspace = true
 archive.workspace = true
+objects.workspace = true
 cas.workspace = true
 circuit.workspace = true
 clap.workspace = true
@@ -24,3 +25,7 @@ swarm.workspace = true
 transfer.workspace = true
 transport.workspace = true
 types.workspace = true
+
+[dev-dependencies]
+local-storage.workspace = true
+market.workspace = true

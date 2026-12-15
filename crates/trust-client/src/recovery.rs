@@ -66,6 +66,7 @@ impl Provider for Route {
             self.issuer.id,
             who,
             self.body.service,
+            "recovery/1",
         )?;
         Ok(Client {
             channel,

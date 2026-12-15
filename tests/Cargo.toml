@@ -6,6 +6,7 @@ rust-version.workspace = true
 
 [dependencies]
 archive.workspace = true
+objects.workspace = true
 audit.workspace = true
 cas.workspace = true
 circuit.workspace = true
@@ -25,6 +26,7 @@ relay.workspace = true
 reputation.workspace = true
 runner.workspace = true
 runtime.workspace = true
+records.workspace = true
 screening.workspace = true
 standing.workspace = true
 store.workspace = true
@@ -32,6 +34,7 @@ swarm.workspace = true
 transfer.workspace = true
 
 [dev-dependencies]
+local-storage.workspace = true
 client.workspace = true
 trust-network = { path = ".." }
 anyhow.workspace = true

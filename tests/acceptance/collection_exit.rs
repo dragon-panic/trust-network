@@ -46,7 +46,7 @@ fn read_grant(ops: &Operators, target: Target, host: &str) -> Result<Signed<Gran
         issuance: Id::new()?,
         subject: ops.jo.id(),
         service: ops.locator(host).ids.id,
-        profile: "ids/1".into(),
+        profile: "ids/2".into(),
         scope: target.scope()?,
         rights: Rights::Direct(vec![target.read()]),
         through: u64::MAX,
@@ -71,7 +71,7 @@ fn connected(w: &mut World) -> Result<()> {
         vec![Entry::SCHEMA.into(), Inventory::SCHEMA.into()],
         FIRST,
     )?;
-    let (_, parcel) = archive::pack(&[0x47; 188])?;
+    let (_, parcel) = objects::pack(&[0x47; 188])?;
     let edition = ops.mira.sign(Edition {
         title: "Night ferry".into(),
         root: parcel.root,
@@ -86,16 +86,22 @@ fn connected(w: &mut World) -> Result<()> {
     let target = Target::Item(record.body.item);
     let grant = read_grant(&ops, target, FIRST)?;
     let archive = Wallet::new()?;
-    let receipt = archive.sign(Inventory {
-        owner: ops.mira.id(),
-        root: edition.body.root,
-        blocks: parcel
-            .blocks
-            .iter()
-            .map(|bytes| Address::of(bytes))
-            .collect(),
-        bytes: parcel.blocks.iter().map(|bytes| bytes.len() as u64).sum(),
+    let mut blocks = parcel
+        .blocks
+        .iter()
+        .map(|bytes| archive::Block::of(bytes))
+        .collect::<Result<Vec<_>>>()?;
+    blocks.sort_by_key(|b| b.hash);
+    let inventory = archive::Retention {
+        customer: ops.mira.id(),
+        agreement: Id::new()?,
+        blocks,
         through: u64::MAX,
+    };
+    let receipt = archive.sign(Inventory {
+        quote: Address::of(b"storage terms"),
+        bytes: inventory.bytes()?,
+        inventory,
     })?;
     {
         let mut client = route.client();
@@ -235,6 +241,7 @@ fn refuse_old(ops: &Operators, target: Target, grant: &Signed<Grant>, host: &str
         ops.network.id(),
         &ops.mira,
         locator.ids,
+        "ids/2",
     )?;
     let request = Request::Grant(target, Box::new(grant.clone()));
     let failure = channel
@@ -337,7 +344,7 @@ fn identical(w: &mut World) -> Result<()> {
         let Content::Value(bytes) = &stored.record.body.content else {
             return true;
         };
-        !receipt.body.blocks.contains(&Address::of(bytes))
+        receipt.body.inventory.block(Address::of(bytes)).is_err()
     }));
     Ok(())
 }

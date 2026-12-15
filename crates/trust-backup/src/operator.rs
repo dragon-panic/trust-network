@@ -87,3 +87,24 @@ pub struct Export {
     pub keys: Vec<Package>,
     pub bulk: Files,
 }
+
+/// Binary values share the cutoff's canonical string map with JSON histories.
+pub fn encode_payload(input: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(input.len() * 2);
+    for &b in input {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 15) as usize] as char);
+    }
+    out
+}
+pub fn decode_payload(input: &str) -> Result<Vec<u8>> {
+    ensure!(
+        input.is_ascii() && input.len().is_multiple_of(2),
+        "invalid encoded payload"
+    );
+    (0..input.len())
+        .step_by(2)
+        .map(|i| Ok(u8::from_str_radix(&input[i..i + 2], 16)?))
+        .collect()
+}

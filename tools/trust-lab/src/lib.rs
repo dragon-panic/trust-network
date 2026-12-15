@@ -1,10 +1,11 @@
 //! Provisioning for a single-machine demonstration.
 use anyhow::{Result, ensure};
-use archive::{Archive, BLOCK, MAX_FILE};
+use archive::Archive;
 use crypto::{Id, Signed, Wallet};
 use custody::Provider;
 use directory::{ChangeProof, KeyChange, Locator, Registration};
 use identity::{Descriptor, IdentityData};
+use objects::{BLOCK, MAX_FILE};
 use payment::Payment;
 pub use runtime::Attachment;
 use runtime::Network;
@@ -160,7 +161,7 @@ impl Lab {
             let profile = match role.as_str() {
                 "catalog-a" | "catalog-b" => "kerux/catalog/1",
                 "runner" => "file-inspection/1",
-                "archive" | "archive-b" => "content-archive/1",
+                "archive" | "archive-b" => "content-archive/2",
                 "calculator" => "addition/1",
                 other => other,
             };
@@ -241,14 +242,9 @@ impl Lab {
 pub fn enroll(lab: &Network, provider: &Signed<Provider>, callers: &[Id]) -> Result<()> {
     provider.verify(provider.issuer)?;
     let admin = lab.wallet("network")?;
-    let ids_admin = lab.wallet("ids")?;
     let dir = lab.directory()?;
-    let locator = Locator {
-        ids: ids_admin.credential(),
-        access_point: "local".into(),
-    };
     if dir.local_record(provider.issuer.id, None).is_err() {
-        dir.register_service(&admin, provider, locator)?;
+        dir.enroll_household(&admin, provider)?;
     }
     ensure!(
         dir.credential(provider.issuer.id)? == provider.issuer,

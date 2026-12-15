@@ -1,5 +1,7 @@
 //! Independently signed observations of archive traffic under a bounded member offer.
+mod ledger;
 use anyhow::{Context, Result, ensure};
+pub use ledger::{DeliveryBalance, balance, traffic};
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf};
 use {
@@ -16,7 +18,6 @@ use {
 
 #[derive(Serialize, Deserialize)]
 pub struct Get {
-    pub root: Address,
     pub terms: Signed<Terms>,
     pub order: Signed<Batch>,
     pub salt: [u8; 32],
@@ -99,14 +100,13 @@ pub fn dispatch_with_telemetry(
     let archive = Archive::at(&lab.providers, host);
     let reference = get.order.reference()?;
     let start = std::time::Instant::now();
-    let (blocks, history_events) =
-        archive.dispatch_batch(caller, get.root, get.order, &get.addresses, now)?;
-    let decision = DispatchTiming {
-        history_events,
-        decision_us: u64::try_from(start.elapsed().as_micros())?,
-        blocks: blocks.len(),
-        bytes: blocks.iter().map(Vec::len).sum(),
-    };
+    let market = archive.market();
+    let at = now()?;
+    let blocks = get
+        .addresses
+        .iter()
+        .map(|&hash| market.local_block(hash, at))
+        .collect::<Result<Vec<_>>>()?;
     let entries = blocks
         .iter()
         .enumerate()
@@ -116,14 +116,22 @@ pub fn dispatch_with_telemetry(
             coverage: None,
         })
         .collect();
+    let sent = host.sign(Report {
+        request: reference,
+        side: Side::Sent,
+        entries,
+    })?;
+    let history_events = ledger::commit(lab, host, terms.allowance, get.order, &sent)?;
+    let decision = DispatchTiming {
+        history_events,
+        decision_us: u64::try_from(start.elapsed().as_micros())?,
+        blocks: blocks.len(),
+        bytes: blocks.iter().map(Vec::len).sum(),
+    };
     Ok(Delivery {
         decision: measure.then_some(decision),
         blocks,
-        sent: host.sign(Report {
-            request: reference,
-            side: Side::Sent,
-            entries,
-        })?,
+        sent,
     })
 }
 
@@ -216,7 +224,6 @@ pub fn file_dispatch(
 #[derive(Serialize, Deserialize)]
 pub struct DispatchFilings {
     pub filed: Vec<Signed<Filing>>,
-    pub missing_legacy_orders: Vec<Address>,
 }
 
 pub fn file_dispatches(
@@ -225,16 +232,16 @@ pub fn file_dispatches(
     authorization: Option<Address>,
     peer: &[std::ffi::OsString],
 ) -> Result<DispatchFilings> {
-    let rows = Archive::at(&lab.providers, host).dispatch_reports(authorization)?;
+    let rows = ledger::reports(lab, host, authorization)?;
     let clearer = lab.attachment.role("clearer")?;
     let filed = with_channel(
         peer,
         lab.attachment.role("network")?.id,
         host,
         clearer,
+        "clearing/1",
         |c| {
-            rows.reports
-                .into_iter()
+            rows.into_iter()
                 .map(|(order, sent)| {
                     let auth = order.body.authorization;
                     let terms: Signed<Terms> = store::load(&archived_terms(lab, host, auth))?;
@@ -259,8 +266,5 @@ pub fn file_dispatches(
                 .collect::<Result<Vec<_>>>()
         },
     )?;
-    Ok(DispatchFilings {
-        filed,
-        missing_legacy_orders: rows.missing_orders,
-    })
+    Ok(DispatchFilings { filed })
 }

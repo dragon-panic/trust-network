@@ -21,8 +21,8 @@ def trial(root, bins):
             app.tn("persona", "create", "personal")
             app.tn("network", "enroll", "personal", "--network", "home")
             app.tn("persona", "use", "personal", "--network", "home")
-            app.tn("service", "add", "desk", app.tn("status")["storage"], "--profile", "ids/1")
-            app.tn("service", "default", "desk", "--profile", "ids/1")
+            app.tn("service", "add", "desk", app.tn("status")["storage"], "--profile", "ids/2")
+            app.tn("service", "default", "desk", "--profile", "ids/2")
             app.tn("private", "create", "orchard", "--cache")
             published = app.tn("private", "publish", "orchard", "--include", "services")
             app.tn("service", "remove", "desk")
@@ -30,7 +30,7 @@ def trial(root, bins):
             review = app.tn(*restore)
             assert not review["applied"]
             assert app.tn(*restore, "--apply", review["review"])["applied"]
-            assert app.tn("context", "show")["preferences"]["service_defaults"]["ids/1"] == "desk"
+            assert app.tn("context", "show")["preferences"]["service_defaults"]["ids/2"] == "desk"
             put = ["private", "put", "orchard", "entry", "--schema", "personal/note/1"]
             entry = app.tn(*put)
             get = ["private", "get", "orchard", entry["item"], "--schema", "personal/note/1"]
@@ -67,7 +67,7 @@ def trial(root, bins):
         phone.tn("persona", "use", "personal", "--network", "home")
         review = phone.tn("persona", "review")
         phone.tn("persona", "review", "--apply", review["review"])
-        assert phone.tn("context", "show")["preferences"]["service_defaults"]["ids/1"] == "desk"
+        assert phone.tn("context", "show")["preferences"]["service_defaults"]["ids/2"] == "desk"
         assert phone.tn(*get)["value"] == "next harvest"
     print("Verified one selected persona, service preference and collection key on another installation.")
 

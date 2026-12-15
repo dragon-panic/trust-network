@@ -5,10 +5,10 @@ use anyhow::{Result, ensure};
 use std::path::Path;
 use {
     crate::sharing::{Request, Ticket, install_or_compare, read_source},
-    archive::unpack,
     circuit::Pattern,
     clearing::{Evidence, Pickup, ReceiptBundle},
     crypto::{Address, Signed},
+    objects::unpack,
     orders::Completion,
 };
 
@@ -67,15 +67,9 @@ impl Collect for Reader<'_> {
             replica.read(self.wallet, ticket)?
         } else {
             self.with_service("archive", |channel| {
-                unpack(&ticket.share, |address| {
-                    channel.call(
-                        Pattern::Command,
-                        &Request::ReadBlock {
-                            root: ticket.share.root,
-                            address,
-                        },
-                    )
-                })
+                let mut buyer =
+                    market::channel(self.wallet.id(), self.attachment.role("archive")?, channel);
+                unpack(&ticket.share, |address| buyer.buy(address))
             })?
         };
         ensure!(

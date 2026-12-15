@@ -214,7 +214,7 @@ fn create_operator(home: &Path, destination: &Path, alias: &str) -> Result<Pins>
         &path,
         Enrollment {
             participants,
-            identity: pins.provider(),
+            identity: Some(pins.provider()),
             permissions: vec![(ids.id(), network.id())],
         },
     )?;

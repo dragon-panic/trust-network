@@ -1,5 +1,5 @@
-"""Black-box archive client for the read profile and owner grant administration."""
-import argparse
+"""Authenticated market client using a pinned provider command."""
+import time
 import ctypes as c
 import json
 from pathlib import Path
@@ -24,7 +24,7 @@ def outcome(obj):
 
 
 class Client:
-    def __init__(self, route, wallet, pattern="Command"):
+    def __init__(self, route, wallet, pattern="Command", service_profile="content-archive/2"):
         self.pattern = pattern
         self.host = route["host"]
         self.process = subprocess.Popen(route["command"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -32,7 +32,7 @@ class Client:
         try:
             public, private = c.create_string_buffer(32), c.create_string_buffer(32)
             require(sodium.crypto_box_keypair(public, private) == 0, "keypair failed")
-            body = {"profile": PROFILE, "network": route["network"], "service": credential(route["host"]),
+            body = {"profile": PROFILE, "service_profile": service_profile, "network": route["network"], "service": credential(route["host"]),
                     "recipient": list(public.raw)}
             intro = sign(wallet, "ncs/connect/1", body)
             send(self.process.stdin, compact(intro))
@@ -74,34 +74,59 @@ class Client:
 
     def call(self, name, body):
         self.send_command(name, body)
-        reply = self.response(packet(self.process.stdout))
-        if name == "RevokeDelivery":
-            terms = {k: body.get(k) for k in ("reference", "root", "reader", "purpose", "through", "byte_limit")}
-            checked = verify(reply, "authorization/revoked/1", self.host, {
-                "profile": "content-archive/1", "grant": digest(compact(terms))})
-            require(checked == reply, "unrelated revocation receipt")
-        return reply
+        return self.response(packet(self.process.stdout))
+
+    def market(self, name, body):
+        self.pattern = "Query" if name in ("StorageQuote","Status","Have","DeliveryQuote") else "Command"
+        return self.call(name,body)
+
+    def quote(self, address):
+        signed = self.market("DeliveryQuote",address)["DeliveryQuote"]
+        block = fields(signed["body"]["block"],"hash","bytes")
+        terms = fields(signed["body"]["terms"],"offer","payout","price","expires")
+        require(block["hash"]==address and 0 < block["bytes"] <= 262144 and
+                terms["price"]==0 and terms["expires"]>time.time(),"unexpected terms")
+        return verify(signed,"archive/delivery-quote/1",self.host,{"block":block,"terms":terms})
+
+    def fetch(self, wallet, quote, order):
+        block = quote["body"]["block"]
+        data = bytearray()
+        evidence = None
+        while len(data)<block["bytes"]:
+            req = {"order":order,"quote":quote,"offset":len(data)}
+            part = self.market("Fetch",req)["Part"]
+            signed = part["dispatch"]
+            served = signed["body"]["served"]
+            checked = verify(signed,"archive/dispatched/1",self.host,
+                      {"buyer":wallet["id"],"order":order,"quote":digest(compact(quote)),
+                       "block":block,"served":served})
+            require(served<quote["body"]["terms"]["expires"] and (evidence is None or evidence==checked)
+                    and part["offset"]==len(data),"dispatch mismatch")
+            evidence = checked
+            data.extend(octets(part["bytes"],min(131072,block["bytes"]-len(data))))
+        require(digest(data)==block["hash"],"wrong digest")
+        return bytes(data), evidence
 
 
-def grant(route, reader, limit):
-    inv = route["retention"]["body"]
-    return {"reference": guid(), "root": inv["root"], "reader": reader, "purpose": "Retrieval",
-            "through": inv["through"], "byte_limit": limit}
+def fields(obj,*keys):
+    return {key:obj[key] for key in keys}
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("route")
-    parser.add_argument("owner_wallet")
-    sub = parser.add_subparsers(dest="op", required=True)
-    issue = sub.add_parser("grant")
-    issue.add_argument("reader_pin")
-    issue.add_argument("byte_limit", type=int)
-    sub.add_parser("revoke").add_argument("saved_grant")
-    args = parser.parse_args()
-    route = load(args.route)
-    g = (grant(route, load(args.reader_pin)["id"], args.byte_limit) if args.op == "grant"
-         else load(args.saved_grant))
-    with Client(route, load(args.owner_wallet)) as client:
-        receipt = client.call("GrantDelivery" if args.op == "grant" else "RevokeDelivery", g)
-    print(json.dumps(g if args.op == "grant" else receipt))
+def retain(route, owner, blobs, through, agreement=None):
+    data = {bytes(digest(b)):b for b in blobs}
+    blocks = [{"hash":list(h),"bytes":len(data[h])} for h in sorted(data)]
+    r = {"agreement":agreement or guid(),"customer":owner["id"],"blocks":blocks,"through":through}
+    with Client(route,owner) as c:
+        signed = c.market("StorageQuote",r)["StorageQuote"]
+        terms = fields(signed["body"]["terms"],"offer","payout","price","expires")
+        require(terms["price"]==0 and terms["expires"]>time.time(),"unexpected storage terms")
+        quote = verify(signed,"archive/storage-quote/1",c.host,{"retention":r,"terms":terms})
+        missing = c.market("Accept",quote)["Staging"]["missing"]
+        for h in missing:
+            blob = data[bytes(h)]
+            for offset in range(0,len(blob),131072):
+                part = {"agreement":r["agreement"],"hash":h,"offset":offset,"bytes":list(blob[offset:offset+131072])}
+                require(c.market("Put",part)=="Stored","upload rejected")
+        signed = c.market("Finish",r["agreement"])["Inventory"]
+        return verify(signed,"archive/inventory/1",c.host,{"quote":digest(compact(quote)),
+                    "inventory":r,"bytes":sum(map(len,data.values()))})

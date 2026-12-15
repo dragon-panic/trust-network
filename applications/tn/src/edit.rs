@@ -29,6 +29,9 @@ pub struct Define {
 pub struct Put {
     pub address: String,
     pub file: PathBuf,
+    /// Send the exact bytes as a stream. Use a schema without a document definition.
+    #[arg(long, conflicts_with = "links")]
+    pub stream: bool,
     #[arg(long)]
     pub schema: String,
     /// Current revision. Use zero for a new item.
@@ -106,7 +109,7 @@ impl Session {
         address: &str,
         schema: String,
         expected: u64,
-        file: Option<PathBuf>,
+        file: Option<(PathBuf, bool)>,
         links: Vec<String>,
     ) -> Result<Value> {
         let item = self.item(address)?;
@@ -122,7 +125,20 @@ impl Session {
         let def = client
             .describe(item.collection)?
             .context("undefined collection")?;
-        let content = if let Some(file) = file {
+        let mut source = None;
+        let content = if let Some((file, true)) = file {
+            use std::io::Seek;
+            ensure!(
+                def.pin(&schema)?.is_none(),
+                "a portable document must be inline"
+            );
+            let mut input = fs::File::open(file)?;
+            ensure!(input.metadata()?.is_file(), "choose a regular file");
+            let payload = trust_network::data::measure(&mut input)?;
+            input.rewind()?;
+            source = Some(input);
+            Content::Data(payload)
+        } else if let Some((file, false)) = file {
             let definition = def.pin(&schema)?;
             let value = fs::read(file)?;
             let links = links
@@ -148,7 +164,12 @@ impl Session {
             content,
         };
         def.check_record(&record)?;
-        let pin = client.submit(assignment, self.signer.sign(record)?)?;
+        let signed = self.signer.sign(record)?;
+        let pin = if let Some(input) = source {
+            client.submit_data(assignment, signed, input)?
+        } else {
+            client.submit(assignment, signed)?
+        };
         Ok(
             json!({"key":item.key.to_string(),"revision":pin.revision,"digest":pin.digest.to_string()}),
         )

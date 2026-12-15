@@ -1,7 +1,7 @@
 //! Import a local finite WebM cut list. The player uses the signed edition thereafter.
 use super::{MAX_SEGMENTS, Segment};
 use anyhow::{Context, Result, bail, ensure};
-use archive::MAX_FILE;
+use objects::MAX_FILE;
 use std::{
     fs::File,
     io::Read,

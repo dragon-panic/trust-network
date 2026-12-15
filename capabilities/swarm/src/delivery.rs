@@ -1,63 +1,29 @@
-//! Metered ciphertext delivery. A grant, a funded viewer order and two signed
-//! receipts bind the same provider, address, byte count and payout credential.
+//! A provider quotes a hash. Funding and both receipts bind that same purchase.
 use super::{Provider, Stored, settlement};
 use anyhow::{Context, Result, ensure};
+
+pub use ::custody::{Ack, Order, Quote};
 use serde::{Deserialize, Serialize};
 use {
-    crypto::{Address, Credential, Id, Signed, Statement, Wallet},
+    crypto::{Address, Signed, Statement, Wallet},
     payment::{Funding, Posting},
     runtime::Network,
 };
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Permit {
-    pub offer: Address,
-    pub agreement: Address,
-    pub root: Address,
-    pub viewer: Credential,
-    pub until: u64,
-}
-impl Statement for Permit {
-    const SCHEMA: &'static str = "swarm/delivery-grant/1";
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Quote {
-    pub permit: Signed<Permit>,
-    pub item: Stored,
-}
-impl Quote {
-    pub fn price(&self, profile: &Signed<Provider>) -> Result<u64> {
-        self.permit.verify(profile.issuer)?;
-        ensure!(
-            self.permit.body.offer == profile.reference()?
-                && matches!(self.item.bytes, 4096 | 262144),
-            "invalid provider quote"
-        );
-        (u64::from(self.item.bytes) / 1024)
-            .checked_mul(profile.body.credits_per_kib)
-            .context("delivery fee overflow")
-    }
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Order {
-    pub session: Id,
-    pub quote: Quote,
-}
-impl Statement for Order {
-    const SCHEMA: &'static str = "swarm/block-order/1";
-}
 pub fn terms(lab: &Network, profile: &Signed<Provider>, order: &Signed<Order>) -> Result<Funding> {
     profile.verify(profile.issuer)?;
     let q = &order.body.quote;
-    order.verify(q.permit.body.viewer)?;
+    order.verify(order.issuer)?;
+    ensure!(
+        q.price(profile)? <= order.body.ceiling,
+        "order exceeds authorized fee ceiling"
+    );
     settlement::funding(
         lab,
         order.reference()?,
         order.issuer,
         profile.body.payout,
         q.price(profile)?,
-        q.permit
-            .body
-            .until
+        q.expires()
             .checked_add(settlement::CLAIM_WINDOW)
             .context("claim window overflow")?,
     )
@@ -98,8 +64,8 @@ impl FundedOrder {
         ensure!(
             d.request == self.request.reference()?
                 && d.reservation == self.funds.reference()?
-                && d.item == self.request.body.quote.item
-                && d.served < self.request.body.quote.permit.body.until,
+                && d.item == self.request.body.quote.item()
+                && d.served < self.request.body.quote.expires(),
             "dispatch differs from funded order"
         );
         Ok(())
@@ -109,14 +75,6 @@ impl FundedOrder {
 pub struct Parcel {
     pub dispatch: Signed<Dispatch>,
     pub bytes: Vec<u8>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Ack {
-    pub dispatch: Address,
-    pub item: Stored,
-}
-impl Statement for Ack {
-    const SCHEMA: &'static str = "swarm/block-verified/1";
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Evidence {
@@ -132,7 +90,7 @@ impl Evidence {
     pub(crate) fn file(
         &self,
         lab: &Network,
-        viewer: &Wallet,
+        viewer: &impl crypto::Signer,
         peer: &[std::ffi::OsString],
     ) -> Result<Signed<Posting>> {
         if lab.access.is_some() {
@@ -160,6 +118,7 @@ impl Evidence {
             lab.attachment.role("network")?.id,
             viewer,
             f.body.clearer,
+            "clearing/1",
             |channel| {
                 channel.call(
                     circuit::Pattern::Command,
@@ -193,37 +152,6 @@ impl Evidence {
         );
         settlement::post(lab, clearer, &self.order.funds, self.order.funds.body.limit)
     }
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct Renewal {
-    pub pass: crate::membership::Pass,
-    pub confirmation: Signed<crate::membership::Confirmation>,
-}
-
-pub fn renew(
-    lab: &Network,
-    viewer: &Wallet,
-    pass: crate::membership::Pass,
-    provider: &Signed<Provider>,
-) -> Result<Signed<Permit>> {
-    let confirmation = pass.confirm(lab, viewer)?.context("no credential change")?;
-    let root = pass.purchase.offer.body.root;
-    let permit: Signed<Permit> = super::service::with_provider(lab, viewer, provider, |link| {
-        link.call(
-            circuit::Pattern::Command,
-            &super::service::Request::Renew(Box::new(Renewal { pass, confirmation })),
-        )
-    })?;
-    permit.verify(provider.issuer)?;
-    ensure!(
-        permit.body.offer == provider.reference()?
-            && permit.body.root == root
-            && permit.body.viewer == viewer.credential()
-            && permit.body.until > types::now()?,
-        "unrelated replacement permit"
-    );
-    Ok(permit)
 }
 
 /// The swarm client sends only the `ClearDelivery` variant of the file service request.

@@ -366,6 +366,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "trust-archive-client"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde_json",
+ "trust-archive-contracts",
+ "trust-client",
+ "trust-core",
+ "trust-crypto",
+ "trust-protocol",
+ "trust-transport",
+]
+
+[[package]]
 name = "trust-archive-contracts"
 version = "0.1.0"
 dependencies = [
@@ -376,12 +390,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "trust-cas"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-crypto",
+]
+
+[[package]]
 name = "trust-client"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "serde",
  "serde_json",
+ "sha2",
+ "trust-cas",
+ "trust-core",
  "trust-crypto",
  "trust-protocol",
  "trust-transport",
@@ -410,6 +436,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "trust-custody"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "sha2",
+ "trust-archive-contracts",
+ "trust-crypto",
+]
+
+[[package]]
 name = "trust-metrics"
 version = "0.1.0"
 dependencies = [
@@ -426,9 +463,12 @@ dependencies = [
  "anyhow",
  "serde",
  "serde_json",
+ "trust-archive-client",
  "trust-archive-contracts",
+ "trust-cas",
  "trust-client",
  "trust-crypto",
+ "trust-custody",
  "trust-orders",
  "trust-payment-contracts",
  "trust-protocol",
@@ -461,6 +501,7 @@ dependencies = [
  "anyhow",
  "serde",
  "serde_json",
+ "trust-cas",
  "trust-crypto",
  "trust-metrics",
 ]

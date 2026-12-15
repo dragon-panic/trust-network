@@ -1,4 +1,5 @@
 //! Resolve public endpoints and verify challenge-bound decisions.
+pub mod directory;
 pub mod federation;
 pub mod invitation;
 pub mod local_operator;
@@ -9,7 +10,7 @@ use anyhow::{Context, Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement};
 use protocol::{
     Connect, Descriptor,
-    resolution::{ChangeProof, KeyChange, Lookup, Resolution},
+    resolution::{ChangeProof, KeyChange, Lookup, Resolution, ServiceMethod, ServiceRegistration},
 };
 pub use resources::{ResourceClient, resource_channel};
 use serde::{Deserialize, Serialize};
@@ -88,15 +89,9 @@ pub enum Decision {
     Resolve(Lookup),
     Admit(Box<Signed<Connect>>),
     Change(Box<ChangeProof>),
-    Route(Id),
-    Descriptor {
-        subject: Id,
-        profile: String,
-    },
-    Advertise {
-        network: Id,
-        submission: Box<protocol::resources::Submission>,
-    },
+    RegisterService(Box<Signed<ServiceRegistration>>),
+    WithdrawService(Box<Signed<ServiceRegistration>>),
+    Descriptor { subject: Id, profile: String },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -104,7 +99,7 @@ pub enum Reply {
     Resolution(Box<Signed<Resolution>>),
     Changed(Credential),
     Admitted,
-    Route(Option<Box<Signed<protocol::resources::Record>>>),
+    Registered(Address),
     Descriptor(Option<Box<protocol::resources::Stored>>),
 }
 
@@ -148,14 +143,22 @@ impl Authority {
         &self,
         actor: &impl crypto::Signer,
         service: Credential,
+        profile: &str,
     ) -> Result<RoutedChannel> {
-        let record = self.locate(service.id)?;
+        let record = self.locate(service.id, profile)?;
         ensure!(
             record.credential == service,
             "service differs from attachment"
         );
         let stream = connect(&record.endpoint)?;
-        transport::Channel::connect(stream.try_clone()?, stream, self.issuer.id, actor, service)
+        transport::Channel::connect(
+            stream.try_clone()?,
+            stream,
+            self.issuer.id,
+            actor,
+            service,
+            profile,
+        )
     }
 
     pub fn ask(&self, decision: Decision) -> Result<Reply> {
@@ -243,6 +246,7 @@ impl Authority {
             self.issuer.id,
             actor,
             self.issuer,
+            protocol::profiles::IRS,
         )?;
         let answer = channel.call(protocol::Pattern::Query, request)?;
         request.verify(&answer, self.issuer)?;
@@ -269,9 +273,9 @@ impl Authority {
 
     /// Read an exact published profile. Check the original receipt and the
     /// currently recognized service key before trusting either statement.
-    pub fn service(&self, id: Id, profile: &str) -> Result<(Signed<Descriptor>, Record)> {
+    pub fn detailed_service(&self, id: Id, profile: &str) -> Result<(Signed<Descriptor>, Record)> {
         ensure!(
-            protocol::resources::versioned(profile) && profile != Descriptor::ROUTE,
+            protocol::resources::versioned(profile),
             "expected a versioned service profile"
         );
         let (credential, provider, _) = self.public_provider(id)?;
@@ -289,7 +293,7 @@ impl Authority {
             Descriptor::SCHEMA,
         )?;
         let descriptor = Descriptor::open(&stored.record, credential, profile)?;
-        let route = self.locate(id)?;
+        let route = self.locate(id, profile)?;
         ensure!(
             route.credential == credential,
             "service key changed while verifying route"
@@ -297,25 +301,87 @@ impl Authority {
         Ok((descriptor, route))
     }
 
-    /// Discover a public service endpoint separately from credential recognition.
-    pub fn locate(&self, id: Id) -> Result<Record> {
-        let (credential, provider, _) = self.public_provider(id)?;
-        let Reply::Route(route) = provider.ask(Decision::Route(id))? else {
-            anyhow::bail!("expected a signed route")
-        };
-        let route = Descriptor::open(
-            route.as_deref().context("missing service route")?,
-            credential,
-            Descriptor::ROUTE,
-        )?;
+    /// Resolve the exact offering through the pinned IRS. Only a signed
+    /// method using an installed adapter can supply the endpoint.
+    pub fn locate(&self, id: Id, profile: &str) -> Result<Record> {
         ensure!(
-            route.body.profile == Descriptor::ROUTE,
-            "invalid service route"
+            protocol::resources::versioned(profile),
+            "invalid service profile"
         );
-        let endpoint = ConnectionMethod::decode(&route.body.description)?.local_path()?;
+        let answer = self.resolve(id)?;
+        let route = answer
+            .services
+            .iter()
+            .find(|s| s.body.profile == profile)
+            .context("service profile unavailable")?;
+        let method = route
+            .body
+            .methods
+            .iter()
+            .find(|m| m.method == transport::pipe::METHOD)
+            .context("unsupported connection method")?;
+        let endpoint = ConnectionMethod {
+            method: method.method.clone(),
+            endpoint: method.endpoint.clone(),
+        }
+        .local_path()?;
         Ok(Record {
-            credential,
+            credential: answer.credential,
             endpoint,
+        })
+    }
+
+    /// Submit an exact signed change. Save the statement to retry a lost reply.
+    pub fn register_service(&self, record: &Signed<ServiceRegistration>) -> Result<Address> {
+        ServiceRegistration::verify(
+            record,
+            self.issuer.id,
+            record.issuer,
+            record.body.credential_revision,
+        )?;
+        let request = if record.body.methods.is_empty() {
+            Decision::WithdrawService(Box::new(record.clone()))
+        } else {
+            Decision::RegisterService(Box::new(record.clone()))
+        };
+        let Reply::Registered(digest) = self.ask(request)? else {
+            anyhow::bail!("expected service decision")
+        };
+        ensure!(
+            digest == record.reference()?,
+            "unrelated registration decision"
+        );
+        Ok(digest)
+    }
+
+    /// Prepare a conditional update. An empty list withdraws the named profile.
+    pub fn service_change(
+        &self,
+        owner: &impl crypto::Signer,
+        profile: &str,
+        methods: Vec<ConnectionMethod>,
+    ) -> Result<Signed<ServiceRegistration>> {
+        let current = self.resolve(owner.id())?;
+        ensure!(
+            current.credential == owner.credential(),
+            "unrecognized service key"
+        );
+        owner.sign(ServiceRegistration {
+            network: self.issuer.id,
+            subject: owner.id(),
+            credential_revision: current.credential_revision,
+            profile: profile.into(),
+            methods: methods
+                .into_iter()
+                .map(|m| ServiceMethod {
+                    method: m.method,
+                    endpoint: m.endpoint,
+                })
+                .collect(),
+            revision: current
+                .service_revision
+                .checked_add(1)
+                .context("service revision exhausted")?,
         })
     }
 
@@ -351,9 +417,11 @@ impl Authority {
             self.issuer.id,
             actor,
             self.issuer,
+            protocol::profiles::IRS,
         )?;
         let page = channel.call(protocol::Pattern::Query, &request)?;
         request.verify(&page, self.issuer, actor.credential())?;
         Ok(page)
     }
 }
+pub use resources::data;

@@ -403,7 +403,7 @@ fn watch(w: &mut World) -> Result<()> {
             issuance: Id::new()?,
             subject: ops.jo.id(),
             service: ops.locator(FIRST).ids.id,
-            profile: "ids/1".into(),
+            profile: "ids/2".into(),
             scope: target.scope()?,
             rights: Rights::Direct(vec![permission]),
             through: u64::MAX,
@@ -582,7 +582,7 @@ fn share_photo(ops: &Operators, host: &str) -> Result<Address> {
                 issuance: Id::new()?,
                 subject: ops.jo.id(),
                 service: ops.locator(host).ids.id,
-                profile: "ids/1".into(),
+                profile: "ids/2".into(),
                 scope: target.scope()?,
                 rights: Rights::Direct(vec![target.read()]),
                 through: u64::MAX,
@@ -806,7 +806,7 @@ fn sample(root: &Path, who: &str, execute: bool) -> Result<Value> {
     tn(root, &args)
 }
 
-#[when("tn previews the audit and a reader without an audit grant tries to run it")]
+#[when("tn previews the audit for both admitted buyers")]
 fn preview(w: &mut World) -> Result<()> {
     w.agent = Some(start(&w.temp.0)?);
     let root = &w.temp.0;
@@ -821,15 +821,14 @@ fn preview(w: &mut World) -> Result<()> {
             ],
         )?;
     }
-    let menu = tn(root, &["actions", "--schema", "cas/retention/1"])?;
+    let menu = tn(root, &["actions", "--schema", "archive/inventory/1"])?;
     assert_eq!(menu[0]["adapter"], "audit");
     assert_eq!(sample(root, "auditor", false)?["executed"], false);
-    let denied: Signed<Audit> = serde_json::from_value(sample(root, "reader", true)?)?;
-    assert_eq!(denied.body.samples[0].outcome, Observation::NoReply);
+    assert_eq!(sample(root, "reader", false)?["executed"], false);
     Ok(())
 }
 
-#[then("tn returns a signed observation and charges exactly the sampled bytes")]
+#[then("tn verifies both purchases and counts the sampled bytes")]
 fn charged(w: &mut World) -> Result<()> {
     let root = &w.temp.0;
     let lab = w.lab()?;
@@ -841,8 +840,12 @@ fn charged(w: &mut World) -> Result<()> {
     let sample = &report.body.samples[0];
     assert_eq!(sample.outcome, Observation::Matched);
     assert!(sample.bytes > 0);
-    status["archive"]["audit_bytes"] = sample.bytes.into();
+    status["archive"]["dispatched_bytes"] =
+        (status["archive"]["dispatched_bytes"].as_u64().unwrap() + sample.bytes).into();
     assert_eq!(status, files::sharing::status(lab)?);
+    let other: Signed<Audit> = serde_json::from_value(self::sample(root, "reader", true)?)?;
+    other.verify(lab.attachment.role("reader")?)?;
+    assert_eq!(other.body.samples[0].outcome, Observation::Matched);
     Ok(())
 }
 
@@ -932,10 +935,10 @@ fn family(w: &mut World) -> Result<()> {
             "desk",
             status["storage"].as_str().unwrap(),
             "--profile",
-            "ids/1",
+            "ids/2",
         ],
     )?;
-    tn(root, &["service", "default", "desk", "--profile", "ids/1"])?;
+    tn(root, &["service", "default", "desk", "--profile", "ids/2"])?;
     let family = root.join("family");
     w.family = Some(installation(&family, "family")?);
     join_network(&family, "family", root)

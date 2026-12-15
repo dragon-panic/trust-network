@@ -73,7 +73,7 @@ enum Action {
         wallet: PathBuf,
         pass: PathBuf,
         edition: PathBuf,
-        bootstrap: PathBuf,
+        suppliers: PathBuf,
         session: PathBuf,
         #[arg(long)]
         cap: u64,
@@ -114,15 +114,12 @@ enum Action {
         #[arg(long,num_args=3,required=true,value_names=["PROVIDER","AGREEMENT","RECEIPT"])]
         custody: Vec<PathBuf>,
     },
-    /// Withdraw rotation authority at the delegate, key service and each household. Retry with the same outbox.
+    /// Withdraw rotation authority at the delegate and key service. Retry with the same outbox.
     RevokeDelegation {
         network: PathBuf,
         wallet: PathBuf,
         offer: PathBuf,
         outbox: PathBuf,
-        /// Repeat the same three custody terms used to publish the offer.
-        #[arg(long,num_args=3,required=true,value_names=["PROVIDER","AGREEMENT","RECEIPT"])]
-        custody: Vec<PathBuf>,
     },
     /// Accept one membership under an explicit credit ceiling. Repeat to recover activation.
     Buy {
@@ -209,12 +206,10 @@ enum Action {
         bytes: u64,
         pass: PathBuf,
     },
-    /// Withdraw this membership's key issuance or this pass's local delivery authority.
+    /// Withdraw future key issuance for this membership.
     Withdraw {
         network: PathBuf,
         pass: PathBuf,
-        #[arg(value_enum)]
-        authority: Authority,
         #[arg(long, default_value = "mira")]
         publisher: String,
     },
@@ -306,12 +301,6 @@ enum Action {
         client: Client,
     },
 }
-#[derive(Clone, clap::ValueEnum)]
-enum Authority {
-    Key,
-    Delivery,
-}
-
 fn custody_terms(custody: &[PathBuf]) -> Result<Vec<swarm::retention::Term>> {
     custody
         .as_chunks::<3>()
@@ -349,7 +338,7 @@ fn main() -> Result<()> {
         } => {
             swarm::download::reconcile(
                 &Network::open(&network)?,
-                &load(&wallet)?,
+                &load::<crypto::Wallet>(&wallet)?,
                 &session,
                 &clearing_peer,
             )?;
@@ -371,7 +360,7 @@ fn main() -> Result<()> {
             wallet,
             pass,
             edition,
-            bootstrap,
+            suppliers,
             session,
             cap,
             replace_order,
@@ -399,7 +388,6 @@ fn main() -> Result<()> {
                     && edition.body.logical_bytes == offer.body.logical_bytes,
                 "membership covers another edition"
             );
-            let entry = swarm::offer(&bootstrap)?;
             let child = pass.issue(&lab, &viewer)?;
             let limit = Limit {
                 payer: viewer.id(),
@@ -409,7 +397,7 @@ fn main() -> Result<()> {
             let mut source = swarm::download::Download::for_screening(
                 &lab,
                 &viewer,
-                &entry,
+                &suppliers,
                 &session,
                 child.share.root,
                 limit,
@@ -468,13 +456,11 @@ fn main() -> Result<()> {
             wallet,
             offer,
             outbox,
-            custody,
         } => {
             let report = membership::revoke_delegation(
                 &Network::open(&network)?,
                 &load(&wallet)?,
                 load(&offer)?,
-                &custody_terms(&custody)?,
                 &outbox,
             )?;
             println!("{}", serde_json::to_string(&report)?);
@@ -640,7 +626,6 @@ fn main() -> Result<()> {
         Action::Withdraw {
             network,
             pass,
-            authority,
             publisher,
         } => println!(
             "{}",
@@ -648,10 +633,6 @@ fn main() -> Result<()> {
                 &Network::open(&network)?,
                 &publisher,
                 &load(&pass)?,
-                match authority {
-                    Authority::Key => media::Authority::Key,
-                    Authority::Delivery => media::Authority::Delivery,
-                },
             )?)?
         ),
         Action::Quote { attachment, pass } => println!(

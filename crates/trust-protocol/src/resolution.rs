@@ -40,11 +40,71 @@ pub struct Lookup {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct ServiceMethod {
+    pub method: String,
+    pub endpoint: String,
+}
+
+/// A subject orders all its profile changes with one counter. An empty
+/// method list withdraws this profile without changing any other route.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServiceRegistration {
+    pub network: Id,
+    pub subject: Id,
+    pub credential_revision: u64,
+    pub profile: String,
+    pub methods: Vec<ServiceMethod>,
+    pub revision: u64,
+}
+impl Statement for ServiceRegistration {
+    const SCHEMA: &'static str = "irs/service-registration/1";
+}
+
+pub const MAX_SERVICES: usize = 32;
+impl ServiceRegistration {
+    pub fn verify(
+        signed: &Signed<Self>,
+        network: Id,
+        credential: Credential,
+        credential_revision: u64,
+    ) -> Result<()> {
+        let body = &signed.body;
+        ensure!(
+            body.network == network
+                && body.subject == credential.id
+                && body.credential_revision == credential_revision
+                && credential_revision > 0
+                && body.revision > 0
+                && crate::resources::versioned(&body.profile),
+            "wrong service registration"
+        );
+        ensure!(
+            body.methods.len() <= 8 && serde_json::to_vec(signed)?.len() <= 8192,
+            "service registration too large"
+        );
+        for (index, m) in body.methods.iter().enumerate() {
+            ensure!(
+                crate::resources::versioned(&m.method)
+                    && (1..=1024).contains(&m.endpoint.len())
+                    && !m.endpoint.chars().any(char::is_control)
+                    && !body.methods[..index].contains(m),
+                "invalid service method"
+            );
+        }
+        signed.verify(credential)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Resolution {
     pub request: Address,
     pub credential: Credential,
     pub credential_revision: u64,
     pub assignment: Option<Assignment>,
+    pub service_revision: u64,
+    pub services: Vec<Signed<ServiceRegistration>>,
 }
 
 impl Statement for Resolution {
@@ -80,6 +140,30 @@ impl Lookup {
                 ),
             "wrong collection answer"
         );
+        ensure!(answer.services.len() <= MAX_SERVICES, "too many services");
+        if self.collection.is_some() {
+            ensure!(
+                answer.services.is_empty() && answer.service_revision == 0,
+                "unexpected service registrations"
+            );
+        }
+        let mut profiles = std::collections::BTreeSet::new();
+        let mut revisions = std::collections::BTreeSet::new();
+        for service in &answer.services {
+            ServiceRegistration::verify(
+                service,
+                network.id,
+                answer.credential,
+                answer.credential_revision,
+            )?;
+            ensure!(
+                !service.body.methods.is_empty()
+                    && service.body.revision <= answer.service_revision
+                    && profiles.insert(&service.body.profile)
+                    && revisions.insert(service.body.revision),
+                "invalid service set"
+            );
+        }
         Ok(())
     }
 }

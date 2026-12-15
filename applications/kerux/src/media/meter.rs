@@ -156,7 +156,6 @@ pub fn fetch(
     let result: Delivery = channel.call(
         Pattern::Command,
         &Request::StreamGet(Box::new(Get {
-            root: pass.access.body.release,
             terms: pass.terms.clone(),
             order: order.clone(),
             salt,
@@ -215,7 +214,7 @@ pub fn fetch(
 
 #[derive(Serialize, Deserialize)]
 pub struct Status {
-    pub archive: Signed<archive::DeliveryBalance>,
+    pub archive: Signed<transfer::meter::DeliveryBalance>,
     pub locally_acknowledged_bytes: u64,
     pub clearing: Signed<Account>,
 }
@@ -262,6 +261,7 @@ pub fn reconcile(reader: &Reader<'_>, pass: &Pass, dir: &Path) -> Result<Signed<
         reader.attachment.role("network")?.id,
         reader.wallet,
         clearer,
+        "clearing/1",
         |c| {
             visit_receipts(dir, auth, |e| {
                 let filing = recovery::filing_path(dir, auth, e.order.reference()?);

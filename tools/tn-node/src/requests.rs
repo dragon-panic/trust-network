@@ -57,6 +57,7 @@ pub fn handle(
     pins: &Pins,
     lab: &Network,
     admin: &Wallet,
+    services: &[crypto::Id],
 ) -> Result<serde_json::Value> {
     let bytes = transport::packet(stream)?.context("missing application")?;
     let dir = lab.directory()?;
@@ -101,6 +102,20 @@ pub fn handle(
         Request::Offer(_) | Request::Redeem(_) | Request::WithdrawOffer(_) => {
             return offers::decide(console, pins, lab, admin, request);
         }
+        Request::EnrollService(proof) => {
+            if !dir.registered(&proof)? {
+                eprintln!(
+                    "Enroll service {} key {} on {} with recovery {} key {} and no placement or circuit permissions?",
+                    proof.issuer.id,
+                    Address::of(&proof.issuer.key),
+                    admin.id(),
+                    proof.body.recovery.id,
+                    Address::of(&proof.body.recovery.key)
+                );
+                approve(console)?;
+                dir.register(admin, proof, None)?;
+            }
+        }
         Request::Host {
             registration,
             endpoint,
@@ -135,10 +150,10 @@ pub fn handle(
                 &lab.path,
                 Enrollment {
                     participants,
-                    identity: client::Authority {
+                    identity: Some(client::Authority {
                         issuer: provider,
                         endpoint,
-                    },
+                    }),
                     permissions: vec![(provider.id, admin.id())],
                 },
             )?;
@@ -233,6 +248,16 @@ pub fn handle(
                 admin.id(),
                 pins.ids.id
             );
+            if !services.is_empty() {
+                eprintln!(
+                    "Also allow circuits to local services {}",
+                    services
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+            }
             approve(console)?;
             let participants = if dir.registered(&proof)? {
                 vec![]
@@ -243,8 +268,11 @@ pub fn handle(
                 &lab.path,
                 Enrollment {
                     participants,
-                    identity: pins.provider(),
-                    permissions: vec![(actor.id, admin.id()), (actor.id, pins.ids.id)],
+                    identity: Some(pins.provider()),
+                    permissions: [(actor.id, admin.id()), (actor.id, pins.ids.id)]
+                        .into_iter()
+                        .chain(services.iter().map(|s| (actor.id, *s)))
+                        .collect(),
                 },
             )?;
         }

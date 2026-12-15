@@ -27,6 +27,7 @@ class Operators:
         self.keys, self.networks, self.children = {}, {}, {}
         self.endpoints = tempfile.TemporaryDirectory(prefix="kerux-")
         self.bindings = {}
+        self.recognized = {}
         self.link = None
         self.isolated = False
         if shutil.which("setpriv"):
@@ -56,7 +57,7 @@ class Operators:
     def viewer_rules(self, cmd):
         if cmd[0] != self.kerux:
             return []
-        if cmd[1] == "operator" and cmd[2] in ("rotate", "introduce", "renew", "open"):
+        if cmd[1] == "operator" and cmd[2] in ("rotate", "introduce", "open"):
             network, wallet = cmd[3:5]
         elif cmd[1] in ("screen", "bill", "buy", "member-share", "reconcile-screen", "revoke-delegation"):
             network, wallet = cmd[2:4]
@@ -129,6 +130,7 @@ class Operators:
         }
         path = write(self.root / name / "setup.json", setup)
         self.bindings[name] = json.loads(self.op("enroll", name, path))
+        self.recognized[name] = set(participants)
 
     def recognize(self, network, peer, names):
         subjects = [self.keys[name]["id"] for name in names]
@@ -142,6 +144,7 @@ class Operators:
         assert len(selected) == 2 * len(names)
         records = write(self.public / f"{peer}-to-{network}.json", selected)
         self.op("recognize", network, self.key(peer), records)
+        self.recognized[network].update(names)
 
     def start(self, name, role, *, route=None, advertise=True):
         path = self.endpoint(route or name)
@@ -161,7 +164,12 @@ class Operators:
                 raise RuntimeError(f"could not start {name}\n{log.read_text()}")
             time.sleep(.01)
         if role not in ("ids", "network") and advertise:
-            self.op("advertise", name, path)
+            profile = {"swarm": "custody/2", "catalog": "kerux/catalog/1",
+                       "delegate": "kerux/membership/1", "collection": "kerux/membership/1",
+                       "clearer": "clearing/1", "payment": "payment/1"}[role]
+            for network, members in self.recognized.items():
+                if name in members:
+                    self.op("advertise", name, network, profile, path)
 
     def stop(self, name):
         child, path = self.children.pop(name)
@@ -170,7 +178,7 @@ class Operators:
         shutil.rmtree(path, ignore_errors=True)
 
     def locate(self, client, name):
-        return json.loads(self.op("locate", client, self.key(name)))
+        return json.loads(self.op("locate", client, self.key(name), "kerux/catalog/1"))
 
 
 def boundaries(env):
@@ -194,7 +202,7 @@ def boundaries(env):
 
     def introduce(network, who, refuse=None):
         wallet = env.root / "jo" / "new.json" if who == "new" else env.wallet(who)
-        env.op("introduce", network + "-client", wallet, env.key("catalog"), refuse=refuse)
+        env.op("introduce", network + "-client", wallet, env.key("catalog"), "kerux/catalog/1", refuse=refuse)
 
     introduce("society", "jo")
     introduce("society", "reader", "circuit permission denied")

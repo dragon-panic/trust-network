@@ -730,11 +730,14 @@ dependencies = [
  "serde_json",
  "sha2",
  "trust-archive",
+ "trust-archive-client",
  "trust-circuit",
  "trust-content-addressing",
  "trust-core",
  "trust-crypto",
  "trust-directory",
+ "trust-encrypted-objects",
+ "trust-local-storage",
  "trust-metering",
  "trust-payment",
  "trust-protocol",
@@ -1281,11 +1284,15 @@ dependencies = [
 name = "tn-app"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "ed25519-dalek",
  "rustix",
  "serde",
  "serde_json",
  "sha2",
+ "trust-crypto",
+ "trust-local-storage",
+ "trust-network",
 ]
 
 [[package]]
@@ -1297,13 +1304,19 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "trust-archive",
+ "trust-archive-client",
  "trust-backup",
+ "trust-cas",
  "trust-circuit",
  "trust-client",
+ "trust-core",
  "trust-crypto",
  "trust-directory",
  "trust-identity",
+ "trust-local-storage",
  "trust-protocol",
+ "trust-record-directory",
  "trust-runtime",
  "trust-store",
  "trust-transport",
@@ -1324,13 +1337,26 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "serde",
+ "serde_json",
  "trust-archive-contracts",
  "trust-circuit",
  "trust-crypto",
- "trust-encrypted-objects",
- "trust-metered-delivery",
  "trust-protocol",
  "trust-store",
+]
+
+[[package]]
+name = "trust-archive-client"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde_json",
+ "trust-archive-contracts",
+ "trust-client",
+ "trust-core",
+ "trust-crypto",
+ "trust-protocol",
+ "trust-transport",
 ]
 
 [[package]]
@@ -1383,6 +1409,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "trust-cas"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-crypto",
+]
+
+[[package]]
 name = "trust-circuit"
 version = "0.1.0"
 dependencies = [
@@ -1423,6 +1458,7 @@ dependencies = [
  "trust-core",
  "trust-crypto",
  "trust-lab",
+ "trust-network",
  "trust-payment",
  "trust-protocol",
  "trust-runtime",
@@ -1438,6 +1474,9 @@ dependencies = [
  "anyhow",
  "serde",
  "serde_json",
+ "sha2",
+ "trust-cas",
+ "trust-core",
  "trust-crypto",
  "trust-protocol",
  "trust-transport",
@@ -1462,7 +1501,7 @@ name = "trust-content-addressing"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "serde",
+ "trust-cas",
  "trust-crypto",
  "trust-store",
 ]
@@ -1496,6 +1535,7 @@ dependencies = [
  "anyhow",
  "serde",
  "sha2",
+ "trust-archive-contracts",
  "trust-crypto",
 ]
 
@@ -1538,6 +1578,7 @@ dependencies = [
  "anyhow",
  "serde",
  "serde_json",
+ "sha2",
  "trust-core",
  "trust-crypto",
  "trust-protocol",
@@ -1578,11 +1619,25 @@ dependencies = [
  "trust-crypto",
  "trust-custody",
  "trust-directory",
+ "trust-encrypted-objects",
  "trust-identity",
  "trust-payment",
  "trust-protocol",
  "trust-runtime",
  "trust-store",
+]
+
+[[package]]
+name = "trust-local-storage"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "rustix",
+ "serde",
+ "serde_json",
+ "trust-archive-client",
+ "trust-crypto",
+ "trust-protocol",
 ]
 
 [[package]]
@@ -1624,9 +1679,12 @@ dependencies = [
  "anyhow",
  "serde",
  "serde_json",
+ "trust-archive-client",
  "trust-archive-contracts",
+ "trust-cas",
  "trust-client",
  "trust-crypto",
+ "trust-custody",
  "trust-orders",
  "trust-payment-contracts",
  "trust-protocol",
@@ -1674,8 +1732,26 @@ dependencies = [
  "anyhow",
  "serde",
  "serde_json",
+ "trust-cas",
  "trust-crypto",
  "trust-metrics",
+]
+
+[[package]]
+name = "trust-record-directory"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "trust-circuit",
+ "trust-client",
+ "trust-core",
+ "trust-crypto",
+ "trust-metrics",
+ "trust-protocol",
+ "trust-runtime",
+ "trust-store",
 ]
 
 [[package]]
@@ -1752,6 +1828,7 @@ dependencies = [
  "serde",
  "serde_json",
  "trust-archive",
+ "trust-archive-client",
  "trust-audit",
  "trust-circuit",
  "trust-clearing",
@@ -1759,6 +1836,7 @@ dependencies = [
  "trust-collection",
  "trust-core",
  "trust-crypto",
+ "trust-encrypted-objects",
  "trust-metering",
  "trust-orders",
  "trust-payment",
@@ -1800,6 +1878,7 @@ dependencies = [
  "serde",
  "serde_json",
  "trust-arbitration",
+ "trust-archive-contracts",
  "trust-circuit",
  "trust-content-addressing",
  "trust-core",
@@ -1814,7 +1893,6 @@ dependencies = [
  "trust-protocol",
  "trust-runtime",
  "trust-store",
- "trust-tracking",
  "trust-transport",
 ]
 
@@ -1839,13 +1917,16 @@ dependencies = [
  "trust-crypto",
  "trust-directory",
  "trust-discovery",
+ "trust-encrypted-objects",
  "trust-identity",
  "trust-insurance",
  "trust-lab",
+ "trust-local-storage",
  "trust-metering",
  "trust-network",
  "trust-orders",
  "trust-payment",
+ "trust-record-directory",
  "trust-relay",
  "trust-reputation",
  "trust-runner",
@@ -1858,19 +1939,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "trust-tracking"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "serde",
- "trust-circuit",
- "trust-crypto",
- "trust-custody",
- "trust-runtime",
- "trust-store",
-]
-
-[[package]]
 name = "trust-transfer"
 version = "0.1.0"
 dependencies = [
@@ -1878,10 +1946,12 @@ dependencies = [
  "serde",
  "serde_json",
  "trust-archive",
+ "trust-archive-client",
  "trust-circuit",
  "trust-clearing",
  "trust-core",
  "trust-crypto",
+ "trust-encrypted-objects",
  "trust-metering",
  "trust-orders",
  "trust-runtime",

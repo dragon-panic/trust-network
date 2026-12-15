@@ -49,7 +49,7 @@ impl Listing {
         reference: Address,
     ) -> Result<Self> {
         let listing: Self = lab
-            .channel(viewer, catalog)?
+            .channel(viewer, catalog, "kerux/catalog/1")?
             .call(Pattern::Query, &Query::IndexedEditionV1(reference))?;
         ensure!(
             listing.validate(listing.edition.issuer)? == reference,
@@ -63,7 +63,7 @@ pub(super) fn serve(lab: &Network, stream: Pipe) -> Result<()> {
         lab,
         stream.try_clone()?,
         stream,
-        &["catalog"],
+        &[("catalog", "kerux/catalog/1")],
         |_, service, caller, Query::IndexedEditionV1(reference)| {
             caller.for_service(service.credential(), Pattern::Query)?;
             load::<Listing>(&lab.providers.join("listings").join(reference.to_string()))

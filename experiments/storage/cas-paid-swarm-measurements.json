@@ -4,59 +4,131 @@
   "stored_block_count": 130,
   "stored_bytes": 34078720,
   "provider_inventory_counts": {
-    "alice": 87,
-    "bob": 87,
+    "alice": 86,
+    "bob": 88,
     "carol": 87
   },
   "baseline": {
-    "seconds": 1.003,
+    "first_seconds": 0.47,
+    "peak_kib": 19740,
+    "seconds": 9.031,
     "output_bytes": 33554432,
     "dispatches": 130,
     "failed_queries": 0,
-    "lookup_hops": 1,
     "peak_concurrent_gets": 4,
     "peak_concurrent_providers": 1,
     "quote_queries": 34
   },
-  "interrupted": {
-    "seconds": 1.402,
-    "output_bytes": 33548672,
-    "dispatches": 129,
-    "failed_queries": 31,
-    "lookup_hops": 3,
+  "cold": {
+    "first_seconds": 0.243,
+    "peak_kib": 20792,
+    "seconds": 6.656,
+    "output_bytes": 33554432,
+    "dispatches": 130,
+    "failed_queries": 0,
     "peak_concurrent_gets": 4,
     "peak_concurrent_providers": 2,
     "quote_queries": 102
   },
+  "warm": {
+    "first_seconds": 0.056,
+    "peak_kib": 7216,
+    "seconds": 0.686,
+    "output_bytes": 33554432,
+    "dispatches": 0,
+    "failed_queries": 0,
+    "peak_concurrent_gets": 0,
+    "peak_concurrent_providers": 0,
+    "quote_queries": 0
+  },
+  "supplier_bytes": {
+    "reader-session": {
+      "carol": {
+        "index": 0,
+        "data": 11010048
+      },
+      "bob": {
+        "index": 262144,
+        "data": 1048576
+      },
+      "alice": {
+        "index": 0,
+        "data": 21757952
+      }
+    },
+    "baseline": {
+      "single": {
+        "index": 262144,
+        "data": 33816576
+      }
+    },
+    "tail-probe": {
+      "single": {
+        "index": 262144,
+        "data": 262144
+      }
+    },
+    "from-seed": {
+      "seed": {
+        "index": 262144,
+        "data": 262144
+      }
+    },
+    "cold": {
+      "bob": {
+        "index": 262144,
+        "data": 22806528
+      },
+      "alice": {
+        "index": 0,
+        "data": 11010048
+      }
+    }
+  },
+  "warm_hits": 130,
+  "interrupted": {
+    "first_seconds": 0.22,
+    "peak_kib": 20356,
+    "seconds": 12.122,
+    "output_bytes": 33548672,
+    "dispatches": 129,
+    "failed_queries": 31,
+    "peak_concurrent_gets": 3,
+    "peak_concurrent_providers": 2,
+    "quote_queries": 102
+  },
   "resumed": {
-    "seconds": 0.143,
+    "first_seconds": 0.011,
+    "peak_kib": 12016,
+    "seconds": 0.341,
     "output_bytes": 33554432,
     "dispatches": 1,
     "failed_queries": 1,
-    "lookup_hops": 2,
     "peak_concurrent_gets": 1,
     "peak_concurrent_providers": 1,
     "quote_queries": 3
   },
   "cached_range": {
-    "seconds": 0.004,
+    "first_seconds": 0.011,
+    "peak_kib": 268,
+    "seconds": 0.021,
     "output_bytes": 8,
     "dispatches": 0,
     "failed_queries": 0,
-    "lookup_hops": 0,
     "peak_concurrent_gets": 0,
     "peak_concurrent_providers": 0,
     "quote_queries": 0
   },
-  "baseline_mib_per_second": 31.9,
-  "recovery_mib_per_second": 20.71,
+  "baseline_mib_per_second": 3.54,
+  "recovery_mib_per_second": 2.57,
   "duplicate_gets": 0,
-  "missing_address": "f9203f16c0ba8dde3f116c3f1ab99eaa77db645a392b23bb6a7ba11105225661",
+  "missing_address": "622ed953e922becc4102e1d50c6a314d6c8dced36cc528f2cddfc7a362d5179e",
   "session_fees": {
-    "reader-session": 43776,
+    "reader-session": 44032,
     "baseline": 33280,
     "tail-probe": 512,
-    "from-seed": 1024
+    "from-seed": 1024,
+    "cold": 33280
   },
   "retention": {
     "alice": 12,
@@ -64,16 +136,16 @@
     "carol": 12
   },
   "delivery": {
-    "alice": 22272,
-    "bob": 512,
-    "carol": 20992,
+    "alice": 32000,
+    "bob": 23808,
+    "carol": 21504,
     "single": 33792,
     "seed": 1024
   },
   "closing_provider_balances": {
-    "alice": 22284,
-    "bob": 524,
-    "carol": 21004,
+    "alice": 32012,
+    "bob": 23820,
+    "carol": 21516,
     "single": 33792,
     "seed": 1024
   }

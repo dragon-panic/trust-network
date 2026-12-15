@@ -4,14 +4,13 @@ use super::{
     Provider,
     delivery::*,
     service::{Link, Request, with_provider},
-    settlement, tracker,
+    settlement,
 };
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
-    sync::Mutex,
 };
 use {
     crate::decisions::Decision,
@@ -219,12 +218,17 @@ pub fn status(dir: &Path) -> Result<Status> {
     }
     Ok(result)
 }
-pub fn refund(lab: &Network, viewer: &Wallet, dir: &Path, address: Address) -> Result<()> {
+pub fn refund(
+    lab: &Network,
+    viewer: &impl crypto::Signer,
+    dir: &Path,
+    address: Address,
+) -> Result<()> {
     refund_attempt(lab, viewer, dir, address, None)
 }
 pub fn refund_attempt(
     lab: &Network,
-    viewer: &Wallet,
+    viewer: &impl crypto::Signer,
     dir: &Path,
     address: Address,
     request: Option<Address>,
@@ -266,7 +270,6 @@ type PricedQuote = (u64, Signed<Provider>, Quote);
 type Work = Vec<(Address, Vec<PricedQuote>)>;
 #[derive(Default, Serialize)]
 pub struct Metrics {
-    pub lookup_hops: AtomicUsize,
     pub quote_queries: AtomicUsize,
     pub failed_queries: AtomicUsize,
     pub dispatches: AtomicUsize,
@@ -274,26 +277,24 @@ pub struct Metrics {
     pub peak_concurrent_providers: AtomicUsize,
 }
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-pub struct Download<'a> {
+pub struct Download<'a, S = Wallet> {
     pub metrics: Metrics,
     active: std::sync::Mutex<BTreeMap<Id, usize>>,
-    pub isolated_fallback: bool,
     lab: &'a Network,
-    viewer: &'a Wallet,
-    entry: &'a Signed<Provider>,
+    viewer: &'a S,
+    entry: &'a Path,
     dir: PathBuf,
     budget: Budget,
     log: Stream<Spend>,
     cache: Blocks,
-    providers: Mutex<Vec<Signed<Provider>>>,
     pub replace_order: Option<Address>,
     pub clearing_peer: Vec<std::ffi::OsString>,
 }
-impl<'a> Download<'a> {
+impl<'a, S: crypto::Signer + Sync> Download<'a, S> {
     pub fn open(
         lab: &'a Network,
-        viewer: &'a Wallet,
-        entry: &'a Signed<Provider>,
+        viewer: &'a S,
+        entry: &'a Path,
         dir: &Path,
         root: Address,
         cap: u64,
@@ -305,8 +306,8 @@ impl<'a> Download<'a> {
     /// across every session of the same member and signed edition.
     pub fn for_screening(
         lab: &'a Network,
-        viewer: &'a Wallet,
-        entry: &'a Signed<Provider>,
+        viewer: &'a S,
+        entry: &'a Path,
         dir: &Path,
         root: Address,
         limit: Limit,
@@ -328,8 +329,8 @@ impl<'a> Download<'a> {
 
     fn open_session(
         lab: &'a Network,
-        viewer: &'a Wallet,
-        entry: &'a Signed<Provider>,
+        viewer: &'a S,
+        entry: &'a Path,
         dir: &Path,
         root: Address,
         cap: u64,
@@ -371,12 +372,10 @@ impl<'a> Download<'a> {
             budget,
             log,
             cache: Blocks::at(&dir.join("blocks")),
-            providers: Mutex::default(),
             replace_order: None,
             clearing_peer: vec![],
             metrics: Metrics::default(),
             active: Default::default(),
-            isolated_fallback: false,
         })
     }
     fn ready(&self, a: Address) -> Result<bool> {
@@ -413,17 +412,6 @@ impl<'a> Download<'a> {
         }
         self.cache.get(a)
     }
-    fn lookup(&self, key: tracker::Key) -> Result<Vec<Signed<Provider>>> {
-        let lookup = tracker::lookup(self.lab, self.viewer, self.entry, key, now()?)?;
-        self.metrics
-            .lookup_hops
-            .fetch_add(lookup.trace.len(), Relaxed);
-        Ok(lookup
-            .candidates
-            .into_iter()
-            .map(|l| l.body.provider)
-            .collect())
-    }
     fn quotes(
         &self,
         peers: &[Signed<Provider>],
@@ -436,7 +424,6 @@ impl<'a> Download<'a> {
                 c.call::<_, Vec<Quote>>(
                     Pattern::Query,
                     &Request::Quotes {
-                        root: self.budget.root,
                         addresses: addresses.to_vec(),
                     },
                 )
@@ -445,14 +432,12 @@ impl<'a> Download<'a> {
                 self.metrics.failed_queries.fetch_add(1, Relaxed);
             }
             for q in result.unwrap_or_default() {
-                if addresses.contains(&q.item.address)
-                    && q.permit.body.root == self.budget.root
-                    && q.permit.body.viewer == self.budget.viewer
-                    && q.permit.body.until > now()?
+                if addresses.contains(&q.item().address)
+                    && q.expires() > now()?
                     && let Ok(fee) = q.price(p)
                 {
                     offers
-                        .entry(q.item.address)
+                        .entry(q.item().address)
                         .or_default()
                         .push((fee, p.clone(), q));
                 }
@@ -461,6 +446,7 @@ impl<'a> Download<'a> {
         Ok(())
     }
     pub fn prepare(&self, addresses: &[Address]) -> Result<()> {
+        ensure!(addresses.len() <= 4, "too many outstanding blocks");
         let mut wanted = BTreeSet::new();
         for a in addresses {
             if !self.ready(*a)? {
@@ -471,52 +457,12 @@ impl<'a> Download<'a> {
             return Ok(());
         }
         let mut offers = BTreeMap::new();
-        let mut peers = self.providers.lock().expect("tracker cache").clone();
-        let key = tracker::Key::Root(self.budget.root);
-        let cached = !peers.is_empty();
-        if !cached {
-            peers = self.lookup(key)?;
-        }
-        let batch = wanted.iter().copied().collect::<Vec<_>>();
-        let failures = self.metrics.failed_queries.load(Relaxed);
-        self.quotes(&peers, &batch, &mut offers)?;
-        if cached
-            && (offers.len() != wanted.len()
-                || self.metrics.failed_queries.load(Relaxed) != failures)
-        {
-            let fresh = self.lookup(key).or_else(|error| {
-                // A surviving lease holder can also introduce us to its tracker neighbors.
-                for peer in &peers {
-                    if let Ok(found) = tracker::lookup(self.lab, self.viewer, peer, key, now()?) {
-                        self.metrics
-                            .lookup_hops
-                            .fetch_add(found.trace.len(), Relaxed);
-                        return Ok(found
-                            .candidates
-                            .into_iter()
-                            .map(|l| l.body.provider)
-                            .collect());
-                    }
-                }
-                Err(error)
-            })?;
-            let new = fresh
-                .iter()
-                .filter(|p| !peers.contains(p))
-                .cloned()
-                .collect::<Vec<_>>();
-            self.quotes(&new, &batch, &mut offers)?;
-            peers = fresh;
-        }
-        *self.providers.lock().expect("tracker cache") = peers;
-        if self.isolated_fallback {
-            for a in &wanted {
-                if !offers.contains_key(a) {
-                    let peers = self.lookup(tracker::Key::Block(*a))?;
-                    self.quotes(&peers, &[*a], &mut offers)?;
-                }
-            }
-        }
+        let peers = super::suppliers(self.entry)?;
+        self.quotes(
+            &peers,
+            &wanted.iter().copied().collect::<Vec<_>>(),
+            &mut offers,
+        )?;
         let spend = self.log.state()?;
         // Reuse a circuit for at most four fresh orders won by the same host.
         // Each order is still funded, verified and acknowledged independently.
@@ -545,6 +491,7 @@ impl<'a> Download<'a> {
                                 opened = true;
                                 for (a, offers) in &work {
                                     let order = self.viewer.sign(Order {
+                                        ceiling: self.budget.cap,
                                         session: self.budget.id,
                                         quote: offers[0].2.clone(),
                                     })?;
@@ -590,6 +537,7 @@ impl<'a> Download<'a> {
         let mut errors = Vec::new();
         for (_, p, q) in options {
             let order = self.viewer.sign(Order {
+                ceiling: self.budget.cap,
                 session: prior.map(Id::for_obligation).unwrap_or(self.budget.id),
                 quote: q,
             })?;
@@ -619,7 +567,7 @@ impl<'a> Download<'a> {
         prior: Option<Address>,
         channel: &mut Link<'_>,
     ) -> Result<()> {
-        let a = order.body.quote.item.address;
+        let a = order.body.quote.item().address;
         let terms = terms(self.lab, p, &order)?;
         let fee = terms.limit;
         let reference = order.reference()?;
@@ -736,7 +684,7 @@ impl<'a> Download<'a> {
 
 fn file_verified(
     lab: &Network,
-    viewer: &Wallet,
+    viewer: &impl crypto::Signer,
     state: &Stream<Transfer>,
     t: &Transfer,
     peer: Option<&[std::ffi::OsString]>,
@@ -755,7 +703,7 @@ fn file_verified(
     if t.posting.is_none() {
         let posting = match peer {
             Some(peer) => e.file(lab, viewer, peer)?,
-            None => e.clear(lab)?,
+            None => e.file(lab, viewer, &[])?,
         };
         state.decide(|s, _| {
             Ok((
@@ -770,7 +718,7 @@ fn file_verified(
 /// Only replay previously verified receipts. No order, reserve or fetch path.
 pub fn reconcile(
     lab: &Network,
-    viewer: &Wallet,
+    viewer: &impl crypto::Signer,
     dir: &Path,
     peer: &[std::ffi::OsString],
 ) -> Result<()> {

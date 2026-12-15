@@ -1,5 +1,5 @@
 use super::*;
-use anyhow::{Context, ensure};
+use anyhow::Context;
 use {
     ::directory::{Recognition, Registration},
     crypto::{Credential, Signed, Wallet},
@@ -19,13 +19,6 @@ pub enum Operation {
     Rebuild { home: PathBuf, role: String },
     /// Relay opaque framed messages from standard input to one resolved service.
     Relay { network: PathBuf, service: PathBuf },
-    /// Ask one household to renew a previously authorized permit.
-    Renew {
-        network: PathBuf,
-        wallet: PathBuf,
-        pass: PathBuf,
-        provider: PathBuf,
-    },
     /// Provision the local custodian with a clearer and an opening credit issue.
     Fund {
         home: PathBuf,
@@ -111,10 +104,22 @@ pub enum Operation {
         role: String,
         endpoint: PathBuf,
     },
-    /// Publish this operator's current endpoint to its IDS.
-    Advertise { home: PathBuf, endpoint: PathBuf },
+    /// Register a profile at a pinned IRS or withdraw it with --withdraw.
+    Advertise {
+        home: PathBuf,
+        network: String,
+        profile: String,
+        #[arg(required_unless_present = "withdraw")]
+        endpoint: Option<PathBuf>,
+        #[arg(long, conflicts_with = "endpoint")]
+        withdraw: bool,
+    },
     /// Resolve a public participant through a selected network.
-    Locate { network: PathBuf, subject: PathBuf },
+    Locate {
+        network: PathBuf,
+        subject: PathBuf,
+        profile: String,
+    },
     /// Prove possession of both credentials and rotate at the selected IRS.
     Rotate {
         network: PathBuf,
@@ -126,6 +131,7 @@ pub enum Operation {
         network: PathBuf,
         wallet: PathBuf,
         service: PathBuf,
+        profile: String,
     },
 }
 impl Operation {
@@ -161,20 +167,6 @@ impl Operation {
             }
             Self::Relay { network, service } => {
                 operators::relay(&Network::open(&network)?, load(&service)?)?
-            }
-            Self::Renew {
-                network,
-                wallet,
-                pass,
-                provider,
-            } => {
-                let grant = swarm::delivery::renew(
-                    &Network::open(&network)?,
-                    &load(&wallet)?,
-                    load(&pass)?,
-                    &load(&provider)?,
-                )?;
-                println!("{}", serde_json::to_string(&grant)?);
             }
             Self::Fund {
                 home,
@@ -364,17 +356,36 @@ impl Operation {
                 role,
                 endpoint,
             } => operators::serve(&home, &role, &endpoint)?,
-            Self::Advertise { home, endpoint } => {
+            Self::Advertise {
+                home,
+                network,
+                profile,
+                endpoint,
+                ..
+            } => {
                 let lab = Network::open(&home)?;
-                let result =
-                    directory::advertise(&lab, &load(&home.join("wallet.json"))?, &endpoint)?;
-                ensure!(result.endpoint == endpoint, "service route differs");
-                println!("{}", serde_json::to_string(&result)?);
+                let authority = lab
+                    .access
+                    .as_ref()
+                    .and_then(|a| a.networks.get(&network))
+                    .context("unknown network pin")?;
+                let owner: Wallet = load(&home.join("wallet.json"))?;
+                if let Some(endpoint) = endpoint {
+                    let result = directory::advertise(authority, &owner, &profile, &endpoint)?;
+                    println!("{}", serde_json::to_string(&result)?);
+                } else {
+                    let record = authority.service_change(&owner, &profile, vec![])?;
+                    println!("{}", authority.register_service(&record)?);
+                }
             }
-            Self::Locate { network, subject } => {
+            Self::Locate {
+                network,
+                subject,
+                profile,
+            } => {
                 let record = Network::open(&network)?
                     .authority()?
-                    .locate(load::<Credential>(&subject)?.id)?;
+                    .locate(load::<Credential>(&subject)?.id, &profile)?;
                 println!("{}", serde_json::to_string(&record)?);
             }
             Self::Rotate {
@@ -391,12 +402,13 @@ impl Operation {
                 println!("{}", serde_json::to_string(&result)?);
             }
             Self::Introduce {
+                profile,
                 network,
                 wallet,
                 service,
             } => {
                 Network::open(&network)?
-                    .channel(&load(&wallet)?, load(&service)?)
+                    .channel(&load::<crypto::Wallet>(&wallet)?, load(&service)?, &profile)
                     .context("introduction refused")?;
             }
         }

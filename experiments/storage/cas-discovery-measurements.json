@@ -1,22 +1,15 @@
 {
-  "root_leases": {
-    "announcements": 3,
-    "registration_requests": 9,
-    "acknowledged_lease_copies": 9,
-    "confirmed_blocks": 9,
-    "lookup_hops": 27,
-    "empty_replies": 0,
-    "have_queries": 27,
-    "failed_have_queries": 0
+  "standalone": {
+    "elapsed_us": 236118,
+    "first_bytes": 4275,
+    "internal_hops": 0,
+    "second_bytes": 0
   },
-  "block_leases": {
-    "announcements": 11,
-    "registration_requests": 9,
-    "acknowledged_lease_copies": 33,
-    "confirmed_blocks": 9,
-    "lookup_hops": 27,
-    "empty_replies": 0,
-    "have_queries": 11,
-    "failed_have_queries": 0
-  }
+  "forwarded": {
+    "elapsed_us": 384594,
+    "first_bytes": 4158,
+    "internal_hops": 1,
+    "second_bytes": 4228
+  },
+  "credits": 0
 }

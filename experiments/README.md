@@ -16,10 +16,10 @@ Build release binaries with `cargo build --release --locked` from the repository
 
 | Area | What to run |
 | --- | --- |
-| [Local applications](local-applications/) | [Compare two Wasm engines and play cached films offline](../docs/experiments/local-applications.md) |
+| [Local applications](local-applications/) | [Share a file and play a private recording](../docs/experiments/local-applications.md#files-and-viewer), [compare two Wasm engines and play cached films offline](../docs/experiments/local-applications.md) |
 | [Identity](identity) | [Changing a player, routing to two providers and moving a collection](../docs/experiments/identity-resources.md) |
 | [Network](network) | [Screening costs and season economics](../docs/experiments/kerux-experiments.md) |
-| [Storage](storage) | [Indexed reads, discovery and paid partial custody](../docs/architecture/cas-swarm-walkthrough.md) |
+| [Storage](storage) | [Compare suppliers and lookup costs](../docs/experiments/block-market.md), [indexed reads and paid partial custody](../docs/architecture/cas-swarm-walkthrough.md) |
 | [Kerux](kerux) | [Paced archive screening](../docs/applications/kerux-hardening.md), [indexed media](../docs/applications/kerux-indexed.md), [operator exit and purchase costs](../docs/experiments/kerux-exit.md) |
 | [Interoperability](../interop) | [Rust and Python archive conformance](../docs/services/archive.md) |
 

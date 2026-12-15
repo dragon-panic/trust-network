@@ -146,9 +146,9 @@ In the [personal network](applications/tn-node.md) one operator supplies all thr
 
 These are interfaces, not required server processes. A single executable may implement all three; a network may instead procure them from independent providers. The IDS can be external to the network operator. Multiple access points or replicas may expose one logically authoritative IDS for a collection.
 
-A credential lookup reveals only the recognized key and its revision for a subject. An authorized collection lookup also includes the selected provider and assignment revision from the same snapshot. Resolution of a known identity is distinct from searching for services by their attributes, which can be offered by competitive discovery services. Actor, service and network descriptors are claims available through their respective IDS providers. Federation extends resolution according to the participating networks' agreements.
+A credential lookup reveals the subject's recognized key, credential revision and current signed public service registrations. An authorized collection lookup also includes the selected provider and assignment revision from the same snapshot. Resolution of a known identity is distinct from searching for services by their attributes, which can be offered by competitive discovery services. Actor, service and network descriptors are claims available through their respective IDS providers. Federation extends resolution according to the participating networks' agreements.
 
-Applications choose any additional services they need. For example, a file-sharing client can use the [Archive service](services/archive.md) to retrieve encrypted blocks from different hosts. Its profile defines when a read consumes the caller’s allowance. That rule applies only to participants who adopt the profile.
+Applications choose any additional services they need. For example, a file-sharing client can use the [Archive service](services/archive.md) to retrieve encrypted blocks from different hosts. Its profile defines how a buyer accepts a quote and retries a dispatch. That rule applies only to participants who adopt the profile.
 
 ### Attachment and bootstrap
 

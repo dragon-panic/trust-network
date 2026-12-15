@@ -7,8 +7,8 @@ import sys
 import tempfile
 import time
 
-from control import Client, Denied, grant, load
-from wire import compact
+from control import Client, retain, load
+from wire import compact, verify, digest, guid
 
 HERE = Path(__file__).resolve().parent
 
@@ -50,17 +50,16 @@ def setup(base, binary, size=196625):
     for role in ("mira", "reader", "observer"):
         run(*command, "pin", base / (role + ".pin"))
     through = int(time.time()) + 3600
-    receipt = json.loads(run(*command, "retain", base / "package", base / "archive.pin", str(through)))
+    package = load(base / "package")
+    inv = t["inventory"]
+    verify(package["inventory"],"archive/inventory/1",pins["archive"],inv["body"])
+    blobs = [bytes(b) for b in package["blocks"]]
+    assert sorted(digest(b) for b in blobs)==[b["hash"] for b in inv["body"]["inventory"]["blocks"]]
+    receipt = retain({"host":peer,"network":network,"command":command+["serve"]},
+                     load(village / "wallets/mira.json"),blobs,through)
     replica = {"host": peer, "network": network, "retention": receipt, "command": command + ["serve"]}
     put(base / "sqlite.route", replica)
     put(base / "experiment.json", {"original": pins["archive"], "replica": peer})
-
-
-def allow(base, route, byte_limit):
-    owner = load(base / "village/wallets/mira.json")
-    reader = load(base / "reader.pin")
-    with Client(route, owner) as client:
-        client.call("GrantDelivery", grant(route, reader["id"], byte_limit))
 
 
 def measure(base, binary, repetitions):
@@ -68,11 +67,9 @@ def measure(base, binary, repetitions):
     for host in ("rust", "sqlite"):
         routefile = base / (host + ".route")
         route = load(routefile)
-        size = route["retention"]["body"]["bytes"]
         for trial in range(repetitions):
             # Interleave mode order. Each run buys the same capacity on the same ciphertext.
             for fresh in ([False, True] if trial % 2 == 0 else [True, False]):
-                allow(base, route, size)
                 output = base / f"{host}-{trial}-{fresh}.out"
                 row = json.loads(run(binary, "archive-read", base / "village/attachment.json",
                     base / "village/wallets/reader.json", base / "ticket", routefile, output,
@@ -90,7 +87,7 @@ def migrate(base, binary):
     ticket_before = (base / "ticket").read_bytes()
     # This operator action is restricted to the freshly generated test network.
     import uuid
-    old_host = base / "village/providers" / str(uuid.UUID(bytes=bytes(old_route["host"]["id"]))) / "archive"
+    old_host = base / "village/providers" / str(uuid.UUID(bytes=bytes(old_route["host"]["id"]))) / "market"
     wallet = base / "village/wallets/archive.json"
     if (not old_host.is_dir() or not wallet.is_file() or (base / "offline-original-archive").exists()
             or (base / "offline-archive-wallet").exists()):
@@ -99,22 +96,16 @@ def migrate(base, binary):
     # Move its archive wallet as well, so the old service cannot even open a circuit.
     wallet.rename(base / "offline-archive-wallet")
     reader = load(base / "village/wallets/reader.json")
-    root = route["retention"]["body"]["root"]
-    with Client(route, reader) as c:
-        try:
-            c.call("ReadBlock", {"root": root, "address": root})
-        except Denied as e:
-            assert "no delivery grant" in str(e)
-        else:
-            raise AssertionError("old custody grant leaked to new host")
-    allow(base, route, route["retention"]["body"]["bytes"])
+    address = route["retention"]["body"]["inventory"]["blocks"][0]["hash"]
+    with Client(route,reader) as buyer:
+        buyer.fetch(reader,buyer.quote(address),guid())
     run(binary, "receive", base / "village/attachment.json", base / "village/wallets/reader.json",
         base / "ticket", base / "restored", "--archive-route", base / "sqlite.route",
         "--receipt", base / "posting", "--", *old_route["command"])
     run(binary, "verify", base / "village/attachment.json", base / "posting")
     assert (base / "ticket").read_bytes() == ticket_before
     assert (base / "restored").read_bytes() == (base / "source").read_bytes()
-    return {"old_only_reader":"denied", "ticket":"unchanged", "bytes":len((base / "restored").read_bytes()),
+    return {"buyer":"verified", "ticket":"unchanged", "bytes":len((base / "restored").read_bytes()),
             "independent_identity":route["host"]["id"] != old_route["host"]["id"]}
 
 

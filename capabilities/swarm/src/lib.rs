@@ -70,7 +70,30 @@ pub fn offer(path: &Path) -> Result<Signed<Provider>> {
 }
 
 pub mod settlement;
-pub mod tracker;
+/// An operator supplies either one signed offer or a list of independent
+/// suppliers. Storage endpoints never choose the buyer's other providers.
+pub fn suppliers(path: &Path) -> Result<Vec<Signed<Provider>>> {
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Source {
+        One(Signed<Provider>),
+        Several(Vec<Signed<Provider>>),
+    }
+    let suppliers = match load(path)? {
+        Source::One(p) => vec![p],
+        Source::Several(v) => v,
+    };
+    let mut ids = std::collections::BTreeSet::new();
+    ensure!(
+        (1..=32).contains(&suppliers.len()),
+        "expected one to 32 suppliers"
+    );
+    for s in &suppliers {
+        s.verify(s.issuer)?;
+        ensure!(ids.insert(s.issuer.id), "duplicate supplier");
+    }
+    Ok(suppliers)
+}
 pub fn account(
     lab: &Network,
     actor: &Wallet,

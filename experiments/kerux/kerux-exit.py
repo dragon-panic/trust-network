@@ -162,18 +162,16 @@ class Trial(Screening):
         items = self.pages + self.data[:math.ceil(first_bytes / 262099)]
         assert all((self.root / "jo/session/blocks" / a).exists() for a in items)
         before = self.bill()
-        self.summary["approvals"].append("Jo opts into a one-credit-per-KiB lease on the opening range")
+        self.summary["approvals"].append("Jo opts into a one-credit-per-KiB offer on the opening range")
         # These are Jo's actions for his own inventory, with no network admission changes.
         def seed(*args):
             self.calls.append(dict(at_s=self.at(),command="seed " + args[0],after_publication=True))
             return Operators.run(self,self.share,"swarm",*args).stdout
         (self.root / "jo/seed-list").write_text("\n".join(items))
-        seed("agree",self.offer("seed"),self.wallet("jo"),self.root_id,
+        seed("agree",self.offer("seed"),self.wallet("jo"),
              "jo/session/blocks","jo/seed-list","public/seed.agreement")
         seed("place","society-client",self.offer("seed"),self.wallet("jo"),
              "public/seed.agreement","jo/session/blocks","public/seed.receipt")
-        seed("permit","seed","seed","public/seed.agreement","reader")
-        seed("announce","seed","seed",self.offer("seed"),self.root_id,"--ttl",3600)
         output = self.read_range("seed",0)
         assert output == self.segments[0]
         after = self.bill()
@@ -184,7 +182,7 @@ class Trial(Screening):
 
     def read_range(self, host, index):
         return self.k("screen","society-client",self.wallet("reader"),"reader/pass","public/edition",
-                      self.offer(host),"reader/session","--cap",self.cap,"--start",index,"--count",1)
+                      (self.offer(host) if host=="seed" else self.public/"suppliers"),"reader/session","--cap",self.cap,"--start",index,"--count",1)
 
     def seek(self, host):
         rows = []
@@ -245,11 +243,8 @@ class Trial(Screening):
         self.summary["approvals"].append("Jo changes credential")
         self.open_film("library","shelves","jo/new")
         self.k("member-share","library-client","jo/new","jo/pass","jo/recovered")
-        for h in remaining:
-            permit = json.loads(self.renew(h))
-            assert permit["body"]["viewer"] == self.new
-            write(self.report / (h+".permit"),permit)
-        self.note("library reissue",permits=remaining)
+        write(self.report / "rotated.json", self.new)
+        self.note("library reissue",suppliers=remaining)
         for _ in range(2):
             self.k("reconcile-screen","library-client","jo/new","jo/session")
             assert self.bill(library=True) == before
@@ -259,7 +254,7 @@ class Trial(Screening):
             if remaining:
                 self.screen("--resume","--output","jo/film.webm",library=True,host=remaining[0])
             else:
-                self.screen("--resume","--output","jo/film.webm",library=True,refuse="no reachable tracker")
+                self.screen("--resume","--output","jo/film.webm",library=True,refuse="no authorized delivery")
             self.summary["seeks"] = seeker.result()
         self.note("suffix acquisition ended",seconds=round(time.monotonic()-start,2))
         self.summary.update(self.player.finish())

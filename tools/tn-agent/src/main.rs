@@ -60,6 +60,9 @@ enum Command {
         /// Application and external signer policy. Defaults to the sibling tn executable.
         #[arg(long)]
         policy: Option<PathBuf>,
+        /// Also trust the sibling tn-app as the private Files and Viewer host.
+        #[arg(long, conflicts_with = "policy")]
+        files: bool,
         #[arg(long,default_value_t=900,value_parser=clap::value_parser!(u64).range(1..=86400))]
         idle_seconds: u64,
     },
@@ -91,6 +94,7 @@ fn action(request: &Request) -> &'static str {
     match request {
         Request::Secrets { .. } => "secrets",
         Request::Backup(_) => "backup",
+        Request::Retention { .. } => "retain",
         Request::Transfer(_) => "transfer",
         Request::Reader { previous, .. } => {
             if previous.is_some() {
@@ -115,6 +119,8 @@ fn action(request: &Request) -> &'static str {
             Record::SCHEMA => "record",
             Schema::SCHEMA => "schema",
             Audit::SCHEMA => "audit",
+            trust_network::custody::Order::SCHEMA => "delivery",
+            trust_network::custody::Ack::SCHEMA => "acknowledge",
             _ => "unsupported",
         },
     }
@@ -344,9 +350,10 @@ fn main() -> Result<()> {
         }
         Command::Serve {
             policy,
+            files,
             idle_seconds,
         } => {
-            let policy = Policy::load(policy.as_deref())?;
+            let policy = Policy::for_console(policy.as_deref(), files)?;
             let vault = Vault::unlock(path, &console.password("Passphrase > ")?)?;
             serve(
                 &home,

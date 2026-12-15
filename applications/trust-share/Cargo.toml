@@ -7,6 +7,8 @@ rust-version.workspace = true
 [dependencies]
 anyhow.workspace = true
 archive.workspace = true
+market.workspace = true
+objects.workspace = true
 audit.workspace = true
 circuit.workspace = true
 client.workspace = true

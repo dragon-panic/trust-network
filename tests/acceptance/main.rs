@@ -6,6 +6,7 @@ use trust_tests::{crypto::Id, lab::Lab};
 mod accounts;
 mod archive;
 mod authorization;
+mod block_market;
 mod cas_swarm;
 mod collection_cost;
 mod collection_exit;
@@ -26,6 +27,7 @@ mod passwords;
 mod personal_network;
 mod personas;
 mod private_collections;
+mod record_directory;
 mod recovery;
 mod recovery_app;
 mod resource_access;
@@ -34,6 +36,7 @@ mod resource_contracts;
 mod resource_operators;
 mod screening;
 mod selective_transfer;
+mod service_registration;
 mod tn;
 
 struct Sandbox(PathBuf);
@@ -53,6 +56,7 @@ impl Drop for Sandbox {
 
 #[derive(cucumber::World, Default)]
 struct World {
+    record_directory: Option<Box<record_directory::Trial>>,
     simulation: String,
     measurements: Vec<collection_cost::Trial>,
     handoff: Box<collection_exit::Case>,
@@ -68,9 +72,9 @@ struct World {
     transfers: selective_transfer::Case,
     temp: Sandbox,
     authorization: authorization::Case,
-    contracts: resource_contracts::Case,
+    contracts: Box<resource_contracts::Case>,
     resources: identity_resources::Case,
-    access: resource_access::Case,
+    access: Box<resource_access::Case>,
     actions: resource_actions::Case,
     screening: screening::Case,
     interop: interop::Case,
@@ -78,7 +82,7 @@ struct World {
     loss: recovery_app::Loss,
     keys: key_recognition::Case,
     net: network::Case,
-    archive: archive::Case,
+    archive: Box<archive::Case>,
     orders: orders::Case,
     accounts: accounts::Case,
     optional: cooperation::Case,

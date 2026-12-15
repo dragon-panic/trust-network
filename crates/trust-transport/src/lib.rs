@@ -68,8 +68,9 @@ impl<R: Read, W: Write> Channel<R, W> {
         network: Id,
         actor: &impl Signer,
         service: Credential,
+        profile: &str,
     ) -> Result<Self> {
-        let opening = Opening::begin(network, actor, service)?;
+        let opening = Opening::begin(network, actor, service, profile)?;
         send(&mut output, &serde_json::to_vec(&opening.request)?)?;
         let reply = packet(&mut input)?.context("peer closed during introduction")?;
         let outcome: std::result::Result<Signed<Welcome>, String> = serde_json::from_slice(&reply)?;
@@ -103,6 +104,7 @@ pub fn with_channel<T>(
     network: Id,
     wallet: &impl Signer,
     service: Credential,
+    profile: &str,
     operation: impl FnOnce(&mut Channel<ChildStdout, ChildStdin>) -> Result<T>,
 ) -> Result<T> {
     let (program, args) = peer
@@ -121,6 +123,7 @@ pub fn with_channel<T>(
             network,
             wallet,
             service,
+            profile,
         )?;
         operation(&mut channel)
     })();

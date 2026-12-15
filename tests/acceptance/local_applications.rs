@@ -102,3 +102,106 @@ fn cancellation(w: &mut World) {
     assert!(w.simulation.contains("Bird calls\n  > 1  Song sparrow"));
     assert_eq!(states[10], "Playing 00:00 / 00:15    Starts 2");
 }
+
+#[then("a reviewed tree leaves only a private Files draft when Mira declines the save")]
+fn choose_folder(w: &mut World) -> Result<()> {
+    use local_storage::{Installation, picker::Review};
+    use std::fs;
+    use trust_network::{Address, Authority, Id, archive::Cache};
+    let tree = w.temp.0.join("garden");
+    let private = tree.join("host");
+    let network: Authority = store::load(&w.temp.0.join("client/networks/home"))?;
+    let host = Installation::open(&private)?;
+    let mira = Id::new()?;
+    let mut files = host.scope(network.issuer, mira, "Files")?;
+    let mut viewer = host.scope(network.issuer, mira, "Viewer")?;
+    let paper = tree.join("letter");
+    fs::write(&paper, b"An unpublished letter")?;
+    std::os::unix::fs::symlink(&private, tree.join("shortcut"))?;
+    let selection = Review::choose(&[tree], true, &[])?;
+    assert_eq!(selection.files.len(), 1);
+    assert_eq!(selection.skipped.len(), 2);
+    let snapshots = selection.capture(&Default::default())?;
+    let draft = files.draft(&snapshots[0].bytes)?;
+    let token = files.bind(draft)?;
+    fs::write(paper, b"Edited later")?;
+    assert_eq!(files.read(token)?, b"An unpublished letter");
+    assert!(viewer.bind(draft).is_err() && viewer.read(token).is_err());
+    assert!(
+        host.cache(4096)?
+            .get(Address::of(&snapshots[0].bytes))?
+            .is_none()
+    );
+    files.invalidate();
+    assert!(files.read(token).is_err());
+    Ok(())
+}
+
+#[then("two isolated applications open one signed resource and retain it independently")]
+fn two_holders(w: &mut World) -> Result<()> {
+    use super::resource_operators::FIRST;
+    use local_storage::{Installation, cache::Saved};
+    use trust_network::{
+        Address, Id,
+        resources::{Collection, Content, Payload, Record},
+    };
+    let ops = w.operators.as_ref().unwrap();
+    let network = &ops.authority;
+    let owner = &ops.mira;
+    let c = Collection::named(owner.id(), "recordings");
+    let schema = "personal/sealed-webm/1";
+    ops.define(owner, c, vec![schema.into()], FIRST)?;
+    let host = Installation::open(&ops.root.join("app-host"))?;
+    let files = host.scope(network.issuer, owner.id(), "Files")?;
+    let viewer = host.scope(network.issuer, owner.id(), "Viewer")?;
+    let cache = host.cache(1024)?;
+    let key = Id::new()?;
+    let bytes = b"opaque ciphertext";
+    let payload = Payload::of(bytes);
+    let item = c.item(Address::of(b"test recording"));
+    let signed = owner.sign(Record {
+        item,
+        schema: schema.into(),
+        revision: 1,
+        content: Content::Data(payload),
+    })?;
+    let mut route = network.open_collection(owner, c)?;
+    let assignment = route.revision();
+    let pin = route
+        .client()
+        .submit_data(assignment, signed.clone(), &bytes[..])?;
+    drop(route);
+    for holder in [&files, &viewer] {
+        assert!(cache.open::<()>(holder, key).is_err());
+        let mut connection = network.open_collection(owner, c)?;
+        let mut client = connection.client();
+        let mut reader = client.open_item(item, schema)?;
+        assert_eq!(reader.pin(), &pin);
+        assert_eq!(reader.metadata().record, signed);
+        let mut data = vec![];
+        reader.copy(&(), &mut data)?;
+        assert!(reader.verified() && data == bytes);
+        cache.pin(
+            holder,
+            key,
+            &Saved {
+                revision: pin.clone(),
+                payload,
+                details: (),
+            },
+            &data,
+        )?;
+    }
+    assert!(
+        network
+            .open_collection(&ops.jo, c)
+            .and_then(|mut r| r.client().inspect(item, None))
+            .is_err()
+    );
+    cache.release(&files, key)?;
+    assert!(cache.open::<()>(&files, key).is_err());
+    let (saved, copy) = cache.open::<()>(&viewer, key)?;
+    assert_eq!(saved.revision, pin);
+    assert_eq!(copy, bytes);
+    Ok(())
+}

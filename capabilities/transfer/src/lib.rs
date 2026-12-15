@@ -1,6 +1,6 @@
 //! Requests carried by the archive, key desk, runner and clearing endpoints.
 use anyhow::{Result, ensure};
-use archive::DeliveryGrant;
+
 use circuit::Pattern;
 use clearing::Evidence;
 use crypto::{Address, Credential, Signed, Wallet};
@@ -22,7 +22,6 @@ pub enum Request {
         grant: Signed<screening::access::Membership>,
     },
     StreamBalance {
-        root: Address,
         terms: Box<Signed<screening::Terms>>,
     },
     FileDispatch(
@@ -39,20 +38,6 @@ pub enum Request {
         root: Address,
         grant: Signed<screening::access::Membership>,
     },
-    AuditBlock {
-        root: Address,
-        address: Address,
-    },
-    ReadBlock {
-        root: Address,
-        address: Address,
-    },
-    ReadBlockMeasured {
-        root: Address,
-        address: Address,
-    },
-    GrantDelivery(DeliveryGrant),
-    RevokeDelivery(DeliveryGrant),
     Settle(Box<Evidence>),
 }
 
@@ -73,6 +58,7 @@ impl Reader<'_> {
             self.attachment.role("network")?.id,
             self.wallet,
             self.attachment.role(role)?,
+            runtime::role_profile(role)?,
             operation,
         )
     }
@@ -95,6 +81,11 @@ where
         reader.attachment.role("network")?.id,
         reader.wallet,
         service,
+        if matches!(request, Request::StreamAccount(_)) {
+            "clearing/1"
+        } else {
+            "metering/1"
+        },
         |channel| channel.call(Pattern::Query, request),
     )
 }

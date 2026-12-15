@@ -4,6 +4,8 @@ use anyhow::{Context, Result, ensure};
 use cas::{Blocks, Child};
 use crypto::{Address, Credential, Signed};
 use kerux::media::{Selection, indexed, membership::Pass};
+use local_storage::{Installation, cache::Local};
+use market::Cache as _;
 use runtime::Network;
 use serde::Serialize;
 use std::{
@@ -25,13 +27,23 @@ fn record<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
 
 struct Cache {
     blocks: Blocks,
+    host: Option<Local>,
     through: u64,
 }
 
 impl indexed::Source for Cache {
     fn fetch(&self, address: Address) -> Result<Vec<u8>> {
         ensure!(types::now()? <= self.through, "expired membership");
-        self.blocks.get(address)
+        if let Some(cache) = &self.host
+            && let Some(bytes) = cache.get(address)?
+        {
+            return Ok(bytes);
+        }
+        let bytes = self.blocks.get(address)?;
+        if let Some(cache) = &self.host {
+            cache.put(address, &bytes)?;
+        }
+        Ok(bytes)
     }
 }
 
@@ -126,6 +138,11 @@ fn run() -> Result<()> {
     ensure!(start < item.seconds && start.is_multiple_of(item.segment));
     let child: Child = record(&folder.join("share"))?;
     let source = Cache {
+        // Only the trusted operator may select a host cache. No raw block
+        // operation is exposed by this adapter. inspect verified the pass.
+        host: env::var_os("TN_HOST_CACHE")
+            .map(|p| Installation::open(Path::new(&p))?.cache(512 << 20))
+            .transpose()?,
         blocks: Blocks::at(&folder.join("blocks")),
         through: item.through,
     };
@@ -148,5 +165,37 @@ fn main() {
     if run().is_err() {
         eprintln!("Cached selection unavailable");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kerux::media::indexed::Source;
+
+    #[test]
+    fn expired_pass_refuses_an_already_cached_block() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("kerux-source-{}", crypto::Id::new()?));
+        let host = Installation::open(&root)?;
+        let data = b"encrypted recording";
+        let address = Address::of(data);
+        let cache = host.cache(8192)?;
+        cache.put(address, data)?;
+        let mut source = Cache {
+            blocks: Blocks::at(&root.join("absent")),
+            host: Some(cache),
+            through: types::now()? + 60,
+        };
+        assert_eq!(source.fetch(address)?, data);
+        source.through = types::now()? - 1;
+        assert!(
+            source
+                .fetch(address)
+                .unwrap_err()
+                .to_string()
+                .contains("expired")
+        );
+        std::fs::remove_dir_all(root)?;
+        Ok(())
     }
 }

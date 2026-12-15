@@ -5,7 +5,7 @@ Follow the [local quickstart](../../README.md#start-a-personal-network) to run a
 ## Who decides
 
 1. The account operator runs `tn init --network home`. The [agent](signing-agent.md) prompts for a new vault passphrase unless a vault already exists. The operator generates independent network and storage credentials and the client pins the directory as `home`. The installation has no participant identity yet.
-2. Run `tn start` in the operator terminal. The foreground process runs the [directory](../services/directory.md) and circuit authority under the same credential. A separate [identity data service](../services/identity.md) (IDS) process publishes its signed route and looks up assignments through the network. The operator needs no participant passphrase. `tn status` checks the directory credential and signed IDS route when the node holds the lock.
+2. Run `tn start` in the operator terminal. The foreground process runs the [directory](../services/directory.md) and circuit authority under the same credential. A separate [identity data service](../services/identity.md) (IDS) process registers its signed profile and endpoint at the IRS and looks up assignments there. It publishes the optional detailed statement in its public collection. The operator needs no participant passphrase. `tn status` checks the directory credential and signed IDS route when the node holds the lock.
 3. Run `tn-agent serve` in the participant's trusted terminal. Create a persona from a third terminal. For `tn network enroll personal --network home`, compare the network GUID and key fingerprint shown by the client with the recovery signer in the agent prompt. Approving lets the network operator authorize replacement of this persona's lost key on this network. Decline if those terms are unsuitable. The operator must separately approve the exact subject, key and circuits to the directory and IDS. These permissions let the subject reach each service. Each service still enforces access.
 4. Select the [participant context](tn.md#choose-a-persona). For `tn collection create notes --schema personal/note/1`, the operator checks the subject, collection ID and destination IDS. The owner defines the assigned collection over an authenticated circuit. The operator sees IDs in the request. The IDS sees the definition, note contents and history. Other readers need separate authority.
 
@@ -48,3 +48,39 @@ For [scoped federation](federation.md), review the source and recipient pins, su
 ## Retire a writer
 
 Use the [recovery guide](recovery.md) while the agent and operator are stopped. The trusted agent invokes the sibling node to check both service identities and export the exact directory and storage cutoffs. No software key leaves either role without separate operator confirmation. The separate encrypted archive covers the entire local IDS and selected private states. A final export writes a durable retirement marker. Keep the fenced home private. Only resume from a [verified final cutoff](recovery.md#planned-retirement-and-continuity) at the original path after excluding every other writer. If that evidence is unavailable, [start a new authority](recovery.md#unplanned-loss).
+
+## Run a record directory
+
+Use [tn-node directory](../services/record-directory.md#run-a-provider) to host signed records in a separate home. The service has its own credential and accepts optional peer GUIDs. The network console approves enrollment and circuit admission separately.
+
+## Optional local services
+
+Run `tn start --archive --records` to start a zero-price Archive and a general record Directory alongside the IRS and IDS. Each child has its own identity, home and endpoint. The readiness line includes their GUIDs. Enrolling a persona on this run offers circuit access to these local services on the operator console. Existing participants can ask for access through the [local operator interface](../../crates/trust-client/src/local_operator.rs). Use the same flags on restart. Plain `tn start` streams new IDS submissions directly. Existing links continue to name their supplier.
+
+The local Archive reserves up to 1 GiB of distinct retained ciphertext. For a streamed submission the IDS operator packs a 256 KiB indexed layout, buys a year of retention, saves the receipts separately and selects a link before accepting the item. A retry uses the saved inventory and agreement IDs. The IDS keeps its verified direct bytes as well. Inline records need no Archive. Choose `tn start --supplier GUID` for an independent Archive. Give the IDS and each intended buyer circuit access there. The IDS will refuse a priced quote. Neither the IDS nor a download advertises holdings.
+
+For standalone operation use a separate owner-only home for each command. PIN is the absolute path to a public network attachment such as the participant home's `networks/home`. Approve service enrollment at the network console. Keep standard input open to run each process.
+
+```sh
+tn-node --home "$supplier" archive --network "$pin" --capacity 1073741824
+tn-node --home "$records" directory --network "$pin"
+tn-node --home "$supplier" advertise --hash "$hash" --directory "$directory_guid" --ttl 3600
+tn-node --home "$supplier" advertise --hash "$hash" --directory "$directory_guid" --withdraw
+```
+
+Publishing requires a circuit from the supplier to each selected directory. Repeat `--directory` for several destinations. Add `--peer GUID` to the Directory command for [peered lookups](../services/record-directory.md).
+
+The operator recovery archive includes verified local payloads from accepted IDS histories. An imported Archive-only backing needs an independent copy of its bytes before a complete local backup. Restoration serves the recovered bytes directly. Back up persona decryption keys separately. Keep the Archive home, credential, retained ciphertext, journals and the IDS customer's deposit receipts separately when continuing the original storage contracts. An IDS checkpoint alone supplies none of that evidence.
+
+## Offer a cached block
+
+The operator selects a known service hash. For a standalone Archive use the same supplier home as above. Choose one source per request. The first example buys at zero price from a selected upstream GUID. The second uses an explicitly selected installation's verified service cache. Neither opens a private workspace.
+
+```sh
+tn-node --home "$supplier" cache --hash "$hash" --source "$upstream" --max-bytes 262144 --ttl 3600
+tn-node --home "$supplier" cache --hash "$hash" --host-cache "$TN_HOME/app-host" --ttl 3600
+tn-node --home "$supplier" advertise --hash "$hash" --directory "$directory_guid" --ttl 3600
+tn-node --home "$supplier" cache --hash "$hash" --evict
+```
+
+A per-hash lock coalesces concurrent fills. Each acquisition is limited to one block, with a default limit of 256 KiB. Upstream orders stay under the operator's home. Each downstream buyer makes its own order. The operator and Directory can correlate times, participants and hashes. Listings expire no later than the holding. Eviction withdraws recorded listings and releases opportunistic space. A live retention commitment can keep that hash available. Use the [paid household trial](../architecture/cas-swarm-walkthrough.md) for priced resale.

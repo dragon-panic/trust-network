@@ -1,5 +1,11 @@
 # Reference implementation goal
 
+## Personal file sharing
+
+The [signed Files trial](experiments/local-applications/files_trial.py) saved a private recording, played it in a separate Viewer process and recovered a share index on another installation using the network pin and encrypted vault. Jo downloaded a single member and shared it independently. Rotation stopped the previous reader from opening the updated publication. Removing a download left the publication in place. The [walkthrough](docs/applications/files.md) covers both consoles and applications.
+
+The [workspace suite](tests/sandbox/README.md) passed 219 scenarios and 887 steps across 38 features. The [outside client](tests/architecture/consumer/) reopened an attachment after interruption and verified 1,600,000 bytes without repurchasing a cached block. [Playback](docs/experiments/local-applications.md#files-and-viewer) fetched zero additional Archive bytes on replay. In two [paid swarm trials](docs/experiments/block-market.md) replay avoided 130 purchases. The faster cold route differed between runs.
+
 ## Signed identity resources
 
 The [Python implementation](interop/identity_resources.py) and [Rust SDK](tests/integration/identity_resources.rs) reproduced the same signed watchlist entry, exact reference and removal. The [two resource scenarios](features/services/resource_contracts.feature) passed all eight steps, including a refusal to treat the quoted proof as the raw proof and independent verification of both the archive and holder signatures. [Reproduce the examples](tests/README.md#reproduce-the-signed-resource-examples).
@@ -39,7 +45,7 @@ Build a Rust reference implementation that lets two people share a file, replace
 | 1. A local trust network | An attached client resolves a known calculator through the IRS, obtains NCS authorization, and receives 42. A registered observer is refused. The same query works through a stream transport. | [Networks](features/network/networks.feature) |
 | 2. Authority, federation and exit | A network recognizes selected records, detects conflicting authorities, rotates credentials, reassigns a collection and opens a fresh session. The calculator cooperative can form a second network and make its own admission decisions. | [Networks](features/network/networks.feature) |
 | 3. Provider-owned event histories | Each command checks that provider's invariants before appending. Queries rebuild from committed events. A partial write, lost reply or damaged stream has a bounded, testable effect. | [Event history](features/network/event_history.feature) |
-| 4. Storage and computation | A recipient verifies an encrypted file at two independent archives. Audit and retrieval consume separate allowances. General and standing function orders enforce scope, spending limits, edition, revocation cutoff, retry and pickup terms. | [Archive](features/services/archive.feature) · [Orders](features/services/orders.feature) |
+| 4. Storage and computation | A recipient verifies an encrypted file at two independent archives. Audit and retrieval use separate orders. General and standing function orders enforce scope, spending limits, edition, revocation cutoff, retry and pickup terms. | [Archive](features/services/archive.feature) · [Orders](features/services/orders.feature) |
 | 5. Evidence and institutional services | Matching signed observations earn one fee. Only the selected custodian can post it. A dispute can hold funds for the named arbitrator. Independent discovery, reputation, insurance, queueing and publication services have their own acceptance rules. | [Accounts](features/services/accounts.feature) · [Cooperation](features/network/cooperation.feature) · [Production fitness test](features/services/production.feature) |
 | 6. File sharing | A publisher shares real bytes with a named reader. A separate client reconstructs them, keeps a verifiable receipt and retries without paying twice. Another participant with the ticket is refused. The file-sharing steps execute against the Rust implementation. | [File sharing](features/applications/file_sharing.feature) |
 
@@ -47,7 +53,7 @@ All six milestones passed their acceptance checks. The original milestone suite 
 
 ## Follow-up milestone — independent archive custody
 
-Acceptance requires a second implementation to serve the unchanged private ticket after the original archive goes offline, and to deny the original reader until the owner grants delivery locally. Both hosts must enforce the same dispatch limit under concurrency, withdrawal, loss, credential rotation and expired or wrong-purpose authority. A projection rebuild must preserve spent allowance. Reproduce the same verified transfer with one circuit and with a circuit per block, recording requests, ciphertext bytes, archive history records and elapsed time. [Executable acceptance criteria](features/services/archive_interop.feature) · [Profile, results and signed examples](docs/services/archive.md)
+Acceptance requires a second implementation to serve the unchanged private ticket after the original archive goes offline. Both hosts verify quotes and hashes, reject changed orders and recover identical retries after restart. Two buyers can obtain the same ciphertext independently. Reproduce the same verified transfer with one circuit and with a circuit per block, recording requests, ciphertext bytes, archive history records and elapsed time. [Executable acceptance criteria](features/services/archive_interop.feature) · [Profile, results and signed examples](docs/services/archive.md)
 
 The combined suite passed 72 Gherkin scenarios and 287 steps across nine features. A separate Rust test verifies the Python-generated signed examples, their reference digests and rejection of altered terms.
 
@@ -109,7 +115,7 @@ The ordinary suite passed 94 scenarios and 369 steps, the range-read and signed-
 
 Stream large files through Kerux index blocks, distribute partial custody across independently enrolled providers, discover blocks through a peer-run DHT and fetch them under a shared fee ceiling. Verify posted retention and delivery earnings across restart in the file-sharing application. [Six milestones and Gherkin acceptance cases](docs/architecture/paid-cas-swarm.md)
 
-All six milestones have an implementation and executable specifications. Three partial providers reconstructed a 32 MiB file with the publisher offline. Two served concurrently, the reader resumed from a verified prefix with one further block request, and the custodian reconciled every posted credit to a provider. The reader later sold two cached blocks under its own price and delivery grant. [Walkthrough](docs/architecture/cas-swarm-walkthrough.md#paid-recovery-with-the-publisher-offline) · [Recorded measurements](experiments/storage/cas-paid-swarm-measurements.json) · [Recovery acceptance scenario](experiments/storage/cas-paid-swarm.feature)
+All six milestones have an implementation and executable specifications. Three partial providers reconstructed a 32 MiB file with the publisher offline. Two served concurrently, the reader resumed from a verified prefix with one further block request, and the custodian reconciled every posted credit to a provider. The reader later sold two cached blocks under its own offer. [Walkthrough](docs/architecture/cas-swarm-walkthrough.md#paid-recovery-with-the-publisher-offline) · [Recorded measurements](experiments/storage/cas-paid-swarm-measurements.json) · [Recovery acceptance scenario](experiments/storage/cas-paid-swarm.feature)
 
 ## A screening after the organizer’s exit
 
@@ -125,7 +131,7 @@ The 20,942,636-byte film matched its source after seek and resume. A cold seek f
 
 ### Membership, paid playback and seed income
 
-The [six paid media scenarios](features/applications/paid_media.feature) exercised activation after posting with Mira offline, a race under one custodian limit, cached replay and a tracker handoff during playback. Jo replaced an uncertain dispatch by naming its request. The clearer lost its reply, and two reconciliations recovered the same signed posting with the key service offline. After the final block was restored, the output matched the source with 1,024 credits posted and 256 still reserved under the original 1,280-credit cap. The unmatched dispatch earned nothing.
+The [six paid media scenarios](features/applications/paid_media.feature) exercised activation after posting with Mira offline, a race under one custodian limit, cached replay and a switch from Alice to Carol during playback. Jo replaced an uncertain dispatch by naming its request. The clearer lost its reply, and two reconciliations recovered the same signed posting with the key service offline. After the final block was restored, the output matched the source with 1,024 credits posted and 256 still reserved under the original 1,280-credit cap. The unmatched dispatch earned nothing.
 
 In a separate screening a second member paid Jo twice at 512 credits per block for the index and opening payload. Both signed entries appeared in the buyer’s bill and Jo’s earnings. His own delivery allowance stayed unchanged. [Commands and recovery steps](docs/applications/kerux-indexed.md#buy-access-and-play-from-households)
 

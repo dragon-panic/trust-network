@@ -1,8 +1,10 @@
 //! A collection client over a selected circuit. The caller supplies the trust pins.
+pub mod data;
 use anyhow::{Result, ensure};
 use crypto::{Address, Credential, Signed};
 use protocol::authorization::{Grant, RevocationReceipt, Revoke};
 use protocol::resolution::{Assignment, Locator};
+use protocol::resources::Data;
 use protocol::resources::transfer::{Checkpoint, Package};
 use protocol::resources::{
     Change, Changes, Collection, Content, Cursor, Definition, Exact, Item, MAX_PAGE, Page, Query,
@@ -81,6 +83,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
         let package = Package {
             definition,
             checkpoint: *checkpoint,
+            backings: self.export_data(&records)?,
             records,
         };
         package.verify(self.network, collection, source)?;
@@ -146,7 +149,14 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
 
     /// Inspect an unknown item or require a specific schema when following a link.
     pub fn inspect(&mut self, item: Item, expected: Option<&str>) -> Result<Stored> {
-        let Reply::Item(stored) = (self.call)(Request::Read(item))? else {
+        Ok(self.item(item, expected)?.0)
+    }
+    fn item(&mut self, item: Item, expected: Option<&str>) -> Result<(Stored, Data)> {
+        let Reply::Item {
+            metadata: stored,
+            data,
+        } = (self.call)(Request::Read(item))?
+        else {
             anyhow::bail!("expected an item")
         };
         self.check(
@@ -154,7 +164,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
             item,
             expected.unwrap_or(&stored.record.body.schema),
         )?;
-        Ok(*stored)
+        Ok((*stored, data))
     }
 
     /// Request just the document committed to by this signed item.
@@ -214,7 +224,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
         ensure!(
             grant.body.service == self.provider.id
                 && grant.body.scope == target.scope()?
-                && grant.body.profile == "ids/1"
+                && grant.body.profile == "ids/2"
                 && grant.issuer.id == target.collection().subject,
             "wrong resource grant"
         );
@@ -239,7 +249,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
         let Reply::Withdrawn(receipt) = (self.call)(Request::Withdraw(collection, claim))? else {
             anyhow::bail!("expected signed withdrawal confirmation")
         };
-        RevocationReceipt::verify(&receipt, self.provider, "ids/1", reference)?;
+        RevocationReceipt::verify(&receipt, self.provider, "ids/2", reference)?;
         Ok(receipt)
     }
 

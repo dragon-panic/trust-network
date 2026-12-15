@@ -54,10 +54,7 @@ fn custody(
             hosts.insert(term.offer.issuer.id),
             "repeated custody provider"
         );
-        ensure!(
-            a.root == film.root && a.start <= time && time < a.end,
-            "wrong or inactive custody"
-        );
+        ensure!(a.start <= time && time < a.end, "wrong or inactive custody");
         for item in &a.inventory {
             ensure!(
                 all.contains(&item.address) && item.bytes == 262144,
@@ -193,7 +190,6 @@ mod tests {
             let agreement = owner.sign(Agreement {
                 id: Id::new()?,
                 offer: offer.reference()?,
-                root,
                 start: 1,
                 end: 101,
                 inventory: items,

@@ -1,12 +1,13 @@
 //! Foreground local operator. Only public service endpoints are attached.
+mod placement;
 mod provider;
 mod recovery;
 mod requests;
 mod setup;
+mod standalone;
 
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
-use client::{Decision, Reply};
 use crypto::Wallet;
 use runtime::{Network, directory_host};
 use serde_json::{Value, json};
@@ -54,8 +55,50 @@ enum Action {
         #[arg(long)]
         owner: Vec<crypto::Id>,
     },
+    /// Sell delivery and retention at zero price, subject to a physical byte limit.
+    Archive {
+        #[arg(long)]
+        network: PathBuf,
+        #[arg(long, default_value_t = 1_073_741_824)]
+        capacity: u64,
+    },
+    /// Select one verified service block for resale or release a cache holding.
+    Cache {
+        #[arg(long)]
+        hash: crypto::Address,
+        #[arg(long,conflicts_with_all=["host_cache","evict"])]
+        source: Option<crypto::Id>,
+        #[arg(long, conflicts_with = "evict")]
+        host_cache: Option<PathBuf>,
+        #[arg(long, default_value_t = 3600)]
+        ttl: u64,
+        #[arg(long, default_value_t = 262144)]
+        max_bytes: u32,
+        #[arg(long)]
+        evict: bool,
+    },
+    /// Publish or withdraw a block listing at the selected record directories.
+    Advertise {
+        #[arg(long, required = true)]
+        directory: Vec<crypto::Id>,
+        #[arg(long)]
+        hash: crypto::Address,
+        #[arg(long, default_value_t = 3600)]
+        ttl: u64,
+        #[arg(long)]
+        withdraw: bool,
+    },
+    /// Run a signed record directory. Omit peers for local storage only.
+    Directory {
+        #[arg(long)]
+        network: PathBuf,
+        #[arg(long)]
+        peer: Vec<crypto::Id>,
+    },
     /// Run an independent IDS against a pinned public directory.
     Host {
+        #[arg(long)]
+        supplier: Option<crypto::Id>,
         #[arg(long)]
         network: PathBuf,
     },
@@ -71,6 +114,15 @@ enum Action {
         alias: String,
     },
     Start {
+        /// Run a private zero-price Archive for streamed IDS submissions.
+        #[arg(long, conflicts_with = "supplier")]
+        archive: bool,
+        /// Select an independently operated zero-price Archive by GUID.
+        #[arg(long)]
+        supplier: Option<crypto::Id>,
+        /// Host a general record Directory with its own credential.
+        #[arg(long)]
+        records: bool,
         /// Maximum accepted revisions per local IDS collection during this run.
         #[arg(long,default_value_t=1024,value_parser=clap::value_parser!(u16).range(1..=1024))]
         revision_limit: u16,
@@ -81,6 +133,8 @@ enum Action {
     Stop,
     #[command(hide = true)]
     Ids {
+        #[arg(long)]
+        supplier: Option<crypto::Id>,
         revision_limit: u16,
     },
 }
@@ -91,6 +145,7 @@ fn host(
     role: &'static str,
     path: &Path,
     limit: u16,
+    supplier: Option<crypto::Id>,
 ) -> Result<()> {
     let mut listener = Listener::bind(path)?;
     setup::private(path, true)?;
@@ -100,8 +155,33 @@ fn host(
                 let lab = lab.clone();
                 let wallet = wallet.clone();
                 thread::spawn(move || {
-                    let _ =
-                        directory_host::serve_with_limit(&lab, role, &wallet, pipe, limit.into());
+                    let retain = |pin: &protocol::resources::Exact, payload, path: &Path| {
+                        placement::retain(
+                            &lab,
+                            &wallet,
+                            placement::Policy {
+                                supplier: supplier.context("missing supplier")?,
+                                small: false,
+                                lifetime: 365 * 86400,
+                            },
+                            pin,
+                            payload,
+                            path,
+                        )
+                    };
+                    let place = if role == "ids" && supplier.is_some() {
+                        Some(&retain as &identity::collections::Placement)
+                    } else {
+                        None
+                    };
+                    let _ = directory_host::serve_with_limit(
+                        &lab,
+                        role,
+                        &wallet,
+                        pipe,
+                        limit.into(),
+                        place,
+                    );
                 });
             }
         }
@@ -109,7 +189,7 @@ fn host(
     Ok(())
 }
 
-fn ids(home: &Path, pins: &Pins, limit: u16) -> Result<()> {
+fn ids(home: &Path, pins: &Pins, limit: u16, supplier: Option<crypto::Id>) -> Result<()> {
     let _guard = fs::File::open(home)?;
     _guard.try_lock()?;
     ensure!(
@@ -118,7 +198,7 @@ fn ids(home: &Path, pins: &Pins, limit: u16) -> Result<()> {
         "retired or staged operator"
     );
     let (lab, wallet) = pins.service(home, "ids")?;
-    serve_ids(lab, wallet, &pins.network, pins.provider(), limit)
+    serve_ids(lab, wallet, &pins.network, pins.provider(), limit, supplier)
 }
 
 fn serve_ids(
@@ -127,20 +207,30 @@ fn serve_ids(
     network: &client::Authority,
     provider: client::Authority,
     limit: u16,
+    supplier: Option<crypto::Id>,
 ) -> Result<()> {
     let (lab, wallet) = (Arc::new(lab), Arc::new(wallet));
     let endpoint = provider.endpoint.clone();
-    host(lab.clone(), wallet.clone(), "ids", &endpoint, limit)?;
-    if matches!(
-        provider.ask(Decision::Route(wallet.id()))?,
-        Reply::Route(None)
-    ) {
-        directory_host::advertise(&lab, &wallet, &endpoint)?;
+    host(
+        lab.clone(),
+        wallet.clone(),
+        "ids",
+        &endpoint,
+        limit,
+        supplier,
+    )?;
+    if !network
+        .resolve(wallet.id())?
+        .services
+        .iter()
+        .any(|s| s.body.profile == "ids/2")
+    {
+        directory_host::advertise(network, &wallet, "ids/2", &endpoint)?;
     }
     let data = identity::IdentityData::at(&lab.providers, provider.issuer);
-    if data.find(provider.issuer.id, "ids/1")?.is_none() {
+    if data.find(provider.issuer.id, "ids/2")?.is_none() {
         let descriptor = protocol::Descriptor {
-            profile: "ids/1".into(),
+            profile: "ids/2".into(),
             description: "Identity data service".into(),
         };
         let (_, _, revision) = network.public_provider(provider.issuer.id)?;
@@ -170,7 +260,7 @@ fn check(network: &client::Authority, provider: &client::Authority) -> Result<()
         network.resolve(network.issuer.id)?.credential == network.issuer,
         "network pin changed"
     );
-    let (_, route) = network.service(provider.issuer.id, "ids/1")?;
+    let route = network.locate(provider.issuer.id, "ids/2")?;
     ensure!(
         route.credential == provider.issuer && route.endpoint == provider.endpoint,
         "IDS pin or route changed"
@@ -206,7 +296,15 @@ fn accept(listener: &UnixListener) -> Result<Option<UnixStream>> {
         Err(e) => Err(e.into()),
     }
 }
-fn start(home: &Path, pins: &Pins, console_stdin: bool, limit: u16) -> Result<()> {
+fn start(
+    home: &Path,
+    pins: &Pins,
+    console_stdin: bool,
+    limit: u16,
+    archive: bool,
+    mut supplier: Option<crypto::Id>,
+    records: bool,
+) -> Result<()> {
     let _guard = setup::lock(home)?;
     ensure!(
         !home.join("retired").try_exists()?
@@ -221,13 +319,43 @@ fn start(home: &Path, pins: &Pins, console_stdin: bool, limit: u16) -> Result<()
         "network",
         &pins.network.endpoint,
         limit,
+        None,
     )?;
+    let mut children = vec![];
+    let mut services = vec![];
+    let mut status = json!({"status":"ready"});
+    for (enabled, role) in [(archive, "archive"), (records, "directory")] {
+        if enabled {
+            let (child, id) = local_service(home, pins, &lab, &admin, role)?;
+            children.push(child);
+            services.push(id);
+            status[role] = json!(id.to_string());
+            if role == "archive" {
+                supplier = Some(id);
+            }
+        }
+    }
+    if let Some(id) = supplier {
+        pins.network.locate(id, protocol::profiles::ARCHIVE)?;
+        circuit::Ncs::at(&lab.providers, admin.credential()).permit(
+            &admin,
+            pins.ids.id,
+            id,
+            true,
+        )?;
+        status["supplier"] = json!(id.to_string());
+    }
     let mut service = Service(
         Command::new(env::current_exe()?)
             .arg("--home")
             .arg(home)
             .arg("ids")
             .arg(limit.to_string())
+            .args(
+                supplier
+                    .into_iter()
+                    .flat_map(|id| ["--supplier".to_string(), id.to_string()]),
+            )
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?,
@@ -245,10 +373,16 @@ fn start(home: &Path, pins: &Pins, console_stdin: bool, limit: u16) -> Result<()
     } else {
         fs::File::open("/dev/tty")?
     };
-    println!("{}", json!({"status":"ready"}));
+    println!("{}", status);
     io::stdout().flush()?;
     loop {
         ensure!(service.0.try_wait()?.is_none(), "IDS exited unexpectedly");
+        for child in &mut children {
+            ensure!(
+                child.0.try_wait()?.is_none(),
+                "local service exited unexpectedly"
+            );
+        }
         if let Some(mut control) = accept(&shutdown)? {
             let mut command = [0; 4];
             if control.read_exact(&mut command).is_ok() && command == *b"stop" {
@@ -258,12 +392,59 @@ fn start(home: &Path, pins: &Pins, console_stdin: bool, limit: u16) -> Result<()
             }
         }
         if let Some(mut stream) = accept(&apply)? {
-            let result = requests::handle(&mut stream, &mut console, pins, &lab, &admin)
+            let result = requests::handle(&mut stream, &mut console, pins, &lab, &admin, &services)
                 .map_err(|e| e.to_string());
             let _ = transport::send(&mut stream, &serde_json::to_vec(&result)?);
         }
         thread::sleep(Duration::from_millis(20));
     }
+}
+
+fn local_service(
+    home: &Path,
+    pins: &Pins,
+    lab: &Network,
+    admin: &Wallet,
+    role: &str,
+) -> Result<(Service, crypto::Id)> {
+    let dir = home.join(format!("local-{role}"));
+    setup::create(&dir)?;
+    let key = setup::key(&dir, role)?;
+    let proof = key.sign(protocol::resolution::Registration {
+        network: admin.id(),
+        recovery: admin.credential(),
+    })?;
+    if !lab.directory()?.registered(&proof)? {
+        directory_host::enroll(
+            &lab.path,
+            directory_host::Enrollment {
+                participants: vec![proof],
+                identity: None,
+                permissions: vec![],
+            },
+        )?;
+    }
+    let pin = dir.join("network");
+    store::save(&pin, &pins.network)?;
+    let mut child = Service(
+        Command::new(env::current_exe()?)
+            .arg("--home")
+            .arg(&dir)
+            .arg(role)
+            .arg("--network")
+            .arg(pin)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?,
+    );
+    let mut line = String::new();
+    BufReader::new(child.0.stdout.take().unwrap()).read_line(&mut line)?;
+    let reply: Value = serde_json::from_str(&line).context("local service did not start")?;
+    ensure!(
+        reply["status"] == "ready" && reply["service"] == json!(key.credential()),
+        "unrecognized local service"
+    );
+    Ok((child, key.id()))
 }
 
 fn state(pins: &Pins, status: &str) -> Value {
@@ -287,7 +468,35 @@ fn main() -> Result<()> {
             retire,
         } => return recovery::snapshot(&home, recipient.as_bytes(), role, *retire),
         Action::Reconcile { owner } => return recovery::reconcile(&home, owner),
-        Action::Host { network } => return provider::run(&home, network),
+        Action::Archive { network, capacity } => {
+            return standalone::archive(&home, network, *capacity);
+        }
+        Action::Cache {
+            hash,
+            source,
+            host_cache,
+            ttl,
+            max_bytes,
+            evict,
+        } => {
+            return standalone::cache(
+                &home,
+                *hash,
+                *source,
+                host_cache.as_deref(),
+                *ttl,
+                *max_bytes,
+                *evict,
+            );
+        }
+        Action::Advertise {
+            directory,
+            hash,
+            ttl,
+            withdraw,
+        } => return standalone::advertise(&home, directory, *hash, *ttl, *withdraw),
+        Action::Directory { network, peer } => return standalone::directory(&home, network, peer),
+        Action::Host { network, supplier } => return provider::run(&home, network, *supplier),
         Action::Import { package } => return provider::import(&home, package, false),
         Action::CloseLookup { package } => return provider::import(&home, package, true),
         _ => {}
@@ -300,10 +509,24 @@ fn main() -> Result<()> {
     let stop = home.join("stop");
     match cli.action {
         Action::Start {
+            archive,
+            supplier,
+            records,
             console_stdin,
             revision_limit,
-        } => start(&home, &pins, console_stdin, revision_limit),
-        Action::Ids { revision_limit } => ids(&home, &pins, revision_limit),
+        } => start(
+            &home,
+            &pins,
+            console_stdin,
+            revision_limit,
+            archive,
+            supplier,
+            records,
+        ),
+        Action::Ids {
+            revision_limit,
+            supplier,
+        } => ids(&home, &pins, revision_limit, supplier),
         Action::Status => {
             let status = if setup::lock(&home).is_ok() {
                 "stopped"
@@ -332,6 +555,10 @@ fn main() -> Result<()> {
         | Action::Init { .. }
         | Action::Import { .. }
         | Action::CloseLookup { .. }
+        | Action::Archive { .. }
+        | Action::Cache { .. }
+        | Action::Advertise { .. }
+        | Action::Directory { .. }
         | Action::Host { .. } => unreachable!(),
     }
 }

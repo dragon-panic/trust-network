@@ -158,7 +158,7 @@ fn trial(root: &Path, providers: usize, round: usize) -> Result<Trial> {
             issuance: Id::new()?,
             subject: ops.jo.id(),
             service: ops.locator(host).ids.id,
-            profile: "ids/1".into(),
+            profile: "ids/2".into(),
             scope: target.scope()?,
             rights: Rights::Direct(vec![target.read()]),
             through: u64::MAX,

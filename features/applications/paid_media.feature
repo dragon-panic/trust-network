@@ -27,9 +27,9 @@ Feature: Households serve an indexed film to a paying member
   Scenario: A second member pays Jo for just the opening range
     Given three households with funded overlapping custody of an indexed film
     When Jo offers only his two cached blocks at two credits per KiB
-    Then a second member needs his permit and pays Jo without increasing his delivery limit
+    Then a second member pays Jo for each block without increasing his delivery limit
 
   Scenario: A household announces the film during playback
     Given three households with funded overlapping custody of an indexed film
-    When the bootstrap household leaves after the index and Carol begins advertising
-    Then Jo finds Carol through a surviving tracker without restarting or buying the index twice
+    When Alice leaves after the index and Jo selects Carol
+    Then Jo continues with Carol without restarting or buying the index twice

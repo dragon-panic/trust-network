@@ -23,13 +23,19 @@ use trust_network::{
 pub struct ServicePin {
     pub credential: Credential,
     pub profile: String,
-    pub descriptor: Address,
+    pub descriptor: Option<Address>,
 }
 impl ServicePin {
     pub fn verify(&self, network: &Authority) -> Result<trust_network::Record> {
-        let (statement, route) = network.service(self.credential.id, &self.profile)?;
+        let route = if let Some(pin) = self.descriptor {
+            let (statement, route) = network.detailed_service(self.credential.id, &self.profile)?;
+            ensure!(statement.reference()? == pin, "changed service descriptor");
+            route
+        } else {
+            network.locate(self.credential.id, &self.profile)?
+        };
         ensure!(
-            route.credential == self.credential && statement.reference()? == self.descriptor,
+            route.credential == self.credential,
             "changed service credential or descriptor, review before replacing the pin"
         );
         Ok(route)
@@ -118,7 +124,7 @@ pub fn show(home: &Home, ctx: Option<&Pin>) -> Result<Response> {
         let path = pin
             .directory(home)?
             .join("service-checks")
-            .join(service.descriptor.to_string());
+            .join(Address::of(&serde_json::to_vec(service)?).to_string());
         last_check.insert(
             name,
             load::<String>(&path).unwrap_or_else(|_| "unchecked".into()),
@@ -203,10 +209,12 @@ pub fn favorite(
 
 #[derive(Subcommand)]
 pub enum Service {
-    /// Pin an exact signed descriptor and the service credential.
+    /// Pin a credential and exact profile, optionally including a detailed IDS descriptor.
     Add {
         name: String,
         guid: Id,
+        #[arg(long)]
+        pin_descriptor: bool,
         #[arg(long)]
         profile: String,
     },
@@ -243,14 +251,20 @@ pub fn service(home: &Home, ctx: Option<&Pin>, action: Service) -> Result<Respon
         Service::Add {
             name,
             guid,
+            pin_descriptor,
             profile,
         } => {
             label(&name)?;
-            let (statement, route) = network.service(guid, &profile)?;
+            let (descriptor, route) = if pin_descriptor {
+                let (statement, route) = network.detailed_service(guid, &profile)?;
+                (Some(statement.reference()?), route)
+            } else {
+                (None, network.locate(guid, &profile)?)
+            };
             let service = ServicePin {
                 credential: route.credential,
                 profile,
-                descriptor: statement.reference()?,
+                descriptor,
             };
             update(&dir, |p| {
                 ensure!(!p.services.contains_key(&name), "alias already pinned");
@@ -276,7 +290,7 @@ pub fn service(home: &Home, ctx: Option<&Pin>, action: Service) -> Result<Respon
                 let check = entry.verify(&network);
                 let path = dir
                     .join("service-checks")
-                    .join(entry.descriptor.to_string());
+                    .join(Address::of(&serde_json::to_vec(entry)?).to_string());
                 save(
                     &path,
                     &if check.is_ok() {
@@ -317,9 +331,9 @@ fn preview(home: &Home, pin: &Pin, name: &str, schema: &str, execute: bool) -> R
     ensure!(versioned(schema), "invalid schema");
     let session = Session::open(home, Some(pin))?;
     let p = read(&session.dir)?;
-    let alias = p.service_defaults.get("ids/1").context("no default IDS")?;
+    let alias = p.service_defaults.get("ids/2").context("no default IDS")?;
     let entry = p.services.get(alias).context("unknown default service")?;
-    ensure!(entry.profile == "ids/1", "wrong service profile");
+    ensure!(entry.profile == "ids/2", "wrong service profile");
     let route = entry.verify(&session.network)?;
     let collection = session.collection(name)?;
     let lookup = Lookup::new(collection.subject, Some(collection.collection))?;

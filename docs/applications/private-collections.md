@@ -60,7 +60,7 @@ tn-node --home "$HOME/.tn-barn" host --network "$TN_HOME/networks/home"
 Check the registration at the network console. Use the returned storage GUID as `GUID`. Compare it and the credential with the storage operator before accepting the service pin. Reconcile pending work first.
 
 ```sh
-tn service add barn GUID --profile ids/1
+tn service add barn GUID --profile ids/2
 tn service show barn --refresh
 tn private sync orchard
 mkdir -m 700 "$HOME/tn-move"

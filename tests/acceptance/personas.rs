@@ -457,7 +457,8 @@ fn dispatch(w: &mut World) -> Result<()> {
     let sample = &report.body.samples[0];
     assert_eq!(sample.outcome, Observation::Matched);
     assert!(sample.bytes > 0);
-    status["archive"]["audit_bytes"] = sample.bytes.into();
+    status["archive"]["dispatched_bytes"] =
+        (status["archive"]["dispatched_bytes"].as_u64().unwrap() + sample.bytes).into();
     assert_eq!(status, files::sharing::status(w.lab()?)?);
     Ok(())
 }

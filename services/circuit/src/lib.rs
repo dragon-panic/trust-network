@@ -88,10 +88,11 @@ impl Ncs {
     pub fn establish(
         &self,
         directory: &Directory,
-        actor: &Wallet,
+        actor: &impl crypto::Signer,
         service: &Wallet,
+        profile: &str,
     ) -> Result<Circuit> {
-        let opening = Opening::begin(directory.authority.id, actor, service.credential())?;
+        let opening = Opening::begin(directory.authority.id, actor, service.credential(), profile)?;
         let (mut circuit, welcome) = self.accept(directory, service, &opening.request)?;
         circuit.session = opening.finish(&welcome)?;
         Ok(circuit)
@@ -145,7 +146,9 @@ impl Circuit {
     ) -> Result<(Circuit, Signed<Welcome>)> {
         let actor = request.issuer;
         ensure!(
-            request.body.profile == PROFILE && request.body.service == service.credential(),
+            request.body.profile == PROFILE
+                && request.body.service == service.credential()
+                && protocol::resources::versioned(&request.body.service_profile),
             "wrong service or circuit profile"
         );
         request.verify(actor)?;
@@ -160,6 +163,7 @@ impl Circuit {
         Ok((
             Circuit {
                 gate,
+                profile: request.body.service_profile.clone(),
                 actor,
                 service: service.credential(),
                 session,
@@ -172,11 +176,15 @@ impl Circuit {
 
 /// Available only inside an authenticated service dispatch.
 pub struct Caller {
+    profile: String,
     actor: Credential,
     target: Credential,
     pattern: Pattern,
 }
 impl Caller {
+    pub fn profile(&self) -> &str {
+        &self.profile
+    }
     pub fn for_service(&self, target: Credential, pattern: Pattern) -> Result<Credential> {
         ensure!(
             self.target == target && self.pattern == pattern,
@@ -187,6 +195,7 @@ impl Caller {
 }
 
 pub struct Circuit {
+    profile: String,
     gate: Gate,
     actor: Credential,
     service: Credential,
@@ -225,6 +234,7 @@ impl Circuit {
         }
         self.received = sequence;
         let caller = Caller {
+            profile: self.profile.clone(),
             actor: self.actor,
             target: self.service,
             pattern,

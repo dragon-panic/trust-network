@@ -1,0 +1,446 @@
+//! Direct purchasing by hash. The default buyer accepts only zero-price terms.
+use anyhow::{Context, Result, ensure};
+use client::Authority;
+use crypto::{Address, Credential, Id, Signed, Signer};
+pub use inventory::market::*;
+use protocol::{Pattern, profiles::ARCHIVE};
+use std::collections::BTreeMap;
+use types::now;
+
+pub struct ArchiveClient<F> {
+    actor: Id,
+    provider: Credential,
+    exchange: F,
+    clock: Box<dyn Fn() -> Result<u64> + Send + Sync>,
+}
+
+pub fn open<S: Signer>(
+    network: &Authority,
+    actor: &S,
+    provider: Credential,
+) -> Result<ArchiveClient<impl FnMut(Pattern, Request) -> Result<Reply> + use<S>>> {
+    let mut channel = network.channel(actor, provider, ARCHIVE)?;
+    Ok(ArchiveClient::new(
+        actor.id(),
+        provider,
+        move |pattern, request| channel.call(pattern, &request),
+    ))
+}
+
+pub fn channel<R: std::io::Read, W: std::io::Write>(
+    actor: Id,
+    provider: Credential,
+    channel: &mut transport::Channel<R, W>,
+) -> ArchiveClient<impl FnMut(Pattern, Request) -> Result<Reply> + '_> {
+    ArchiveClient::new(actor, provider, move |pattern, request| {
+        channel.call(pattern, &request)
+    })
+}
+
+impl<F: FnMut(Pattern, Request) -> Result<Reply>> ArchiveClient<F> {
+    pub fn new(actor: Id, provider: Credential, exchange: F) -> Self {
+        Self {
+            actor,
+            provider,
+            exchange,
+            clock: Box::new(now),
+        }
+    }
+    pub fn with_clock(mut self, clock: impl Fn() -> Result<u64> + Send + Sync + 'static) -> Self {
+        self.clock = Box::new(clock);
+        self
+    }
+    fn call(&mut self, request: Request) -> Result<Reply> {
+        let pattern = match &request {
+            Request::StorageQuote(_)
+            | Request::Have(_)
+            | Request::DeliveryQuote(_)
+            | Request::Status(_) => Pattern::Query,
+            _ => Pattern::Command,
+        };
+        (self.exchange)(pattern, request)
+    }
+
+    pub fn have(&mut self, hash: Address) -> Result<Option<Block>> {
+        match self.call(Request::Have(hash))? {
+            Reply::Absent => Ok(None),
+            Reply::Present(block) if block.hash == hash => {
+                block.check()?;
+                Ok(Some(block))
+            }
+            _ => anyhow::bail!("invalid presence response"),
+        }
+    }
+
+    pub fn quote(&mut self, hash: Address) -> Result<Signed<DeliveryQuote>> {
+        let Reply::DeliveryQuote(quote) = self.call(Request::DeliveryQuote(hash))? else {
+            anyhow::bail!("expected a delivery quote")
+        };
+        quote.verify(self.provider)?;
+        quote.body.block.check()?;
+        ensure!(
+            quote.body.block.hash == hash && quote.body.terms.expires > (self.clock)()?,
+            "unrelated or expired delivery quote"
+        );
+        Ok(quote)
+    }
+
+    pub fn buy(&mut self, hash: Address) -> Result<Vec<u8>> {
+        let quote = self.quote(hash)?;
+        Ok(self.fetch(Id::new()?, &quote)?.0)
+    }
+
+    /// Reuse the order and quote for a retry. Only release a fully verified block.
+    pub fn fetch(
+        &mut self,
+        order: Id,
+        quote: &Signed<DeliveryQuote>,
+    ) -> Result<(Vec<u8>, Signed<Dispatch>)> {
+        quote.verify(self.provider)?;
+        let block = quote.body.block;
+        block.check()?;
+        ensure!(
+            quote.body.terms.price == 0 && quote.body.terms.expires > (self.clock)()?,
+            "unapproved delivery terms"
+        );
+        let reference = quote.reference()?;
+        let mut data = Vec::with_capacity(block.bytes as usize);
+        let mut evidence = None;
+        loop {
+            let expected = data.len() as u32;
+            let Reply::Part {
+                dispatch,
+                offset,
+                bytes,
+            } = self.call(Request::Fetch {
+                order,
+                quote: quote.clone(),
+                offset: expected,
+            })?
+            else {
+                anyhow::bail!("missing delivery part")
+            };
+            dispatch.verify(self.provider)?;
+            let d = &dispatch.body;
+            ensure!(
+                d.buyer == self.actor
+                    && d.order == order
+                    && d.quote == reference
+                    && d.block == block
+                    && d.served < quote.body.terms.expires
+                    && d.served <= (self.clock)()?
+                    && evidence.as_ref().is_none_or(|last| last == &dispatch),
+                "unrelated dispatch"
+            );
+            ensure!(
+                offset == expected && bytes.len() == block.part(offset)?,
+                "incorrect delivery part"
+            );
+            data.extend(bytes);
+            if data.len() == block.bytes as usize {
+                ensure!(
+                    Address::of(&data) == block.hash,
+                    "corrupt block {}",
+                    block.hash
+                );
+                return Ok((data, dispatch));
+            }
+            evidence = Some(dispatch);
+        }
+    }
+
+    pub fn storage_quote(&mut self, desired: &Retention) -> Result<Signed<StorageQuote>> {
+        desired.bytes()?;
+        ensure!(
+            desired.customer == self.actor && desired.through > (self.clock)()?,
+            "invalid retention request"
+        );
+        let Reply::StorageQuote(quote) = self.call(Request::StorageQuote(desired.clone()))? else {
+            anyhow::bail!("expected retention quote")
+        };
+        quote.verify(self.provider)?;
+        ensure!(
+            quote.body.retention == *desired && quote.body.terms.expires > (self.clock)()?,
+            "changed or expired retention terms"
+        );
+        Ok(quote)
+    }
+
+    /// Use the same deposit ID and sorted inventory to recover after a lost reply.
+    /// Each receipt covers at most BATCH blocks and binds its exact subset.
+    pub fn retain(
+        &mut self,
+        deposit: Id,
+        blocks: &[Block],
+        through: u64,
+        mut read: impl FnMut(Address) -> Result<Vec<u8>>,
+    ) -> Result<Vec<Signed<Receipt>>> {
+        ensure!(
+            !blocks.is_empty() && blocks.windows(2).all(|p| p[0].hash < p[1].hash),
+            "expected distinct sorted blocks"
+        );
+        for b in blocks {
+            b.check()?;
+        }
+        let mut receipts = Vec::new();
+        for (index, batch) in blocks.chunks(BATCH).enumerate() {
+            let agreement = if index == 0 {
+                deposit
+            } else {
+                Id::for_obligation(Address::of(&serde_json::to_vec(&(
+                    "archive/batch/1",
+                    deposit,
+                    index,
+                ))?))
+            };
+            let wanted = Retention {
+                agreement,
+                customer: self.actor,
+                through,
+                blocks: batch.to_vec(),
+            };
+            let progress = self.call(Request::Status(agreement))?;
+            let quote = match progress {
+                Reply::Inventory(receipt) => {
+                    Receipt::check(&receipt, self.provider, &wanted)?;
+                    receipts.push(receipt);
+                    continue;
+                }
+                Reply::StorageQuote(q) => q,
+                Reply::Absent => self.storage_quote(&wanted)?,
+                _ => anyhow::bail!("invalid agreement status"),
+            };
+            quote.verify(self.provider)?;
+            ensure!(
+                quote.body.retention == wanted && quote.body.terms.price == 0,
+                "unapproved retention terms"
+            );
+            let reference = quote.reference()?;
+            let Reply::Staging { missing } = self.call(Request::Accept(quote))? else {
+                anyhow::bail!("expected staging inventory")
+            };
+            ensure!(
+                missing.len() <= batch.len() && missing.windows(2).all(|p| p[0] < p[1]),
+                "invalid missing set"
+            );
+            for hash in missing {
+                let block = wanted.block(hash)?;
+                let bytes = read(hash)?;
+                ensure!(Block::of(&bytes)? == block, "incorrect upload bytes");
+                for (part, chunk) in bytes.chunks(PART).enumerate() {
+                    ensure!(
+                        matches!(
+                            self.call(Request::Put {
+                                agreement,
+                                hash,
+                                offset: (part * PART) as u32,
+                                bytes: chunk.to_vec()
+                            })?,
+                            Reply::Stored
+                        ),
+                        "upload rejected"
+                    );
+                }
+            }
+            let Reply::Inventory(receipt) = self.call(Request::Finish(agreement))? else {
+                anyhow::bail!("retention not confirmed")
+            };
+            Receipt::check(&receipt, self.provider, &wanted)?;
+            ensure!(receipt.body.quote == reference, "wrong retention quote");
+            receipts.push(receipt);
+        }
+        Ok(receipts)
+    }
+
+    pub fn deposit(
+        &mut self,
+        id: Id,
+        blobs: &BTreeMap<Address, Vec<u8>>,
+        through: u64,
+    ) -> Result<Vec<Signed<Receipt>>> {
+        let blocks = blobs
+            .iter()
+            .map(|(key, bytes)| {
+                let block = Block::of(bytes)?;
+                ensure!(block.hash == *key, "wrong deposit hash");
+                Ok(block)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        self.retain(id, &blocks, through, |key| {
+            blobs.get(&key).cloned().context("missing local block")
+        })
+    }
+}
+
+/// Directory responses are leads. A buyer still checks the selected provider's
+/// registration, stock and current quote on its own authenticated circuit.
+pub struct Candidates {
+    pub offers: Vec<Availability>,
+    pub complete: bool,
+}
+
+pub fn discover(
+    directory: &mut client::directory::DirectoryClient<'_>,
+    hash: Address,
+    page_limit: usize,
+) -> Result<Candidates> {
+    ensure!(
+        (1..=16).contains(&page_limit),
+        "expected one to sixteen directory pages"
+    );
+    let mut result = Candidates {
+        offers: vec![],
+        complete: true,
+    };
+    let key = availability_key(hash);
+    let mut after = None;
+    for _ in 0..page_limit {
+        let page = directory.lookup(key, after)?;
+        result.complete &= page.complete;
+        for signed in page.records {
+            if let Some(bytes) = signed.body.value
+                && let Ok(ad) = serde_json::from_slice::<Availability>(&bytes)
+                && ad.hash == hash
+                && ad.provider == signed.issuer.id
+                && signed.body.id == Id::for_obligation(key)
+                && !result.offers.contains(&ad)
+            {
+                result.offers.push(ad);
+            }
+        }
+        after = page.next;
+        if after.is_none() {
+            return Ok(result);
+        }
+    }
+    result.complete = false;
+    Ok(result)
+}
+
+pub fn buy_advertised(
+    network: &Authority,
+    buyer: &impl Signer,
+    ad: &Availability,
+) -> Result<Vec<u8>> {
+    let provider = network.locate(ad.provider, ARCHIVE)?.credential;
+    let mut client = open(network, buyer, provider)?;
+    let block = client
+        .have(ad.hash)?
+        .context("advertised block unavailable")?;
+    let quote = client.quote(ad.hash)?;
+    ensure!(
+        quote.body.block == block && quote.body.terms.offer == ad.offer,
+        "advertised terms changed"
+    );
+    Ok(client.fetch(Id::new()?, &quote)?.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crypto::Wallet;
+    use protocol::Session;
+    #[test]
+    fn bounded_encrypted_frames_and_exact_recovered_coverage() -> Result<()> {
+        let actor = Id::new()?;
+        let host = Wallet::new()?;
+        let mut session = Session::server(Id::new()?, [255; 32]);
+        let part = vec![255; PART];
+        let block = Block::of(&vec![255; BLOCK_LIMIT])?;
+        let deposit = Id::new()?;
+        let request = Request::Put {
+            agreement: deposit,
+            hash: block.hash,
+            offset: PART as u32,
+            bytes: part.clone(),
+        };
+        let reply = Reply::Part {
+            dispatch: host.sign(Dispatch {
+                buyer: actor,
+                order: deposit,
+                quote: block.hash,
+                block,
+                served: u64::MAX,
+            })?,
+            offset: PART as u32,
+            bytes: part,
+        };
+        let check = |frame: Vec<u8>| -> Result<()> {
+            let mut wire = vec![];
+            transport::send(&mut wire, &frame)?;
+            assert!(wire.len() <= 1024 * 1024);
+            Ok(())
+        };
+        check(session.request(Pattern::Command, &request)?)?;
+        check(session.reply(u64::MAX, Pattern::Command, Ok::<_, String>(reply))?)?;
+        let mut blocks = (0..4096u32)
+            .map(|i| Block {
+                hash: Address::of(&i.to_be_bytes()),
+                bytes: BLOCK_LIMIT as u32,
+            })
+            .collect::<Vec<_>>();
+        blocks.sort_by_key(|b| b.hash);
+        let mut agreed = BTreeMap::<Id, Signed<StorageQuote>>::new();
+        let mut done = BTreeMap::new();
+        let mut lost = true;
+        let mut client = ArchiveClient::new(actor, host.credential(), |pattern, request| {
+            check(session.request(pattern, &request)?)?;
+            let response = match request {
+                Request::StorageQuote(retention) => {
+                    Reply::StorageQuote(host.sign(StorageQuote {
+                        retention,
+                        terms: Terms {
+                            offer: block.hash,
+                            payout: host.credential(),
+                            price: 0,
+                            expires: u64::MAX,
+                        },
+                    })?)
+                }
+                Request::Status(id) => done
+                    .get(&id)
+                    .cloned()
+                    .map(Reply::Inventory)
+                    .unwrap_or(Reply::Absent),
+                Request::Accept(q) => {
+                    assert!(agreed.insert(q.body.retention.agreement, q).is_none());
+                    Reply::Staging { missing: vec![] }
+                }
+                Request::Finish(id) => {
+                    let q = &agreed[&id];
+                    let inventory = q.body.retention.clone();
+                    let receipt = host.sign(Receipt {
+                        quote: q.reference()?,
+                        bytes: inventory.bytes()?,
+                        inventory,
+                    })?;
+                    done.insert(id, receipt.clone());
+                    if std::mem::take(&mut lost) {
+                        anyhow::bail!("lost finalization reply")
+                    }
+                    Reply::Inventory(receipt)
+                }
+                _ => unreachable!(),
+            };
+            check(session.reply(u64::MAX, pattern, Ok::<_, String>(&response))?)?;
+            Ok(response)
+        });
+        assert!(
+            client
+                .retain(deposit, &blocks, u64::MAX, |_| unreachable!())
+                .is_err()
+        );
+        let receipts = client.retain(deposit, &blocks, u64::MAX, |_| unreachable!())?;
+        assert_eq!(receipts.len(), 8);
+        assert!(
+            receipts
+                .iter()
+                .flat_map(|r| &r.body.inventory.blocks)
+                .eq(&blocks)
+        );
+        Ok(())
+    }
+}
+
+mod pool;
+pub use pool::{Cache, Pool};

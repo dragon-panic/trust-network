@@ -1,14 +1,12 @@
 //! Each recipient orders its own decisions against the withdrawal. The
 //! publisher can retry a lost reply without contacting any other recipient.
 use super::{Offer, Request, deposit_path};
-use crate::{retention::Term, service};
 use anyhow::{Context, Result, ensure};
-use circuit::Pattern;
 use crypto::{Address, Credential, Id, Signed, Wallet};
 use protocol::authorization::{RevocationReceipt, Revoke};
 use runtime::Network;
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, path::Path};
+use std::path::Path;
 use store::{Aggregate, Stream};
 
 const PROFILE: &str = "kerux/membership/1";
@@ -55,7 +53,6 @@ fn registry(lab: &Network, service: &Wallet, reference: Address) -> Stream<Withd
 }
 
 // The local snapshot is the cutoff for confirmation and share queries.
-// A household checks under its own custody lock when replacing a permit.
 pub(super) fn check(lab: &Network, service: &Wallet, offer: &Signed<Offer>) -> Result<()> {
     ensure!(
         !registry(lab, service, offer.reference()?).state()?.0,
@@ -140,13 +137,11 @@ impl Report {
     }
 }
 
-/// Derive all households from the signed custody receipts. An incomplete or
-/// substituted list must fail before the first notice is sent.
+/// Only the delegate and the key issuer act on a withdrawal.
 pub fn revoke_delegation(
     lab: &Network,
     publisher: &Wallet,
     offer: Signed<Offer>,
-    terms: &[Term],
     directory: &Path,
 ) -> Result<Report> {
     let reference = offer.reference()?;
@@ -158,28 +153,10 @@ pub fn revoke_delegation(
     let signed = &withdrawal.offer;
     let delegate = signed.body.delegate.context("no delegation")?;
     let key = signed.body.key_service;
-    ensure!(terms.len() == 3, "expected three funded custody terms");
     ensure!(
         delegate.id != key.id,
         "expected distinct delegation recipients"
     );
-    let mut ids = BTreeSet::from([delegate.id, key.id]);
-    let mut receipts = Vec::new();
-    for term in terms {
-        term.validate()?;
-        term.agreement.verify(signed.issuer)?;
-        ensure!(
-            term.agreement.body.root == signed.body.root && ids.insert(term.offer.issuer.id),
-            "unrelated or duplicate custody provider"
-        );
-        receipts.push(term.receipt.reference()?);
-    }
-    receipts.sort();
-    ensure!(
-        receipts == signed.body.receipts,
-        "incomplete or unrelated custody receipts"
-    );
-
     std::fs::create_dir_all(directory)?;
     store::save(&directory.join("withdrawal.json"), &withdrawal)?;
     let mut report = Report {
@@ -197,16 +174,6 @@ pub fn revoke_delegation(
                 "wrong service attachment"
             );
             Request::RevokeDelegation(recipient, Box::new(withdrawal.clone())).call(lab, publisher)
-        });
-    }
-    for term in terms {
-        report.deliver(directory, term.offer.issuer, || {
-            service::with_provider(lab, publisher, &term.offer, |link| {
-                link.call(
-                    Pattern::Command,
-                    &service::Request::RevokeDelegation(Box::new(withdrawal.clone())),
-                )
-            })
         });
     }
     Ok(report)

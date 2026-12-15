@@ -135,6 +135,23 @@ impl Collections<'_> {
                     "destination already contains this collection"
                 );
             }
+            let mut backings = package.backings.iter();
+            for stored in &package.records {
+                let r = &stored.record.body;
+                if let protocol::resources::Content::Data(p) = r.content {
+                    let pin = protocol::resources::Record::verify(
+                        &stored.record,
+                        stored.resolution.body.credential,
+                        r.item,
+                        &r.schema,
+                    )?;
+                    self.restore_data(
+                        &pin,
+                        p,
+                        backings.next().context("missing payload backing")?,
+                    )?;
+                }
+            }
             let event = Event::Imported {
                 evidence: Box::new(evidence.clone()),
                 definition: package.definition,

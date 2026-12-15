@@ -1,20 +1,28 @@
-Feature: Archive read authority across implementations
-  A reader brings its own identity to a host that has accepted custody.
-  Mira can authorize a quantity of ciphertext and later withdraw that authority.
+Feature: An admitted buyer can buy blocks across implementations
 
-  Scenario Outline: Two readers compete for the last funded dispatch at the <host> archive
-    Given a provisioned <host> archive for the read profile
-    When two circuits request the same block with allowance for one dispatch
-    Then the observed archive outcomes are "denied verified"
+  Scenario Outline: Two independent buyers purchase one block concurrently at the <host> archive
+    Given a provisioned <host> archive for the market profile
+    When two admitted buyers request the same block
+    Then the observed archive outcomes are "verified verified"
 
     Examples:
       | host   |
       | rust   |
       | sqlite |
 
-  Scenario Outline: Withdrawal reaches the host while a reply is in flight at the <host> archive
-    Given a provisioned <host> archive for the read profile
-    When Mira withdraws access while a committed reply is held in transit
+  Scenario Outline: Staged uploads survive a lost finalization reply at the <host> archive
+    Given a provisioned <host> archive for the market profile
+    When Mira deposits a 256 KiB block and recovers the receipt on another circuit
+    Then the observed archive outcomes are "verified verified"
+
+    Examples:
+      | host   |
+      | rust   |
+      | sqlite |
+
+  Scenario Outline: A buyer retries after a lost reply at the <host> archive
+    Given a provisioned <host> archive for the market profile
+    When the buyer retries the same order and attempts to change its hash
     Then the observed archive outcomes are "verified denied"
 
     Examples:
@@ -22,39 +30,29 @@ Feature: Archive read authority across implementations
       | rust   |
       | sqlite |
 
-  Scenario Outline: A reader loses a paid reply at the <host> archive
-    Given a provisioned <host> archive for the read profile
-    When the first reply is dropped and Mira retries the original two-dispatch grant
-    Then the observed archive outcomes are "verified denied"
+  Scenario Outline: The host separates storage customers from buyers at the <host> archive
+    Given a provisioned <host> archive for the market profile
+    When a stranger tries to finish another deposit then requests a missing and a retained block
+    Then the observed archive outcomes are "denied denied verified"
 
     Examples:
       | host   |
       | rust   |
       | sqlite |
 
-  Scenario Outline: The host checks the issuer, reader and block address at the <host> archive
-    Given a provisioned <host> archive for the read profile
-    When a stranger tries to grant and read, then the reader requests an unrelated and a retained block
-    Then the observed archive outcomes are "denied denied denied verified"
+  Scenario Outline: A buyer cannot alter a quote at the <host> archive
+    Given a provisioned <host> archive for the market profile
+    When the buyer substitutes a part offset and a deadline before an honest purchase
+    Then the observed archive outcomes are "denied denied verified"
 
     Examples:
       | host   |
       | rust   |
       | sqlite |
 
-  Scenario Outline: Grants distinguish purpose, expiry and replacement at the <host> archive
-    Given a provisioned <host> archive for the read profile
-    When the reader tries audit-only and expired authority, then spends a replacement after an old withdrawal
-    Then the observed archive outcomes are "denied verified denied denied verified denied"
-
-    Examples:
-      | host   |
-      | rust   |
-      | sqlite |
-
-  Scenario Outline: Rotation preserves the reader's grant at a new introduction
-    Given a provisioned <host> archive for the read profile
-    When the recognized reader rotates its credential after Mira grants access
+  Scenario Outline: A new introduction requires the current key
+    Given a provisioned <host> archive for the market profile
+    When the recognized buyer rotates its credential
     Then the observed archive outcomes are "denied verified"
 
     Examples:
@@ -62,12 +60,12 @@ Feature: Archive read authority across implementations
       | rust   |
       | sqlite |
 
-  Scenario: Replay preserves a spent allowance
-    Given a provisioned sqlite archive for the read profile
-    When the operator rebuilds the archive projections after exhausting a grant
-    Then the observed archive outcomes are "denied verified"
+  Scenario: Replay preserves accepted inventory
+    Given a provisioned sqlite archive for the market profile
+    When the operator rebuilds projections after a lost reply
+    Then the observed archive outcomes are "verified verified"
 
   Scenario: The original ticket survives independent archive custody
-    Given a provisioned sqlite archive for the read profile
-    When the original custodian goes offline and Mira authorizes delivery at the new host
+    Given a provisioned sqlite archive for the market profile
+    When the original custodian goes offline and a buyer approaches the new host
     Then the reader recovers the original file and verifies the pickup posting

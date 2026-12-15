@@ -2,9 +2,10 @@ use super::World;
 use anyhow::{Result, ensure};
 use cucumber::{given, then, when};
 use trust_tests::{
-    archive::{Archive, BLOCK, DeliveryGrant, Inventory, Parcel, Purpose, Share, pack, unpack},
+    archive::{Archive, Inventory},
     archive_client::ArchiveClient,
     crypto::{Address, Signed, Wallet},
+    objects::{BLOCK, Parcel, Share, pack, unpack},
 };
 
 #[derive(Default)]
@@ -39,7 +40,7 @@ fn setup(w: &mut World, retain: bool) -> Result<()> {
         Archive::at(&lab.providers, &host).provision(mira.id(), 100)?;
         None
     };
-    w.archive = Case {
+    *w.archive = Case {
         bytes: data,
         share: Some(share),
         parcel: Some(parcel),
@@ -58,83 +59,39 @@ fn connected(w: &mut World) -> Result<()> {
     lab.session(
         &lab.wallet("observer")?,
         &lab.wallet("archive")?,
+        "content-archive/2",
         |_| Ok(()),
     )
 }
-#[when("the observer presents just the root and a block address")]
+#[when("the observer buys a known hash without a private share")]
 fn uninvited(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let host = lab.wallet("archive")?;
     let root = w.archive.share.as_ref().unwrap().root;
-    w.archive.failure = Some(
-        ArchiveClient {
-            network: lab,
-            host: &host,
-        }
-        .read(
-            &lab.wallet("observer")?,
-            root,
-            Purpose::Retrieval,
-            20,
-            |fetch| fetch(root),
-        )
-        .unwrap_err()
-        .to_string(),
-    );
+    let bytes = ArchiveClient {
+        network: lab,
+        host: &host,
+    }
+    .read(&lab.wallet("observer")?, 20, |fetch| fetch(root))?;
+    ensure!(Address::of(&bytes) == root);
+    w.archive.bytes = bytes;
     Ok(())
+}
+#[then("the observer receives only the ciphertext")]
+fn ciphertext(w: &mut World) {
+    let block = &w.archive.bytes;
+    assert!(w.archive.parcel.as_ref().unwrap().blocks.contains(block));
+    assert!(trust_tests::crypto::open(&[0; 32], block).is_err());
 }
 #[then("the archive refuses delivery")]
 fn refused(w: &mut World) {
     let err = w.archive.failure.as_deref().unwrap();
-    assert!(
-        err.contains("no delivery grant") || err.contains("expired"),
-        "{err}"
-    );
+    assert!(err.contains("block unavailable"), "{err}");
 }
-#[then("the archive has recorded zero retrieval bytes")]
-fn no_retrieval(w: &mut World) -> Result<()> {
-    let lab = w.lab()?;
-    assert_eq!(
-        Archive::at(&lab.providers, &lab.wallet("archive")?)
-            .traffic()?
-            .retrieval_bytes,
-        0
-    );
-    Ok(())
-}
-
-fn grant(
-    w: &World,
-    host: &Wallet,
-    reader: &Wallet,
-    purpose: Purpose,
-    through: u64,
-    byte_limit: u64,
-) -> Result<()> {
-    let lab = w.lab()?;
-    ArchiveClient { network: lab, host }.grant(
-        &lab.wallet("mira")?,
-        &DeliveryGrant {
-            reference: Some(trust_tests::crypto::Id::new()?),
-            root: w.archive.share.as_ref().unwrap().root,
-            reader: reader.id(),
-            purpose,
-            through,
-            byte_limit,
-        },
-    )
-}
-#[when("Mira grants a reader enough delivery and gives her the private share")]
+#[when("Mira gives the reader the private share")]
 fn authorize(w: &mut World) -> Result<()> {
-    let lab = w.lab()?;
-    grant(
-        w,
-        &lab.wallet("archive")?,
-        &lab.wallet("reader")?,
-        Purpose::Retrieval,
-        80,
-        500_000,
-    )
+    ensure!(w.archive.share.is_some());
+    Ok(())
 }
 #[then("the reader reconstructs every byte including the zero bytes")]
 fn read_all(w: &mut World) -> Result<()> {
@@ -145,13 +102,7 @@ fn read_all(w: &mut World) -> Result<()> {
         network: lab,
         host: &host,
     }
-    .read(
-        &lab.wallet("reader")?,
-        share.root,
-        Purpose::Retrieval,
-        20,
-        |fetch| unpack(share, fetch),
-    )?;
+    .read(&lab.wallet("reader")?, 20, |fetch| unpack(share, fetch))?;
     assert_eq!(bytes, w.archive.bytes);
     Ok(())
 }
@@ -162,7 +113,7 @@ fn cipher(w: &mut World) -> Result<()> {
     let blocks = lab
         .providers
         .join(host.id().to_string())
-        .join("archive/blocks");
+        .join("market/blocks");
     let parcel = w.archive.parcel.as_ref().unwrap();
     for cipher in &parcel.blocks {
         assert_eq!(
@@ -186,13 +137,12 @@ fn corrupt(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let host = lab.wallet("archive")?;
     let reader = lab.wallet("reader")?;
-    grant(w, &host, &reader, Purpose::Retrieval, 80, 500_000)?;
     let share = w.archive.share.as_ref().unwrap();
     let first = &w.archive.parcel.as_ref().unwrap().blocks[0];
     let path = lab
         .providers
         .join(host.id().to_string())
-        .join("archive/blocks")
+        .join("market/blocks")
         .join(Address::of(first).to_string());
     let mut changed = first.clone();
     changed[40] ^= 1;
@@ -202,9 +152,7 @@ fn corrupt(w: &mut World) -> Result<()> {
             network: lab,
             host: &host,
         }
-        .read(&reader, share.root, Purpose::Retrieval, 20, |fetch| {
-            unpack(share, fetch)
-        })
+        .read(&reader, 20, |fetch| unpack(share, fetch))
         .unwrap_err()
         .to_string(),
     );
@@ -217,11 +165,11 @@ fn integrity(w: &mut World) {
             .failure
             .as_deref()
             .unwrap()
-            .contains("digest mismatch")
+            .contains("corrupt block")
     );
 }
 
-#[when("a named auditor retrieves one inventory block within the agreed budget")]
+#[when("a named auditor buys one inventory block by hash")]
 fn audit(w: &mut World) -> Result<()> {
     run_audit(w, 20)
 }
@@ -230,12 +178,11 @@ fn run_audit(w: &mut World, observed: u64) -> Result<()> {
     let host = lab.wallet("archive")?;
     let reader = lab.wallet("reader")?;
     let receipt = w.archive.receipt.as_ref().unwrap();
-    grant(w, &host, &reader, Purpose::Audit, 80, (BLOCK + 40) as u64)?;
     let report = ArchiveClient {
         network: lab,
         host: &host,
     }
-    .read(&reader, receipt.body.root, Purpose::Audit, 20, |fetch| {
+    .read(&reader, 20, |fetch| {
         trust_tests::audit::sample_inventory(
             &reader,
             host.credential(),
@@ -262,8 +209,9 @@ fn sample(w: &mut World) -> Result<()> {
             .as_ref()
             .unwrap()
             .body
-            .blocks
-            .contains(&sample.expected)
+            .inventory
+            .block(sample.expected)
+            .is_ok()
     );
     Ok(())
 }
@@ -272,25 +220,24 @@ fn audit_bytes(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     assert_eq!(
         Archive::at(&lab.providers, &lab.wallet("archive")?)
-            .traffic()?
-            .audit_bytes,
+            .market()
+            .dispatched_bytes()?,
         w.archive.sample.as_ref().unwrap().body.samples[0].bytes
     );
     Ok(())
 }
-#[when("an authorized reader returns after her delivery term expires")]
+#[when("a buyer returns after retention expires")]
 fn expired(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let host = lab.wallet("archive")?;
     let reader = lab.wallet("reader")?;
     let root = w.archive.share.as_ref().unwrap().root;
-    grant(w, &host, &reader, Purpose::Retrieval, 30, 500_000)?;
     w.archive.failure = Some(
         ArchiveClient {
             network: lab,
             host: &host,
         }
-        .read(&reader, root, Purpose::Retrieval, 31, |f| f(root))
+        .read(&reader, 80, |f| f(root))
         .unwrap_err()
         .to_string(),
     );
@@ -321,15 +268,15 @@ fn replicate(w: &mut World) -> Result<()> {
     let mira = lab.wallet("mira")?;
     let old = lab.wallet("archive")?;
     let inv = &w.archive.receipt.as_ref().unwrap().body;
-    grant(w, &old, &mira, Purpose::Retrieval, 80, 500_000)?;
     let blocks = ArchiveClient {
         network: lab,
         host: &old,
     }
-    .read(&mira, inv.root, Purpose::Retrieval, 20, |f| {
-        inv.blocks
+    .read(&mira, 20, |f| {
+        inv.inventory
+            .blocks
             .iter()
-            .copied()
+            .map(|b| b.hash)
             .map(f)
             .collect::<Result<Vec<_>>>()
     })?;
@@ -341,22 +288,14 @@ fn replicate(w: &mut World) -> Result<()> {
     .retain(
         &mira,
         &Parcel {
-            root: inv.root,
+            root: w.archive.share.as_ref().unwrap().root,
             blocks,
         },
         80,
         20,
     )?;
-    grant(
-        w,
-        &replica,
-        &lab.wallet("reader")?,
-        Purpose::Retrieval,
-        80,
-        500_000,
-    )?;
     std::fs::rename(
-        lab.providers.join(old.id().to_string()).join("archive"),
+        lab.providers.join(old.id().to_string()).join("market"),
         w.temp.0.join("offline-archive"),
     )?;
     w.archive.replica = Some((replica, receipt));
@@ -371,13 +310,7 @@ fn replica_read(w: &mut World) -> Result<()> {
         network: lab,
         host: replica,
     }
-    .read(
-        &lab.wallet("reader")?,
-        share.root,
-        Purpose::Retrieval,
-        21,
-        |f| unpack(share, f),
-    )?;
+    .read(&lab.wallet("reader")?, 21, |f| unpack(share, f))?;
     assert_eq!(bytes, w.archive.bytes);
     Ok(())
 }
@@ -416,13 +349,13 @@ fn refused_upload(w: &mut World) -> Result<()> {
             .failure
             .as_deref()
             .unwrap()
-            .contains("capacity exceeded")
+            .contains("invalid storage request")
     );
     assert!(
         !w.lab()?
             .providers
             .join(w.lab()?.attachment.role("archive")?.id.to_string())
-            .join("archive/blocks")
+            .join("market/blocks")
             .exists()
     );
     Ok(())
@@ -439,52 +372,4 @@ fn late_verdict(w: &mut World) -> Result<()> {
     assert_eq!(sample.outcome, trust_tests::audit::Observation::Late);
     assert!(sample.bytes > 0 && sample.observed_at > report.body.deadline);
     still_retained(w)
-}
-
-#[when("Mira withdraws a reader's grant and the old authorization arrives again")]
-fn repeat_revoked(w: &mut World) -> Result<()> {
-    let lab = w.lab()?;
-    let host = lab.wallet("archive")?;
-    let owner = lab.wallet("mira")?;
-    let reader = lab.wallet("reader")?;
-    let root = w.archive.share.as_ref().unwrap().root;
-    let grant = DeliveryGrant {
-        reference: Some(trust_tests::crypto::Id::new()?),
-        root,
-        reader: reader.id(),
-        purpose: Purpose::Retrieval,
-        through: 80,
-        byte_limit: 200_000,
-    };
-    let client = ArchiveClient {
-        network: lab,
-        host: &host,
-    };
-    client.grant(&owner, &grant)?;
-    lab.call(
-        &owner,
-        "archive",
-        trust_tests::circuit::Pattern::Command,
-        &grant,
-        |s, c, g| Archive::at(&lab.providers, s).revoke(c, &g),
-    )?;
-    let error = client.grant(&owner, &grant).unwrap_err();
-    assert!(error.to_string().contains("revoked"));
-    w.archive.failure = Some(
-        client
-            .read(&reader, root, Purpose::Retrieval, 25, |fetch| fetch(root))
-            .unwrap_err()
-            .to_string(),
-    );
-    Ok(())
-}
-#[then("the old grant stays revoked")]
-fn stays_revoked(w: &mut World) {
-    assert!(
-        w.archive
-            .failure
-            .as_deref()
-            .unwrap()
-            .contains("no delivery grant")
-    );
 }

@@ -1,0 +1,33 @@
+# Directory records
+
+Use `directory/1` to find signed values under a 32-byte key. A reader chooses a provider by GUID, resolves its current credential through the [IRS](directory.md) and opens one authenticated circuit. The provider can answer locally or consult peers. Everyone consulted can learn the key. Anyone admitted to this service can look up a known key. Keep secrets out of records.
+
+## Publish and withdraw
+
+Sign a [Record](../../crates/trust-protocol/src/directory.rs) under `directory/record/1` with the normal [signing implementation](../../crates/trust-crypto/src/lib.rs). Bind the pinned network GUID, key, publisher GUID, record GUID, positive revision, issue and expiry times in Unix seconds and value. Bytes encode as a JSON array. A publication carries up to 2,048 bytes, including the empty array. A withdrawal carries null. Issue no later than the provider's clock. Expiry must be later than issue and at most 86,400 seconds away from issue.
+
+The [SDK](../../crates/trust-client/src/directory.rs) opens `authority.directory(&signer, provider)`. Call `publish(&signed)` or `withdraw(&signed)` as the publisher. A successful response identifies the signed record by digest. Save the statement to retry it exactly after an uncertain reply. To change, renew or withdraw a record, increase its revision and keep the same key, publisher and record GUID. Issue time cannot decrease. Another publisher can use the same record GUID independently.
+
+The [reference provider](../../services/record-directory/src/lib.rs) journals decisions per key. Each key supports 64 local slots. Expired versions and withdrawals remain effective against replay through the maximum lifetime of an older value. Reusing a slot after this window still requires a fresh, unexpired signature. A key replacement requires signing new publications with the current recognized credential.
+
+## Read a page
+
+Start with `lookup(key, None)`. Pass each returned `next` cursor to the next call until absent. Each page contains at most 16 live records ordered by publisher and record GUID. Pages are independent observations. The SDK verifies signatures, key, network, order and lifetime. The application decides what the bytes mean and verifies any offer with its issuer.
+
+- A complete empty page means this provider found no further live values in its view.
+- A page with `complete == false` can contain verified results. Some searches failed, exhausted the hop limit or returned unverifiable evidence.
+- If the chosen provider is unreachable the call fails. A conflicting pair of signed versions with the same revision also fails resolution.
+
+Records propagate eventually. A provider may miss a recent publication or withdrawal. Acceptance commits locally. The provider tries to replicate to up to three nearby peers. An identical retry can repair a missed replica. The provider follows up to 24 peer queries, choosing the nearest GUID hashes by XOR distance and receiving up to four neighbors per response. These internal queries are the operator's cost. The client receives no referrals. An advertisement alone cannot establish availability.
+
+## Run a provider
+
+With [home running](../applications/tn-node.md), use a separate private home and the public network pin. For example, from the checkout with the executables on PATH and the default participant home, run
+
+```sh
+tn-node --home "$HOME/.tn-records" directory --network "$HOME/.tn/networks/home"
+```
+
+Review enrollment at the network console. The operator process prints its GUID and credential. Keep stdin open. Use `tn network permit home CALLER_GUID DIRECTORY_GUID` for each caller and approve on the console. Enrollment creates no IDS assignment. Stop with EOF. Restart with the same private home, pin and path to reuse the key and journal. Protect the unencrypted operator key with the same precautions as the network wallet.
+
+For a peered deployment, enroll both homes and restart each with `--peer OTHER_GUID`. Repeat the flag for additional peers. Configure peers mutually and permit the corresponding circuits in each direction. A reader only needs admission to its selected provider. See the [outside client trial](../../features/services/record_directory.feature).

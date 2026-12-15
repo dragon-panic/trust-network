@@ -14,13 +14,15 @@ from wire import (accept, compact, credential, decrypt, digest, encrypt, guid, i
 SCHEMA = """
 CREATE TABLE peers(id BLOB PRIMARY KEY, key BLOB NOT NULL);
 CREATE TABLE blobs(address BLOB PRIMARY KEY, data BLOB NOT NULL);
+CREATE TABLE parts(customer BLOB, agreement BLOB, address BLOB, offset INTEGER, data BLOB,
+                   PRIMARY KEY(customer,agreement,address,offset));
 CREATE TABLE events(seq INTEGER PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL);
-CREATE TABLE inventories(root BLOB PRIMARY KEY, receipt TEXT NOT NULL);
-CREATE TABLE members(root BLOB, address BLOB, PRIMARY KEY(root,address));
-CREATE TABLE grants(root BLOB, reader BLOB, purpose TEXT, ref BLOB, terms TEXT NOT NULL,
-                   active INTEGER NOT NULL, spent INTEGER NOT NULL,
-                   PRIMARY KEY(root,reader,purpose,ref));
+CREATE TABLE contracts(customer BLOB, agreement BLOB, quote TEXT, until_time INTEGER, receipt TEXT,
+                       PRIMARY KEY(customer,agreement));
+CREATE TABLE deliveries(buyer BLOB, order_id BLOB, dispatch TEXT, PRIMARY KEY(buyer,order_id));
 """
+PART = 131072
+PROFILE = "content-archive/2"
 
 
 def load(path):
@@ -43,32 +45,36 @@ def write(db):
         raise
 
 
-def grant_fields(g):
-    ref = g.get("reference")
-    require(g["purpose"] in ("Retrieval", "Audit"), "unknown purpose")
-    return {"reference": None if ref is None else list(octets(ref, 16)),
-            "root": list(octets(g["root"], 32)), "reader": list(octets(g["reader"], 16)),
-            "purpose": g["purpose"], "through": number(g["through"]), "byte_limit": number(g["byte_limit"])}
+def inventory(r):
+    blocks = []
+    require(0 < len(r["blocks"]) <= 512, "invalid inventory")
+    for b in r["blocks"]:
+        address = list(octets(b["hash"], 32))
+        require(not blocks or address > blocks[-1]["hash"], "unsorted or duplicate block")
+        require(0 < number(b["bytes"]) <= 2*PART, "invalid block size")
+        blocks.append({"hash": address, "bytes": b["bytes"]})
+    return {"agreement": list(octets(r["agreement"],16)), "customer": list(octets(r["customer"],16)),
+            "blocks": blocks, "through": number(r["through"])}
 
 
-def grant_key(g):
-    return bytes(g["root"]), bytes(g["reader"]), g["purpose"], bytes(g["reference"] or [])
+def size(r):
+    return sum(b["bytes"] for b in r["blocks"])
 
 
 def project(db, kind, body):
-    if kind == "Retained":
-        root = bytes(body["body"]["root"])
-        db.execute("INSERT INTO inventories VALUES (?,?)", (root, compact(body)))
-        db.executemany("INSERT INTO members VALUES (?,?)", ((root, bytes(a)) for a in body["body"]["blocks"]))
-    elif kind == "Authorized":
-        key = grant_key(body)
-        db.execute("UPDATE grants SET active=0 WHERE root=? AND reader=? AND purpose=?", key[:3])
-        db.execute("INSERT INTO grants VALUES (?,?,?,?,?,1,0)", (*key, compact(body)))
-    elif kind == "Revoked":
-        db.execute("UPDATE grants SET active=0 WHERE root=? AND reader=? AND purpose=? AND ref=?", grant_key(body))
+    if kind == "Accepted":
+        q = body["quote"]
+        r = q["body"]["retention"]
+        db.execute("INSERT OR REPLACE INTO contracts VALUES (?,?,?,?,NULL)",
+                   (bytes(r["customer"]), bytes(r["agreement"]), compact(q), body["until"]))
+    elif kind == "Retained":
+        r = body["body"]["inventory"]
+        db.execute("UPDATE contracts SET receipt=? WHERE customer=? AND agreement=?",
+                   (compact(body), bytes(r["customer"]), bytes(r["agreement"])))
     elif kind == "Dispatched":
-        db.execute("UPDATE grants SET spent=spent+? WHERE root=? AND reader=? AND purpose=? AND ref=?",
-                   (body["bytes"], *grant_key(body)))
+        d = body["body"]
+        db.execute("INSERT INTO deliveries VALUES (?,?,?)",
+                   (bytes(d["buyer"]), bytes(d["order"]), compact(body)))
     else:
         raise ValueError("unknown archive event")
 
@@ -78,84 +84,133 @@ def record(db, kind, body):
     project(db, kind, body)
 
 
-def retain(db, wallet, package, source, through, capacity):
-    claim = package["inventory"]
-    b = claim["body"]
-    old = {"owner": list(octets(b["owner"], 16)), "root": list(octets(b["root"], 32)),
-           "blocks": [list(octets(a, 32)) for a in b["blocks"]], "bytes": number(b["bytes"]),
-           "through": number(b["through"])}
-    verify(claim, "cas/retention/1", source, old)
-    require(0 < len(package["blocks"]) <= 257, "invalid inventory size")
-    blocks = {}
-    for raw in package["blocks"]:
-        data = octets(raw)
-        require(40 <= len(data) <= 65576, "invalid encrypted block")
-        address = bytes(digest(data))
-        require(address not in blocks, "duplicate block")
-        blocks[address] = data
-    size = sum(map(len, blocks.values()))
-    require(sorted(map(list, blocks)) == old["blocks"] and size == old["bytes"]
-            and bytes(old["root"]) in blocks, "inventory mismatch")
-    require(number(through) >= int(time.time()), "expired retention")
-    receipt = sign(wallet, "cas/retention/1", dict(old, through=through))
-    with write(db):
-        prior = db.execute("SELECT receipt FROM inventories WHERE root=?", (bytes(old["root"]),)).fetchone()
+def terms(config, expiry):
+    payee = identity(config["wallet"])
+    offer = digest(compact(["archive/local/1",payee,config["capacity"]]))
+    return {"offer":offer, "payout":payee, "price":0, "expires":expiry}
+
+
+def holdings(db, now, staging=False):
+    held = {}
+    for customer, agreement, quote, until, receipt in db.execute("SELECT * FROM contracts"):
+        r = json.loads(quote)["body"]["retention"]
+        if receipt and r["through"] > now or staging and not receipt and until > now:
+            for block in r["blocks"]:
+                held[bytes(block["hash"])] = block["bytes"]
+        elif staging:
+            db.execute("DELETE FROM parts WHERE customer=? AND agreement=?", (customer,agreement))
+    return held
+
+
+def read(db, address, length):
+    row = db.execute("SELECT data FROM blobs WHERE address=?", (address,)).fetchone()
+    require(row and len(row[0]) == length and bytes(digest(row[0])) == address, "missing or corrupt block")
+    return row[0]
+
+
+def decide(db, actor, request, config, pattern):
+    require(isinstance(request,dict) and len(request)==1, "expected one operation")
+    op, p = next(iter(request.items()))
+    query = op in ("StorageQuote","Status","Have","DeliveryQuote")
+    require(pattern == ("Query" if query else "Command"), "wrong interaction pattern")
+    now = int(time.time())
+    wallet = config["wallet"]
+    if op in ("Have", "DeliveryQuote", "Fetch"):
+        h = octets(p if query else p["quote"]["body"]["block"]["hash"], 32)
+        n = holdings(db, now).get(h)
+        if not n and op == "Have":
+            return "Absent"
+        require(n, "block unavailable")
+        data = read(db, h, n)
+        b = {"hash":list(h), "bytes":n}
+        if op == "Have":
+            return {"Present":b}
+        if op == "DeliveryQuote":
+            return {op:sign(wallet,"archive/delivery-quote/1",{"block":b,"terms":terms(config,now+300)})}
+        expiry = number(p["quote"]["body"]["terms"]["expires"])
+        require(expiry > now, "expired delivery quote")
+        q = verify(p["quote"], "archive/delivery-quote/1", identity(wallet),
+                   {"block":b, "terms":terms(config,expiry)})
+        order = octets(p["order"],16)
+        offset = number(p["offset"])
+        require(offset < n and offset % PART == 0, "invalid offset")
+        prior = db.execute("SELECT dispatch FROM deliveries WHERE buyer=? AND order_id=?", (actor,order)).fetchone()
         if prior:
-            require(json.loads(prior[0]) == receipt, "retention terms conflict")
-            return receipt
-        occupied = sum(json.loads(row[0])["body"]["bytes"] for row in db.execute("SELECT receipt FROM inventories")
-                       if json.loads(row[0])["body"]["through"] >= int(time.time()))
-        require(occupied + size <= capacity, "insufficient retention capacity")
-        db.executemany("INSERT OR IGNORE INTO blobs VALUES (?,?)", blocks.items())
-        record(db, "Retained", receipt)
-    return receipt
-
-
-def decide(db, actor, request, wallet):
-    require(isinstance(request, dict) and len(request) == 1, "expected one operation")
-    op, payload = next(iter(request.items()))
-    root = octets(payload["root"], 32)
-    with write(db):
-        row = db.execute("SELECT receipt FROM inventories WHERE root=?", (root,)).fetchone()
-        require(row is not None, "unknown inventory")
-        inv = json.loads(row[0])["body"]
-        if op in ("GrantDelivery", "RevokeDelivery"):
-            require(bytes(inv["owner"]) == actor, "inventory owner required")
-            grant = grant_fields(payload)
-            key = grant_key(grant)
-            row = db.execute("SELECT terms,active FROM grants WHERE root=? AND reader=? AND purpose=? AND ref=?", key).fetchone()
-            if op == "GrantDelivery":
-                require(grant["through"] <= inv["through"], "grant exceeds retention")
-                if row:
-                    require(row[1] and json.loads(row[0]) == grant, "grant retired or conflicting")
-                else:
-                    record(db, "Authorized", grant)
-            else:
-                require(row is not None and json.loads(row[0]) == grant, "unknown grant")
-                if row[1]:
-                    record(db, "Revoked", grant)
-                return sign(wallet, "authorization/revoked/1", {
-                    "profile": "content-archive/1", "grant": digest(compact(grant))})
-            return None
-        require(op in ("ReadBlock", "ReadBlockMeasured", "AuditBlock"), "unknown archive operation")
-        address = octets(payload["address"], 32)
-        purpose = "Audit" if op == "AuditBlock" else "Retrieval"
-        row = db.execute("SELECT terms,spent FROM grants WHERE root=? AND reader=? AND purpose=? AND active=1",
-                         (root, actor, purpose)).fetchone()
-        require(row is not None, "no delivery grant")
-        grant, spent = json.loads(row[0]), row[1]
-        require(int(time.time()) <= grant["through"], "delivery grant expired")
-        row = db.execute("SELECT data FROM members JOIN blobs USING(address) WHERE root=? AND address=?",
-                         (root, address)).fetchone()
-        require(row is not None, "address outside grant")
-        block = row[0]
-        require(bytes(digest(block)) == address, "stored block digest mismatch")
-        require(len(block) <= grant["byte_limit"] - spent, "delivery byte limit exceeded")
-        record(db, "Dispatched", dict(grant, address=list(address), bytes=len(block)))
-    if op == "ReadBlockMeasured":
-        return {"block": list(block), "events_read": 0, "events_written": 1}
-    return list(block)
-
+            dispatch = json.loads(prior[0])
+            require(dispatch["body"]["quote"] == digest(compact(q)), "order conflict")
+        else:
+            require(offset==0, "start at first part")
+            dispatch = sign(wallet,"archive/dispatched/1",{"buyer":list(actor),"order":list(order),
+                "quote":digest(compact(q)),"block":b,"served":now})
+            record(db,"Dispatched",dispatch)
+        return {"Part":{"dispatch":dispatch,"offset":offset,"bytes":list(data[offset:offset+PART])}}
+    if op in ("StorageQuote","Accept"):
+        r = inventory(p if query else p["body"]["retention"])
+        require(bytes(r["customer"]) == actor and r["through"] > now and size(r)<=config["capacity"],
+                "invalid storage request")
+        if query:
+            return {op:sign(wallet,"archive/storage-quote/1",{"retention":r,"terms":terms(config,now+300)})}
+        key = (actor, bytes(r["agreement"]))
+    elif op in ("Put","Status","Finish"):
+        key = (actor, octets(p["agreement"] if op=="Put" else p,16))
+    else:
+        raise ValueError("unknown operation")
+    old = db.execute("SELECT quote,until_time,receipt FROM contracts WHERE customer=? AND agreement=?",key).fetchone()
+    if op=="Accept":
+        expiry = number(p["body"]["terms"]["expires"])
+        q = verify(p,"archive/storage-quote/1",identity(wallet),{"retention":r,"terms":terms(config,expiry)})
+        if old:
+            require(json.loads(old[0])["body"]["retention"] == r, "agreement conflict")
+            if old[2]:
+                return {"Inventory":json.loads(old[2])}
+        if old and old[1] > now:
+            require(json.loads(old[0]) == q, "quote conflict")
+        else:
+            require(expiry > now, "expired offer")
+            held = holdings(db,now,True)
+            for (address,) in db.execute("SELECT address FROM blobs").fetchall():
+                if address not in held:
+                    db.execute("DELETE FROM blobs WHERE address=?",(address,))
+            for b in r["blocks"]:
+                require(held.setdefault(bytes(b["hash"]),b["bytes"])==b["bytes"], "size conflict")
+            require(sum(held.values())<=config["capacity"], "insufficient capacity")
+            record(db,"Accepted",{"quote":q,"until":min(now+3600,r["through"])})
+        missing = [b["hash"] for b in r["blocks"] if not db.execute(
+            "SELECT 1 FROM blobs WHERE address=?", (bytes(b["hash"]),)).fetchone()]
+        return {"Staging":{"missing":missing}}
+    if op=="Status":
+        if old and old[2]:
+            return {"Inventory":json.loads(old[2])}
+        return {"StorageQuote":json.loads(old[0])} if old and old[1]>now else "Absent"
+    if op=="Finish" and old and old[2]:
+        return {"Inventory":json.loads(old[2])}
+    require(old and old[1]>now, "unknown or expired agreement")
+    q = json.loads(old[0])
+    r = q["body"]["retention"]
+    if op=="Finish":
+        for b in r["blocks"]:
+            read(db,bytes(b["hash"]),b["bytes"])
+        receipt = sign(wallet,"archive/inventory/1",{"quote":digest(compact(q)),"inventory":r,"bytes":size(r)})
+        record(db,"Retained",receipt)
+        db.execute("DELETE FROM parts WHERE customer=? AND agreement=?",key)
+        return {"Inventory":receipt}
+    h = octets(p["hash"],32)
+    n = next((b["bytes"] for b in r["blocks"] if bytes(b["hash"])==h),None)
+    offset = number(p["offset"])
+    require(n and offset < n and offset % PART==0, "invalid upload")
+    part = octets(p["bytes"],min(PART,n-offset))
+    if db.execute("SELECT 1 FROM blobs WHERE address=?", (h,)).fetchone():
+        require(read(db,h,n)[offset:offset+PART]==part,"conflicting part")
+        return "Stored"
+    require(not old[2], "committed block missing")
+    db.execute("INSERT OR REPLACE INTO parts VALUES (?,?,?,?,?)", (*key,h,offset,part))
+    data = b"".join(row[0] for row in db.execute(
+        "SELECT data FROM parts WHERE customer=? AND agreement=? AND address=? ORDER BY offset",(*key,h)))
+    if len(data)==n:
+        require(bytes(digest(data))==h, "wrong block hash")
+        db.execute("INSERT INTO blobs VALUES (?,?)",(h,data))
+        db.execute("DELETE FROM parts WHERE customer=? AND agreement=? AND address=?",(*key,h))
+    return "Stored"
 
 def serve(db, config):
     inp, out = sys.stdin.buffer, sys.stdout.buffer
@@ -165,7 +220,7 @@ def serve(db, config):
         peer = db.execute("SELECT key FROM peers WHERE id=?", (actor,)).fetchone()
         require(peer is not None, "unrecognized peer")
         welcome, circuit, key = accept(hello, config["network"], config["wallet"],
-                                       {"id": list(actor), "key": list(peer[0])})
+                                       {"id": list(actor), "key": list(peer[0])}, PROFILE)
     except (ValueError, KeyError, TypeError) as error:
         send(out, compact({"Err": str(error)}))
         return
@@ -178,8 +233,8 @@ def serve(db, config):
                 and frame["reply"] is False, "unexpected circuit frame")
         require(db.execute("SELECT 1 FROM peers WHERE id=?", (actor,)).fetchone(), "route withdrawn")
         try:
-            require(frame["pattern"] == "Command", "archive requires Command")
-            reply = {"Ok": decide(db, actor, frame["body"], config["wallet"])}
+            with write(db):
+                reply = {"Ok": decide(db, actor, frame["body"], config, frame["pattern"])}
         except (ValueError, KeyError, TypeError) as error:
             reply = {"Err": str(error)}
         send(out, encrypt(key, dict(frame, reply=True, body=reply)))
@@ -194,10 +249,6 @@ def main():
     init.add_argument("--capacity", type=int, default=128*1024*1024)
     pin = sub.add_parser("pin")
     pin.add_argument("credential")
-    imp = sub.add_parser("retain")
-    imp.add_argument("package")
-    imp.add_argument("source_pin")
-    imp.add_argument("through", type=int)
     for name in ("serve", "rebuild"):
         sub.add_parser(name)
     args = parser.parse_args()
@@ -218,12 +269,9 @@ def main():
             peer = credential(load(args.credential))
             with write(db):
                 db.execute("INSERT OR REPLACE INTO peers VALUES (?,?)", (bytes(peer["id"]), bytes(peer["key"])))
-        elif args.op == "retain":
-            print(json.dumps(retain(db, config["wallet"], load(args.package), credential(load(args.source_pin)),
-                                    args.through, config["capacity"])))
         elif args.op == "rebuild":
             with write(db):
-                for table in ("members", "grants", "inventories"):
+                for table in ("contracts", "deliveries"):
                     db.execute("DELETE FROM " + table)
                 for kind, body in db.execute("SELECT kind,body FROM events ORDER BY seq"):
                     project(db, kind, json.loads(body))

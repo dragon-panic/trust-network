@@ -7,7 +7,9 @@ mod tests;
 use anyhow::{Result, ensure};
 use client::recovery::{Route, Terms};
 use crypto::{Address, Credential, EphemeralKey, Id, Signed, Statement, Wallet};
-pub use envelope::{hmac, open, seal, verify_tag};
+pub use envelope::{
+    MAX_HISTORY, MAX_HISTORY_ENVELOPE, hmac, open, open_history, seal, seal_history, verify_tag,
+};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 

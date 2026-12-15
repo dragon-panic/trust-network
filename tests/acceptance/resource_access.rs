@@ -37,7 +37,7 @@ fn issue(lab: &Lab, subject: &str, target: Target, right: Permission) -> Result<
         issuance: Id::new()?,
         subject: lab.attachment.role(subject)?.id,
         service: lab.attachment.role("ids")?.id,
-        profile: "ids/1".into(),
+        profile: "ids/2".into(),
         scope: target.scope()?,
         rights: Rights::Direct(vec![right]),
         through: u64::MAX,
@@ -45,7 +45,7 @@ fn issue(lab: &Lab, subject: &str, target: Target, right: Permission) -> Result<
 }
 fn accept(lab: &Lab, target: Target, grant: &Signed<Grant>) -> Result<Address> {
     let provider = lab.wallet("ids")?;
-    lab.session(&lab.wallet("mira")?, &provider, |c| {
+    lab.session(&lab.wallet("mira")?, &provider, "ids/2", |c| {
         runtime::resource_client(lab, &provider, c)?.grant(target, grant.clone())
     })
 }
@@ -173,7 +173,7 @@ fn selected(w: &mut World) {
 fn restricted(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let provider = lab.wallet("ids")?;
-    lab.session(&lab.wallet("player")?, &provider, |c| {
+    lab.session(&lab.wallet("player")?, &provider, "ids/2", |c| {
         let mut player = runtime::resource_client(lab, &provider, c)?;
         denied(player.list(query(lab)?));
         denied(player.snapshot(Target::Collection(collection(lab)?)));
@@ -214,9 +214,12 @@ fn subscribe(w: &mut World, read: bool) -> Result<()> {
         accept(lab, target, &issue(lab, "society", target, target.read())?)?;
     }
     let provider = lab.wallet("ids")?;
-    let mut open = lab
-        .ncs()?
-        .establish(&lab.directory()?, &lab.wallet("society")?, &provider)?;
+    let mut open = lab.ncs()?.establish(
+        &lab.directory()?,
+        &lab.wallet("society")?,
+        &provider,
+        "ids/2",
+    )?;
     let snapshot = runtime::resource_client(lab, &provider, &mut open)?.snapshot(target)?;
     if read {
         let page = snapshot.page.context("missing entries")?;
@@ -247,7 +250,7 @@ fn edit(w: &mut World) -> Result<()> {
     let provider = lab.wallet("ids")?;
     let mut entry = w.resources.entries[0].clone();
     entry.note = Some("Private Sunday screening".into());
-    lab.session(&owner, &provider, |c| {
+    lab.session(&owner, &provider, "ids/2", |c| {
         runtime::resource_client(lab, &provider, c)?.submit(1, entry.sign(&owner, 1)?)?;
         Ok(())
     })?;
@@ -298,7 +301,7 @@ fn withdraw(w: &mut World) -> Result<()> {
     let provider = lab.wallet("ids")?;
     let grant = w.access.subscription.as_ref().unwrap().reference()?;
     let withdraw = || {
-        lab.session(&owner, &provider, |c| {
+        lab.session(&owner, &provider, "ids/2", |c| {
             runtime::resource_client(lab, &provider, c)?
                 .withdraw(collection(lab)?, owner.sign(Revoke { grant })?)
         })
@@ -307,7 +310,7 @@ fn withdraw(w: &mut World) -> Result<()> {
     trust_network::authorization::RevocationReceipt::verify(
         &receipt,
         provider.credential(),
-        "ids/1",
+        "ids/2",
         grant,
     )?;
     assert_eq!(withdraw()?, receipt);
@@ -331,7 +334,7 @@ fn restart(w: &mut World) -> Result<()> {
     w.lab = Some(Lab::open(&w.temp.0.join("village"))?);
     let lab = w.lab()?;
     let provider = lab.wallet("ids")?;
-    lab.session(&lab.wallet("society")?, &provider, |c| {
+    lab.session(&lab.wallet("society")?, &provider, "ids/2", |c| {
         let mut client = runtime::resource_client(lab, &provider, c)?;
         assert_eq!(
             Entry::decode(&client.list(query(lab)?)?.records[0])?,
@@ -351,7 +354,7 @@ fn replay(w: &mut World) -> Result<()> {
         "grant withdrawn"
     );
     let provider = lab.wallet("ids")?;
-    lab.session(&lab.wallet("society")?, &provider, |c| {
+    lab.session(&lab.wallet("society")?, &provider, "ids/2", |c| {
         denied(runtime::resource_client(lab, &provider, c)?.snapshot(target));
         Ok(())
     })
@@ -397,18 +400,18 @@ fn unsigned(w: &mut World) -> Result<()> {
 fn refused(w: &mut World) -> Result<()> {
     assert_eq!(
         w.access.refused.as_deref(),
-        Some("unrecognized signer for ids/record/1")
+        Some("unrecognized signer for ids/record/2")
     );
     let lab = w.lab()?;
     let owner = lab.wallet("mira")?;
     let provider = lab.wallet("ids")?;
-    lab.session(&owner, &provider, |c| {
+    lab.session(&owner, &provider, "ids/2", |c| {
         let stored = runtime::resource_client(lab, &provider, c)?.read(first(w)?, Entry::SCHEMA)?;
         assert_eq!(stored.record.body.revision, 1);
         assert_eq!(Entry::decode(&stored)?, w.resources.entries[0]);
         Ok(())
     })?;
-    lab.session(&lab.wallet("player")?, &provider, |c| {
+    lab.session(&lab.wallet("player")?, &provider, "ids/2", |c| {
         let mut client = runtime::resource_client(lab, &provider, c)?;
         denied(client.read(first(w)?, Entry::SCHEMA));
         let approved = w.resources.entries[0].sign(&owner, 1)?;
@@ -430,7 +433,7 @@ fn unapproved(w: &mut World) -> Result<()> {
     w.init(false)?;
     let lab = w.lab()?;
     let provider = lab.wallet("ids")?;
-    lab.session(&lab.wallet("mira")?, &provider, |c| {
+    lab.session(&lab.wallet("mira")?, &provider, "ids/2", |c| {
         runtime::resource_client(lab, &provider, c)?.define(trust_network::resources::Definition {
             metadata: Default::default(),
             collection: collection(lab)?,
@@ -447,7 +450,7 @@ fn file(w: &mut World) -> Result<()> {
     let target = Target::Collection(collection(lab)?);
     let grant = issue(lab, "player", target, target.read())?;
     let proposed = Wallet::for_id(owner.id())?.credential();
-    lab.session(&owner, &provider, |c| {
+    lab.session(&owner, &provider, "ids/2", |c| {
         let mut client = runtime::resource_client(lab, &provider, c)?;
         for bytes in [serde_json::to_vec(&grant)?, serde_json::to_vec(&proposed)?] {
             let item = target.collection().item(Address::of(&bytes));
@@ -467,7 +470,7 @@ fn file(w: &mut World) -> Result<()> {
 fn no_list(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let provider = lab.wallet("ids")?;
-    lab.session(&lab.wallet("player")?, &provider, |c| {
+    lab.session(&lab.wallet("player")?, &provider, "ids/2", |c| {
         denied(runtime::resource_client(lab, &provider, c)?.list(query(lab)?));
         Ok(())
     })

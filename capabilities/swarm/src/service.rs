@@ -23,18 +23,10 @@ use {
 
 #[derive(Serialize, Deserialize)]
 pub enum Request {
-    HavePublished(Address),
-    Introduce(Box<Signed<Provider>>),
-    Record(Box<Signed<super::tracker::Lease>>),
-    RecordBatch(Vec<Signed<super::tracker::Lease>>),
-    Find(super::tracker::Key),
     Status(Address),
     Quotes {
-        root: Address,
         addresses: Vec<Address>,
     },
-    Renew(Box<super::delivery::Renewal>),
-    RevokeDelegation(Box<super::membership::Withdrawal>),
     Acknowledge(Signed<super::delivery::Ack>),
     Fetch(Box<super::delivery::FundedOrder>),
     Audit(super::retention::SignedChallenge),
@@ -48,7 +40,6 @@ pub enum Request {
     Finish(Address),
     End(Address),
     Have {
-        root: Address,
         addresses: Vec<Address>,
     },
 }
@@ -58,29 +49,20 @@ pub fn serve(lab: &Network, dir: &Path, input: impl Read, output: impl Write) ->
         lab,
         input,
         output,
-        |target| {
+        |target, selected| {
+            ensure!(selected == "custody/2", "wrong custody profile");
             ensure!(target == profile.issuer, "wrong participant endpoint");
             Ok(("swarm".into(), load::<Wallet>(&dir.join("wallet.json"))?))
         },
         |_, host, caller, request| {
             let service = Custody::at(dir, host, &profile)?;
             let now = now()?;
-            let tracker = super::tracker::Tracker::at(dir, host.credential());
-            if matches!(
-                request,
-                Request::Quotes { .. } | Request::Find(_) | Request::Acknowledge(_)
-            ) {
+            if matches!(request, Request::Quotes { .. } | Request::Acknowledge(_)) {
                 cost::reply(0)?;
             }
             match request {
-                Request::Quotes { root, addresses } => Ok(serde_json::to_value(
-                    service.quotes(caller, root, &addresses, now)?,
-                )?),
-                Request::RevokeDelegation(withdrawal) => Ok(serde_json::to_value(
-                    service.revoke_delegation(caller, *withdrawal)?,
-                )?),
-                Request::Renew(renewal) => Ok(serde_json::to_value(
-                    service.renew(lab, caller, *renewal, now)?,
+                Request::Quotes { addresses } => Ok(serde_json::to_value(
+                    service.quotes(caller, &addresses, now)?,
                 )?),
                 Request::Acknowledge(ack) => {
                     service.acknowledge(caller, ack)?;
@@ -98,37 +80,6 @@ pub fn serve(lab: &Network, dir: &Path, input: impl Read, output: impl Write) ->
                     &c,
                     now,
                 )?)?),
-                Request::HavePublished(address) => {
-                    caller.for_service(host.credential(), Pattern::Query)?;
-                    let published = tracker
-                        .latest(super::tracker::Key::Block(address), host.id())?
-                        .is_some_and(|l| !l.body.withdrawn && l.body.until > now);
-                    Ok(Value::Bool(
-                        published && service.available(None, &[address], now)?[0],
-                    ))
-                }
-                Request::Introduce(peer) => {
-                    tracker.introduce(lab, caller, *peer)?;
-                    Ok(Value::Null)
-                }
-                Request::Find(key) => Ok(serde_json::to_value(tracker.find(caller, key, now)?)?),
-                Request::RecordBatch(leases) => {
-                    caller.for_service(host.credential(), Pattern::Command)?;
-                    ensure!(
-                        !leases.is_empty() && leases.len() <= 64,
-                        "invalid lease batch size"
-                    );
-                    Ok(serde_json::to_value(
-                        leases
-                            .into_iter()
-                            .map(|lease| tracker.record(lab, caller, lease, now).is_ok())
-                            .collect::<Vec<_>>(),
-                    )?)
-                }
-                Request::Record(lease) => {
-                    tracker.record(lab, caller, *lease, now)?;
-                    Ok(Value::Null)
-                }
                 Request::AcceptFunded(terms) => {
                     let (agreement, funds) = *terms;
                     funds.verify(lab, &profile, &agreement)?;
@@ -159,8 +110,8 @@ pub fn serve(lab: &Network, dir: &Path, input: impl Read, output: impl Write) ->
                     service.end(caller, r)?;
                     Ok(Value::Null)
                 }
-                Request::Have { root, addresses } => Ok(serde_json::to_value(
-                    service.have(caller, root, &addresses, now)?,
+                Request::Have { addresses } => Ok(serde_json::to_value(
+                    service.have(caller, &addresses, now)?,
                 )?),
             }
         },
@@ -185,13 +136,17 @@ impl Link<'_> {
 }
 pub fn with_provider<T>(
     lab: &Network,
-    actor: &Wallet,
+    actor: &impl crypto::Signer,
     profile: &Signed<Provider>,
     operation: impl FnOnce(&mut Link<'_>) -> Result<T>,
 ) -> Result<T> {
     profile.verify(profile.issuer)?;
     if lab.access.is_some() {
-        return operation(&mut Link::Routed(lab.channel(actor, profile.issuer)?));
+        return operation(&mut Link::Routed(lab.channel(
+            actor,
+            profile.issuer,
+            "custody/2",
+        )?));
     }
     let peer = [
         std::env::current_exe()?
@@ -207,12 +162,13 @@ pub fn with_provider<T>(
         lab.attachment.role("network")?.id,
         actor,
         profile.issuer,
+        "custody/2",
         |channel| operation(&mut Link::Local(channel)),
     )
 }
 pub fn place(
     lab: &Network,
-    actor: &Wallet,
+    actor: &impl crypto::Signer,
     profile: &Signed<Provider>,
     agreement: &Signed<Agreement>,
     store: &cas::Blocks,

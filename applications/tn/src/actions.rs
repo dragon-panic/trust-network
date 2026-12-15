@@ -13,7 +13,7 @@ use std::{
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use trust_network::{
-    Attachment, Inventory, Pattern, Signed, Signer, Statement,
+    Attachment, Inventory, Signed, Signer, Statement,
     audit::{Observation, sample_inventory},
     profiles,
     resources::Content,
@@ -26,7 +26,7 @@ pub fn menu(schema: &str) -> Value {
         let (adapter, requires) = match profile {
             "audit/1" => (
                 Some("audit"),
-                "signed inventory, archive pin, count, deadline and auditor's delivery allowance",
+                "signed inventory, archive pin, count, deadline and auditor approval",
             ),
             "photography/1" => (
                 None,
@@ -99,11 +99,12 @@ pub fn audit(home: &Home, ctx: Option<&crate::local::Pin>, args: Audit) -> Resul
     let timer = Instant::now();
     let body = &receipt.body;
     ensure!(
-        body.blocks.contains(&body.root) && (1..=body.blocks.len()).contains(&args.count),
+        body.inventory.bytes()? == body.bytes
+            && (1..=body.inventory.blocks.len()).contains(&args.count),
         "invalid inventory or sample size"
     );
     ensure!(
-        start <= args.deadline && args.deadline <= body.through,
+        start <= args.deadline && args.deadline <= body.inventory.through,
         "deadline outside retention"
     );
     let digest = receipt.reference()?;
@@ -111,30 +112,33 @@ pub fn audit(home: &Home, ctx: Option<&crate::local::Pin>, args: Audit) -> Resul
     if !args.execute {
         return Ok(crate::Response::View(
             json!({"inventory":digest.to_string(),"network":network.id.to_string(),"provider":host.id.to_string(),
-            "reader":reader.map(|id| id.to_string()),"cross_persona":cross,"auditor":signer.id().to_string(),"count":args.count,"deadline":args.deadline,"authority":"Audit delivery grant",
-            "cost":"bytes dispatched against the audit allowance","inventory_bytes":body.bytes,"executed":false}),
+            "reader":reader.map(|id| id.to_string()),"cross_persona":cross,"auditor":signer.id().to_string(),"count":args.count,"deadline":args.deadline,"authority":"Purchase by hash",
+            "cost":"zero-price delivery only","inventory_bytes":body.bytes,"executed":false}),
         ));
     }
     ensure!(
         !cross || args.allow_cross_persona,
         "reader and auditor differ, preview then add --allow-cross-persona to authorize delivery"
     );
-    let report = with_channel(&args.peer, network.id, &signer, host, |channel| {
-        sample_inventory(
-            &signer,
-            host,
-            &receipt,
-            args.count,
-            args.deadline,
-            |address| {
-                channel.call(
-                    Pattern::Command,
-                    &json!({"AuditBlock":{"root":body.root,"address":address}}),
-                )
-            },
-            || start + timer.elapsed().as_secs(),
-        )
-    })?;
+    let report = with_channel(
+        &args.peer,
+        network.id,
+        &signer,
+        host,
+        "content-archive/2",
+        |channel| {
+            let mut buyer = trust_network::archive::channel(signer.id(), host, channel);
+            sample_inventory(
+                &signer,
+                host,
+                &receipt,
+                args.count,
+                args.deadline,
+                |address| buyer.buy(address),
+                || start + timer.elapsed().as_secs(),
+            )
+        },
+    )?;
     report.verify(signer.credential())?;
     ensure!(
         report.body.inventory == digest
@@ -143,7 +147,7 @@ pub fn audit(home: &Home, ctx: Option<&crate::local::Pin>, args: Audit) -> Resul
                 .body
                 .samples
                 .iter()
-                .all(|s| body.blocks.contains(&s.expected)),
+                .all(|s| body.inventory.block(s.expected).is_ok()),
         "unrelated report"
     );
     if report

@@ -79,14 +79,7 @@ pub(super) fn fixture(w: &World, hosts: &[(&str, &str)]) -> Result<(String, Vec<
     }
     Ok((child.share.root.to_string(), items))
 }
-pub(super) fn agree(
-    d: &Path,
-    host: &str,
-    owner: &str,
-    name: &str,
-    root: &str,
-    items: &[String],
-) -> Result<()> {
+pub(super) fn agree(d: &Path, host: &str, owner: &str, name: &str, items: &[String]) -> Result<()> {
     let list = format!("{name}-list");
     fs::write(d.join(&list), items.join("\n"))?;
     ok(
@@ -96,7 +89,6 @@ pub(super) fn agree(
             "agree",
             &format!("{host}/offer.json"),
             &format!("network/wallets/{owner}.json"),
-            root,
             "blocks",
             &list,
             name,
@@ -121,14 +113,13 @@ pub(super) fn place(d: &Path, host: &str, owner: &str, name: &str) -> Result<Out
 }
 #[given("a publisher and three new household storage endpoints in separate directories")]
 fn three(w: &mut World) -> Result<()> {
-    let (root, items) = fixture(w, &[("alice", "8192"), ("bob", "8192"), ("carol", "8192")])?;
+    let (_, items) = fixture(w, &[("alice", "8192"), ("bob", "8192"), ("carol", "8192")])?;
     for (host, start) in [("alice", 0), ("bob", 1), ("carol", 2)] {
         agree(
             &w.temp.0,
             host,
             "mira",
             &format!("{host}-term"),
-            &root,
             &items[start..start + 2],
         )?;
     }
@@ -148,7 +139,6 @@ fn placed(w: &mut World) -> Result<()> {
 )]
 fn covered(w: &mut World) -> Result<()> {
     let d = &w.temp.0;
-    let root = load::<Child>(&d.join("share"))?.share.root.to_string();
     let list = fs::read_to_string(d.join("ordered"))?;
     for (i, host) in ["alice", "bob", "carol"].iter().enumerate() {
         let offer = format!("{host}/offer.json");
@@ -164,7 +154,6 @@ fn covered(w: &mut World) -> Result<()> {
             "network",
             &offer,
             "network/wallets/reader.json",
-            &root,
         ];
         args.extend(list.lines());
         let have: Vec<bool> = serde_json::from_slice(&ok(d, &args)?.stdout)?;
@@ -178,17 +167,9 @@ fn covered(w: &mut World) -> Result<()> {
 #[then("ending an overlapping agreement keeps the other publisher's block until its own term ends")]
 fn preserve(w: &mut World) -> Result<()> {
     let d = &w.temp.0;
-    let root = load::<Child>(&d.join("share"))?.share.root.to_string();
     let list = fs::read_to_string(d.join("ordered"))?;
     let address = list.lines().next().context("empty list")?.to_owned();
-    agree(
-        d,
-        "alice",
-        "jo",
-        "jo-term",
-        &root,
-        std::slice::from_ref(&address),
-    )?;
+    agree(d, "alice", "jo", "jo-term", std::slice::from_ref(&address))?;
     let r = place(d, "alice", "jo", "jo-term")?;
     ensure!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
     for (owner, term, exists) in [("mira", "alice-term", true), ("jo", "jo-term", false)] {
@@ -210,9 +191,9 @@ fn preserve(w: &mut World) -> Result<()> {
 }
 #[given("two signed custody requests competing for the last block of household capacity")]
 fn last(w: &mut World) -> Result<()> {
-    let (root, items) = fixture(w, &[("alice", "4096")])?;
+    let (_, items) = fixture(w, &[("alice", "4096")])?;
     for (i, owner) in ["mira", "jo"].iter().enumerate() {
-        agree(&w.temp.0, "alice", owner, owner, &root, &items[i..=i])?;
+        agree(&w.temp.0, "alice", owner, owner, &items[i..=i])?;
     }
     Ok(())
 }
@@ -293,6 +274,7 @@ fn interrupted(w: &mut World) -> Result<()> {
             .id,
         &actor,
         offer.issuer,
+        "custody/2",
     )?;
     let funds =
         swarm::settlement::prepay(&*Lab::open(&d.join("network"))?, &actor, &offer, &terms)?;
@@ -324,7 +306,6 @@ fn retry_partial(w: &mut World) -> Result<()> {
     use trust_tests::swarm::custody::Agreement;
     let d = &w.temp.0;
     let terms: Signed<Agreement> = load(&d.join("alice-term"))?;
-    let root = terms.body.root.to_string();
     let addresses: Vec<_> = terms
         .body
         .inventory
@@ -338,7 +319,6 @@ fn retry_partial(w: &mut World) -> Result<()> {
             "network",
             "alice/offer.json",
             "network/wallets/reader.json",
-            &root,
         ];
         args.extend(addresses.iter().map(String::as_str));
         Ok(serde_json::from_slice(&ok(d, &args)?.stdout)?)
@@ -355,7 +335,7 @@ fn retry_partial(w: &mut World) -> Result<()> {
     Ok(())
 }
 
-#[given("three partial providers with tracker links from Alice through Bob to Carol")]
+#[given("three independent partial providers with signed offers")]
 fn linked(w: &mut World) -> Result<()> {
     three(w)?;
     placed(w)?;
@@ -374,207 +354,8 @@ fn linked(w: &mut World) -> Result<()> {
             ],
         )?;
     }
-    for (n, b) in [("bob", "alice"), ("carol", "bob")] {
-        ok(
-            d,
-            &["swarm", "join", "network", n, &format!("{b}/offer.json")],
-        )?;
-    }
-    Ok(())
-}
-pub(super) fn announced_addresses(d: &Path) -> Result<(String, String)> {
-    let root = load::<Child>(&d.join("share"))?.share.root.to_string();
-    let list = fs::read_to_string(d.join("ordered"))?;
-    Ok((
-        root,
-        list.lines()
-            .nth(2)
-            .context("missing shared block")?
-            .to_owned(),
-    ))
-}
-#[when("Alice and Bob announce root leases and Carol announces just one ciphertext block")]
-fn announced(w: &mut World) -> Result<()> {
-    let d = &w.temp.0;
-    let (root, block) = announced_addresses(d)?;
-    for host in ["alice", "bob"] {
-        ok(
-            d,
-            &[
-                "swarm",
-                "announce",
-                "network",
-                host,
-                "alice/offer.json",
-                &root,
-            ],
-        )?;
-    }
-    ok(
-        d,
-        &[
-            "swarm",
-            "announce",
-            "network",
-            "carol",
-            "bob/offer.json",
-            &block,
-            "--block",
-        ],
-    )?;
-    Ok(())
-}
-fn lookup(d: &Path, entry: &str, address: &str, isolated: bool) -> Result<swarm::tracker::Lookup> {
-    let offer = format!("{entry}/offer.json");
-    let mut args = vec![
-        "swarm",
-        "lookup",
-        "network",
-        "network/wallets/reader.json",
-        &offer,
-        address,
-    ];
-    if isolated {
-        args.push("--block");
-    }
-    Ok(serde_json::from_slice(&ok(d, &args)?.stdout)?)
-}
-#[then(
-    "a reader starting at Alice reaches Carol through Bob and confirms exactly which hosts have the block"
-)]
-fn find_host(w: &mut World) -> Result<()> {
-    let d = &w.temp.0;
-    let (root, block) = announced_addresses(d)?;
-    let result = lookup(d, "alice", &root, false)?;
-    assert_eq!(result.trace.len(), 3);
-    for (hop, name) in result.trace.iter().zip(["alice", "bob", "carol"]) {
-        assert!(hop.answered);
-        assert_eq!(
-            hop.peer,
-            swarm::offer(&d.join(format!("{name}/offer.json")))?
-                .issuer
-                .id
-        );
-    }
-    assert_eq!(result.candidates.len(), 2);
-    for (name, by_root) in [("bob", true), ("carol", false)] {
-        let mut args = vec![
-            "swarm",
-            "locate",
-            "network",
-            "network/wallets/reader.json",
-            "alice/offer.json",
-            &block,
-        ];
-        if by_root {
-            args.extend(["--root", &root]);
-        }
-        let actual: Vec<Signed<swarm::Provider>> = serde_json::from_slice(&ok(d, &args)?.stdout)?;
-        assert_eq!(
-            actual,
-            vec![swarm::offer(&d.join(format!("{name}/offer.json")))?]
-        );
-    }
-    Ok(())
-}
-#[then(
-    "a withdrawal during Carol's outage converges on recovery without reviving the earlier lease"
-)]
-fn recovery(w: &mut World) -> Result<()> {
-    let d = &w.temp.0;
-    let (root, _) = announced_addresses(d)?;
-    let alice_id = swarm::offer(&d.join("alice/offer.json"))?.issuer.id;
-    let old = lookup(d, "carol", &root, false)?
-        .candidates
-        .into_iter()
-        .find(|l| l.issuer.id == alice_id)
-        .context("missing original announcement")?;
-    let secret = d.join("carol/wallet.json");
-    let moved = d.join("offline-carol");
-    fs::rename(&secret, &moved)?;
-    let announcement = ok(
-        d,
-        &[
-            "swarm",
-            "announce",
-            "network",
-            "alice",
-            "bob/offer.json",
-            &root,
-            "--withdraw",
-        ],
-    )?;
-    let (_lease, copies): (Signed<swarm::tracker::Lease>, usize) =
-        serde_json::from_slice(&announcement.stdout)?;
-    assert_eq!(copies, 2);
-    let result = lookup(d, "bob", &root, false)?;
-    assert_eq!(result.candidates.len(), 1);
-    assert!(result.trace.iter().any(|h| !h.answered));
-    fs::rename(moved, secret)?;
-    ok(d, &["swarm", "sync", "network", "bob", "bob/offer.json"])?;
-    let alice = swarm::offer(&d.join("alice/offer.json"))?.issuer.id;
-    let carol = swarm::offer(&d.join("carol/offer.json"))?;
-    let key = swarm::tracker::Key::Root(root.parse()?);
-    let current = swarm::tracker::Tracker::at(&d.join("carol"), carol.issuer)
-        .latest(key, alice)?
-        .context("missing synchronized withdrawal")?;
-    assert!(current.body.withdrawn);
-    assert_eq!(current.body.revision, 2);
-    use std::process::Stdio;
-    use trust_tests::{circuit::Pattern, lab::Lab, swarm::service::Request, transport::Channel};
-    let mut peer = Command::new(crate::share_bin())
-        .args(["swarm", "serve", "network", "carol"])
-        .current_dir(d)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()?;
-    let mut channel = Channel::connect(
-        peer.stdout.take().context("no output")?,
-        peer.stdin.take().context("no input")?,
-        Lab::open(&d.join("network"))?
-            .attachment
-            .role("network")?
-            .id,
-        &load::<trust_network::Wallet>(&d.join("network/wallets/reader.json"))?,
-        carol.issuer,
-    )?;
-    let error = channel
-        .call::<_, ()>(Pattern::Command, &Request::Record(Box::new(old)))
-        .expect_err("older lease revived");
-    ensure!(
-        error
-            .to_string()
-            .contains("stale or conflicting lease revision"),
-        "{error}"
-    );
-    drop(channel);
-    ensure!(peer.wait()?.success());
-
-    assert_eq!(lookup(d, "carol", &root, false)?.candidates.len(), 1);
-    Ok(())
-}
-#[then("an expired isolated-block advertisement disappears from discovery")]
-fn expires(w: &mut World) -> Result<()> {
-    let d = &w.temp.0;
-    let (_, block) = announced_addresses(d)?;
-    let next = ok(
-        d,
-        &[
-            "swarm",
-            "announce",
-            "network",
-            "carol",
-            "bob/offer.json",
-            &block,
-            "--block",
-            "--ttl",
-            "2",
-        ],
-    )?;
-    let (lease, _): (Signed<swarm::tracker::Lease>, usize) = serde_json::from_slice(&next.stdout)?;
-    while trust_tests::sharing::now()? < lease.body.until {
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
-    assert!(lookup(d, "alice", &block, true)?.candidates.is_empty());
+    let suppliers = ["alice", "bob", "carol"]
+        .map(|name| swarm::offer(&d.join(format!("{name}/offer.json"))).unwrap());
+    fs::write(d.join("suppliers"), serde_json::to_vec(&suppliers)?)?;
     Ok(())
 }

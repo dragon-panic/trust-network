@@ -2,7 +2,7 @@
 
 Service hosting, existing installation access and the local or routed circuit adapters.
 
-`Network::open` reads an existing installation. [`endpoint::serve`](src/endpoint.rs) exposes only the specified roles. An operator home checks its own wallet against the selected role. A [lab](../../tools/trust-lab) selects from named wallets. The [directory host](src/directory_host.rs) handles routed decisions.
+`Network::open` reads an existing installation. [`endpoint::serve`](src/endpoint.rs) matches each signed introduction against the exposed role and profile pairs before admitting a circuit. An operator home checks its own wallet against the selected role. A [lab](../../tools/trust-lab) selects from named wallets. The [directory host](src/directory_host.rs) handles routed decisions.
 
 The network and IDS operator endpoints also accept signed circuit introductions for [private lookups and data requests](../../docs/services/directory.md#route-two-private-calendars). The private lookup checks the caller before disclosing the provider.
 

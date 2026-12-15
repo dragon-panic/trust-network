@@ -1,6 +1,8 @@
 # Try the local application runner
 
-`tn-app` starts in **Simulation** on Linux unless you supply a media source. It includes two trusted lists, a small Rust script and an in-memory presenter. An optional worker runs the same interaction as a trusted Wasm fixture. You can see which item would play, follow the clock and try refusing a request. The default build runs the Rust script directly. The optional [local player](#play-a-trusted-local-film) opens a video window and uses a separate decoder. The [cached Kerux walkthrough](#play-cached-kerux-films-offline) pairs a signed app with a private library. The runner needs no network, signing agent, wallet or configured home.
+Running `tn-app` without arguments starts **Simulation** on Linux. It includes two trusted lists, a small Rust script and an in-memory presenter. An optional worker runs the same interaction as a trusted Wasm fixture. You can see which item would play, follow the clock and try refusing a request. The default build runs the Rust script directly. The optional [local player](#play-a-trusted-local-film) opens a video window and uses a separate decoder. The [cached Kerux walkthrough](#play-cached-kerux-films-offline) pairs a signed app with a private library. The simulation needs no network, signing agent, wallet or configured home.
+
+The optional [Files and Viewer installation](files.md) uses a separate resource interface, an agent and the selected persona’s IDS library. The simulation and screening commands below use the standalone interface.
 
 ## Take a seat
 
@@ -155,7 +157,7 @@ Try the same library with `"$app" --signed "$package" --source "$work/library" -
 
 [Preparation](../../experiments/local-applications/prepare.py) creates a disposable lab, funds three households and buys two memberships for Jo at 100 test credits each. It copies the encrypted blocks locally and keeps the previously issued shares. The temporary lab and signing keys go away before the player starts. Keep the library private. **The shares can decrypt the films without the signing agent.** The application signature uses a public test key. Use only the supplied developer fixtures.
 
-The [source](../../applications/kerux/examples/tn-source.rs) checks the viewer, signed pass, expiry and edition when listing and again on each open. Only an approved playback reads the share. An expired membership, changed revision or missing block cannot trigger a purchase or a remote read. A refresh renews item references for the same pinned list. Relaunch to read changed metadata. If the lab grants have expired, repeat preparation in a new temporary directory.
+The [source](../../applications/kerux/examples/tn-source.rs) checks the viewer, signed pass, expiry and edition when listing and again on each open. Only an approved playback reads the share. Set `TN_HOST_CACHE` to the trusted installation's `app-host` directory to reuse verified blocks after those checks. Expiry also stops cached reads. An expired membership, changed revision or missing block cannot trigger a purchase or a remote read. A refresh renews item references for the same pinned list. Relaunch to read changed metadata. If the lab grants have expired, repeat preparation in a new temporary directory.
 
 ## Check the behavior
 

@@ -1,6 +1,6 @@
 use super::{
     World,
-    custody::{agree, announced_addresses, call, fixture, ok, place},
+    custody::{agree, call, fixture, ok, place},
 };
 use anyhow::{Context, Result, ensure};
 use cucumber::{given, then, when};
@@ -10,7 +10,7 @@ use trust_tests::{cas::Child, crypto::Signed, reader::load, swarm};
 #[given("a household holds two separately funded one-block inventories for twelve credits each")]
 fn two_installments(w: &mut World) -> Result<()> {
     let d = &w.temp.0;
-    let (root, items) = fixture(w, &[])?;
+    let (_, items) = fixture(w, &[])?;
     ok(
         d,
         &[
@@ -39,7 +39,7 @@ fn two_installments(w: &mut World) -> Result<()> {
             "reader",
         ],
     )?;
-    agree(d, "house", "reader", "unfunded", &root, &items[..1])?;
+    agree(d, "house", "reader", "unfunded", &items[..1])?;
     let unfunded = place(d, "house", "reader", "unfunded")?;
     ensure!(
         !unfunded.status.success()
@@ -47,7 +47,7 @@ fn two_installments(w: &mut World) -> Result<()> {
         "unfunded acceptance"
     );
     for (i, name) in ["quiet", "missing"].iter().enumerate() {
-        agree(d, "house", "mira", name, &root, &items[i..i + 1])?;
+        agree(d, "house", "mira", name, &items[i..i + 1])?;
         let out = place(d, "house", "mira", name)?;
         ensure!(
             out.status.success(),
@@ -193,7 +193,7 @@ fn swarm_read(d: &Path, role: &str, entry: &str, session: &str, cap: &str) -> Re
             "read",
             "network",
             &format!("network/wallets/{role}.json"),
-            &format!("{entry}/offer.json"),
+            entry,
             "share",
             session,
             "--cap",
@@ -201,52 +201,22 @@ fn swarm_read(d: &Path, role: &str, entry: &str, session: &str, cap: &str) -> Re
         ],
     )
 }
-#[when("the reader attempts a range before any household grants delivery")]
-fn unpermitted(w: &mut World) -> Result<()> {
+#[when("the reader checks three competing offers")]
+fn compare_suppliers(w: &mut World) -> Result<()> {
     let d = &w.temp.0;
-    let (root, _) = announced_addresses(d)?;
-    for host in ["alice", "bob", "carol"] {
-        ok(
-            d,
-            &[
-                "swarm",
-                "announce",
-                "network",
-                host,
-                "alice/offer.json",
-                &root,
-            ],
-        )?;
-    }
     ok(d, &["swarm", "issue", "network", "reader", "100"])?;
-    let out = swarm_read(d, "reader", "alice", "viewer-session", "16")?;
-    ensure!(
-        !out.status.success() && String::from_utf8_lossy(&out.stderr).contains(&root),
-        "expected missing authorized root"
-    );
+    let entries = swarm::suppliers(&d.join("suppliers"))?;
+    assert_eq!(entries.len(), 3);
     Ok(())
 }
-#[then("the tracker listing moves no credits")]
+#[then("comparing suppliers moves no credits")]
 fn no_charge(w: &mut World) -> Result<()> {
     assert_eq!(balance(&w.temp.0, "reader")?.available, 100);
     Ok(())
 }
-#[when("the households permit delivery and the publisher goes offline")]
-fn permit_all(w: &mut World) -> Result<()> {
+#[when("the publisher goes offline before the first order")]
+fn leave(w: &mut World) -> Result<()> {
     let d = &w.temp.0;
-    for host in ["alice", "bob", "carol"] {
-        ok(
-            d,
-            &[
-                "swarm",
-                "permit",
-                "network",
-                host,
-                &format!("{host}-term"),
-                "reader",
-            ],
-        )?;
-    }
     fs::rename(d.join("blocks"), d.join("offline-blocks"))?;
     fs::rename(d.join("network/wallets/mira.json"), d.join("offline-mira"))?;
     Ok(())
@@ -257,7 +227,7 @@ fn permit_all(w: &mut World) -> Result<()> {
 fn paid_read(w: &mut World) -> Result<()> {
     let d = &w.temp.0;
     for _ in 0..2 {
-        let o = swarm_read(d, "reader", "alice", "viewer-session", "16")?;
+        let o = swarm_read(d, "reader", "suppliers", "viewer-session", "16")?;
         ensure!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
         assert_eq!(o.stdout, fs::read(d.join("film"))?);
     }
@@ -272,7 +242,7 @@ fn paid_read(w: &mut World) -> Result<()> {
 #[then("a fee ceiling covering only the index stops further purchases")]
 fn capped(w: &mut World) -> Result<()> {
     let d = &w.temp.0;
-    let o = swarm_read(d, "reader", "alice", "tiny-budget", "4")?;
+    let o = swarm_read(d, "reader", "suppliers", "tiny-budget", "4")?;
     ensure!(
         !o.status.success() && String::from_utf8_lossy(&o.stderr).contains("ceiling"),
         "expected a capped read"
@@ -328,7 +298,6 @@ fn seed(w: &mut World) -> Result<()> {
             "carol/offer.json",
         ],
     )?;
-    ok(d, &["swarm", "join", "network", "seed", "alice/offer.json"])?;
     fs::write(d.join("seed-list"), &root)?;
     ok(
         d,
@@ -337,7 +306,6 @@ fn seed(w: &mut World) -> Result<()> {
             "agree",
             "seed/offer.json",
             "network/wallets/reader.json",
-            &root,
             "viewer-session/blocks",
             "seed-list",
             "seed-term",
@@ -356,24 +324,7 @@ fn seed(w: &mut World) -> Result<()> {
             "seed-receipt",
         ],
     )?;
-    ok(
-        d,
-        &["swarm", "permit", "network", "seed", "seed-term", "jo"],
-    )?;
-    ok(
-        d,
-        &[
-            "swarm",
-            "announce",
-            "network",
-            "seed",
-            "alice/offer.json",
-            &root,
-            "--block",
-        ],
-    )?;
-    // An empty range still authenticates the encrypted index. Only this new
-    // household permits Jo to retrieve it.
+    // An empty range still authenticates the index at the chosen seed.
     let o = ok(
         d,
         &[
@@ -384,7 +335,6 @@ fn seed(w: &mut World) -> Result<()> {
             "seed/offer.json",
             "share",
             "second-session",
-            "--isolated-fallback",
             "--cap",
             "8",
             "--length",
@@ -410,35 +360,13 @@ fn index_offer(w: &mut World) -> Result<()> {
             "home/offer.json",
         ],
     )?;
-    agree(
-        d,
-        "home",
-        "mira",
-        "custody",
-        &root,
-        std::slice::from_ref(&root),
-    )?;
+    agree(d, "home", "mira", "custody", std::slice::from_ref(&root))?;
     let out = place(d, "home", "mira", "custody")?;
     ensure!(
         out.status.success(),
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    ok(
-        d,
-        &["swarm", "permit", "network", "home", "custody", "reader"],
-    )?;
-    ok(
-        d,
-        &[
-            "swarm",
-            "announce",
-            "network",
-            "home",
-            "home/offer.json",
-            &root,
-        ],
-    )?;
     ok(d, &["swarm", "issue", "network", "reader", "8"])?;
     Ok(())
 }
@@ -576,7 +504,6 @@ fn batch_funding(w: &mut World) -> Result<()> {
             "agree",
             "home/offer.json",
             "network/wallets/reader.json",
-            &root,
             "blocks",
             "one-block",
             "--periods",
@@ -725,8 +652,8 @@ fn installments_post(w: &mut World) -> Result<()> {
 #[given("an unfinished custody journal with a priced offer and no funding record")]
 fn accepted_without_funding(w: &mut World) -> Result<()> {
     let d = &w.temp.0;
-    let (root, items) = fixture(w, &[("old", "8192")])?;
-    agree(d, "old", "mira", "old-term", &root, &items[..2])?;
+    let (_, items) = fixture(w, &[("old", "8192")])?;
+    agree(d, "old", "mira", "old-term", &items[..2])?;
     let a: Signed<swarm::custody::Agreement> = load(&d.join("old-term"))?;
     fs::create_dir_all(d.join("old/custody"))?;
     fs::write(
@@ -759,19 +686,6 @@ fn receipt_without_prepayment(w: &mut World) -> Result<()> {
 fn operator_spends(w: &mut World) -> Result<()> {
     let d = &w.temp.0;
     ok(d, &["swarm", "admit-payer", "network", "seed/offer.json"])?;
-    for h in ["alice", "bob", "carol"] {
-        ok(
-            d,
-            &[
-                "swarm",
-                "permit",
-                "network",
-                h,
-                &format!("{h}-term"),
-                "seed/offer.json",
-            ],
-        )?;
-    }
     ok(
         d,
         &[
@@ -779,7 +693,7 @@ fn operator_spends(w: &mut World) -> Result<()> {
             "read",
             "network",
             "seed/wallet.json",
-            "alice/offer.json",
+            "suppliers",
             "share",
             "operator-session",
             "--cap",

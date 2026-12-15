@@ -1,5 +1,6 @@
 //! Signed introductions, service descriptors and encrypted request frames.
 pub mod authorization;
+pub mod directory;
 pub mod federation;
 pub mod profiles;
 pub mod recovery;
@@ -21,6 +22,7 @@ pub const PROFILE: &str = "trust-internet/circuit-json-secretbox/1";
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Connect {
     pub profile: String,
+    pub service_profile: String,
     pub network: Id,
     pub service: Credential,
     pub recipient: [u8; 32],
@@ -57,11 +59,21 @@ pub struct Opening {
     ephemeral: EphemeralKey,
 }
 impl Opening {
-    pub fn begin(network: Id, actor: &impl Signer, service: Credential) -> Result<Self> {
+    pub fn begin(
+        network: Id,
+        actor: &impl Signer,
+        service: Credential,
+        service_profile: &str,
+    ) -> Result<Self> {
+        ensure!(
+            resources::versioned(service_profile),
+            "invalid service profile"
+        );
         cost::count("circuit", "opening", 1);
         let ephemeral = EphemeralKey::generate()?;
         let request = actor.sign(Connect {
             profile: PROFILE.to_owned(),
+            service_profile: service_profile.into(),
             network,
             service,
             recipient: ephemeral.public,

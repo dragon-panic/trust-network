@@ -37,20 +37,33 @@ def run(d, period):
 
     def place(node, owner, blocks, items):
         (d / (node + "-list")).write_text("\n".join(items))
-        swarm("agree", offer(node), wallet(owner), root, blocks, node + "-list", node + "-term")
+        swarm("agree", offer(node), wallet(owner), blocks, node + "-list", node + "-term")
         swarm("place", "network", offer(node), wallet(owner), node + "-term", blocks, node + "-receipt")
 
     def read(viewer, entry, session, output, cap, *extra, interrupt=False, expect_missing=None):
-        args = [CLI, "swarm", "read", "network", wallet(viewer), offer(entry), "share",
+        args = [CLI, "swarm", "read", "network", wallet(viewer), "suppliers" if entry=="alice" else offer(entry), "share",
                 session, "--cap", str(cap), *map(str, extra)]
         before = time.monotonic()
         with (d / output).open("wb") as dest, (d / (output + ".log")).open("wb") as log:
             proc = subprocess.Popen(args, cwd=d, stdout=dest, stderr=log)
-            if interrupt:
-                while (d / output).stat().st_size < 2**20 and proc.poll() is None:
-                    time.sleep(0.02)
-                assert proc.poll() is None, "provider must leave during an active read"
-                (d / "bob/wallet.json").rename(d / "bob-offline")
+            first = None
+            peak = 0
+            while proc.poll() is None:
+                size = (d / output).stat().st_size
+                if size and first is None:
+                    first = time.monotonic() - before
+                if interrupt and size >= 2**20:
+                    (d / "bob/wallet.json").rename(d / "bob-offline")
+                    interrupt = False
+                try:
+                    status = Path(f"/proc/{proc.pid}/status").read_text()
+                    for line in status.splitlines():
+                        if line.startswith("VmHWM:"):
+                            peak = max(peak, int(line.split()[1]))
+                except (ProcessLookupError, FileNotFoundError):
+                    pass
+                time.sleep(0.01)
+            assert not interrupt
             code = proc.wait()
         elapsed = time.monotonic() - before
         log = (d / (output + ".log")).read_text()
@@ -59,7 +72,7 @@ def run(d, period):
         elif code:
             raise RuntimeError(log)
         metrics = next(json.loads(line)["network"] for line in reversed(log.splitlines()) if line.startswith('{"'))
-        return dict(seconds=round(elapsed, 3), output_bytes=(d / output).stat().st_size, **metrics)
+        return dict(first_seconds=round(first or elapsed,3), peak_kib=peak, seconds=round(elapsed, 3), output_bytes=(d / output).stat().st_size, **metrics)
 
     cmd("init", "network")
     for viewer in ["reader", "jo"]:
@@ -77,20 +90,15 @@ def run(d, period):
               "--installment", 12 if name in peers else 0, "--credits-per-kib", rate)
     for name in all_nodes:
         swarm("enroll", "network", offer(name), "mira", "observer", "reader", "jo", *map(offer, all_nodes))
-    for node, entry in [("bob", "alice"), ("carol", "bob")]:
-        swarm("join", "network", node, offer(entry))
+    (d/"suppliers").write_text(json.dumps([json.loads((d/offer(n)).read_bytes()) for n in peers]))
     groups = {}
     for i, node in enumerate(peers):
         groups[node] = [a for k, a in enumerate(addresses) if a == root or k % 3 != i]
         assert len(groups[node]) < len(addresses)
         place(node, "mira", "blocks", groups[node])
-        swarm("permit", "network", node, node + "-term", "reader")
-        swarm("announce", "network", node, offer("alice"), root, "--ttl", 3600)
         finding = swarm("audit-retention", "network", offer(node), node + "-term", node + "-receipt", 0, node + "-audit")
         assert json.loads(finding) == "Passed"
     place("single", "mira", "blocks", addresses)
-    swarm("permit", "network", "single", "single-term", "jo")
-    swarm("announce", "network", "single", offer("single"), root, "--ttl", 3600)
     (d / "blocks").rename(d / "offline-staging")
     (d / wallet("mira")).rename(d / "offline-publisher-wallet")
     with (d / "source").open("rb") as f:
@@ -98,16 +106,17 @@ def run(d, period):
     (d / "source").rename(d / "offline-source")
     baseline = read("jo", "single", "baseline", "single-copy", 80000)
     assert hashlib.file_digest((d / "single-copy").open("rb"), "sha256").hexdigest() == expected
+    cold = read("jo", "alice", "cold", "cold-copy", 80000)
+    warm = read("jo", "alice", "cold", "warm-copy", 80000)
+    for name in ["cold-copy","warm-copy"]:
+        with (d / name).open("rb") as f:
+            assert hashlib.file_digest(f,"sha256").hexdigest() == expected
+    assert warm["dispatches"] == warm["quote_queries"] == 0
     read("jo", "single", "tail-probe", "probe-byte", 1024, "--start", SIZE-1, "--length", 1)
     tail, = (p.name for p in (d / "tail-probe/blocks").iterdir() if p.name != root)
     for node in peers:
         if tail in groups[node]:
             (d / node / "blocks" / tail).rename(d / (node + "-tail"))
-    # An earlier tracker outage leaves the other two peers able to answer.
-    (d / "carol/wallet.json").rename(d / "carol-offline")
-    lookup = json.loads(swarm("lookup", "network", wallet("reader"), offer("alice"), root))
-    assert any(not hop["answered"] for hop in lookup["trace"])
-    (d / "carol-offline").rename(d / "carol/wallet.json")
     first = read("reader", "alice", "reader-session", "prefix", 80000, interrupt=True, expect_missing=tail)
     n = first["output_bytes"]
     assert 0 < n < SIZE
@@ -125,11 +134,7 @@ def run(d, period):
         assert (d / "range").read_bytes() == f.read(8)
     assert selected["dispatches"] == 0
     (d / "bob-offline").rename(d / "bob/wallet.json")
-    swarm("sync", "network", "bob", offer("alice"))
-    swarm("join", "network", "seed", offer("alice"))
     place("seed", "reader", "reader-session/blocks", [root, tail])
-    swarm("permit", "network", "seed", "seed-term", "jo")
-    swarm("announce", "network", "seed", offer("alice"), root)
     read("jo", "seed", "from-seed", "seed-byte", 1024, "--start", SIZE-1, "--length", 1)
     assert (d / "seed-byte").read_bytes() == (d / "probe-byte").read_bytes()
     ends = [content(node + "-term")["body"]["end"] for node in peers]
@@ -139,18 +144,23 @@ def run(d, period):
         for _ in range(2):
             swarm("settle-retention", "network", offer(node), node + "-term", node + "-receipt", node + "-audit", node + "-posting")
         retention[node] = content(node + "-posting")["Posted"]["body"]["paid"]
-    sessions = {s: json.loads(swarm("spending", s)) for s in ["reader-session","baseline","tail-probe","from-seed"]}
+    sessions = {s: json.loads(swarm("spending", s)) for s in ["reader-session","baseline","tail-probe","from-seed","cold"]}
     payouts = {node: 0 for node in all_nodes}
     owners = {tuple(content(offer(node))["body"]["payout"]["id"]): node for node in all_nodes}
-    for session in sessions.values():
+    supplier_bytes = {}
+    for name, session in sessions.items():
+        ledger = supplier_bytes[name] = {}
         assert session["allocated"] == session["posted"] <= session["cap"]
         for row in session["transfers"]:
             p = row["posting"]["body"]
-            payouts[owners[tuple(p["payee"])]] += p["paid"]
+            supplier = owners[tuple(p["payee"])]
+            payouts[supplier] += p["paid"]
+            stats = ledger.setdefault(supplier, dict(index=0,data=0))
+            stats["index" if bytes(row["address"]).hex() == root else "data"] += 262144
     balances = {n: account(offer(n))["available"] for n in all_nodes}
     assert all(balances[n] == payouts[n] + retention.get(n, 0) for n in all_nodes)
     assert account("mira")["available"] == 1000000-sum(retention.values())
-    for viewer, paid in [("reader",sessions["reader-session"]["posted"]),("jo",sum(sessions[s]["posted"] for s in ("tail-probe","from-seed","baseline")))]:
+    for viewer, paid in [("reader",sessions["reader-session"]["posted"]),("jo",sum(sessions[s]["posted"] for s in ("tail-probe","from-seed","baseline","cold")))]:
         b = account(viewer)
         assert b["available"] == 200000-paid and b["reserved"] == 0
     count = len(sessions["reader-session"]["transfers"])
@@ -158,7 +168,7 @@ def run(d, period):
     assert first["peak_concurrent_providers"] >= 2 and sum(payouts[n] > 0 for n in peers) >= 2
     return dict(logical_bytes=SIZE, sha256=expected, stored_block_count=count,
                 stored_bytes=count*262144, provider_inventory_counts={k:len(v) for k,v in groups.items()},
-                baseline=baseline, interrupted=first, resumed=resume, cached_range=selected,
+                baseline=baseline, cold=cold, warm=warm, supplier_bytes=supplier_bytes, warm_hits=len(addresses), interrupted=first, resumed=resume, cached_range=selected,
                 baseline_mib_per_second=round(32/baseline["seconds"],2),
                 recovery_mib_per_second=round(32/(first["seconds"]+resume["seconds"]),2),
                 duplicate_gets=first["dispatches"]+resume["dispatches"]-count, missing_address=tail,

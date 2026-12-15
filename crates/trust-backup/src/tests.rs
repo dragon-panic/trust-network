@@ -74,3 +74,19 @@ fn ancestry_requires_a_contiguous_prefix_and_an_authenticated_floor() -> Result<
     assert!(damaged.verify(&floor).is_err());
     Ok(())
 }
+
+#[test]
+fn independent_history_has_room_for_streams_without_enlarging_provider_envelopes()
+-> anyhow::Result<()> {
+    let key = crypto::EphemeralKey::from_seed(&[81; 32])?;
+    let history = vec![0x41; 17 * 1024 * 1024];
+    assert!(crate::seal(&key.public, b"copy", &history).is_err());
+    let sealed = crate::seal_history(&key.public, b"history", &history)?;
+    assert!(crate::open(&key, b"history", &sealed).is_err());
+    assert!(crate::open_history(&key, b"wrong", &sealed).is_err());
+    assert_eq!(
+        crate::open_history(&key, b"history", &sealed)?.as_slice(),
+        history
+    );
+    Ok(())
+}

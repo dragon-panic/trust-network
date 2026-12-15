@@ -23,7 +23,9 @@ impl Summary {
         self.field("Service", name);
         self.field("Profile", &pin.profile);
         self.credential("Service", pin.credential);
-        self.field("Descriptor", pin.descriptor);
+        if let Some(pin) = pin.descriptor {
+            self.field("Descriptor", pin);
+        }
     }
 
     pub fn finish(self, json: Value) -> Response {

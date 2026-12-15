@@ -146,7 +146,7 @@ fn display_participant(w: &mut World) -> Result<()> {
             "desk",
             &ids.id.to_string(),
             "--profile",
-            "ids/1",
+            "ids/2",
         ],
     )?;
     for output in [
@@ -337,9 +337,9 @@ fn advertise(ops: &Operators, host: &str, route: &Path) -> Result<()> {
     let owner = lab.wallet("ids")?;
     let ids = ops.locator(FIRST).ids;
     let data = identity::IdentityData::at(&ops.root.join(FIRST).join("providers"), ids);
-    if data.find(owner.id(), "ids/1")?.is_none() {
+    if data.find(owner.id(), "ids/2")?.is_none() {
         let descriptor = Descriptor {
-            profile: "ids/1".into(),
+            profile: "ids/2".into(),
             description: "Identity storage".into(),
         };
         let provider = runtime::Network::open(&ops.root.join(FIRST))?.wallet("ids")?;
@@ -350,7 +350,7 @@ fn advertise(ops: &Operators, host: &str, route: &Path) -> Result<()> {
             |q| ops.authority.lookup(q),
         )?;
     }
-    runtime::directory_host::advertise(&lab, &owner, route)?;
+    runtime::directory_host::advertise(lab.authority()?, &owner, "ids/2", route)?;
     Ok(())
 }
 
@@ -364,11 +364,19 @@ fn remember(root: &Path, ops: &Operators, host: &str) -> Result<()> {
     )?;
     tn(
         root,
-        &["service", "add", "storage", &guid, "--profile", "ids/1"],
+        &[
+            "service",
+            "add",
+            "storage",
+            &guid,
+            "--profile",
+            "ids/2",
+            "--pin-descriptor",
+        ],
     )?;
     tn(
         root,
-        &["service", "default", "storage", "--profile", "ids/1"],
+        &["service", "default", "storage", "--profile", "ids/2"],
     )?;
     Ok(())
 }
@@ -428,7 +436,7 @@ fn scoped(w: &mut World) -> Result<()> {
     let export = tn(root, &["context", "export", "--include", "services,apps"])?;
     assert_eq!(export["format"], "tn/preferences/1");
     assert_eq!(
-        export["preferences"]["service_defaults"]["ids/1"],
+        export["preferences"]["service_defaults"]["ids/2"],
         "storage"
     );
     for forbidden in [
@@ -525,7 +533,7 @@ fn conflict(w: &mut World) -> Result<()> {
         "unavailable"
     );
     assert_eq!(
-        tn(root, &["context", "show"])?["preferences"]["service_defaults"]["ids/1"],
+        tn(root, &["context", "show"])?["preferences"]["service_defaults"]["ids/2"],
         "storage"
     );
     denied(root, &execute)?;

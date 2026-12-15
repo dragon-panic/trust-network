@@ -1,5 +1,7 @@
 //! Portable owner-signed records. The destination belongs to a submission only.
 pub mod address;
+mod data;
+pub use data::{Data, FRAME_BYTES, Payload};
 pub mod private;
 pub mod schema;
 pub mod transfer;
@@ -121,6 +123,7 @@ pub fn relation_name(name: &str) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Content {
+    Data(Payload),
     Value(Vec<u8>),
     Linked {
         target: Link,
@@ -169,7 +172,7 @@ impl Content {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(into = "data::Envelope", try_from = "data::Envelope")]
 pub struct Record {
     pub item: Item,
     pub schema: String,
@@ -178,7 +181,7 @@ pub struct Record {
 }
 
 impl Statement for Record {
-    const SCHEMA: &'static str = "ids/record/1";
+    const SCHEMA: &'static str = "ids/record/2";
 }
 
 impl Record {
@@ -542,7 +545,11 @@ pub enum Request {
     History(Collection, u64, u64),
     Define(Definition),
     Describe(Collection),
+    /// Bounded frames of a conditional Submit. The final Submit admits the item.
+    Stage(Box<Submission>, u64, Vec<u8>),
     Submit(Box<Submission>),
+    Part(Exact, u64),
+    ExportData(Exact, u64),
     Read(Item),
     Schema(Item),
     List(Query),
@@ -558,7 +565,8 @@ impl Request {
         match self {
             Self::Checkpoint(c, _) | Self::History(c, ..) | Self::Describe(c) => *c,
             Self::Define(d) => d.collection,
-            Self::Submit(s) => s.record.body.item.collection,
+            Self::Stage(s, ..) | Self::Submit(s) => s.record.body.item.collection,
+            Self::Part(pin, _) | Self::ExportData(pin, _) => pin.item.collection,
             Self::Read(item) | Self::Schema(item) => item.collection,
             Self::List(query) => query.collection,
             Self::Grant(target, _)
@@ -573,11 +581,14 @@ impl Request {
         match self {
             Self::Checkpoint(..)
             | Self::Define(_)
+            | Self::Stage(..)
             | Self::Submit(_)
             | Self::Grant(..)
             | Self::Withdraw(..) => crate::Pattern::Command,
             Self::Snapshot(_) | Self::Continue(..) | Self::Poll(..) => crate::Pattern::Subscribe,
-            Self::Read(_)
+            Self::Part(..)
+            | Self::ExportData(..)
+            | Self::Read(_)
             | Self::Schema(_)
             | Self::List(_)
             | Self::History(..)
@@ -593,7 +604,10 @@ pub enum Reply {
     Defined,
     Description(Option<Definition>),
     Committed(Exact),
-    Item(Box<Stored>),
+    Item { metadata: Box<Stored>, data: Data },
+    Staged,
+    Part { offset: u64, bytes: Vec<u8> },
+    Source(Data),
     Schema(Box<Signed<Schema>>),
     Page(Page),
     Granted(Address),
@@ -603,8 +617,6 @@ pub enum Reply {
 }
 
 impl crate::Descriptor {
-    pub const ROUTE: &str = "kerux/endpoint/1";
-
     pub fn item(subject: Id, profile: &str) -> Item {
         Collection {
             subject,

@@ -52,9 +52,17 @@ fn each_bundled_service_has_a_permission_vocabulary() -> Result<()> {
         }
         let service = path.file_name().unwrap().to_str().unwrap();
         let context = match service {
-            "archive" => "content-archive",
+            "archive" => {
+                assert!(profiles::find(profiles::ARCHIVE).is_some());
+                continue;
+            }
             "circuit" => "ncs",
-            "identity" => "ids",
+            "directory" => "identity-directory",
+            "record-directory" => "directory",
+            "identity" => {
+                assert!(profiles::find(profiles::IDS).is_some());
+                continue;
+            }
             "runner" => "file-inspection",
             "runtime" => "kerux/directory",
             other => other,
@@ -251,13 +259,12 @@ fn withdrawal_commands_advertise_the_signed_receipt() {
     let receipt = trust_network::authorization::RevocationReceipt::SCHEMA;
     for (profile, command, schema) in [
         ("collection/1", "Revoke", receipt),
-        ("ids/1", "Withdraw", receipt),
+        ("ids/2", "Withdraw", receipt),
         ("keydesk/1", "Withdraw", receipt),
-        ("content-archive/1", "RevokeDelivery", receipt),
         ("kerux/membership/1", "RevokeDelegation", receipt),
         ("file-inspection/1", "Revoke", "function/revocation/1"),
         (
-            "directory/1",
+            "identity-directory/1",
             "PermitLookup",
             trust_network::resolution::LookupPermission::SCHEMA,
         ),
@@ -272,4 +279,52 @@ fn withdrawal_commands_advertise_the_signed_receipt() {
             .unwrap();
         assert_eq!(op.produces, [schema]);
     }
+}
+
+#[test]
+fn directory_and_irs_withdrawals_have_distinct_authority() -> Result<()> {
+    let network = Descriptor {
+        profile: "network".into(),
+        description: String::new(),
+    };
+    let irs = network.permissions().unwrap();
+    assert_eq!(irs.name, "identity-directory/1");
+    assert!(profiles::find("tracking/1").is_none());
+    let directory = profiles::find("directory/1").unwrap();
+    for right in [
+        Permission::Query("ResolveCollection".into()),
+        Permission::Command("PermitLookup".into()),
+    ] {
+        for profile in profiles::PROFILES.iter() {
+            assert_eq!(
+                profile.operations.iter().any(|o| o.permission == right),
+                profile == irs
+            );
+        }
+    }
+    let owner = Wallet::new()?;
+    let service = Id::new()?;
+    let peer = Scope::Id("Network".into(), Id::new()?);
+    let key = Scope::Reference("DirectoryKey".into(), Address::of(b"opaque"));
+    for (from, to, scope) in [(irs, directory, peer), (directory, irs, key)] {
+        let grant = owner.sign(Grant {
+            issuance: Id::new()?,
+            service,
+            profile: from.name.clone(),
+            subject: Id::new()?,
+            scope: scope.clone(),
+            rights: Rights::Direct(vec![Permission::Command("Withdraw".into())]),
+            through: 2_100_000_000,
+        })?;
+        from.verify_grant(&grant, owner.credential(), service, &scope)?;
+        assert!(
+            to.verify_grant(&grant, owner.credential(), service, &scope)
+                .is_err()
+        );
+        assert!(
+            from.verify_grant(&grant, owner.credential(), Id::new()?, &scope)
+                .is_err()
+        );
+    }
+    Ok(())
 }

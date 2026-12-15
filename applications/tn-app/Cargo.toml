@@ -10,6 +10,7 @@ tui = ["dep:rustix"]
 component = ["dep:rustix", "dep:serde", "dep:serde_json"]
 signed = ["component", "dep:ed25519-dalek", "dep:sha2"]
 media = ["signed"]
+files = ["media", "dep:anyhow", "dep:crypto", "dep:trust-network", "dep:local-storage"]
 
 [dependencies]
 ed25519-dalek = { workspace = true, optional = true }
@@ -17,3 +18,7 @@ sha2 = { workspace = true, optional = true }
 rustix = { workspace = true, features = ["termios"], optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
+anyhow = { workspace = true, optional = true }
+crypto = { workspace = true, optional = true }
+trust-network = { path = "../..", optional = true }
+local-storage = { workspace = true, optional = true }

@@ -180,7 +180,7 @@ fn release_cli(w: &mut World) -> Result<()> {
     Ok(())
 }
 #[when(
-    "three tracker households retain overlapping subsets and the publisher goes offline during the paid swarm trial"
+    "three independent households retain overlapping subsets and the publisher goes offline during the paid swarm trial"
 )]
 fn measured_swarm(w: &mut World) -> Result<()> {
     let trial = Command::new("python3")

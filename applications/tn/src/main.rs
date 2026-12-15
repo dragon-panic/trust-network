@@ -89,6 +89,15 @@ enum Command {
     },
     /// Run the local operator in the foreground.
     Start {
+        /// Run a private zero-price Archive for streamed IDS submissions.
+        #[arg(long, conflicts_with = "supplier")]
+        archive: bool,
+        /// Select an independently operated zero-price Archive by GUID.
+        #[arg(long)]
+        supplier: Option<trust_network::Id>,
+        /// Host a general record Directory with its own credential.
+        #[arg(long)]
+        records: bool,
         /// Maximum accepted revisions per local IDS collection during this run.
         #[arg(long,default_value_t=1024,value_parser=clap::value_parser!(u16).range(1..=1024))]
         revision_limit: u16,
@@ -469,9 +478,19 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             console_stdin,
         } => return display::node(node::init(home, &network, console_stdin)?),
         Command::Start {
+            archive,
+            supplier,
+            records,
             console_stdin,
             revision_limit,
-        } => node::start(home, console_stdin, revision_limit),
+        } => node::start(
+            home,
+            console_stdin,
+            revision_limit,
+            archive,
+            supplier,
+            records,
+        ),
         Command::Status => return display::node(node::status(home, false)?),
         Command::Stop => return display::node(node::status(home, true)?),
         Command::Collection(CollectionCommand::Create(args)) => {
@@ -754,6 +773,7 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
                     address: s.follow(&address, &rel)?,
                     schema: None,
                     export: None,
+                    archive: None,
                 },
                 false,
             )
@@ -779,6 +799,7 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
                 address,
                 schema: None,
                 export: None,
+                archive: None,
             },
             true,
         ),
@@ -794,7 +815,7 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             &args.address,
             args.schema,
             args.expected,
-            Some(args.file),
+            Some((args.file, args.stream)),
             args.links,
         ),
         Command::Remove {

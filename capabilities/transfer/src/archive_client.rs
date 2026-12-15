@@ -1,11 +1,9 @@
-//! Local transport adapter shared by file readers, auditors and workers.
-use anyhow::Result;
-use {
-    archive::{Archive, DeliveryGrant, Inventory, Parcel, Purpose},
-    circuit::Pattern,
-    crypto::{Address, Signed, Wallet},
-    runtime::Network,
-};
+//! The local transport uses the same quotes, requests and checks as a remote buyer.
+use anyhow::{Result, ensure};
+use archive::{Archive, Inventory};
+use crypto::{Address, Id, Signed, Wallet};
+use objects::Parcel;
+use runtime::Network;
 
 pub struct ArchiveClient<'a> {
     pub network: &'a Network,
@@ -19,44 +17,55 @@ impl ArchiveClient<'_> {
         through: u64,
         now: u64,
     ) -> Result<Signed<Inventory>> {
-        let service = Archive::at(&self.network.providers, self.host);
-        self.network.session(owner, self.host, |c| {
-            c.call(
-                Pattern::Command,
-                &(parcel.clone(), through),
-                |caller, (parcel, through)| service.retain(caller, parcel, through, now),
-            )
-        })
-    }
-    pub fn grant(&self, owner: &Wallet, grant: &DeliveryGrant) -> Result<()> {
-        let service = Archive::at(&self.network.providers, self.host);
-        self.network.session(owner, self.host, |c| {
-            c.call(Pattern::Command, grant, |caller, grant| {
-                service.authorize(caller, grant)
+        let blobs = parcel
+            .blocks
+            .iter()
+            .map(|b| (Address::of(b), b.clone()))
+            .collect::<std::collections::BTreeMap<_, _>>();
+        ensure!(
+            blobs.contains_key(&parcel.root)
+                && blobs.len() == parcel.blocks.len()
+                && blobs.len() <= market::BATCH,
+            "invalid file inventory"
+        );
+        let provider = Archive::at(&self.network.providers, self.host);
+        self.network
+            .session(owner, self.host, "content-archive/2", |c| {
+                let mut buyer = market::ArchiveClient::new(
+                    owner.id(),
+                    self.host.credential(),
+                    |pattern, request| {
+                        c.call(pattern, &request, |caller, r| {
+                            provider.handle(caller, r, now)
+                        })
+                    },
+                )
+                .with_clock(move || Ok(now));
+                Ok(buyer
+                    .deposit(Id::for_obligation(parcel.root), &blobs, through)?
+                    .remove(0))
             })
-        })
     }
-    /// Reuse one circuit for the whole operation. Each block still consumes
-    /// the named reader's independent resource grant at this host.
     pub fn read<T>(
         &self,
         actor: &Wallet,
-        root: Address,
-        purpose: Purpose,
         now: u64,
         read: impl FnOnce(&mut dyn FnMut(Address) -> Result<Vec<u8>>) -> Result<T>,
     ) -> Result<T> {
-        let service = Archive::at(&self.network.providers, self.host);
-        self.network.session(actor, self.host, |c| {
-            read(&mut |address| {
-                c.call(
-                    Pattern::Command,
-                    &(root, address, purpose),
-                    |caller, (root, address, purpose)| {
-                        service.fetch(caller, root, address, purpose, now)
+        let provider = Archive::at(&self.network.providers, self.host);
+        self.network
+            .session(actor, self.host, "content-archive/2", |c| {
+                let mut buyer = market::ArchiveClient::new(
+                    actor.id(),
+                    self.host.credential(),
+                    |pattern, request| {
+                        c.call(pattern, &request, |caller, r| {
+                            provider.handle(caller, r, now)
+                        })
                     },
                 )
+                .with_clock(move || Ok(now));
+                read(&mut |address| buyer.buy(address))
             })
-        })
     }
 }

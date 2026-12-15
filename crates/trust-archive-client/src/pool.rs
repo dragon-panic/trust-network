@@ -1,0 +1,159 @@
+//! One authenticated connection per selected supplier, at most four outstanding
+//! data blocks. Cache scope and lifetime are the caller's responsibility.
+use super::*;
+use client::{RoutedChannel, data::Blocks};
+use std::{
+    collections::BTreeSet,
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
+
+pub trait Cache: Sync {
+    fn get(&self, hash: Address) -> Result<Option<Vec<u8>>>;
+    fn put(&self, hash: Address, bytes: &[u8]) -> Result<()>;
+}
+impl Cache for () {
+    fn get(&self, _: Address) -> Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+    fn put(&self, _: Address, _: &[u8]) -> Result<()> {
+        Ok(())
+    }
+}
+
+type Connection = (Credential, Mutex<RoutedChannel>);
+
+struct Supplier {
+    id: Id,
+    connection: OnceLock<Result<Connection, String>>,
+    bytes: AtomicUsize,
+}
+
+pub struct Pool<'a> {
+    open: Box<dyn Fn(Id) -> Result<Connection> + Sync + 'a>,
+    actor: Id,
+    link: Id,
+    suppliers: Vec<Supplier>,
+    cursor: AtomicUsize,
+    window: Mutex<BTreeMap<Address, Vec<u8>>>,
+    cache: &'a dyn Cache,
+    hits: AtomicUsize,
+}
+
+impl<'a> Pool<'a> {
+    /// The caller explicitly selects every GUID that may learn the hashes.
+    /// Omit the link GUID from suppliers to bypass the original source.
+    pub fn connect(
+        network: &'a Authority,
+        buyer: &'a (impl Signer + Sync),
+        link: Id,
+        selected: &[Id],
+        cache: &'a dyn Cache,
+    ) -> Result<Self> {
+        ensure!(selected.len() <= 16, "too many suppliers");
+        let mut suppliers = vec![];
+        let mut seen = BTreeSet::new();
+        for &id in selected {
+            if seen.insert(id) {
+                suppliers.push(Supplier {
+                    id,
+                    connection: OnceLock::new(),
+                    bytes: AtomicUsize::new(0),
+                });
+            }
+        }
+        Ok(Self {
+            open: Box::new(move |id| {
+                let service = network.locate(id, ARCHIVE)?.credential;
+                let channel = network.channel(buyer, service, ARCHIVE)?;
+                Ok((service, Mutex::new(channel)))
+            }),
+            actor: buyer.id(),
+            link,
+            suppliers,
+            cursor: AtomicUsize::new(0),
+            window: Mutex::default(),
+            cache,
+            hits: AtomicUsize::new(0),
+        })
+    }
+
+    pub fn traffic(&self) -> Vec<(Id, usize)> {
+        self.suppliers
+            .iter()
+            .map(|s| (s.id, s.bytes.load(Ordering::Relaxed)))
+            .collect()
+    }
+    pub fn hits(&self) -> usize {
+        self.hits.load(Ordering::Relaxed)
+    }
+    fn obtain(&self, hash: Address, first: usize) -> Result<Vec<u8>> {
+        if let Some(bytes) = self.cache.get(hash)?
+            && Block::of(&bytes).is_ok_and(|b| b.hash == hash)
+        {
+            self.hits.fetch_add(1, Ordering::Relaxed);
+            return Ok(bytes);
+        }
+        let mut last = anyhow::anyhow!("no connected supplier");
+        for index in 0..self.suppliers.len() {
+            let supplier = &self.suppliers[(first + index) % self.suppliers.len()];
+            // Resolve only on the first verified miss. A complete warm read
+            // never introduces the buyer or any address to an Archive.
+            let result = match supplier
+                .connection
+                .get_or_init(|| (self.open)(supplier.id).map_err(|e| format!("{e:#}")))
+            {
+                Ok((credential, link)) => {
+                    channel(self.actor, *credential, &mut link.lock().unwrap()).buy(hash)
+                }
+                Err(error) => Err(anyhow::anyhow!("{error}")),
+            };
+            match result {
+                Ok(bytes) => {
+                    supplier.bytes.fetch_add(bytes.len(), Ordering::Relaxed);
+                    self.cache.put(hash, &bytes)?;
+                    return Ok(bytes);
+                }
+                Err(e) => last = e,
+            }
+        }
+        Err(last).with_context(|| format!("missing verified block {hash}"))
+    }
+}
+impl Blocks for Pool<'_> {
+    fn fetch(&self, service: Id, hash: Address) -> Result<Vec<u8>> {
+        ensure!(service == self.link, "unapproved Archive link");
+        if let Some(b) = self.window.lock().unwrap().get(&hash) {
+            return Ok(b.clone());
+        }
+        self.obtain(hash, self.cursor.fetch_add(1, Ordering::Relaxed))
+    }
+    fn prepare(&self, service: Id, hashes: &[Address]) -> Result<()> {
+        ensure!(
+            service == self.link && hashes.len() <= 4,
+            "unapproved batch"
+        );
+        let mut window = self.window.lock().unwrap();
+        let unique = hashes.iter().copied().collect::<BTreeSet<_>>();
+        window.retain(|h, _| unique.contains(h));
+        std::thread::scope(|scope| -> Result<()> {
+            let mut tasks = vec![];
+            for hash in unique {
+                if !window.contains_key(&hash) {
+                    let first = self.cursor.fetch_add(1, Ordering::Relaxed);
+                    tasks.push((hash, scope.spawn(move || self.obtain(hash, first))));
+                }
+            }
+            for (hash, task) in tasks {
+                window.insert(
+                    hash,
+                    task.join()
+                        .map_err(|_| anyhow::anyhow!("block worker failed"))??,
+                );
+            }
+            Ok(())
+        })
+    }
+}

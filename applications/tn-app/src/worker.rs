@@ -147,12 +147,19 @@ impl Worker {
     }
 
     pub fn step(&mut self, view: Option<&View>, event: Event<'_>) -> io::Result<Option<Reply>> {
+        self.call(&(view, event))
+    }
+
+    pub fn call<R: serde::de::DeserializeOwned>(
+        &mut self,
+        input: &impl serde::Serialize,
+    ) -> io::Result<R> {
         let end = Instant::now() + CALL;
         if !self.idle() {
             return Err(io::ErrorKind::InvalidData.into());
         }
         let child = self.child.as_mut().unwrap();
-        let request = serde_json::to_vec(&(view, event))?;
+        let request = serde_json::to_vec(input)?;
         if request.len() > MAX_FRAME {
             return Err(io::ErrorKind::InvalidData.into());
         }

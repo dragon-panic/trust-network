@@ -14,6 +14,13 @@ use std::{
 use transport::endpoint::RoutedChannel;
 pub mod directory_host;
 pub mod endpoint;
+/// Default profile for a named in-process lab role.
+pub fn role_profile(role: &str) -> Result<&'static str> {
+    Ok(&protocol::profiles::for_role(role)
+        .context("unknown lab service role")?
+        .name)
+}
+
 pub struct Network {
     pub path: PathBuf,
     pub providers: PathBuf,
@@ -59,32 +66,33 @@ impl Network {
     }
     pub fn session<T>(
         &self,
-        actor: &Wallet,
+        actor: &impl crypto::Signer,
         service: &Wallet,
+        profile: &str,
         f: impl FnOnce(&mut Circuit) -> Result<T>,
     ) -> Result<T> {
         let ncs = self.ncs()?;
-        let mut circuit = ncs.establish(&self.directory()?, actor, service)?;
+        let mut circuit = ncs.establish(&self.directory()?, actor, service, profile)?;
         let result = f(&mut circuit);
         circuit.close();
         result
     }
     pub fn call<I: Serialize + DeserializeOwned, O: Serialize + DeserializeOwned>(
         &self,
-        actor: &Wallet,
+        actor: &impl crypto::Signer,
         role: &str,
         pattern: Pattern,
         input: &I,
         handler: impl FnOnce(&Wallet, &Caller, I) -> Result<O>,
     ) -> Result<O> {
         let service = self.wallet(role)?;
-        self.session(actor, &service, |session| {
+        self.session(actor, &service, role_profile(role)?, |session| {
             session.call(pattern, input, |caller, request| {
                 handler(&service, caller, request)
             })
         })
     }
-    pub fn lookup(&self, actor: &Wallet, subject: Id) -> Result<Credential> {
+    pub fn lookup(&self, actor: &impl crypto::Signer, subject: Id) -> Result<Credential> {
         if self.access.is_some() {
             return Ok(self.resolve(subject)?.credential);
         }
@@ -117,22 +125,38 @@ impl Network {
     pub fn resolve(&self, id: Id) -> Result<directory::Resolution> {
         self.authority()?.resolve(id)
     }
-    pub fn channel(&self, actor: &Wallet, service: Credential) -> Result<RoutedChannel> {
-        self.authority()?.channel(actor, service)
+    pub fn channel(
+        &self,
+        actor: &impl crypto::Signer,
+        service: Credential,
+        profile: &str,
+    ) -> Result<RoutedChannel> {
+        self.authority()?.channel(actor, service, profile)
     }
 }
 /// Forward opaque framed messages to a resolved endpoint. A transport can
 /// interrupt either direction without accessing service keys or journals.
 pub fn relay(lab: &Network, target: Credential) -> Result<()> {
-    let service = lab.authority()?.locate(target.id)?;
+    let mut source = std::io::stdin().lock();
+    let bytes = transport::packet(&mut source)?.context("missing introduction")?;
+    let opening: crypto::Signed<circuit::Connect> = serde_json::from_slice(&bytes)?;
+    ensure!(
+        opening.body.service == target && opening.body.network == lab.authority()?.issuer.id,
+        "wrong relay introduction"
+    );
+    opening.verify(opening.issuer)?;
+    let service = lab
+        .authority()?
+        .locate(target.id, &opening.body.service_profile)?;
     ensure!(service.credential == target, "wrong relay destination");
     let mut stream = connect(&service.endpoint)?;
-    let mut source = std::io::stdin().lock();
     let mut sink = std::io::stdout().lock();
-    while let Some(bytes) = transport::packet(&mut source)? {
+    let mut next = Some(bytes);
+    while let Some(bytes) = next {
         transport::send(&mut stream, &bytes)?;
         let reply = transport::packet(&mut stream)?.context("missing service reply")?;
         transport::send(&mut sink, &reply)?;
+        next = transport::packet(&mut source)?;
     }
     Ok(())
 }

@@ -27,10 +27,10 @@ Feature: A participant uses the network through tn
 
   Scenario: Preview and execute one explicitly authorized action
     Given the same signed inventory is available from a file and Mira's IDS
-    And the auditor has an audit allowance and no private ticket
-    When tn previews the audit and a reader without an audit grant tries to run it
-    Then no allowance has been spent
-    And tn returns a signed observation and charges exactly the sampled bytes
+    And the auditor has the receipt and no private ticket
+    When tn previews the audit for both admitted buyers
+    Then no block has been purchased by the auditor
+    And tn verifies both purchases and counts the sampled bytes
 
   Scenario: A one-call override leaves the remembered network intact
     Given a new tn identity enrolled independently at two networks

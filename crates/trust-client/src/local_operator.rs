@@ -27,6 +27,7 @@ pub enum Request {
     WithdrawOffer(Id),
     Redeem(Box<Signed<crate::invitation::Claim>>),
     Enroll(Signed<Registration>),
+    EnrollService(Signed<Registration>),
     Host {
         registration: Signed<Registration>,
         endpoint: std::path::PathBuf,

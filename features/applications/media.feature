@@ -17,10 +17,10 @@ Feature: Kerux streams a member's chosen edition
     When an observer browses the catalog and attempts playback with the reader's pass
     Then the catalog lists the film and the archive records zero delivery
 
-  Scenario: A paid grant cannot be spent on an unmetered circuit operation
+  Scenario: A direct hash purchase leaves the metered screening balance intact
     Given a four-second film listed by two catalogs
     When the member attempts an ordinary read and plays with a tiny delivery allowance
-    Then the ordinary read is refused and the first unfunded batch emits no segment
+    Then the direct purchase succeeds and the first unfunded batch emits no segment
     And reissuing the pass preserves the original budget and usage
 
   Scenario: Each catalog chooses which publisher to recognize
@@ -52,7 +52,7 @@ Feature: Kerux streams a member's chosen edition
   Scenario: Resume one signed edition at a consenting second archive
     Given a four-second film listed by two catalogs
     When the viewer finishes two segments and the first archive goes offline
-    Then the second archive requires local custody and delivery permission
+    Then the second archive requires local custody
     And the viewer refuses an unpriced or over-ceiling fallback before any dispatch
     And within the ceiling the viewer resumes the same membership at segment two and reconstructs the edition
 
@@ -65,23 +65,16 @@ Feature: Kerux streams a member's chosen edition
   Scenario: A cached private share survives withdrawal of key issuance
     Given a four-second film listed by two catalogs
     When the viewer caches the share and its publisher withdraws key issuance
-    Then fresh key issuance fails and the cached share still plays within the delivery grant
-    And withdrawing delivery stops new dispatch even with the cached share
-
-  Scenario: Withdrawing delivery alone leaves key issuance available
-    Given a four-second film listed by two catalogs
-    When the publisher withdraws delivery before the viewer requests a key
-    Then the viewer can obtain its key and the archive dispatches zero bytes
+    Then fresh key issuance fails and the cached share still plays under the screening terms
 
   Scenario: An ambiguous paid delivery requires consent to a fresh order even when funded
     Given a four-second film listed by two catalogs
     When a funded member loses a dispatch reply with enough allowance left to retry
     Then the member sees the outstanding debit and must accept the cost ceiling for a fresh paid play
 
-  Scenario: A dispatch without the signed order counts toward spend and permits viewer filing
+  Scenario: Screening evidence must survive signature checks at replay
     Given a four-second film listed by two catalogs
-    When one dispatch in the restarted host’s journal has an order reference but no signed order
-    Then the host lists the missing order and files other reports while viewer reconciliation matches every byte
+    Then a damaged signed dispatch is rejected on replay
 
   Scenario: A missing service cannot hide independent screening evidence
     Given a four-second film listed by two catalogs

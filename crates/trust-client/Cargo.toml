@@ -11,3 +11,6 @@ protocol.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 transport.workspace = true
+types.workspace = true
+layout.workspace = true
+sha2.workspace = true

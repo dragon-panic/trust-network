@@ -77,3 +77,34 @@ pub fn reply(bytes: u64) -> anyhow::Result<()> {
     std::thread::sleep(Duration::from_micros(finish.saturating_sub(now()?)));
     Ok(())
 }
+
+// Count framed traffic at the server end only, after the FIFO rendezvous.
+pub struct Traffic<'a, T>(pub &'a str, pub T);
+
+impl<T: std::io::Read> std::io::Read for Traffic<'_, T> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.1.read(buf)?;
+        if n > 0 {
+            count("operator_bytes", self.0, n as u64);
+        }
+        Ok(n)
+    }
+}
+
+impl<T: std::io::Write> std::io::Write for Traffic<'_, T> {
+    fn write_all(&mut self, buf: &[u8]) -> std::io::Result<()> {
+        // Record the reply before the client can receive it and finish a
+        // measurement. A failed send aborts the trial.
+        count("operator_bytes", self.0, buf.len() as u64);
+        self.1.write_all(buf)
+    }
+
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let n = self.1.write(buf)?;
+        count("operator_bytes", self.0, n as u64);
+        Ok(n)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.1.flush()
+    }
+}

@@ -39,7 +39,7 @@ Both commands choose `--home`, then `TN_HOME`, then `~/.tn`. Set `TN_AGENT_SOCKE
 
 The default policy trusts only the sibling `tn` executable as manager. It permits local public-key listings, locking and circuit introductions to any target without a prompt. It always asks before creating or importing a key, registering an identity, signing either side of a rotation, signing an IDS record or schema, or attesting an audit. A separate [reader approval](#collection-reader-approvals) authorizes a specific IDS grant or withdrawal. Other statement types are refused. For every sign request the agent reconstructs the typed statement, checks its canonical encoding and applies the policy to its actual fields. A prompt shows the key, target details and a SHA-256 request fingerprint. A record prompt includes its address, revision, schema, link count, relation names, stable or pinned destination addresses, content digest and whether it removes the item. Inspect the intended contents in your application before you approve. The prompt summarizes the statement.
 
-**A circuit carries authority.** A client with `connect` can ask the service to perform any operation the service permits that identity on the circuit. For example, defining a collection uses the existing authenticated channel. Limiting record signatures cannot prevent a definition change. An archive may debit an allowance before asking the auditor to sign a report. Refusing the report cannot undo delivery. Locking stops new signatures. It leaves existing circuits and previously issued statements in place. For narrower access, authorize a distinct delegate at the service.
+**A circuit carries authority.** A client with `connect` can ask the service to perform any operation the service permits that identity on the circuit. For example, defining a collection uses the existing authenticated channel. Limiting record signatures cannot prevent a definition change. An Archive may commit a dispatch before asking the auditor to sign a report. Refusing the report cannot undo delivery. Locking stops new signatures. It leaves existing circuits and previously issued statements in place. For narrower access, authorize a distinct delegate at the service.
 
 ## Specify applications and targets
 
@@ -222,3 +222,11 @@ The typed `reader` operation also supports an [individual item grant](invitation
 ## Offline recovery recipient
 
 Use [recovery setup](recovery.md#create-the-kit) through a trusted controlling terminal with the agent stopped. The exclusive owner process seals each selected software key to the recovery recipient. The public SDK and application socket never receive the plaintext wallet or kit. A fixed inclusion policy keeps routine copies independent of the words. After recovery review each public credential. The new vault has fresh encryption and no inherited application approval. External signing programs require independent installation and verification.
+
+## Files and Viewer
+
+For the [personal file workflow](files.md) run `tn-agent serve --files`. This adds the trusted sibling `tn-app` as a manager with `list`, `connect`, `private`, `reader` and `record`. Both signed components run in separate restricted workers. Verify the persona and authority on the host and agent consoles. For a custom policy omit `--files` and configure the executable explicitly.
+
+## Block market approvals
+
+The [paid swarm client](../architecture/cas-swarm-walkthrough.md) uses a separate manager rule for `trust-share` with `list`, `connect`, `retain` and `delivery`. See the [working policy and commands](../../experiments/storage/agent-market.py). Use `agent:NAME` or `agent:NAME:KEY` for the customer. Check the inventory, period, total and supplier payout for a retention agreement. For delivery, compare the exact quoted block, price, expiry and session ceiling. Approve an acknowledgment only after verification. Refusing it can leave the funds reserved. Keep the session directory for [reconciliation](../architecture/cas-swarm-walkthrough.md#authority-to-serve-a-block).

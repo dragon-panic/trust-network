@@ -16,6 +16,39 @@ use {
     types::now,
 };
 
+use crypto::Signer;
+use trust_network::agent::{Agent, AgentSigner};
+
+enum Payer {
+    Agent(AgentSigner),
+    Fixture(Wallet),
+}
+impl Signer for Payer {
+    fn credential(&self) -> Credential {
+        match self {
+            Self::Agent(a) => a.credential(),
+            Self::Fixture(w) => w.credential(),
+        }
+    }
+    fn sign<T: crypto::Statement>(&self, body: T) -> Result<Signed<T>> {
+        match self {
+            Self::Agent(a) => a.sign(body),
+            Self::Fixture(w) => w.sign(body),
+        }
+    }
+}
+fn payer(path: &std::path::Path) -> Result<Payer> {
+    if let Some(persona) = path.to_str().and_then(|v| v.strip_prefix("agent:")) {
+        let socket = std::env::var_os("TN_AGENT_SOCKET")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("TN_HOME").map(|p| PathBuf::from(p).join("agent.sock")))
+            .context("agent payer requires TN_HOME or TN_AGENT_SOCKET")?;
+        let (identity, key) = persona.split_once(':').unwrap_or((persona, "initial"));
+        return Ok(Payer::Agent(Agent::new(socket).select(identity, key)?));
+    }
+    Ok(Payer::Fixture(load(path)?))
+}
+
 #[derive(clap::Args)]
 pub struct AuditTerm {
     offer: PathBuf,
@@ -34,7 +67,7 @@ impl AuditTerm {
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Admit a role or an enrolled participant wallet to the lab custodian.
+    /// Admit a role or an enrolled participant wallet to the lab custodian and clearer.
     AdmitPayer { network: PathBuf, principal: String },
     /// Issue lab credits from the local custodian console to a named reader.
     Issue {
@@ -48,26 +81,14 @@ pub enum Command {
         #[arg(long)]
         bytes: Option<u64>,
     },
-    /// Grant a viewer delivery of one local custody inventory.
-    Permit {
-        network: PathBuf,
-        node: PathBuf,
-        agreement: PathBuf,
-        viewer: String,
-        /// Allow this member to renew after a delegated credential change.
-        #[arg(long)]
-        renewable: bool,
-    },
     /// Discover, purchase and open verified blocks. Write plaintext to stdout.
     Read {
         network: PathBuf,
+        /// agent:PERSONA[:KEY] or a fixture wallet path.
         wallet: PathBuf,
-        bootstrap: PathBuf,
+        suppliers: PathBuf,
         share: PathBuf,
         session: PathBuf,
-        /// Query opt-in per-block advertisements if no root provider offers delivery.
-        #[arg(long)]
-        isolated_fallback: bool,
         #[arg(long)]
         cap: u64,
         #[arg(long, default_value_t = 0)]
@@ -82,6 +103,7 @@ pub enum Command {
     /// Release an expired unacknowledged block reservation as its payer.
     RefundDelivery {
         network: PathBuf,
+        /// agent:PERSONA[:KEY] or a fixture wallet path.
         wallet: PathBuf,
         session: PathBuf,
         address: Address,
@@ -117,65 +139,12 @@ pub enum Command {
         network: PathBuf,
         offer: PathBuf,
         agreement: PathBuf,
+        /// agent:PERSONA[:KEY] or a fixture wallet path.
         wallet: PathBuf,
         period: u64,
     },
     /// Inspect a role or a household offer's payout account on the local lab operator console.
     Balance { network: PathBuf, account: String },
-    /// Exchange independently verified neighbor profiles with one bootstrap peer.
-    Join {
-        network: PathBuf,
-        node: PathBuf,
-        bootstrap: PathBuf,
-    },
-    /// Sign a release or isolated-block lease and replicate it to the key neighborhood.
-    Announce {
-        network: PathBuf,
-        node: PathBuf,
-        bootstrap: PathBuf,
-        address: Address,
-        #[arg(long)]
-        block: bool,
-        #[arg(long, default_value_t = 300)]
-        ttl: u64,
-        #[arg(long)]
-        withdraw: bool,
-    },
-    /// Register up to 64 retained isolated blocks, batching records for each tracker peer.
-    AnnounceBlocks {
-        network: PathBuf,
-        node: PathBuf,
-        bootstrap: PathBuf,
-        list: PathBuf,
-        #[arg(long, default_value_t = 300)]
-        ttl: u64,
-    },
-    /// Follow XOR referrals from one entry peer and return signed candidates and the hop trace.
-    Lookup {
-        network: PathBuf,
-        wallet: PathBuf,
-        bootstrap: PathBuf,
-        address: Address,
-        #[arg(long)]
-        block: bool,
-    },
-    /// Locate nodes with this exact ciphertext block by its root lease or isolated block lease.
-    Locate {
-        #[arg(long)]
-        measure: bool,
-        network: PathBuf,
-        wallet: PathBuf,
-        bootstrap: PathBuf,
-        address: Address,
-        #[arg(long)]
-        root: Option<Address>,
-    },
-    /// Relay the latest signed revisions after a peer outage with their original expiries.
-    Sync {
-        network: PathBuf,
-        node: PathBuf,
-        bootstrap: PathBuf,
-    },
     /// Create an independent operator wallet and a signed capacity and pricing offer.
     Init {
         node: PathBuf,
@@ -202,8 +171,8 @@ pub enum Command {
     /// Prepare exact signed custody terms. The list is one hexadecimal address per line.
     Agree {
         offer: PathBuf,
+        /// agent:PERSONA[:KEY] or a fixture wallet path.
         wallet: PathBuf,
-        root: Address,
         blocks: PathBuf,
         list: PathBuf,
         #[arg(long, default_value_t = 1)]
@@ -214,17 +183,18 @@ pub enum Command {
     Place {
         network: PathBuf,
         offer: PathBuf,
+        /// agent:PERSONA[:KEY] or a fixture wallet path.
         wallet: PathBuf,
         agreement: PathBuf,
         blocks: PathBuf,
         receipt: PathBuf,
     },
-    /// Ask a specific provider which release blocks are available now.
+    /// Ask a specific provider which hashes are available now.
     Have {
         network: PathBuf,
         offer: PathBuf,
+        /// agent:PERSONA[:KEY] or a fixture wallet path.
         wallet: PathBuf,
-        root: Address,
         #[arg(required = true)]
         addresses: Vec<Address>,
     },
@@ -232,6 +202,7 @@ pub enum Command {
     End {
         network: PathBuf,
         offer: PathBuf,
+        /// agent:PERSONA[:KEY] or a fixture wallet path.
         wallet: PathBuf,
         agreement: PathBuf,
     },
@@ -259,12 +230,14 @@ impl Command {
             } => {
                 let lab = Network::open(&network)?;
                 let caller = principal(&lab, &name)?;
-                lab.ncs()?.permit(
-                    &lab.wallet("ncs")?,
-                    caller.id,
-                    lab.attachment.role("payment")?.id,
-                    true,
-                )?;
+                for service in ["payment", "clearer"] {
+                    lab.ncs()?.permit(
+                        &lab.wallet("ncs")?,
+                        caller.id,
+                        lab.attachment.role(service)?.id,
+                        true,
+                    )?;
+                }
             }
             Self::Issue {
                 network,
@@ -281,58 +254,31 @@ impl Command {
                 let status = Custody::at(&node, &signer, &profile)?.exposure(bytes)?;
                 println!("{}", serde_json::to_string(&status)?);
             }
-            Self::Permit {
-                network,
-                node,
-                agreement,
-                viewer,
-                renewable,
-            } => {
-                let lab = Network::open(&network)?;
-                let viewer = principal(&lab, &viewer)?;
-                let profile = swarm::offer(&node.join("offer.json"))?;
-                let a: Signed<Agreement> = load(&agreement)?;
-                a.verify(a.issuer)?;
-                let signer: Wallet = load(&node.join("wallet.json"))?;
-                let permit = Custody::at(&node, &signer, &profile)?.permit(
-                    a.reference()?,
-                    viewer,
-                    now()?,
-                )?;
-                if renewable {
-                    Custody::at(&node, &signer, &profile)?
-                        .allow_renewal(a.reference()?, viewer.id)?;
-                }
-                println!("{}", serde_json::to_string(&permit)?);
-            }
             Self::Read {
                 network,
                 wallet,
-                bootstrap,
+                suppliers,
                 share,
                 session,
-                isolated_fallback,
                 cap,
                 start,
                 length,
             } => {
                 let lab = Network::open(&network)?;
-                let viewer = load(&wallet)?;
-                let entry = swarm::offer(&bootstrap)?;
+                let viewer = payer(&wallet)?;
                 let child: cas::Child = load(&share)?;
                 let end = length
                     .map_or(Some(child.logical_bytes), |n| start.checked_add(n))
                     .context("range overflow")?;
                 ensure!(start <= end && end <= child.logical_bytes, "invalid range");
-                let mut reader = swarm::download::Download::open(
+                let reader = swarm::download::Download::open(
                     &lab,
                     &viewer,
-                    &entry,
+                    &suppliers,
                     &session,
                     child.share.root,
                     cap,
                 )?;
-                reader.isolated_fallback = isolated_fallback;
                 let stats = cas::read_child_batched(
                     &child,
                     start..end,
@@ -365,7 +311,7 @@ impl Command {
                 request,
             } => swarm::download::refund_attempt(
                 &Network::open(&network)?,
-                &load(&wallet)?,
+                &payer(&wallet)?,
                 &session,
                 address,
                 request,
@@ -417,7 +363,7 @@ impl Command {
                 period,
             } => {
                 let lab = Network::open(&network)?;
-                let payer: Wallet = load(&wallet)?;
+                let payer = payer(&wallet)?;
                 let a: Signed<Agreement> = load(&agreement)?;
                 a.verify(payer.credential())?;
                 let terms =
@@ -447,122 +393,6 @@ impl Command {
                 let cashier = lab.wallet("payment")?;
                 let balance = payment::Payment::at(&lab.providers, &cashier).balance(owner.id)?;
                 println!("{}", serde_json::to_string(&balance)?);
-            }
-            Self::Join {
-                network,
-                node,
-                bootstrap,
-            } => {
-                swarm::tracker::join(&Network::open(&network)?, &node, &swarm::offer(&bootstrap)?)?
-            }
-            Self::Announce {
-                network,
-                node,
-                bootstrap,
-                address,
-                block,
-                ttl,
-                withdraw,
-            } => {
-                let key = if block {
-                    swarm::tracker::Key::Block(address)
-                } else {
-                    swarm::tracker::Key::Root(address)
-                };
-                let result = swarm::tracker::announce(
-                    &Network::open(&network)?,
-                    &node,
-                    &swarm::offer(&bootstrap)?,
-                    key,
-                    ttl,
-                    withdraw,
-                    now()?,
-                )?;
-                println!("{}", serde_json::to_string(&result)?);
-            }
-            Self::AnnounceBlocks {
-                network,
-                node,
-                bootstrap,
-                list,
-                ttl,
-            } => {
-                let addresses = fs::read_to_string(list)?
-                    .lines()
-                    .map(|s| s.trim().parse::<Address>())
-                    .collect::<Result<Vec<_>>>()?;
-                let result = swarm::tracker::announce_blocks(
-                    &Network::open(&network)?,
-                    &node,
-                    &swarm::offer(&bootstrap)?,
-                    &addresses,
-                    ttl,
-                    now()?,
-                )?;
-                println!("{}", serde_json::to_string(&result)?);
-            }
-            Self::Lookup {
-                network,
-                wallet,
-                bootstrap,
-                address,
-                block,
-            } => {
-                let key = if block {
-                    swarm::tracker::Key::Block(address)
-                } else {
-                    swarm::tracker::Key::Root(address)
-                };
-                let result = swarm::tracker::lookup(
-                    &Network::open(&network)?,
-                    &load(&wallet)?,
-                    &swarm::offer(&bootstrap)?,
-                    key,
-                    now()?,
-                )?;
-                println!("{}", serde_json::to_string(&result)?);
-            }
-            Self::Locate {
-                measure,
-                network,
-                wallet,
-                bootstrap,
-                address,
-                root,
-            } => {
-                let key = root.map_or(
-                    swarm::tracker::Key::Block(address),
-                    swarm::tracker::Key::Root,
-                );
-                let result = swarm::tracker::locate(
-                    &Network::open(&network)?,
-                    &load(&wallet)?,
-                    &swarm::offer(&bootstrap)?,
-                    key,
-                    address,
-                    now()?,
-                )?;
-                if measure {
-                    println!("{}", serde_json::to_string(&result)?);
-                } else {
-                    println!("{}", serde_json::to_string(&result.providers)?);
-                }
-            }
-            Self::Sync {
-                network,
-                node,
-                bootstrap,
-            } => {
-                let lab = Network::open(&network)?;
-                let wallet: Wallet = load(&node.join("wallet.json"))?;
-                let peer = swarm::offer(&bootstrap)?;
-                let now = now()?;
-                let tracker = swarm::tracker::Tracker::at(&node, wallet.credential());
-                let mut copies = 0;
-                for lease in tracker.retained_leases(now)? {
-                    copies += swarm::tracker::propagate(&lab, &wallet, &peer, &lease, now)?;
-                }
-                println!("{copies}");
             }
             Self::Init {
                 node,
@@ -609,7 +439,6 @@ impl Command {
             Self::Agree {
                 offer,
                 wallet,
-                root,
                 blocks,
                 list,
                 periods,
@@ -639,14 +468,17 @@ impl Command {
                     .checked_mul(profile.body.period_seconds)
                     .and_then(|d| start.checked_add(d))
                     .context("term overflow")?;
-                let terms = load::<Wallet>(&wallet)?.sign(Agreement {
+                let proposed = Agreement {
                     id: Id::new()?,
                     offer: profile.reference()?,
-                    root,
                     start,
                     end,
                     inventory,
-                })?;
+                };
+                let terms = match payer(&wallet)? {
+                    Payer::Agent(a) => a.retain(&profile, proposed)?,
+                    Payer::Fixture(w) => w.sign(proposed)?,
+                };
                 atomic_write(&agreement, &serde_json::to_vec(&terms)?)?;
                 println!("{}", terms.reference()?);
             }
@@ -660,7 +492,7 @@ impl Command {
             } => {
                 let result = service::place(
                     &Network::open(&network)?,
-                    &load(&wallet)?,
+                    &payer(&wallet)?,
                     &swarm::offer(&offer)?,
                     &load(&agreement)?,
                     &Blocks::at(&blocks),
@@ -672,14 +504,13 @@ impl Command {
                 network,
                 offer,
                 wallet,
-                root,
                 addresses,
             } => {
                 let flags: Vec<bool> = service::with_provider(
                     &Network::open(&network)?,
-                    &load(&wallet)?,
+                    &payer(&wallet)?,
                     &swarm::offer(&offer)?,
-                    |c| c.call(Pattern::Query, &Request::Have { root, addresses }),
+                    |c| c.call(Pattern::Query, &Request::Have { addresses }),
                 )?;
                 println!("{}", serde_json::to_string(&flags)?);
             }
@@ -692,7 +523,7 @@ impl Command {
                 let agreement: Signed<Agreement> = load(&agreement)?;
                 service::with_provider(
                     &Network::open(&network)?,
-                    &load(&wallet)?,
+                    &payer(&wallet)?,
                     &swarm::offer(&offer)?,
                     |c| c.call::<_, ()>(Pattern::Command, &Request::End(agreement.reference()?)),
                 )?;

@@ -1,5 +1,7 @@
 //! Every conditional write is decided against the same history it extends.
 mod access;
+mod data;
+pub use data::Placement;
 mod transfer;
 use access::{Access, Feed};
 use anyhow::{Context, Result, ensure};
@@ -9,8 +11,8 @@ use protocol::{
     authorization::{Grant, Revoke},
     resolution::Lookup,
     resources::{
-        Acceptance, Collection, Content, Definition, Item, MAX_PAGE, Page, Query, Record, Reply,
-        Request, Stored, Submission, Target,
+        Acceptance, Collection, Content, Data, Definition, Item, MAX_PAGE, Page, Query, Record,
+        Reply, Request, Stored, Submission, Target,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -166,6 +168,7 @@ pub struct Collections<'a> {
     provider: &'a Wallet,
     network: Credential,
     revision_limit: usize,
+    placement: Option<&'a Placement<'a>>,
 }
 
 impl<'a> Collections<'a> {
@@ -175,7 +178,13 @@ impl<'a> Collections<'a> {
             provider,
             network,
             revision_limit: MAX_REVISIONS,
+            placement: None,
         }
+    }
+
+    pub fn with_placement(mut self, placement: &'a Placement<'a>) -> Self {
+        self.placement = Some(placement);
+        self
     }
 
     /// A provider can offer a smaller per-collection quota.
@@ -266,7 +275,7 @@ impl<'a> Collections<'a> {
                 Ok(Reply::Withdrawn(
                     protocol::authorization::RevocationReceipt::sign(
                         self.provider,
-                        "ids/1",
+                        "ids/2",
                         reference,
                     )?,
                 ))
@@ -296,6 +305,45 @@ impl<'a> Collections<'a> {
                     }
                     Ok((Some(Event::Defined(definition)), Reply::Defined))
                 })
+            }
+            Request::Stage(submission, offset, bytes) => {
+                let s = *submission;
+                ensure!(
+                    !public
+                        && s.provider == self.provider.id()
+                        && s.assignment_revision == placement.revision,
+                    "stale or wrong destination"
+                );
+                let body = &s.record.body;
+                ensure!(
+                    s.expected_revision.checked_add(1) == Some(body.revision),
+                    "revision conflict"
+                );
+                let pin = Record::verify(&s.record, owner, body.item, &body.schema)?;
+                let Content::Data(payload) = body.content else {
+                    anyhow::bail!("expected stream")
+                };
+                let state = stream.state()?;
+                state.active()?;
+                state.access.submit(caller, owner, pin.item)?;
+                state
+                    .definition
+                    .as_ref()
+                    .context("unknown collection")?
+                    .check_record(body)?;
+                if let Some(previous) = state.revision(pin.item.key, pin.revision) {
+                    ensure!(previous.record == s.record, "revision conflict");
+                } else {
+                    ensure!(
+                        state
+                            .current(pin.item.key)
+                            .map_or(0, |v| v.record.body.revision)
+                            == s.expected_revision,
+                        "revision conflict"
+                    );
+                    self.stage(&pin, payload, caller, offset, &bytes)?;
+                }
+                Ok(Reply::Staged)
             }
             Request::Submit(submission) => {
                 let Submission {
@@ -354,11 +402,35 @@ impl<'a> Collections<'a> {
                     }
                     validate_next(state.current(key), &stored)?;
                     ensure!(state.history.len() < self.revision_limit, "collection full");
+                    if let Content::Data(payload) = stored.record.body.content {
+                        self.complete(&exact, payload, caller)?;
+                    }
                     Ok((
                         Some(Event::Accepted(Box::new(stored))),
                         Reply::Committed(exact),
                     ))
                 })
+            }
+            Request::Part(ref pin, offset) | Request::ExportData(ref pin, offset) => {
+                let state = stream.state()?;
+                let export = matches!(request, Request::ExportData(..));
+                let stored = if export {
+                    owner_only()?;
+                    state.revision(pin.item.key, pin.revision)
+                } else {
+                    state.active()?;
+                    state.access.read(caller, owner, Target::Item(pin.item))?;
+                    state.current(pin.item.key)
+                }
+                .context("item unavailable")?;
+                pin.verify(&stored.record, stored.resolution.body.credential)?;
+                let Content::Data(payload) = stored.record.body.content else {
+                    anyhow::bail!("expected stream")
+                };
+                if export && offset == u64::MAX {
+                    return Ok(Reply::Source(self.source(pin)?));
+                }
+                self.part(pin, payload, offset)
             }
             Request::Read(item) | Request::Schema(item) => {
                 let state = stream.state()?;
@@ -377,7 +449,21 @@ impl<'a> Collections<'a> {
                         .context("no portable schema")?;
                     return Ok(Reply::Schema(Box::new(doc.clone())));
                 }
-                Ok(Reply::Item(Box::new(record.clone())))
+                let data = if matches!(record.record.body.content, Content::Data(_)) {
+                    let pin = Record::verify(
+                        &record.record,
+                        record.resolution.body.credential,
+                        item,
+                        &record.record.body.schema,
+                    )?;
+                    self.source(&pin)?
+                } else {
+                    Data::ByteStream
+                };
+                Ok(Reply::Item {
+                    metadata: Box::new(record.clone()),
+                    data,
+                })
             }
             Request::List(query) => {
                 let state = stream.state()?;
@@ -395,7 +481,12 @@ impl<'a> Collections<'a> {
 impl Collections<'_> {
     /// Check every accepted revision at the operator's offline cutoff.
     /// A resumed provider retires all old grants before accepting requests.
-    pub fn audit_offline(&self, collection: Collection, restoring: bool) -> Result<()> {
+    pub fn audit_offline(
+        &self,
+        collection: Collection,
+        restoring: bool,
+    ) -> Result<Vec<std::path::PathBuf>> {
+        let mut files = Vec::new();
         let stream = if collection.subject == collection.collection {
             public_stream(self.root, self.provider.credential(), collection.subject)
         } else {
@@ -409,7 +500,12 @@ impl Collections<'_> {
         for stored in &state.history {
             let r = &stored.record.body;
             ensure!(r.item.collection == collection, "wrong item history");
-            stored.verify(self.network, stored.receipt.issuer, r.item, &r.schema)?;
+            let pin = stored.verify(self.network, stored.receipt.issuer, r.item, &r.schema)?;
+            if let Content::Data(payload) = r.content {
+                files.push(self.local_payload(&pin, payload).with_context(|| {
+                    format!("cannot back up missing IDS payload {}", pin.digest)
+                })?);
+            }
             validate_next(heads.insert(r.item.key, stored), stored)?;
         }
         if let Some(f) = state.frozen {
@@ -425,6 +521,6 @@ impl Collections<'_> {
                 Ok(((!refs.is_empty()).then_some(Event::Suspended(refs)), ()))
             })?;
         }
-        Ok(())
+        Ok(files)
     }
 }

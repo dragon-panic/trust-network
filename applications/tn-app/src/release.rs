@@ -44,10 +44,16 @@ fn read(path: &Path) -> io::Result<Vec<u8>> {
 
 pub fn load(path: &Path) -> io::Result<Release> {
     let bytes = read(path).map_err(|_| io::Error::other("Cannot read local release"))?;
-    verify(&bytes).map_err(io::Error::other)
+    verify(&bytes, None).map_err(io::Error::other)
 }
 
-fn verify(bytes: &[u8]) -> Result<Release, &'static str> {
+#[cfg(feature = "files")]
+pub fn resources(path: &Path, app: &str) -> io::Result<Release> {
+    let bytes = read(path).map_err(|_| io::Error::other("Cannot read local release"))?;
+    verify(&bytes, Some(app)).map_err(io::Error::other)
+}
+
+fn verify(bytes: &[u8], resource: Option<&str>) -> Result<Release, &'static str> {
     const INVALID: &str = "Invalid local release";
     const UNVERIFIED: &str = "Unverified publisher. Release unopened";
     if !(68..=MAX_FILE).contains(&bytes.len()) {
@@ -65,14 +71,36 @@ fn verify(bytes: &[u8]) -> Result<Release, &'static str> {
     if manifest.publisher != PUBLISHER || key.verify_strict(&message, &signature).is_err() {
         return Err(UNVERIFIED);
     }
+    let allowed = if let Some(app) = resource {
+        let (feature, expected) = match app {
+            "Files" => (
+                "files",
+                include_bytes!("../../../experiments/local-applications/fixtures/files.wasm")
+                    .as_slice(),
+            ),
+            "Viewer" => (
+                "viewer",
+                include_bytes!("../../../experiments/local-applications/fixtures/viewer.wasm")
+                    .as_slice(),
+            ),
+            _ => return Err(INVALID),
+        };
+        manifest.app == app
+            && manifest.interface == "tn:local/resources@0.2.0"
+            && manifest.state == "resources-1"
+            && manifest.features == [feature]
+            && component == expected
+    } else {
+        manifest.interface == "tn:local/application@0.1.0"
+            && manifest.state == "view-1"
+            && manifest.features == ["present"]
+    };
     if !(1..=16).contains(&manifest.app.len())
         || !manifest
             .app
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || c == b'-')
-        || manifest.interface != "tn:local/application@0.1.0"
-        || manifest.state != "view-1"
-        || manifest.features != ["present"]
+        || !allowed
         || component.len() > MAX_COMPONENT
         || manifest.length != component.len()
         || !component.starts_with(b"\0asm\x0d\0\x01\0")

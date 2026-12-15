@@ -31,9 +31,12 @@ def package(component, name, seed=SEED, **overrides):
 
 
 if __name__ == "__main__":
-    for stem, name in [("list", "List"), ("screening", "Kerux")]:
+    for stem, name in [("list", "List"), ("screening", "Kerux"), ("files","Files"), ("viewer","Viewer")]:
         target = FIXTURES / f"{stem}.tnapp"
-        data = package((FIXTURES / f"{stem}.wasm").read_bytes(), name)
+        fields = {} if stem in ("screening","list") else dict(
+            interface="tn:local/resources@0.2.0", state="resources-1",
+            features=["files" if stem=="files" else "viewer"])
+        data = package((FIXTURES / f"{stem}.wasm").read_bytes(), name, **fields)
         if sys.argv[1:] == ["--update"]:
             target.write_bytes(data)
         assert target.read_bytes() == data

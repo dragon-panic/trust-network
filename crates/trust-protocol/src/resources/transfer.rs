@@ -6,6 +6,26 @@ use crypto::{Address, Credential, Id, Signed, Statement};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// Archive links preserve a placement hint during a move even if all suppliers
+/// are offline. Only a later complete read verifies that backing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum Backing {
+    Bytes(Vec<u8>),
+    Archive { service: Id, root: layout::Share },
+}
+impl Backing {
+    pub fn source(&self) -> super::Data {
+        match self {
+            Self::Bytes(_) => super::Data::ByteStream,
+            Self::Archive { service, root } => super::Data::ArchiveLink {
+                service: *service,
+                root: root.clone(),
+            },
+        }
+    }
+}
+
 pub const MAX_REVISIONS: usize = 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,6 +85,7 @@ pub struct Package {
     pub definition: Definition,
     pub checkpoint: Signed<Checkpoint>,
     pub records: Vec<Stored>,
+    pub backings: Vec<Backing>,
 }
 
 impl Package {
@@ -106,13 +127,23 @@ impl Package {
             "incomplete or reordered collection history"
         );
         let mut heads = BTreeMap::new();
+        let mut backings = self.backings.iter();
         for stored in &self.records {
             let body = &stored.record.body;
             let item = collection.item(body.item.key);
             stored.verify_at(network, source, item, &body.schema)?;
             self.definition.check_record(body)?;
             validate_next(heads.insert(item, stored), stored)?;
+            if let Content::Data(p) = body.content {
+                let Some(backing) = backings.next() else {
+                    anyhow::bail!("missing payload backing")
+                };
+                if let Backing::Bytes(bytes) = backing {
+                    ensure!(super::Payload::of(bytes) == p, "wrong exported payload");
+                }
+            }
         }
+        ensure!(backings.next().is_none(), "unrelated payload backing");
         Ok(())
     }
 }

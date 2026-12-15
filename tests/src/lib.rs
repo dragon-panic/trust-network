@@ -4,8 +4,8 @@ pub use kerux::media;
 pub use runtime::endpoint as transport;
 pub use transfer::archive_client;
 pub use {
-    archive, audit, cas, circuit, clearing, collection, crypto, lab, payment, standing, store,
-    swarm,
+    archive, audit, cas, circuit, clearing, collection, crypto, lab, objects, payment, standing,
+    store, swarm,
 };
 pub mod identity {
     pub use directory::*;

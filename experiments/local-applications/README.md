@@ -1,6 +1,6 @@
 # Local applications and offline screening
 
-This standalone Cargo workspace builds two trusted test guests and a worker. The [runner guide](../../docs/applications/tn-app.md#run-the-trusted-wasm-fixture) gives the build commands for the installed pair. The guest binaries are included so that running the trial offline needs only native Rust after the dependencies have been cached. Neither engine is a dependency of the main workspace.
+This standalone Cargo workspace builds four pinned example guests and a worker. The [runner guide](../../docs/applications/tn-app.md#run-the-trusted-wasm-fixture) gives the build commands for the installed pair. The guest binaries are included so that running the trial offline needs only native Rust after the dependencies have been cached. Neither engine is a dependency of the main workspace.
 
 ## Rebuild the guest
 
@@ -57,7 +57,7 @@ python3 "$trial/signed.py" target/tn-signed/release
 python3 "$trial/measure.py" --signed > target/signed-results.json
 ```
 
-[sign.py](sign.py) reproduces both packages without modifying them. Use `--update` to replace them after rebuilding reviewed guests. The developer signing seed comes from [RFC 8032 test 1](https://www.rfc-editor.org/rfc/rfc8032#section-7.1). The [loader](../../applications/tn-app/src/release.rs) independently pins the public key. This key is public test material. It cannot authenticate a real publisher.
+[sign.py](sign.py) reproduces all four packages without modifying them. Use `--update` to replace them after rebuilding reviewed guests. The developer signing seed comes from [RFC 8032 test 1](https://www.rfc-editor.org/rfc/rfc8032#section-7.1). The [loader](../../applications/tn-app/src/release.rs) independently pins the public key. This key is public test material. It cannot authenticate a real publisher.
 
 The private package consists of a 64-byte Ed25519 signature, a four-byte little-endian manifest length, the exact UTF-8 JSON manifest (at most 4 KiB) and one binary component (at most 1 MiB). Sign the ASCII bytes of `tn-local-fixture-v1`, a zero byte and the exact manifest. The manifest names the application, publisher key, component length and SHA-256 digest, interface version, state format and requested features. The host [verifies strictly](https://docs.rs/ed25519-dalek/2.2.0/ed25519_dalek/struct.VerifyingKey.html#method.verify_strict) and checks the bytes from the same read. There are no filenames inside the package.
 
@@ -78,3 +78,13 @@ With the [media prerequisites](media/README.md) installed, run the three checks 
 Both signed components run with two files and with two cached editions. The test checks refusal, approval, pause, resume, seek, stop and exit. It exercises keyboard seeking on the long film, then plays the whole film with virtual devices. A file watch checks that refusing playback leaves the share unread. The cold seek also runs directly against the source with the opening block withheld. After playback the original file hashes must match and Jo must still have 9,800 credits.
 
 Follow the [desktop walkthrough](../../docs/applications/tn-app.md#play-cached-kerux-films-offline) to watch the films. See [results and limits](../../docs/experiments/local-applications.md#offline-screening).
+
+## Verify Files and Viewer
+
+Follow the [installation and walkthrough](../../docs/applications/files.md). With the guest toolchain above, run `experiments/local-applications/rebuild-resources.sh` to check the Files and Viewer components, then `python3 experiments/local-applications/sign.py` to check all four packages. The test developer key is public.
+
+```sh
+"$HOME/.local/bin/tn-ipc-test" experiment experiments/local-applications/files.py
+```
+
+The [trial](files_trial.py) creates two participant installations, independent Files and Viewer workers, three personas and a visitor. It uses a real agent and finite operator decisions. A temporary IDS revision limit separates acceptance of the data from acceptance of the description. Restoring the encrypted queue at the same installation exercises an identical retry and a superseding edit.

@@ -32,6 +32,8 @@ pub enum Operation {
     Record,
     Schema,
     Audit,
+    Retain,
+    Delivery,
 }
 use Operation::*;
 
@@ -76,7 +78,8 @@ impl Rule {
                 self.operation,
                 Connect | Register | Rotate | Private | Vault | Store | Reveal
             ))
-            && (s.service.is_none() || matches!(self.operation, Connect | Reader))
+            && (s.service.is_none()
+                || matches!(self.operation, Connect | Reader | Retain | Delivery))
             && (s.collection.is_none()
                 || matches!(
                     self.operation,
@@ -149,9 +152,8 @@ impl Application {
                 r.possible()
                     && match r.operation {
                         Lock => r.names("", ""),
-                        Vault | Backup | Transfer | Reader | Private | List | Import => {
-                            self.manager
-                        }
+                        Vault | Backup | Transfer | Reader | Private | List | Import | Retain
+                        | Delivery => self.manager,
                         Create => {
                             self.manager
                                 || self.interactive
@@ -201,6 +203,9 @@ pub struct Policy {
 }
 impl Policy {
     pub fn load(path: Option<&Path>) -> Result<Self> {
+        Self::for_console(path, false)
+    }
+    pub fn for_console(path: Option<&Path>, files: bool) -> Result<Self> {
         let mut policy = if let Some(path) = path {
             serde_json::from_reader(File::open(path)?)?
         } else {
@@ -226,6 +231,27 @@ impl Policy {
                 external: vec![],
             }
         };
+        if files {
+            ensure!(
+                path.is_none(),
+                "configure tn-app explicitly with a custom policy"
+            );
+            policy.applications.push(Application {
+                name: "tn-app".into(),
+                manager: true,
+                interactive: false,
+                program: env::current_exe()?.with_file_name("tn-app"),
+                confirm_connect: false,
+                allow: [List, Connect, Private, Reader, Record]
+                    .into_iter()
+                    .map(|operation| Rule {
+                        operation,
+                        scope: Scope::default(),
+                    })
+                    .collect(),
+                executable: None,
+            });
+        }
         let mut seen = std::collections::HashSet::new();
         let mut names = std::collections::HashSet::new();
         for app in &mut policy.applications {

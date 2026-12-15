@@ -8,10 +8,10 @@ use std::{
     process::Command,
 };
 use trust_tests::{
-    archive::{DeliveryGrant, Purpose, pack},
     archive_client::ArchiveClient,
     circuit::Pattern,
     crypto::{Address, Id, Signed, Wallet},
+    objects::pack,
     screening::{
         access::{KeyDesk, Membership, Release},
         household::{self, Bill, Eligibility, Viewing},
@@ -374,18 +374,7 @@ fn studio(w: &mut World) -> Result<()> {
     let bytes = b"the last screening";
     let (share, parcel) = pack(bytes)?;
     let now = trust_tests::sharing::now()?;
-    let receipt = archive.retain(&owner, &parcel, now + 3600, now)?;
-    archive.grant(
-        &owner,
-        &DeliveryGrant {
-            reference: Some(Id::new()?),
-            root: share.root,
-            reader: viewer.id(),
-            purpose: Purpose::Retrieval,
-            through: now + 3600,
-            byte_limit: receipt.body.bytes,
-        },
-    )?;
+    archive.retain(&owner, &parcel, now + 3600, now)?;
     let desk = lab.attachment.role("collection")?;
     lab.call(
         &owner,

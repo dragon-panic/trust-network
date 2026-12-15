@@ -1,16 +1,16 @@
-"""Start a new circuit for each wallet and verify a root block against its address."""
+"""Start a new circuit for each wallet and verify a block against its address."""
 import argparse
 import json
 
 from control import Client, Denied, load
-from wire import digest
+from wire import digest, guid
 
 
 def probe(route, wallet):
-    root = route["retention"]["body"]["root"]
+    root = route["retention"]["body"]["inventory"]["blocks"][0]["hash"]
     try:
         with Client(route, wallet) as client:
-            block = client.call("ReadBlock", {"root": root, "address": root})
+            block,_ = client.fetch(wallet,client.quote(root),guid())
     except Denied:
         return "denied"
     return "verified" if digest(bytes(block)) == root else "incorrect bytes"

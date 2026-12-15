@@ -1,7 +1,7 @@
 use anyhow::{Result, ensure};
-use archive::Share;
 use circuit::Pattern;
 use crypto::{Address, Signed, Statement};
+use objects::Share;
 use screening::access::{KeyDesk, Membership};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -19,7 +19,7 @@ pub fn collect(
     release: &Signed<Release>,
     membership: &Signed<Membership>,
 ) -> Result<Vec<u8>> {
-    use {crate::sharing::Request, archive::unpack, transport::with_channel};
+    use {crate::sharing::Request, objects::unpack, transport::with_channel};
     let network = reader.attachment.role("network")?.id;
     release.verify(reader.attachment.role("mira")?)?;
     let root = release.body.root;
@@ -28,6 +28,7 @@ pub fn collect(
         network,
         reader.wallet,
         reader.attachment.role("collection")?,
+        "keydesk/1",
         |channel| {
             channel.call(
                 Pattern::Query,
@@ -47,10 +48,14 @@ pub fn collect(
         network,
         reader.wallet,
         reader.attachment.role("archive")?,
+        "content-archive/2",
         |channel| {
-            unpack(&share, |address| {
-                channel.call(Pattern::Command, &Request::ReadBlock { root, address })
-            })
+            let mut buyer = market::channel(
+                reader.wallet.id(),
+                reader.attachment.role("archive")?,
+                channel,
+            );
+            unpack(&share, |address| buyer.buy(address))
         },
     )
 }
@@ -89,7 +94,7 @@ pub fn publish_pass(
             .offer
             .body
             .pickup_until
-            .min(ticket.inventory.body.through),
+            .min(ticket.inventory.body.inventory.through),
     })?;
     install_or_compare(release_path, &serde_json::to_vec(&release)?)?;
     install_or_compare(grant_path, &serde_json::to_vec(&grant)?)

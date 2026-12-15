@@ -94,7 +94,6 @@ fn custody(w: &mut World) -> Result<()> {
                 "agree",
                 &host,
                 "village/wallets/mira.json",
-                &draft.child.share.root.to_string(),
                 "staging/blocks",
                 "inventory",
                 &agreement,
@@ -205,7 +204,7 @@ fn screen(r: &Run<'_>, session: &str, cap: &str, opts: &[&str]) -> Result<Output
         "village/wallets/jo.json",
         "member",
         "indexed",
-        "alice/offer.json",
+        "suppliers",
         session,
         "--cap",
         cap,
@@ -243,52 +242,9 @@ fn begin(w: &mut World) -> Result<()> {
 
 fn ready(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    let draft: Draft = load(&w.temp.0.join("staging/draft.json"))?;
-    let root = draft.child.share.root.to_string();
-    for name in ["alice", "bob", "carol"] {
-        r.ok(
-            crate::share_bin(),
-            &[
-                "swarm",
-                "enroll",
-                "village",
-                &format!("{name}/offer.json"),
-                "alice/offer.json",
-                "bob/offer.json",
-                "carol/offer.json",
-            ],
-        )?;
-        if name != "alice" {
-            r.ok(
-                crate::share_bin(),
-                &["swarm", "join", "village", name, "alice/offer.json"],
-            )?;
-        }
-    }
-    for name in ["alice", "bob", "carol"] {
-        r.ok(
-            crate::share_bin(),
-            &[
-                "swarm",
-                "permit",
-                "village",
-                name,
-                &format!("{name}.agreement"),
-                "jo",
-            ],
-        )?;
-        r.ok(
-            crate::share_bin(),
-            &[
-                "swarm",
-                "announce",
-                "village",
-                name,
-                "alice/offer.json",
-                &root,
-            ],
-        )?;
-    }
+    let entries = ["alice", "bob", "carol"]
+        .map(|n| swarm::offer(&r.0.join(format!("{n}/offer.json"))).unwrap());
+    fs::write(r.0.join("suppliers"), serde_json::to_vec(&entries)?)?;
     let purchase = buy(&r, "100")?;
     ensure!(
         purchase.status.success(),
@@ -677,7 +633,6 @@ fn seed(w: &mut World) -> Result<()> {
             "agree",
             seed,
             wallet,
-            &root,
             "session/blocks",
             "cached",
             "seed.agreement",
@@ -696,14 +651,10 @@ fn seed(w: &mut World) -> Result<()> {
             "seed.receipt",
         ],
     )?;
-    r.ok(
-        crate::share_bin(),
-        &["swarm", "announce", "village", "seed", seed, &root],
-    )?;
     Ok(())
 }
 
-#[then("a second member needs his permit and pays Jo without increasing his delivery limit")]
+#[then("a second member pays Jo for each block without increasing his delivery limit")]
 fn earn(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let before = statement(&r)?;
@@ -738,26 +689,8 @@ fn earn(w: &mut World) -> Result<()> {
         "--count",
         "1",
     ];
-    let refused = r.cmd(crate::kerux_bin(), &args)?;
-    ensure!(
-        !refused.status.success()
-            && String::from_utf8_lossy(&refused.stderr).contains("no authorized delivery"),
-        "{}",
-        String::from_utf8_lossy(&refused.stderr)
-    );
     assert_eq!(exposure(&r, "seed")?["dispatches"], 0);
     assert_eq!(balance(&r, "reader")?.available, 1900);
-    r.ok(
-        crate::share_bin(),
-        &[
-            "swarm",
-            "permit",
-            "village",
-            "seed",
-            "seed.agreement",
-            "reader",
-        ],
-    )?;
     // A 512-credit offer exceeds this explicit range limit by one credit.
     let too_much = r.cmd(
         crate::share_bin(),
@@ -816,24 +749,12 @@ fn earn(w: &mut World) -> Result<()> {
     Ok(())
 }
 
-#[when("the bootstrap household leaves after the index and Carol begins advertising")]
+#[when("Alice leaves after the index and Jo selects Carol")]
 fn change_hosts(w: &mut World) -> Result<()> {
     ready(w)?;
     let r = Run(&w.temp.0);
-    let draft: Draft = load(&r.0.join("staging/draft.json"))?;
-    let root = draft.child.share.root.to_string();
-    r.ok(
-        crate::share_bin(),
-        &[
-            "swarm",
-            "announce",
-            "village",
-            "carol",
-            "alice/offer.json",
-            &root,
-            "--withdraw",
-        ],
-    )?;
+    let entries: Vec<Value> = load(&r.0.join("suppliers"))?;
+    fs::write(r.0.join("suppliers"), serde_json::to_vec(&entries[..2])?)?;
     r.ok(
         crate::share_bin(),
         &["swarm", "exposure", "bob", "--bytes", "0"],
@@ -843,7 +764,7 @@ fn change_hosts(w: &mut World) -> Result<()> {
         r.0.join("handoff.sh"),
         r#"set -eu
 if test -f alice/wallet.json; then
-    "$1" swarm announce village carol alice/offer.json "$2" </dev/null >/dev/null
+    cp carol/offer.json suppliers
     mv alice/wallet.json alice/offline
 fi
 exec "$1" serve village
@@ -853,15 +774,7 @@ exec "$1" serve village
         &r,
         "session",
         "512",
-        &[
-            "--count",
-            "1",
-            "--",
-            "sh",
-            "handoff.sh",
-            crate::share_bin(),
-            &root,
-        ],
+        &["--count", "1", "--", "sh", "handoff.sh", crate::share_bin()],
     )?;
     ensure!(
         result.status.success(),
@@ -871,7 +784,7 @@ exec "$1" serve village
     assert_eq!(result.stdout, r.read("source/cut-00.webm")?);
     Ok(())
 }
-#[then("Jo finds Carol through a surviving tracker without restarting or buying the index twice")]
+#[then("Jo continues with Carol without restarting or buying the index twice")]
 fn refreshed(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     assert_eq!(balance(&r, "alice/offer.json")?.available, 256);

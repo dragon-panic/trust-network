@@ -119,9 +119,17 @@ def trial(root, mode, survivor):
         with home.agent(50), home.operator(40), phone.agent(12):
             address = note(home, "personal", "home", "Meet at the orchard")
             original = home.tn("describe", "item", address)["evidence"]
+            if mode in ("resume", "bad"):
+                # A history checkpoint alone cannot reproduce an accepted stream.
+                stream = "notes/" + "49" * 32
+                payload = os.urandom(140_000)
+                (home.root / "recording").write_bytes(payload)
+                pin = home.tn("put", stream, "recording", "--expected", "0",
+                              "--stream", "--schema", "personal/note/1")
+                assert home.tn("get", stream)["digest"] == pin["digest"]
             who = home.tn("whoami")
             home.tn("persona", "create", "nightingale")
-            home.tn("service", "add", "desk", home.tn("status")["storage"], "--profile", "ids/1")
+            home.tn("service", "add", "desk", home.tn("status")["storage"], "--profile", "ids/2")
             home.tn("app", "remember", "tn")
             collection = home.tn("private", "create", "orchard", "--cache")["collection"]
             (home.root / "marker").write_text(marker)
@@ -171,6 +179,14 @@ def trial(root, mode, survivor):
                 home.tn("password", "remove", remove_login, "--vault", "sample")
         flags = [] if mode == "rebuild" else ["--final-cutoff"]
         if mode == "bad":
+            raw, = (home.home / "operator/ids").rglob("payloads/*/*/bytes")
+            hidden = home.root / "held-back"
+            raw.rename(hidden)
+            try:
+                terminal.run(home, "recovery", "backup", "--archive", bulk, *flags, fail=True)
+                assert not bulk.exists() and not (home.home / "operator/retired").exists()
+            finally:
+                hidden.rename(raw)
             with home.agent(4):
                 edit = home.tn("private", "put", "orchard", "marker", "--schema", "personal/note/1",
                                "--item", secret["item"], "--expected", "1", "--offline")
@@ -270,6 +286,9 @@ def trial(root, mode, survivor):
                     assert clean.tn("context", "show")["preferences"]["services"]["desk"]
                     clean.tn("collections")
                     assert clean.tn("describe", "item", address)["evidence"] == original
+                    receipt = clean.tn("get", stream, "--export", "recovered.bin")
+                    assert receipt["digest"] == pin["digest"]
+                    assert (clean.root / "recovered.bin").read_bytes() == payload
                     assert clean.tn("private", "get", "orchard", secret["item"],
                                     "--schema", "personal/note/1")["value"] == marker
                     expected = "1"

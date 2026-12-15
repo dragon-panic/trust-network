@@ -341,7 +341,7 @@ fn stale(w: &mut World) -> Result<()> {
         })?;
         assert_eq!(
             client.submit(1, attempt).unwrap_err().to_string(),
-            "unrecognized signer for ids/record/1"
+            "unrecognized signer for ids/record/2"
         );
         let retained = client.read(item, EVENT)?;
         retained.record.verify(old.credential())?;

@@ -2,7 +2,7 @@
 use super::*;
 use crate::media::progress::{Checkpoint, checkpoints};
 use std::collections::BTreeMap;
-use {archive::DeliveryBalance, crypto::Credential, store::load, transfer::probe};
+use {crypto::Credential, store::load, transfer::meter::DeliveryBalance, transfer::probe};
 
 #[derive(Serialize)]
 pub struct Observation {
@@ -173,13 +173,11 @@ pub fn recovery_report(reader: &Reader<'_>, pass: &Pass, dir: &Path) -> Result<R
                 reader,
                 host,
                 Request::StreamBalance {
-                    root,
                     terms: Box::new(pass.terms.clone()),
                 },
                 |b: &DeliveryBalance| {
                     ensure!(
-                        b.root == root
-                            && b.authorization == auth
+                        b.authorization == auth
                             && b.viewer == viewer.id
                             && b.dispatched_bytes <= quote.byte_limit
                             && b.spendable_bytes <= quote.byte_limit - b.dispatched_bytes,

@@ -1,10 +1,9 @@
-//! The publisher files a receipt and issues two independent permissions.
+//! The publisher files a receipt and grants access to one item.
 //! The observer uses its own wallet and only the selected inventory.
 use crate::sharing::Ticket;
 use anyhow::{Result, ensure};
-use archive::{DeliveryGrant, Inventory, Purpose};
+use archive::Inventory;
 use audit::{Audit, sample_inventory};
-use circuit::Pattern;
 use crypto::{Address, Id, Signed, Statement};
 use protocol::{
     authorization::{Grant, Rights},
@@ -12,16 +11,14 @@ use protocol::{
 };
 use runtime::Network;
 use std::{path::Path, time::Instant};
-use transfer::{Reader, Request, archive_client::ArchiveClient};
+use transfer::Reader;
 
 fn inventories(owner: Id) -> Collection {
     Collection::named(owner, "cas/inventories/1")
 }
 
-/// A retry reuses both grant identifiers. It cannot refill the allowance.
-pub fn prepare(lab: &Network, ticket: &Ticket, path: &Path, byte_limit: u64) -> Result<Address> {
+pub fn prepare(lab: &Network, ticket: &Ticket, path: &Path) -> Result<Address> {
     ticket.verify(&lab.attachment)?;
-    ensure!(byte_limit > 0, "expected a positive audit allowance");
     let signed = &ticket.inventory;
     let digest = signed.reference()?;
     let owner = lab.wallet("mira")?;
@@ -38,7 +35,7 @@ pub fn prepare(lab: &Network, ticket: &Ticket, path: &Path, byte_limit: u64) -> 
     let item = collection.item(digest);
     let target = Target::Item(item);
     let issuance = Id::for_obligation(digest);
-    let through = signed.body.through;
+    let through = signed.body.inventory.through;
     let bytes = serde_json::to_vec(signed)?;
     let filing = owner.sign(Record {
         item,
@@ -48,7 +45,7 @@ pub fn prepare(lab: &Network, ticket: &Ticket, path: &Path, byte_limit: u64) -> 
     })?;
     Record::verify(&filing, owner.credential(), item, Inventory::SCHEMA)?;
     store::install_or_compare(path, &bytes)?;
-    lab.session(&owner, &ids, |c| {
+    lab.session(&owner, &ids, "ids/2", |c| {
         let mut client = runtime::resource_client(lab, &ids, c)?;
         client.define(Definition {
             metadata: Default::default(),
@@ -62,7 +59,7 @@ pub fn prepare(lab: &Network, ticket: &Ticket, path: &Path, byte_limit: u64) -> 
                 issuance,
                 subject: auditor,
                 service: ids.id(),
-                profile: "ids/1".into(),
+                profile: "ids/2".into(),
                 scope: target.scope()?,
                 rights: Rights::Direct(vec![target.read()]),
                 through,
@@ -70,21 +67,6 @@ pub fn prepare(lab: &Network, ticket: &Ticket, path: &Path, byte_limit: u64) -> 
         )?;
         Ok(())
     })?;
-    ArchiveClient {
-        network: lab,
-        host: &lab.wallet("archive")?,
-    }
-    .grant(
-        &owner,
-        &DeliveryGrant {
-            reference: Some(issuance),
-            root: signed.body.root,
-            reader: auditor,
-            purpose: Purpose::Audit,
-            through,
-            byte_limit,
-        },
-    )?;
     Ok(digest)
 }
 
@@ -102,7 +84,7 @@ pub fn from_ids(reader: &Reader<'_>, digest: Address) -> Result<Signed<Inventory
     let signed: Signed<Inventory> = serde_json::from_slice(bytes)?;
     signed.verify(reader.attachment.role("archive")?)?;
     ensure!(
-        signed.body.owner == owner && signed.reference()? == digest,
+        signed.body.inventory.customer == owner && signed.reference()? == digest,
         "wrong filed inventory"
     );
     Ok(signed)
@@ -117,35 +99,25 @@ pub fn sample(
     let host = reader.attachment.role("archive")?;
     signed.verify(host)?;
     ensure!(
-        signed.body.blocks.contains(&signed.body.root),
-        "invalid inventory root"
-    );
-    ensure!(
-        (1..=signed.body.blocks.len()).contains(&count),
+        signed.body.inventory.bytes()? == signed.body.bytes
+            && (1..=signed.body.inventory.blocks.len()).contains(&count),
         "invalid audit sample size"
     );
     let start = types::now()?;
     ensure!(
-        start <= deadline && deadline <= signed.body.through,
+        start <= deadline && deadline <= signed.body.inventory.through,
         "deadline outside retention"
     );
     let timer = Instant::now();
     reader.with_service("archive", |channel| {
+        let mut buyer = market::channel(reader.wallet.id(), host, channel);
         sample_inventory(
             reader.wallet,
             host,
             signed,
             count,
             deadline,
-            |address| {
-                channel.call(
-                    Pattern::Command,
-                    &Request::AuditBlock {
-                        root: signed.body.root,
-                        address,
-                    },
-                )
-            },
+            |address| buyer.buy(address),
             || start + timer.elapsed().as_secs(),
         )
     })

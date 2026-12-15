@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-13.
 
+[ADR 0038](0038-operator-payload-recovery.md) extends the operator history archive to cover the accepted bytes of streamed items and defines the limit for that archive.
+
 A [recovery service](0027-recovery-service.md) can return opaque bytes after the participant loses every device. It cannot decide whether another writer has a later revision, a revoked reader still holds a grant or a surviving network still accepts a credential. A participant might want just one key and a few preferences.
 
 ## Decisions

@@ -61,6 +61,7 @@ fn main() -> Result<()> {
         pins.role("network")?.id,
         &caller,
         pins.role("calculator")?,
+        "addition/1",
         |channel| channel.call(Pattern::Query, &(i64::from(a), i64::from(b))),
     )?;
     let result = if total <= 42 { "fits" } else { "too many" };
@@ -203,7 +204,7 @@ for permission in [target.read(), target.subscribe()] {
         issuance: Id::new()?,
         subject: society_id,
         service: provider.id,
-        profile: "ids/1".into(),
+        profile: "ids/2".into(),
         scope: target.scope()?,
         rights: Rights::Direct(vec![permission]),
         through,

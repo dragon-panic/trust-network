@@ -133,9 +133,13 @@ fn operator(lab: &Network, name: &str) -> Result<Wallet> {
 }
 pub fn serve(lab: &Network, name: &str, input: impl Read, output: impl Write) -> Result<()> {
     ensure!(ROLES.contains(&name), "unknown media catalog");
-    runtime::endpoint::serve(lab, input, output, &[name], |_, server, caller, q| {
-        Catalog::at(&lab.providers, server.credential()).query(caller, q)
-    })
+    runtime::endpoint::serve(
+        lab,
+        input,
+        output,
+        &[(name, "kerux/catalog/1")],
+        |_, server, caller, q| Catalog::at(&lab.providers, server.credential()).query(caller, q),
+    )
 }
 fn query<T: serde::de::DeserializeOwned>(
     reader: &Reader<'_>,
@@ -148,6 +152,7 @@ fn query<T: serde::de::DeserializeOwned>(
         reader.attachment.role("network")?.id,
         reader.wallet,
         reader.attachment.role(catalog)?,
+        "kerux/catalog/1",
         |c| c.call(Pattern::Query, &q),
     )
 }

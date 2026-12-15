@@ -108,6 +108,19 @@ def check_source(library, expected, first_block):
         assert call("list").returncode
     finally:
         viewer.write_text("jo")
+    cache = library.parent / "app-host"
+    os.environ["TN_HOST_CACHE"] = str(cache)
+    assert call("play", "1", revision, "10").stdout == expected
+    withheld = (folder / "blocks").rename(folder / "withheld")
+    try:
+        assert call("play", "1", revision, "10").stdout == expected
+        viewer.write_text("reader")
+        denied = call("play", "1", revision, "10")
+        assert denied.returncode and not denied.stdout
+    finally:
+        viewer.write_text("jo")
+        withheld.rename(folder / "blocks")
+        del os.environ["TN_HOST_CACHE"]
     print(f"Cold seek reproduced {len(expected)} bytes without the first data block."
           " Invalid grants, share, edition, index and wrong viewer refused.", flush=True)
 

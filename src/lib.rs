@@ -111,14 +111,19 @@
 #[cfg(target_os = "linux")]
 pub mod agent;
 pub use anyhow::{Error, Result};
+pub use client::data;
+pub use client::directory;
 pub use client::recovery;
 pub use client::{
     Attachment, Authority, ConnectionMethod, Record, ResourceClient, federation, invitation,
     local_operator, resource_channel, routing,
 };
 pub use crypto::{Address, Credential, Id, Signed, Signer, Statement, Wallet};
+pub use custody;
 pub use funding::{Funding, Instruction, Posting, Unit};
-pub use inventory::{DeliveryGrant, Inventory, Purpose, audit};
+pub use inventory::{Inventory, audit};
+pub use layout as cas;
+pub use market as archive;
 pub use orders::{OrderId, Price, Terms};
 pub use protocol::{
     Connect, ConnectPermission, Descriptor, Opening, Pattern, Session, Welcome, authorization,

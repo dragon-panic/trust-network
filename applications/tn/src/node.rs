@@ -68,7 +68,14 @@ pub fn init(home: &Home, alias: &str, console_stdin: bool) -> Result<Value> {
     Ok(view)
 }
 
-pub fn start(home: &Home, console_stdin: bool, limit: u16) -> Result<Value> {
+pub fn start(
+    home: &Home,
+    console_stdin: bool,
+    limit: u16,
+    archive: bool,
+    supplier: Option<trust_network::Id>,
+    records: bool,
+) -> Result<Value> {
     let mut start = node(home)?;
     start
         .arg("start")
@@ -76,6 +83,15 @@ pub fn start(home: &Home, console_stdin: bool, limit: u16) -> Result<Value> {
         .arg(limit.to_string());
     if console_stdin {
         start.arg("--console-stdin");
+    }
+    if archive {
+        start.arg("--archive");
+    }
+    if records {
+        start.arg("--records");
+    }
+    if let Some(id) = supplier {
+        start.arg("--supplier").arg(id.to_string());
     }
     Err(start.exec()).context("starting tn-node")
 }

@@ -81,9 +81,12 @@ fn setup(w: &mut World) -> Result<()> {
     })?;
     assert_eq!(submit(lab, &editor)?, editor.reference()?);
     assert_eq!(submit(lab, &editor)?, editor.reference()?);
-    let mut circuit = lab
-        .ncs()?
-        .establish(&lab.directory()?, &jo, &lab.wallet("collection")?)?;
+    let mut circuit = lab.ncs()?.establish(
+        &lab.directory()?,
+        &jo,
+        &lab.wallet("collection")?,
+        "collection/1",
+    )?;
     assert!(
         circuit
             .call(Pattern::Query, &(), |c, ()| collection(lab)?.current(c))
@@ -128,7 +131,7 @@ fn file_withdrawal(w: &mut World) -> Result<()> {
     let evidence = Folder::named(owner.id(), "media/watchlist/1");
     let ids = lab.wallet("ids")?;
     let schema = "authorization/revoke/1";
-    lab.session(&owner, &ids, |channel| {
+    lab.session(&owner, &ids, "ids/2", |channel| {
         let mut client = runtime::resource_client(lab, &ids, channel)?;
         client.define(Definition {
             metadata: Default::default(),
@@ -185,7 +188,7 @@ fn revoke(w: &mut World) -> Result<()> {
         RevocationReceipt::verify(&ack, owner.credential(), "collection/1", revoke.body.grant)
             .is_err()
     );
-    assert!(RevocationReceipt::verify(&ack, target, "ids/1", revoke.body.grant).is_err());
+    assert!(RevocationReceipt::verify(&ack, target, "ids/2", revoke.body.grant).is_err());
     assert!(
         RevocationReceipt::verify(&ack, target, "collection/1", Address::of(b"other grant"))
             .is_err()
@@ -308,13 +311,18 @@ fn substitution(w: &mut World) -> Result<()> {
 fn other(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let observer = lab.wallet("observer")?;
-    lab.session(&observer, &lab.wallet("collection")?, |circuit| {
-        assert!(
-            circuit
-                .call(Pattern::Query, &(), |c, ()| collection(lab)?.current(c))
-                .is_err()
-        );
-        assert!(publish(lab, circuit, &lab.wallet("mira")?, 1).is_err());
-        Ok(())
-    })
+    lab.session(
+        &observer,
+        &lab.wallet("collection")?,
+        "collection/1",
+        |circuit| {
+            assert!(
+                circuit
+                    .call(Pattern::Query, &(), |c, ()| collection(lab)?.current(c))
+                    .is_err()
+            );
+            assert!(publish(lab, circuit, &lab.wallet("mira")?, 1).is_err());
+            Ok(())
+        },
+    )
 }

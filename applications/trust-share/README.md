@@ -8,7 +8,7 @@ Start with the [transfer walkthrough](../../README.md#run-a-transfer). The local
 
 [`sharing::publish`](src/sharing.rs) prepares an upload in the lab’s `outbox/` before asking any provider to commit. The ticket path identifies that upload. After an interruption, repeat `share` with the same source, recipient and ticket path. A different file at the same ticket path causes a conflict.
 
-The [file format](../../capabilities/encrypted-objects) accepts up to 16 MiB in 64 KiB plaintext chunks. The publisher has one day to retry and the reader seven days to collect. The archive gives the runner and reader separate retrieval allowances, each covering three transfers of the encrypted inventory. A lost reply still spends the dispatched bytes.
+The [file format](../../capabilities/encrypted-objects) accepts up to 16 MiB in 64 KiB plaintext chunks. The publisher has one day to retry and the reader seven days to collect. The runner and reader each buy the encrypted blocks by hash at zero price.
 
 The inspection offer reserves two credits per started KiB with a minimum reservation of 120 credits. The runner reports the actual input size and digest. After a matching pickup, the custodian pays for the inspected KiB and releases any surplus. An empty file releases the entire reservation.
 
@@ -19,11 +19,11 @@ The inspection offer reserves two credits per started KiB with a minimum reserva
 "$bin" status "$work/village"
 ```
 
-Mira signs the sample address, observed digest, byte count and deadline outcome. The archive deducts the sample’s ciphertext length from a separate allowance of 65,576 bytes. Check `archive.audit_bytes` in the status output. An audit leaves the runner’s fee alone.
+Mira signs the sample address, observed digest, byte count and deadline outcome. The archive counts the sample in its ordinary dispatch total. Check `archive.dispatched_bytes` in the status output. An audit leaves the runner’s fee alone.
 
 ## Audit without the private ticket
 
-Mira keeps the decryption key. Her `prepare-audit` command verifies the ticket and writes just the archive's signed inventory to a file and to her IDS. It grants the auditor a read on that item and a separate ciphertext allowance at the archive. The command prints the digest of the signed inventory. Repeating the same preparation recovers the same grants and preserves usage.
+Mira keeps the decryption key. Her `prepare-audit` command verifies the ticket and writes just the archive's signed inventory to a file and to her IDS. It grants the auditor a read on that item. The command prints the digest of the signed inventory. Repeating the same preparation recovers the same item permission.
 
 Run from the repository root after [setup](../../README.md#build-and-test-on-linux). Each `sample` invocation receives a trusted public attachment, the auditor's own wallet, a count, a deadline and one source. The command after `--` runs on the provider side. In the lab both sides share a machine.
 
@@ -35,9 +35,9 @@ v="$work/village"
 "$bin" init "$v"
 printf 'Friday screening\n' >"$work/film"
 "$bin" share "$v" "$work/film" "$work/ticket.json" --to reader
-key=$("$bin" prepare-audit "$v" "$work/ticket.json" "$work/inventory.json" --bytes 131152)
+key=$("$bin" prepare-audit "$v" "$work/ticket.json" "$work/inventory.json")
 "$bin" status "$v"
-"$bin" actions cas/retention/1
+"$bin" actions archive/inventory/1
 sample_inventory() {
     "$bin" sample "$v/attachment.json" "$v/wallets/auditor.json" \
         --count 1 --deadline "$(( $(date +%s) + 60 ))" "$@" -- "$bin" serve "$v"
@@ -54,7 +54,7 @@ print("Sampled", sum(r["samples"][0]["bytes"] for r in (a,b)), "ciphertext bytes
 PY
 ```
 
-The local menu lists `SampleInventory` without opening a circuit. Each sample may choose a different encrypted block. Compare the two status reports. Only `archive.audit_bytes` increases, by the total printed at the end. The [acceptance test](../../tests/acceptance/resource_actions.rs) removes the ticket before sampling and checks both report signatures against the auditor's credential. A report can also record a late reply, a wrong digest or no reply. [Archive charging rules](../../docs/services/archive.md#audit-a-selected-inventory) apply to committed dispatches even when a reply is lost.
+The local menu lists `SampleInventory` without opening a circuit. Each sample may choose a different encrypted block. Compare the two status reports. Only `archive.dispatched_bytes` increases, by the total printed at the end. The [acceptance test](../../tests/acceptance/resource_actions.rs) removes the ticket before sampling and checks both report signatures against the auditor's credential. A report can also record a late reply, a wrong digest or no reply. [Archive dispatch rules](../../docs/services/archive.md#audit-a-selected-inventory) apply to committed dispatches even when a reply is lost.
 
 ## Collect from another machine
 

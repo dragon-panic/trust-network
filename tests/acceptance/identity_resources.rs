@@ -65,7 +65,7 @@ pub(super) fn prepare(w: &mut World, revisions: u64) -> Result<()> {
         )?);
     }
     let provider = lab.wallet("ids")?;
-    lab.session(&owner, &provider, |c| {
+    lab.session(&owner, &provider, "ids/2", |c| {
         let mut client = runtime::resource_client(lab, &provider, c)?;
         client.define(Definition {
             metadata: Default::default(),
@@ -93,7 +93,7 @@ fn submission(lab: &Lab, record: Signed<Record>) -> Result<Request> {
 
 fn list(lab: &Lab, after: Option<Address>) -> Result<Page> {
     let provider = lab.wallet("ids")?;
-    lab.session(&lab.wallet("mira")?, &provider, |c| {
+    lab.session(&lab.wallet("mira")?, &provider, "ids/2", |c| {
         runtime::resource_client(lab, &provider, c)?.list(Query {
             linked_to: None,
             collection: collection(lab)?,
@@ -189,7 +189,7 @@ fn lose(w: &mut World) -> Result<()> {
     let ready = Barrier::new(2);
     let compete = |edit: &Signed<Record>| -> Result<()> {
         let provider = lab.wallet("ids")?;
-        lab.session(&lab.wallet("mira")?, &provider, |c| {
+        lab.session(&lab.wallet("mira")?, &provider, "ids/2", |c| {
             let frame = c.request(Pattern::Command, &submission(lab, edit.clone())?)?;
             ready.wait();
             let _lost = c.dispatch(&frame, |caller, request| {
@@ -236,7 +236,10 @@ fn retry(w: &mut World) -> Result<()> {
 fn head(w: &World) -> Result<Stored> {
     let lab = w.lab()?;
     let item = collection(lab)?.item(w.resources.entries[0].edition);
-    let Reply::Item(stored) = call(lab, Request::Read(item))? else {
+    let Reply::Item {
+        metadata: stored, ..
+    } = call(lab, Request::Read(item))?
+    else {
         unreachable!()
     };
     Ok(*stored)
@@ -347,16 +350,35 @@ fn offers(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let first = advertise(lab, "addition/1", "whole numbers", 1)?;
     let second = advertise(lab, "printer/proofs/1", "proofs", 0)?;
-    advertise(lab, trust_network::Descriptor::ROUTE, "/first", 0)?;
+    route(lab, "/first", 1)?;
     w.resources.advertisements = vec![first, second];
+    Ok(())
+}
+
+fn route(lab: &Lab, endpoint: &str, revision: u64) -> Result<()> {
+    use trust_network::resolution::{ServiceMethod, ServiceRegistration};
+    let owner = lab.wallet("calculator")?;
+    let admin = lab.wallet("network")?;
+    lab.directory()?.register_service(
+        &admin,
+        owner.sign(ServiceRegistration {
+            network: admin.id(),
+            subject: owner.id(),
+            profile: "addition/1".into(),
+            credential_revision: 1,
+            revision,
+            methods: vec![ServiceMethod {
+                method: "local-fifo/1".into(),
+                endpoint: endpoint.into(),
+            }],
+        })?,
+    )?;
     Ok(())
 }
 
 #[when("the service publishes a replacement route")]
 fn move_route(w: &mut World) -> Result<()> {
-    let route = advertise(w.lab()?, trust_network::Descriptor::ROUTE, "/second", 1)?;
-    w.resources.advertisements.push(route);
-    Ok(())
+    route(w.lab()?, "/second", 2)
 }
 
 #[then("a client can retrieve both original signed advertisements and the new route")]
@@ -365,13 +387,13 @@ fn visible(w: &mut World) -> Result<()> {
     let host = lab.attachment.role("ids")?;
     let actor = lab.attachment.role("calculator")?;
     let ids = identity::IdentityData::at(&lab.providers, host);
-    for (profile, record) in [
-        "addition/1",
-        "printer/proofs/1",
-        trust_network::Descriptor::ROUTE,
-    ]
-    .iter()
-    .zip(&w.resources.advertisements)
+    let lookup = directory::Lookup::new(actor.id, None)?;
+    let answer = lab.directory()?.answer(&lab.wallet("network")?, &lookup)?;
+    lookup.verify(&answer, lab.attachment.role("network")?)?;
+    assert_eq!(answer.body.services[0].body.methods[0].endpoint, "/second");
+    for (profile, record) in ["addition/1", "printer/proofs/1"]
+        .iter()
+        .zip(&w.resources.advertisements)
     {
         let publication = ids.publication(actor.id, profile)?;
         publication.verify(lab.attachment.role("network")?, host, actor.id)?;
@@ -387,7 +409,7 @@ fn rotate_open(w: &mut World) -> Result<()> {
     let new = Wallet::for_id(old.id())?;
     let provider = lab.wallet("ids")?;
     let entry = &w.resources.entries[0];
-    lab.session(&old, &provider, |c| {
+    lab.session(&old, &provider, "ids/2", |c| {
         let mut client = runtime::resource_client(lab, &provider, c)?;
         let item = collection(lab)?.item(entry.edition);
         client.read(item, Entry::SCHEMA)?;
@@ -395,7 +417,7 @@ fn rotate_open(w: &mut World) -> Result<()> {
         let edit = entry.sign(&old, 1)?;
         let failure = client.submit(1, edit.clone()).unwrap_err();
         assert!(failure.to_string().contains("credential changed"));
-        lab.session(&new, &provider, |fresh| {
+        lab.session(&new, &provider, "ids/2", |fresh| {
             let mut client = runtime::resource_client(lab, &provider, fresh)?;
             assert!(client.submit(1, edit).is_err());
             Ok(())
@@ -410,12 +432,17 @@ fn intact(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let provider = lab.wallet("ids")?;
     let item = collection(lab)?.item(w.resources.entries[0].edition);
-    lab.session(w.resources.replacement.as_ref().unwrap(), &provider, |c| {
-        let stored = runtime::resource_client(lab, &provider, c)?.read(item, Entry::SCHEMA)?;
-        assert_eq!(stored.record.body.revision, 1);
-        assert_eq!(Entry::decode(&stored)?, w.resources.entries[0]);
-        Ok(())
-    })
+    lab.session(
+        w.resources.replacement.as_ref().unwrap(),
+        &provider,
+        "ids/2",
+        |c| {
+            let stored = runtime::resource_client(lab, &provider, c)?.read(item, Entry::SCHEMA)?;
+            assert_eq!(stored.record.body.revision, 1);
+            assert_eq!(Entry::decode(&stored)?, w.resources.entries[0]);
+            Ok(())
+        },
+    )
 }
 
 #[when("the IDS refuses a fourth revision under its three revision quota")]
@@ -453,7 +480,7 @@ fn fill_page(w: &mut World) -> Result<()> {
     let owner = lab.wallet("mira")?;
     let provider = lab.wallet("ids")?;
     let collection = collection(lab)?;
-    lab.session(&owner, &provider, |c| {
+    lab.session(&owner, &provider, "ids/2", |c| {
         let mut client = runtime::resource_client(lab, &provider, c)?;
         client.define(Definition {
             metadata: Default::default(),
@@ -486,7 +513,7 @@ fn fetch_page(w: &mut World) -> Result<()> {
         "serve-ids".into(),
         lab.path.clone().into_os_string(),
     ];
-    let page = with_channel(&command, network.id, &owner, provider, |channel| {
+    let page = with_channel(&command, network.id, &owner, provider, "ids/2", |channel| {
         let mut client = resource_channel(network, provider, channel);
         client.list(Query {
             linked_to: None,

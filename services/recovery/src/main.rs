@@ -45,6 +45,7 @@ fn serve(mut pipe: Pipe, network: Id, provider: &Provider) -> Result<()> {
     q.verify(q.issuer)?;
     ensure!(
         q.body.profile == protocol::PROFILE
+            && q.body.service_profile == "recovery/1"
             && q.body.service == provider.service.credential()
             && q.body.network == network,
         "unrecognized endpoint"

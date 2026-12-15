@@ -34,7 +34,7 @@ impl Reader {
             issuance: self.issuance,
             subject: self.reader,
             service: self.provider.id,
-            profile: "ids/1".into(),
+            profile: "ids/2".into(),
             scope: target.scope()?,
             rights: Rights::Direct(if self.item.is_some() {
                 vec![target.read()]

@@ -206,7 +206,7 @@ Stopping support ends future contributions. It leaves the app, saved work, publi
 
 The publisher's IDS could include delivery in its hosting terms, a club could sponsor a mirror, or Jo could copy Mira's file. A charge for delivering bytes ends with delivery. The public release record binds the publisher, application name, edition, exact package digest, length and requested powers. Verify the recovered bundle against that record regardless of who provided it.
 
-The [CAS trial](../architecture/cas-swarm-walkthrough.md#paid-recovery-with-the-publisher-offline) recovered a file with the publisher offline. The current [Archive](../services/archive.md) requires a reader-specific allowance and stores ciphertext. For a publicly shareable app, distribute the decryption information with the release or let a mirror serve the verified bundle. Keep the publisher's signing key private. Making the contents public does not confer a right to spend a host's bandwidth.
+The [CAS trial](../architecture/cas-swarm-walkthrough.md#paid-recovery-with-the-publisher-offline) recovered a file with the publisher offline. The current [Archive](../services/archive.md) offers ciphertext by hash under provider terms. For a publicly shareable app, distribute the decryption information with the release or let a mirror serve the verified bundle. Keep the publisher's signing key private. Making the contents public does not confer a right to spend a host's bandwidth.
 
 ## When should the developer run a service?
 

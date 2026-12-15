@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-12.
 
+[ADR 0035](0035-irs-service-registration.md) extends the public resolution answer with signed service registrations. Private collection assignments still require their own lookup.
+
 Mira uses one identity for two calendars. Her family cooperative keeps the household calendar. A studio keeps her production calendar alongside its booking records. Both accept the same event schema. When Mira leaves the studio she wants to move her own production calendar without changing her credentials or disturbing the household subscription.
 
 The original [Identity Resolution Service (IRS)](../../services/directory/src/lib.rs) signed a binding between a subject GUID and one Identity Data Service (IDS). The credential in that locator belonged to the **provider**. The [IDS](../../services/identity/src/lib.rs) supplied the **subject's** credential. If three providers serve Mira's [signed resources](0004-profile-resources.md), all three need the same answer to the question of which public key this network recognizes for Mira.

@@ -1,5 +1,5 @@
 use super::{
-    Account, Archive, Command, Context, Edition, Lab, Output, Result, Run, Signed, Value, World,
+    Account, Command, Context, Edition, Lab, Output, Result, Run, Signed, Value, World,
     dispatch_root, ensure, fs, load, root_order, then, when,
 };
 
@@ -11,7 +11,7 @@ fn lost_dispatch(w: &mut World) -> Result<()> {
     let root_file = n
         .providers
         .join(n.wallet("archive")?.id().to_string())
-        .join("archive/blocks")
+        .join("market/blocks")
         .join(edition.body.root.to_string());
     r.admit(&fs::metadata(root_file)?.len().to_string())?;
     r.open("catalog-a")?;
@@ -98,7 +98,6 @@ fn archive_files_alone(w: &mut World) -> Result<()> {
     let first = file()?.stdout;
     assert_eq!(first, file()?.stdout);
     let receipts: trust_tests::media::meter::DispatchFilings = serde_json::from_slice(&first)?;
-    assert!(receipts.missing_legacy_orders.is_empty());
     assert_eq!(receipts.filed.len(), 1);
     receipts.filed[0].verify(
         Lab::open(&w.temp.0.join("village"))?
@@ -192,9 +191,7 @@ fn recovered_fee(w: &mut World) -> Result<()> {
 }
 
 fn traffic_at(lab: &Lab, archive: &str) -> Result<u64> {
-    Ok(Archive::at(&lab.providers, &lab.wallet(archive)?)
-        .traffic()?
-        .retrieval_bytes)
+    transfer::meter::traffic(lab, &lab.wallet(archive)?)
 }
 
 fn play_offer(r: &Run<'_>, pass: &str, wallet: &str, selection: &[&str]) -> Result<Output> {
@@ -235,7 +232,7 @@ fn archive_exit(w: &mut World) -> Result<()> {
     Ok(())
 }
 
-#[then("the second archive requires local custody and delivery permission")]
+#[then("the second archive requires local custody")]
 fn fallback_consent(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let replicate = ["replicate", "village", "edition"];
@@ -256,25 +253,8 @@ fn fallback_consent(w: &mut World) -> Result<()> {
         ],
     )?;
     r.ok(crate::kerux_bin(), &replicate)?;
-    let lab = Lab::open(&w.temp.0.join("village"))?;
     let pass: trust_tests::media::meter::Pass = load(&w.temp.0.join("pass"))?;
-    // A genuine clearing offer and a genuine membership still confer no authority
-    // over the second host's delivery budget.
-    let mut clearing_offer = pass.clone();
-    let mut terms = pass.terms.body.clone();
-    terms.session = trust_tests::crypto::Id::new()?;
-    terms.providers = vec![lab.attachment.role("archive-b")?];
-    clearing_offer.terms = lab.wallet("clearer")?.sign(terms)?;
-    trust_tests::media::save(&w.temp.0.join("offer-only"), &clearing_offer)?;
-    refused(
-        play_offer(
-            &r,
-            "offer-only",
-            "village/wallets/reader.json",
-            &["--resume", "--max-picodollars", "20000000"],
-        )?,
-        "no delivery grant",
-    )?;
+    let lab = Lab::open(&w.temp.0.join("village"))?;
     assert_eq!(traffic_at(&lab, "archive-b")?, 0);
     r.ok(
         crate::kerux_bin(),
@@ -486,11 +466,11 @@ fn withdraw_keys(w: &mut World) -> Result<()> {
         &["--key-cache", "private-share", "--count", "1"],
         "first.webm",
     )?;
-    r.ok(crate::kerux_bin(), &["withdraw", "village", "pass", "key"])?;
+    r.ok(crate::kerux_bin(), &["withdraw", "village", "pass"])?;
     Ok(())
 }
 
-#[then("fresh key issuance fails and the cached share still plays within the delivery grant")]
+#[then("fresh key issuance fails and the cached share still plays under the screening terms")]
 fn cached_play(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let before = r.traffic()?;
@@ -511,62 +491,6 @@ fn cached_play(w: &mut World) -> Result<()> {
         "cached.webm",
     )?;
     assert_eq!(r.read("cached.webm")?, r.read("source/cut-02.webm")?);
-    Ok(())
-}
-
-#[then("withdrawing delivery stops new dispatch even with the cached share")]
-fn stop_cached(w: &mut World) -> Result<()> {
-    let r = Run(&w.temp.0);
-    r.ok(
-        crate::kerux_bin(),
-        &["withdraw", "village", "pass", "delivery"],
-    )?;
-    let before = r.traffic()?;
-    refused(
-        r.play(
-            "village/wallets/reader.json",
-            &["--key-cache", "private-share", "--count", "1"],
-        )?,
-        "no delivery grant",
-    )?;
-    assert_eq!(before, r.traffic()?);
-    let status = r.status()?;
-    assert_eq!(status.archive.body.spendable_bytes, 0);
-    assert_eq!(status.archive.body.dispatched_bytes, before);
-    assert_eq!(r.account()?.body.matched_bytes, before);
-    Ok(())
-}
-
-#[when("the publisher withdraws delivery before the viewer requests a key")]
-fn withdraw_delivery(w: &mut World) -> Result<()> {
-    let r = Run(&w.temp.0);
-    r.open("catalog-a")?;
-    r.admit("2000000")?;
-    r.ok(
-        crate::kerux_bin(),
-        &["withdraw", "village", "pass", "delivery"],
-    )?;
-    Ok(())
-}
-
-#[then("the viewer can obtain its key and the archive dispatches zero bytes")]
-fn key_without_delivery(w: &mut World) -> Result<()> {
-    let r = Run(&w.temp.0);
-    refused(
-        r.play(
-            "village/wallets/reader.json",
-            &["--key-cache", "private-share", "--count", "1"],
-        )?,
-        "no delivery grant",
-    )?;
-    let share: trust_tests::archive::Share = load(&w.temp.0.join("private-share"))?;
-    assert_eq!(
-        share.root,
-        load::<Signed<Edition>>(&w.temp.0.join("edition"))?
-            .body
-            .root
-    );
-    assert_eq!(r.traffic()?, 0);
     Ok(())
 }
 
@@ -624,8 +548,8 @@ fn funded_retry(w: &mut World) -> Result<()> {
     Ok(())
 }
 
-#[when("one dispatch in the restarted host’s journal has an order reference but no signed order")]
-fn dispatch_without_signed_order(w: &mut World) -> Result<()> {
+#[then("a damaged signed dispatch is rejected on replay")]
+fn reject_bad_order(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     r.admit("2000000")?;
     r.open("catalog-a")?;
@@ -634,65 +558,32 @@ fn dispatch_without_signed_order(w: &mut World) -> Result<()> {
     let events = lab
         .providers
         .join(lab.wallet("archive")?.id().to_string())
-        .join("archive/events");
-    let mut files = fs::read_dir(events)?.collect::<std::io::Result<Vec<_>>>()?;
-    files.sort_by_key(|entry| entry.file_name());
-    for entry in files {
-        let path = entry.path();
-        if path.extension().is_none_or(|x| x != "json") {
-            continue;
-        }
-        let mut event: Value = load(&path)?;
-        if let Some(batch) = event
-            .get_mut("BatchDispatched")
-            .and_then(Value::as_object_mut)
-        {
-            batch
-                .remove("order")
-                .context("expected signed order in fixture")?;
-            fs::write(
-                w.temp.0.join("old-request"),
-                serde_json::to_vec(&batch["request"])?,
+        .join("screening-dispatches");
+    for entry in fs::read_dir(events)? {
+        let path = entry?.path();
+        if path.extension().is_some_and(|x| x == "json") {
+            let mut row: Value = load(&path)?;
+            row[1]["body"]["entries"][0]["bytes"] = 0.into();
+            fs::write(path, serde_json::to_vec(&row)?)?;
+            let result = r.cmd(
+                crate::kerux_bin(),
+                &[
+                    "file-dispatches",
+                    "village",
+                    "--",
+                    crate::share_bin(),
+                    "serve",
+                    "village",
+                ],
             )?;
-            fs::write(path, serde_json::to_vec(&event)?)?;
+            ensure!(
+                !result.status.success()
+                    && String::from_utf8_lossy(&result.stderr).contains("signature")
+            );
             return Ok(());
         }
     }
-    anyhow::bail!("missing dispatch event")
-}
-
-#[then(
-    "the host lists the missing order and files other reports while viewer reconciliation matches every byte"
-)]
-fn file_available_reports(w: &mut World) -> Result<()> {
-    let r = Run(&w.temp.0);
-    let result = r.ok(
-        crate::kerux_bin(),
-        &[
-            "file-dispatches",
-            "village",
-            "--",
-            crate::share_bin(),
-            "serve",
-            "village",
-        ],
-    )?;
-    let filings: trust_tests::media::meter::DispatchFilings =
-        serde_json::from_slice(&result.stdout)?;
-    let missing: trust_tests::crypto::Address = load(&w.temp.0.join("old-request"))?;
-    assert_eq!(filings.missing_legacy_orders, vec![missing]);
-    assert!(!filings.filed.is_empty());
-    let bytes = r.traffic()?;
-    let original = fs::read_dir(w.temp.0.join("receipts"))?
-        .collect::<std::io::Result<Vec<_>>>()?
-        .into_iter()
-        .map(|entry| entry.path())
-        .find(|path| path.extension().is_some_and(|x| x == "json"))
-        .context("missing viewer receipt")?;
-    fs::copy(original, w.temp.0.join("receipts/backup.json"))?;
-    assert_eq!(r.status()?.locally_acknowledged_bytes, bytes);
-    assert_eq!(r.account()?.body.matched_bytes, bytes);
-    Ok(())
+    anyhow::bail!("missing dispatch evidence")
 }
 
 fn report(r: &Run<'_>, peer: &[&str]) -> Result<Value> {

@@ -10,9 +10,9 @@ use std::{
     path::{Path, PathBuf},
 };
 use {
-    archive::MAX_FILE,
     cas::{self, Blocks, Child, Mode},
     crypto::{Address, Credential, Id, Signed, Statement, Wallet},
+    objects::MAX_FILE,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

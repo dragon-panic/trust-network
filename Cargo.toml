@@ -23,9 +23,12 @@ futures = "0.3"
 
 arbitration = { package = "trust-arbitration", path = "services/arbitration" }
 archive = { package = "trust-archive", path = "services/archive" }
+market = { package = "trust-archive-client", path = "crates/trust-archive-client" }
 audit = { package = "trust-audit", path = "services/audit" }
 backup = { package = "trust-backup", path = "crates/trust-backup" }
 calculator = { package = "trust-calculator", path = "applications/calculator" }
+layout = { package = "trust-cas", path = "crates/trust-cas" }
+local-storage = { package = "trust-local-storage", path = "crates/trust-local-storage" }
 cas = { package = "trust-content-addressing", path = "capabilities/content-addressing" }
 circuit = { package = "trust-circuit", path = "services/circuit" }
 clearing = { package = "trust-clearing", path = "services/clearing" }
@@ -33,7 +36,7 @@ client = { package = "trust-client", path = "crates/trust-client" }
 collection = { package = "trust-collection", path = "services/collection" }
 cost = { package = "trust-metrics", path = "crates/trust-metrics" }
 crypto = { package = "trust-crypto", path = "crates/trust-crypto" }
-custody = { package = "trust-custody", path = "capabilities/custody" }
+custody = { package = "trust-custody", path = "crates/trust-custody" }
 directory = { package = "trust-directory", path = "services/directory" }
 discovery = { package = "trust-discovery", path = "services/discovery" }
 files = { package = "trust-share", path = "applications/trust-share" }
@@ -49,6 +52,7 @@ objects = { package = "trust-encrypted-objects", path = "capabilities/encrypted-
 orders = { package = "trust-orders", path = "crates/trust-orders" }
 payment = { package = "trust-payment", path = "services/payment" }
 protocol = { package = "trust-protocol", path = "crates/trust-protocol" }
+records = { package = "trust-record-directory", path = "services/record-directory" }
 relay = { package = "trust-relay", path = "services/relay" }
 reputation = { package = "trust-reputation", path = "services/reputation" }
 runner = { package = "trust-runner", path = "services/runner" }
@@ -57,7 +61,6 @@ screening = { package = "trust-metering", path = "services/metering" }
 standing = { package = "trust-standing", path = "services/standing" }
 store = { package = "trust-store", path = "crates/trust-store" }
 swarm = { package = "trust-swarm", path = "capabilities/swarm" }
-tracking = { package = "trust-tracking", path = "services/tracking" }
 transfer = { package = "trust-transfer", path = "capabilities/transfer" }
 transport = { package = "trust-transport", path = "crates/trust-transport" }
 types = { package = "trust-core", path = "crates/trust-core" }
@@ -72,13 +75,16 @@ autotests = false
 autoexamples = false
 
 [dependencies]
+custody.workspace = true
 anyhow.workspace = true
 client.workspace = true
 crypto.workspace = true
 funding.workspace = true
 inventory.workspace = true
+market.workspace = true
 orders.workspace = true
 protocol.workspace = true
 transport.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+layout.workspace = true

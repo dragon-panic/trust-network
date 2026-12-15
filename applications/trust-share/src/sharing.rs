@@ -11,11 +11,12 @@ use std::{
     path::Path,
 };
 use {
-    archive::{Archive, DeliveryGrant, Inventory, MAX_FILE, Parcel, Purpose, Share, pack},
+    archive::{Archive, Inventory},
     circuit::Pattern,
     clearing::{Clearinghouse, ReceiptBundle},
     collection::{Collection, Edition},
     crypto::{Address, Id, Signed},
+    objects::{MAX_FILE, Parcel, Share, pack},
     orders::{
         Acceptance, Grant, HistoricalAuthority, OrderId, OrderRecord, Price, Terms,
         historical_authority,
@@ -78,11 +79,10 @@ impl Ticket {
         ensure!(
             terms.custodian == pins.custodian
                 && terms.clearer == pins.clearer
-                && self.inventory.body.owner == pins.owner.id
-                && self.inventory.body.root == self.share.root
+                && self.inventory.body.inventory.customer == pins.owner.id
                 && terms.input == self.share.root
-                && self.inventory.body.blocks.contains(&self.share.root)
-                && self.inventory.body.through >= terms.pickup_until
+                && self.inventory.body.inventory.block(self.share.root).is_ok()
+                && self.inventory.body.inventory.through >= terms.pickup_until
                 && self.reservation.body == Funding::for_offer(&record.offer)?,
             "ticket refers to incompatible agreements"
         );
@@ -166,27 +166,6 @@ impl Draft {
         );
 
         let inventory = archive.retain(&owner, &self.parcel, terms.pickup_until, time)?;
-        for (reader, purpose, budget) in [
-            (runner.id(), Purpose::Retrieval, inventory.body.bytes * 3),
-            (
-                terms.collector.id,
-                Purpose::Retrieval,
-                inventory.body.bytes * 3,
-            ),
-            (owner.id(), Purpose::Audit, (archive::BLOCK + 40) as u64),
-        ] {
-            archive.grant(
-                &owner,
-                &DeliveryGrant {
-                    reference: Some(terms.order.reference),
-                    root: self.share.root,
-                    reader,
-                    purpose,
-                    through: terms.pickup_until,
-                    byte_limit: budget,
-                },
-            )?;
-        }
         let release = owner.sign(Edition {
             collection: terms.collection,
             revision: 1,
@@ -232,13 +211,9 @@ impl Draft {
                 Function::at(&lab.providers, s).accept(c, offer, acceptance, grant, time)
             },
         )?;
-        let completion = archive.read(
-            &runner,
-            self.share.root,
-            Purpose::Retrieval,
-            time,
-            |fetch| Function::at(&lab.providers, &runner).execute(terms.order, &self.share, fetch),
-        )?;
+        let completion = archive.read(&runner, time, |fetch| {
+            Function::at(&lab.providers, &runner).execute(terms.order, &self.share, fetch)
+        })?;
         ensure!(
             completion.body.output.digest == self.source_digest,
             "inspection disagrees with source"
@@ -323,6 +298,7 @@ pub fn serve(lab: &Network, input: impl Read, output: impl Write) -> Result<()> 
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Incoming {
+    Market(Box<archive::Request>),
     Transfer(Box<Request>),
     Resources(Box<protocol::resources::Request>),
 }
@@ -338,12 +314,14 @@ pub fn serve_with_telemetry(
         input,
         output,
         &[
-            "archive",
-            "archive-b",
-            "runner",
-            "clearer",
-            "collection",
-            "ids",
+            ("archive", "content-archive/2"),
+            ("archive", "metering/1"),
+            ("archive-b", "content-archive/2"),
+            ("archive-b", "metering/1"),
+            ("runner", "file-inspection/1"),
+            ("clearer", "clearing/1"),
+            ("collection", "keydesk/1"),
+            ("ids", "ids/2"),
         ],
         |role, service, caller, request| {
             let request = match request {
@@ -351,24 +329,20 @@ pub fn serve_with_telemetry(
                     let reply = runtime::endpoint::resources(lab, service, caller, *message)?;
                     return Ok(serde_json::to_value(reply)?);
                 }
-                Incoming::Transfer(request) => *request,
+                Incoming::Market(request) if caller.profile() == protocol::profiles::ARCHIVE => {
+                    return Ok(serde_json::to_value(
+                        Archive::at(&lab.providers, service).handle(caller, *request, now()?)?,
+                    )?);
+                }
+                Incoming::Transfer(request) if caller.profile() != protocol::profiles::ARCHIVE => {
+                    *request
+                }
                 _ => bail!("operation outside selected service"),
             };
             let time = now()?;
             let result: Value = match (role, request) {
-                ("archive" | "archive-b", Request::StreamBalance { root, terms }) => {
-                    terms.verify(lab.attachment.role("clearer")?)?;
-                    ensure!(
-                        terms.body.providers.contains(&service.credential()),
-                        "archive outside screening"
-                    );
-                    serde_json::to_value(Archive::at(&lab.providers, service).balance(
-                        caller,
-                        root,
-                        terms.reference()?,
-                        terms.body.viewer,
-                        now,
-                    )?)?
+                ("archive" | "archive-b", Request::StreamBalance { terms }) => {
+                    serde_json::to_value(transfer::meter::balance(lab, service, caller, &terms)?)?
                 }
                 ("clearer", Request::ClearDelivery(e)) => {
                     let viewer = caller.for_service(service.credential(), Pattern::Command)?;
@@ -421,36 +395,6 @@ pub fn serve_with_telemetry(
                 ("runner", Request::Collect(order)) => serde_json::to_value(
                     Function::at(&lab.providers, service).collect(caller, order, time)?,
                 )?,
-                ("archive" | "archive-b", Request::AuditBlock { root, address }) => {
-                    serde_json::to_value(
-                        Archive::at(&lab.providers, service)
-                            .dispatch(caller, root, address, Purpose::Audit, now)?
-                            .block,
-                    )?
-                }
-                ("archive" | "archive-b", Request::ReadBlock { root, address }) => {
-                    serde_json::to_value(
-                        Archive::at(&lab.providers, service)
-                            .dispatch(caller, root, address, Purpose::Retrieval, now)?
-                            .block,
-                    )?
-                }
-                ("archive" | "archive-b", Request::ReadBlockMeasured { root, address }) => {
-                    serde_json::to_value(Archive::at(&lab.providers, service).dispatch(
-                        caller,
-                        root,
-                        address,
-                        Purpose::Retrieval,
-                        now,
-                    )?)?
-                }
-                ("archive" | "archive-b", Request::GrantDelivery(grant)) => {
-                    Archive::at(&lab.providers, service).authorize(caller, grant)?;
-                    Value::Null
-                }
-                ("archive" | "archive-b", Request::RevokeDelivery(grant)) => serde_json::to_value(
-                    Archive::at(&lab.providers, service).revoke(caller, &grant)?,
-                )?,
                 ("clearer", Request::Settle(evidence)) => {
                     let settlement =
                         Clearinghouse::at(&lab.providers, service, lab.attachment.parties()?)
@@ -483,7 +427,7 @@ pub fn status(lab: &Network) -> Result<Value> {
     Ok(serde_json::json!({
         "production": accounts.balance(lab.attachment.role("mira")?.id)?,
         "runner": accounts.balance(lab.attachment.role("runner")?.id)?,
-        "archive": Archive::at(&lab.providers, &lab.wallet("archive")?).traffic()?,
+        "archive": {"dispatched_bytes":Archive::at(&lab.providers, &lab.wallet("archive")?).market().dispatched_bytes()?},
         "jobs": Function::at(&lab.providers, &lab.wallet("runner")?).count()?,
     }))
 }
@@ -500,7 +444,7 @@ pub fn audit(lab: &Network, ticket: &Ticket) -> Result<Signed<audit::Audit>> {
         network: lab,
         host: &host,
     }
-    .read(&owner, ticket.share.root, Purpose::Audit, start, |fetch| {
+    .read(&owner, start, |fetch| {
         audit::sample_inventory(
             &owner,
             host.credential(),

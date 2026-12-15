@@ -76,8 +76,8 @@ def trial(root, bins, consumer):
         assert who["context"] == "personal@home"
         app.tn("collection", "create", "notes", "--schema", "personal/note/1")
         assert not app.tn("collections")["incomplete"]
-        app.tn("service", "add", "desk", status["storage"], "--profile", "ids/1")
-        app.tn("service", "default", "desk", "--profile", "ids/1")
+        app.tn("service", "add", "desk", status["storage"], "--profile", "ids/2")
+        app.tn("service", "default", "desk", "--profile", "ids/2")
         app.tn("app", "remember", "tn")
         app.tn("app", "default", "tn", "--schema", "personal/note/1")
         assert app.tn("service", "show", "desk", "--refresh")["status"] == "verified"

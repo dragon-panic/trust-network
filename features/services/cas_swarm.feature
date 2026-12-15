@@ -31,13 +31,6 @@ Feature: Participants exchange Kerux indexed CAS objects
     When one block is durable but the publisher disconnects before completing its two-block inventory
     Then the restarted provider advertises neither block until the publisher retries and obtains the receipt
 
-  Scenario: Route root and isolated block lookups across participant-operated trackers
-    Given three partial providers with tracker links from Alice through Bob to Carol
-    When Alice and Bob announce root leases and Carol announces just one ciphertext block
-    Then a reader starting at Alice reaches Carol through Bob and confirms exactly which hosts have the block
-    And a withdrawal during Carol's outage converges on recovery without reviving the earlier lease
-    And an expired isolated-block advertisement disappears from discovery
-
   Scenario: A quiet household earns its installment and a missing sample holds only its own funds
     Given a household holds two separately funded one-block inventories for twelve credits each
     When the observer samples both inventories after one retained block disappears
@@ -45,10 +38,10 @@ Feature: Participants exchange Kerux indexed CAS objects
     And the other installment stays on hold until arbitration returns its twelve credits to the publisher
 
   Scenario: A viewer buys partial inventories and a later viewer buys from the first reader
-    Given three partial providers with tracker links from Alice through Bob to Carol
-    When the reader attempts a range before any household grants delivery
-    Then the tracker listing moves no credits
-    When the households permit delivery and the publisher goes offline
+    Given three independent partial providers with signed offers
+    When the reader checks three competing offers
+    Then comparing suppliers moves no credits
+    When the publisher goes offline before the first order
     Then the reader reconstructs the release under its signed orders and pays once per verified block
     And a fee ceiling covering only the index stops further purchases
     And the reader seeds its cached ciphertext to a second paying viewer

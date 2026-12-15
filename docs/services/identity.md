@@ -4,7 +4,7 @@ Mira keeps a film reference and a note in her watchlist. An edit to the note adv
 
 ## Verify a published service profile
 
-An exact `Descriptor` question names a subject and versioned profile at its publicly assigned IDS. The challenge-bound answer carries the stored signed record, original resolution and acceptance receipt or reports no matching record. `Authority::service` verifies these against the network and provider, then verifies the descriptor and route against the current credential. The [personal operator](../applications/tn-node.md) publishes its `ids/1` service statement separately from its route. A participant can [pin that statement](../applications/tn.md#remember-services-and-applications) without saving the endpoint.
+An exact `Descriptor` question names a subject and versioned profile at its publicly assigned IDS. The challenge-bound answer carries the stored signed record, original resolution and acceptance receipt or reports no matching record. `Authority::detailed_service` verifies these against the network and provider, then verifies the descriptor and route against the current credential. The [personal operator](../applications/tn-node.md) publishes its `ids/2` service statement separately from its route. A participant can [pin that statement](../applications/tn.md#remember-services-and-applications) without saving the endpoint.
 
 ## Save and reopen a film
 
@@ -75,7 +75,7 @@ A removal keeps the signed history and retires the address. A delayed edit canno
 
 ## Public descriptors
 
-The public collection uses the subject's own GUID as its collection GUID. A descriptor uses SHA-256 of the exact UTF-8 profile name as its key. A route uses `kerux/endpoint/1`. Its signed record contains the original signed `ids/descriptor/1` value. Publishing another route advances that key alone. Advertising two profiles keeps two further independent records. Discovery remains a separate opt-in service.
+The public collection uses the subject's own GUID as its collection GUID. A descriptor uses SHA-256 of the exact UTF-8 profile name as its key. Each record contains a signed `ids/descriptor/1` value. Publishing a new [IRS endpoint](directory.md#look-up-a-key-or-a-route) leaves all descriptor records and their digests intact. A service can omit this collection entirely. Discovery remains a separate opt-in service.
 
 ## Choose a destination and combine results
 
@@ -134,3 +134,15 @@ The IDS checks the schema at submission and import. The SDK's `client.schema(&st
 ## Recover the operator and its local collections
 
 An [offline final cutoff](../applications/recovery.md#planned-retirement-and-continuity) signs the complete file sequence and archive commitment with both operator credentials. The operator checks the exact histories before publishing the restored installation. The IDS suspends inherited grants, including those for missing readers. An unfenced earlier copy remains isolated even if its records verify. For a surviving remote collection, check its provider, current assignment, lookup permission and service grant again. Recovery supplies no right to change another provider's state.
+
+## Read signed item data
+
+Use `ids/2`. The [owner's record](../../crates/trust-protocol/src/resources.rs) signs the item, schema, revision and content. For `Content::Data(Payload)` the payload fields are the complete length and SHA-256. Inline values, documents and linked values sign the same two fields in `inline` alongside the actual value. Hash the exact byte sequence submitted, including the entire envelope of a sealed value. A bare digest is a reference without a byte reader.
+
+Use [tn put --stream](../applications/tn.md#submit-and-export-an-item-stream) or measure the source in the SDK with `trust_network::data::measure`. For large data, call `ResourceClient::submit_data` with the current assignment revision, a signed record and a reader. Stage frames carry the same signed submission and consecutive 128 KiB chunks. The local IDS accepts up to 1 GiB per streamed revision. The final Submit checks the complete byte count and digest, the current assignment, the caller's authority and the expected revision. A retry of the same signed revision recovers the original acceptance. An incomplete upload creates no readable item. The [operator](../applications/tn-node.md#optional-local-services) can arrange retention before committing the item.
+
+A fresh `Read` returns `Item { metadata, data }`. The metadata carries the signed record, the lookup and IRS decision at acceptance and the IDS receipt. The authenticated reply selects a byte stream or a supplier GUID and encrypted index root. Only the latter contains the key for decoding that transport layout. Application encryption remains independent. A new layout changes neither the signed record digest used in an exact link nor the payload digest. Lists and change notifications contain no streamed data or delivery link.
+
+Call `open_item` on a client for the assigned collection. Inspect `metadata()`, `pin()` and `data()` before approving a disclosure. Pass `&()` to `copy` to permit only direct IDS frames. For a link, construct an [Archive pool](../../crates/trust-archive-client/src/pool.rs) with the selected supplier GUIDs. The reader accepts an output sink for either path. Keep output provisional until `copy` succeeds. A write error cancels the read. A partial `range` can verify individual CAS blocks but leaves `verified()` false. A changed revision cannot be spliced into an open read. [Outside client](../../tests/architecture/consumer/src/main.rs) · [Delivery scenarios](../../features/services/item_data.feature)
+
+An export contains the history and one backing per streamed revision in history order. For direct data it includes verified bytes. For linked data it includes the delivery link, allowing a move with the supplier offline. The new host checks the signed history and direct bytes. Treat a linked revision as untested until its complete data verifies. Access grants remain local to the previous provider. Reissue selected grants at the new one.

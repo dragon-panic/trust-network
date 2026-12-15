@@ -38,7 +38,7 @@ impl Access {
         target: Target,
         grant: Box<Signed<Grant>>,
     ) -> Result<(Option<Event>, Reply)> {
-        profiles::find("ids/1")
+        profiles::find("ids/2")
             .context("missing identity profile")?
             .verify_grant(&grant, owner, provider, &target.scope()?)?;
         for permission in grant.body.rights.permissions() {

@@ -273,11 +273,11 @@ pub fn publish(
     let retired = operator.network.body.retired;
     let reference = if let Some(file) = archive {
         let bytes = Zeroizing::new(serde_json::to_vec(&Archive { bulk, collections })?);
-        let sealed = ::backup::seal(&plan.public, &archive_ad(&operator)?, &bytes)?;
+        let sealed = ::backup::seal_history(&plan.public, &archive_ad(&operator)?, &bytes)?;
         write(&file, &sealed, false)?;
         let digest = Address::of(&sealed);
         ensure!(
-            digest == Address::of(&read(&file, 17 * 1024 * 1024)?),
+            digest == Address::of(&read(&file, ::backup::MAX_HISTORY_ENVELOPE)?),
             "incomplete archive"
         );
         Some(digest)

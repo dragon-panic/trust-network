@@ -24,7 +24,7 @@ The runner signs an [offer](../../crates/trust-orders/src/lib.rs) naming the ord
 
 ### 2. The archive and collection make different promises
 
-The [archive](../services/archive.md) signs a retention receipt identifying the encrypted inventory and how long it will keep it. Mira grants the runner and the reader separate retrieval allowances. She also reserves an audit allowance for herself. An audit can consume bandwidth without counting as reader pickup.
+The [archive](../services/archive.md) signs a retention receipt identifying the encrypted inventory and how long it will keep it. A buyer can order ciphertext by hash. The ticket supplies the key. The runner and the reader each verify the returned bytes. An audit can consume bandwidth without counting as reader pickup.
 
 The [collection](../../services/collection) accepts Mira's signed first edition. Its current edition can change later. The order still identifies the original root. A reader following a subscription can learn about a new release while a worker finishes the job on the previous one.
 
@@ -40,7 +40,7 @@ The runner retrieves and decrypts the file, then signs its length, digest and el
 
 The [reader](../../applications/trust-share/src/reader.rs) verifies the ticket and queries the runner for the signed completion. The runner checks the collector's credential and pickup deadline. The reader reconstructs the file, checks its length and digest against the completion and signs a pickup acknowledgment.
 
-The archive can attest that it dispatched blocks. Only the reader can report what arrived at its end of the connection. A copied ticket alone gives an observer neither the named collector's authority nor the reader's delivery allowance. Anyone who obtains both the private share and a copy of the ciphertext can decrypt it.
+The archive can attest that it dispatched blocks. Only the reader can report what arrived at its end of the connection. A copied ticket alone gives an observer no authority to claim the named reader's inspection fee. Anyone who obtains both the private share and a copy of the ciphertext can decrypt it.
 
 ### 5. The clearinghouse calculates the fee and the custodian posts it
 
@@ -65,7 +65,7 @@ Mira publishes cut 8. The named reader can still collect the inspection of cut 7
 
 ## What survives a change of provider?
 
-An [archive replacement](../../README.md#change-archive-hosts) can verify the encrypted inventory, choose a retention term and issue a new receipt. The reader keeps the same private ticket. Mira still has to authorize delivery at the new host.
+An [archive replacement](../../README.md#change-archive-hosts) can verify the encrypted inventory, choose a retention term and issue a new receipt. The reader keeps the same private ticket. The reader chooses whether to accept the new host’s delivery terms.
 
 A replacement custodian cannot spend a reservation held by the original one. Even a different clearinghouse that produces a correctly formatted instruction cannot charge it. The funding terms select the parties for this particular obligation. Mira can choose different providers for her next order while keeping the signed records needed to review the first one.
 

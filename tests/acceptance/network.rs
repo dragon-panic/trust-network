@@ -193,6 +193,7 @@ fn hill_add(w: &mut World) -> Result<()> {
         &Directory::attach(&lab.providers, hill.credential()),
         &client,
         &server,
+        "addition/1",
     )?;
     let answer = c.call(Pattern::Query, &(19i64, 23i64), |caller, (x, y)| {
         caller.for_service(server.credential(), Pattern::Query)?;
@@ -213,7 +214,8 @@ fn local_governance(w: &mut World) -> Result<()> {
         ncs.establish(
             &Directory::attach(&lab.providers, hill.credential()),
             &client,
-            &server
+            &server,
+            "addition/1"
         )
         .is_err()
     );
@@ -294,10 +296,10 @@ fn reopen(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let client = lab.wallet("mira")?;
     let service = lab.wallet("calculator")?;
-    let (old, bytes) = lab.session(&client, &service, |c| {
+    let (old, bytes) = lab.session(&client, &service, "addition/1", |c| {
         Ok((c.id(), c.request(Pattern::Query, &1u8)?))
     })?;
-    let (new, denial, answer) = lab.session(&client, &service, |c| {
+    let (new, denial, answer) = lab.session(&client, &service, "addition/1", |c| {
         let error = c
             .dispatch(&bytes, |_, n: u8| Ok(n))
             .unwrap_err()
@@ -334,16 +336,21 @@ fn still_open(w: &mut World) {
 fn reply_as_request(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let mut count = 0;
-    let denial = lab.session(&lab.wallet("mira")?, &lab.wallet("calculator")?, |c| {
-        let msg = c.request(Pattern::Query, &1u8)?;
-        let reply = c.dispatch(&msg, |_, n: u8| Ok(n + 1))?;
-        Ok(c.dispatch(&reply, |_, n: u8| {
-            count += 1;
-            Ok(n)
-        })
-        .unwrap_err()
-        .to_string())
-    })?;
+    let denial = lab.session(
+        &lab.wallet("mira")?,
+        &lab.wallet("calculator")?,
+        "addition/1",
+        |c| {
+            let msg = c.request(Pattern::Query, &1u8)?;
+            let reply = c.dispatch(&msg, |_, n: u8| Ok(n + 1))?;
+            Ok(c.dispatch(&reply, |_, n: u8| {
+                count += 1;
+                Ok(n)
+            })
+            .unwrap_err()
+            .to_string())
+        },
+    )?;
     w.net.handled = count;
     w.net.denial = Some(denial);
     Ok(())
@@ -374,7 +381,7 @@ fn remote_calculator(w: &mut World) -> Result<()> {
                 lab,
                 server_input,
                 server_output,
-                &["calculator"],
+                &[("calculator", "addition/1")],
                 |_, service, ctx, (a, b): (i64, i64)| {
                     ctx.for_service(service.credential(), Pattern::Query)?;
                     a.checked_add(b).context("addition overflow")
@@ -387,6 +394,7 @@ fn remote_calculator(w: &mut World) -> Result<()> {
             lab.attachment.role("network")?.id,
             &actor,
             server,
+            "addition/1",
         )?;
         let answer = channel.call(Pattern::Query, &(19i64, 23i64))?;
         drop(channel);
@@ -405,6 +413,7 @@ fn unknown_profile(w: &mut World) -> Result<()> {
         lab.attachment.role("network")?.id,
         &actor,
         service.credential(),
+        "addition/1",
     )?;
     let mut request = opening.request.body;
     request.profile = "unknown/1".to_string();
@@ -436,7 +445,7 @@ fn revoked(w: &mut World) -> Result<()> {
     let actor = lab.wallet("mira")?;
     let server = lab.wallet("calculator")?;
     let ncs = lab.ncs()?;
-    let mut session = ncs.establish(&lab.directory()?, &actor, &server)?;
+    let mut session = ncs.establish(&lab.directory()?, &actor, &server, "addition/1")?;
     let admin = lab.wallet("ncs")?;
     let receipt = ncs.permit(&admin, actor.id(), server.id(), false)?;
     receipt.verify(admin.credential())?;

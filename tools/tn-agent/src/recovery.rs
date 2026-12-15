@@ -407,6 +407,18 @@ pub fn run(home: &Path, tty: &mut Console, action: Action) -> Result<()> {
                     // A pending local edit may need the original operator to commit.
                     // Inspect the selection before asking the node to retire it.
                     let captured = snapshot::capture(home, &plan.inventory)?;
+                    if final_cutoff {
+                        // Validate the actual archive size before fencing the only writer.
+                        let trial = snapshot::export(home, &plan.public, &[], false)?;
+                        let bytes = Zeroizing::new(serde_json::to_vec(&Archive {
+                            bulk: trial.bulk,
+                            collections: captured.1.clone(),
+                        })?);
+                        ensure!(
+                            bytes.len() <= ::backup::MAX_HISTORY,
+                            "operator archive exceeds history limit"
+                        );
+                    }
                     let export = snapshot::export(home, &plan.public, &[], final_cutoff)?;
                     snapshot::publish(
                         captured,

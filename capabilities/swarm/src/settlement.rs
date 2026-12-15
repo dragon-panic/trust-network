@@ -35,7 +35,11 @@ pub fn funding(
         through,
     })
 }
-pub fn reserve(lab: &Network, payer: &Wallet, terms: &Funding) -> Result<Signed<Funding>> {
+pub fn reserve(
+    lab: &Network,
+    payer: &impl crypto::Signer,
+    terms: &Funding,
+) -> Result<Signed<Funding>> {
     let receipt: Signed<Funding> = Decision::Reserve(Box::new(terms.clone())).call(lab, payer)?;
     receipt.verify(terms.custodian)?;
     ensure!(receipt.body == *terms, "custodian returned different terms");
@@ -165,7 +169,7 @@ pub fn installment(
 }
 pub fn prepay(
     lab: &Network,
-    payer: &Wallet,
+    payer: &impl crypto::Signer,
     provider: &Signed<Provider>,
     agreement: &Signed<Agreement>,
 ) -> Result<Prepayment> {

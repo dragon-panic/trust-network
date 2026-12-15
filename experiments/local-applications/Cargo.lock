@@ -694,6 +694,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tn-files"
+version = "0.1.0"
+dependencies = [
+ "wit-bindgen",
+]
+
+[[package]]
 name = "tn-list"
 version = "0.1.0"
 dependencies = [
@@ -712,6 +719,13 @@ dependencies = [
 
 [[package]]
 name = "tn-screening"
+version = "0.1.0"
+dependencies = [
+ "wit-bindgen",
+]
+
+[[package]]
+name = "tn-viewer"
 version = "0.1.0"
 dependencies = [
  "wit-bindgen",

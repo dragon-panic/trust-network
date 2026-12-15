@@ -11,7 +11,7 @@ fn main() -> Result<()> {
         &Network::open(Path::new(&home))?,
         io::stdin().lock(),
         io::stdout().lock(),
-        &["calculator"],
+        &[("calculator", "addition/1")],
         |_, service, caller, input| trust_calculator::handle(service, caller, input),
     )
 }

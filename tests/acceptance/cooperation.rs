@@ -74,8 +74,13 @@ fn search(w: &mut World) -> Result<()> {
 fn still_private(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     assert!(
-        lab.session(&lab.wallet("observer")?, &lab.wallet("runner")?, |_| Ok(()))
-            .is_err()
+        lab.session(
+            &lab.wallet("observer")?,
+            &lab.wallet("runner")?,
+            "file-inspection/1",
+            |_| Ok(())
+        )
+        .is_err()
     );
     Ok(())
 }
@@ -185,6 +190,7 @@ fn route(w: &mut World) -> Result<()> {
         &lab.directory()?,
         &lab.wallet("mira")?,
         &lab.wallet("calculator")?,
+        "addition/1",
     )?;
     w.optional.circuit = Some(c);
     w.optional.route = Some(Id::new()?);

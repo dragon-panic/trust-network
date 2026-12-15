@@ -22,7 +22,7 @@ fn python_and_rust_agree_on_signed_fields_and_references() -> Result<()> {
     v.introduction.verify(v.actor)?;
     v.inventory.verify(v.host)?;
     assert_eq!(v.introduction.body.service, v.host);
-    assert_eq!(v.inventory.body.owner, v.actor.id);
+    assert_eq!(v.inventory.body.inventory.customer, v.actor.id);
     assert_eq!(v.introduction.reference()?, v.introduction_reference);
     assert_eq!(v.inventory.reference()?, v.inventory_reference);
     v.inventory.body.bytes += 1;

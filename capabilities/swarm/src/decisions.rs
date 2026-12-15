@@ -37,6 +37,12 @@ enum Wire {
     KeruxV1(Decision),
 }
 
+fn profile(role: &str) -> Result<&'static str> {
+    match role {
+        "collection" | "delegate" => Ok("kerux/membership/1"),
+        _ => runtime::role_profile(role),
+    }
+}
 impl Decision {
     fn target(&self) -> (&'static str, Pattern) {
         match self {
@@ -46,13 +52,17 @@ impl Decision {
             _ => ("payment", Pattern::Command),
         }
     }
-    pub(crate) fn call<T: DeserializeOwned>(self, lab: &Network, actor: &Wallet) -> Result<T> {
+    pub(crate) fn call<T: DeserializeOwned>(
+        self,
+        lab: &Network,
+        actor: &impl crypto::Signer,
+    ) -> Result<T> {
         self.via(lab, actor, &[])
     }
     pub(crate) fn via<T: DeserializeOwned>(
         self,
         lab: &Network,
-        actor: &Wallet,
+        actor: &impl crypto::Signer,
         peer: &[std::ffi::OsString],
     ) -> Result<T> {
         let (role, pattern) = self.target();
@@ -63,12 +73,13 @@ impl Decision {
                 lab.authority()?.issuer.id,
                 actor,
                 lab.attachment.role(role)?,
+                profile(role)?,
                 |c| c.call(pattern, &msg),
             );
         }
         if lab.access.is_some() {
             return lab
-                .channel(actor, lab.attachment.role(role)?)
+                .channel(actor, lab.attachment.role(role)?, profile(role)?)
                 .with_context(|| format!("{role} unavailable"))?
                 .call(pattern, &msg);
         }
@@ -155,7 +166,7 @@ pub fn serve(lab: &Network, role: &str, stream: Pipe) -> Result<()> {
         lab,
         stream.try_clone()?,
         stream,
-        &[role],
+        &[(role, profile(role)?)],
         |_, service, c, Wire::KeruxV1(d)| d.handle(lab, service, c),
     )
 }

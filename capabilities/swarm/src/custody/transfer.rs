@@ -1,6 +1,6 @@
 use super::*;
 use {
-    crate::delivery::{Dispatch, FundedOrder, Parcel, Permit, Quote},
+    crate::delivery::{Dispatch, FundedOrder, Parcel, Quote},
     runtime::Network,
 };
 impl State {
@@ -64,131 +64,9 @@ impl Custody<'_> {
         })
     }
 
-    /// An operator uses its local wallet to let a specific viewer retrieve this inventory.
-    pub fn permit(
-        &self,
-        agreement: Address,
-        viewer: Credential,
-        now: u64,
-    ) -> Result<Signed<Permit>> {
-        self.stream.decide(|s, _| {
-            let a = &s
-                .agreements
-                .get(&agreement)
-                .context("unknown agreement")?
-                .body;
-            ensure!(
-                s.receipts.contains_key(&agreement) && !s.ended.contains(&agreement) && now < a.end,
-                "inactive custody"
-            );
-            if let Some(p) = s.grants.get(&(agreement, viewer.id)) {
-                ensure!(p.body.viewer == viewer, "credential conflict");
-                return Ok((None, p.clone()));
-            }
-            let p = self.wallet.sign(Permit {
-                offer: self.profile.reference()?,
-                agreement,
-                root: a.root,
-                viewer,
-                until: a.end,
-            })?;
-            Ok((Some(Event::DeliveryPermitted(p.clone())), p))
-        })
-    }
-    /// Local operator consent, scoped to the inventory and existing viewer.
-    pub fn allow_renewal(&self, agreement: Address, viewer: Id) -> Result<()> {
-        self.stream.decide(|s, _| {
-            ensure!(
-                s.grants.contains_key(&(agreement, viewer)),
-                "no original delivery permission"
-            );
-            Ok((
-                (!s.renewable.contains(&(agreement, viewer)))
-                    .then_some(Event::Renewable(agreement, viewer)),
-                (),
-            ))
-        })
-    }
-    pub(crate) fn revoke_delegation(
-        &self,
-        caller: &Caller,
-        withdrawal: crate::membership::Withdrawal,
-    ) -> Result<Signed<protocol::authorization::RevocationReceipt>> {
-        let actor = caller.for_service(self.wallet.credential(), Pattern::Command)?;
-        let reference = withdrawal.verify(actor)?;
-        let offer = &withdrawal.offer;
-        self.stream.decide(|s, _| {
-            if s.revoked_delegations.contains(&reference) {
-                return Ok((None, ()));
-            }
-            ensure!(
-                s.receipts.iter().any(|(id, receipt)| {
-                    s.agreements[id].issuer == offer.issuer
-                        && s.agreements[id].body.root == offer.body.root
-                        && receipt
-                            .reference()
-                            .is_ok_and(|r| offer.body.receipts.contains(&r))
-                }),
-                "no matching custody receipt"
-            );
-            Ok((Some(Event::DelegationRevoked(withdrawal.claim)), ()))
-        })?;
-        protocol::authorization::RevocationReceipt::sign(
-            self.wallet,
-            "kerux/membership/1",
-            reference,
-        )
-    }
-
-    pub(crate) fn renew(
-        &self,
-        lab: &Network,
-        caller: &Caller,
-        renewal: crate::delivery::Renewal,
-        now: u64,
-    ) -> Result<Signed<Permit>> {
-        let viewer = caller.for_service(self.wallet.credential(), Pattern::Command)?;
-        let pass = renewal.pass;
-        pass.verify_confirmation(lab, viewer, Some(&renewal.confirmation))?;
-        let offer = &pass.purchase.offer;
-        self.stream.decide(|s, _| {
-            ensure!(
-                !s.revoked_delegations.contains(&offer.reference()?),
-                "membership delegation revoked"
-            );
-            let (_, old) = s
-                .grants
-                .iter()
-                .find(|(key, p)| {
-                    key.1 == viewer.id
-                        && s.renewable.contains(key)
-                        && p.body.root == offer.body.root
-                        && s.agreements[&key.0].issuer == offer.issuer
-                        && !s.ended.contains(&key.0)
-                        && now < p.body.until
-                        && s.receipts.get(&key.0).is_some_and(|r| {
-                            r.reference()
-                                .is_ok_and(|id| offer.body.receipts.contains(&id))
-                        })
-                })
-                .context("household has not authorized permit renewal")?;
-            if old.body.viewer == viewer {
-                return Ok((None, old.clone()));
-            }
-            let replacement = self.wallet.sign(Permit {
-                viewer,
-                ..old.body.clone()
-            })?;
-            Ok((
-                Some(Event::DeliveryPermitted(replacement.clone())),
-                replacement,
-            ))
-        })
-    }
     pub(crate) fn quotes(
         &self,
         caller: &Caller,
-        root: Address,
         addresses: &[Address],
         now: u64,
     ) -> Result<Vec<Quote>> {
@@ -200,13 +78,9 @@ impl Custody<'_> {
         let s = self.stream.state()?;
         let mut result = BTreeMap::new();
         let room = s.room(actor.id);
-        for ((agreement, _), p) in &s.grants {
-            let a = &s.agreements[agreement].body;
-            if p.body.viewer != actor
-                || a.root != root
-                || now < a.start
-                || now >= a.end
-                || s.ended.contains(agreement)
+        for (id, agreement) in &s.agreements {
+            let a = &agreement.body;
+            if !s.receipts.contains_key(id) || s.ended.contains(id) || now < a.start || now >= a.end
             {
                 continue;
             }
@@ -214,11 +88,15 @@ impl Custody<'_> {
                 if let Ok(i) = a.inventory.binary_search_by_key(address, |b| b.address)
                     && u64::from(a.inventory[i].bytes) <= room
                     && self.directory.join(address.to_string()).try_exists()?
+                    && !result.contains_key(address)
                 {
-                    result.entry(*address).or_insert_with(|| Quote {
-                        permit: p.clone(),
-                        item: a.inventory[i],
-                    });
+                    let expires = a
+                        .end
+                        .min(now.saturating_add(inventory::market::QUOTE_SECONDS));
+                    result.insert(
+                        *address,
+                        Quote::issue(self.wallet, self.profile, a.inventory[i], expires)?,
+                    );
                 }
             }
         }
@@ -235,43 +113,40 @@ impl Custody<'_> {
         order.request.verify(viewer)?;
         order.validate(lab, self.profile)?;
         let q = &order.request.body.quote;
-        let p = &q.permit.body;
+        let item = q.item();
         self.stream.decide(|s, _| {
-            let a = &s
-                .agreements
-                .get(&p.agreement)
-                .context("unknown custody")?
-                .body;
+            ensure!(now < q.expires(), "expired delivery quote");
             ensure!(
-                s.grants.get(&(p.agreement, viewer.id)) == Some(&q.permit)
-                    && a.start <= now
-                    && now < p.until
-                    && !s.ended.contains(&p.agreement),
-                "delivery grant inactive"
+                s.agreements
+                    .iter()
+                    .any(|(id, a)| s.receipts.contains_key(id)
+                        && !s.ended.contains(id)
+                        && a.body.start <= now
+                        && now < a.body.end
+                        && a.body
+                            .inventory
+                            .binary_search_by_key(&item.address, |b| b.address)
+                            .is_ok_and(|i| a.body.inventory[i] == item)),
+                "block unavailable"
             );
-            let i = a
-                .inventory
-                .binary_search_by_key(&q.item.address, |b| b.address)
-                .map_err(|_| anyhow::anyhow!("block outside delivery grant"))?;
-            ensure!(a.inventory[i] == q.item, "wrong contracted block length");
             let reference = order.request.reference()?;
             ensure!(
                 !s.dispatched.contains(&reference),
                 "order already dispatched"
             );
             ensure!(
-                u64::from(q.item.bytes) <= s.room(viewer.id),
+                u64::from(item.bytes) <= s.room(viewer.id),
                 "awaiting signed delivery receipts"
             );
-            let bytes = Blocks::at(&self.directory).get(q.item.address)?;
+            let bytes = Blocks::at(&self.directory).get(item.address)?;
             ensure!(
-                bytes.len() == q.item.bytes as usize,
+                bytes.len() == item.bytes as usize,
                 "wrong ciphertext length"
             );
             let dispatch = self.wallet.sign(Dispatch {
                 request: reference,
                 reservation: order.funds.reference()?,
-                item: q.item,
+                item,
                 served: now,
             })?;
             Ok((
@@ -279,7 +154,7 @@ impl Custody<'_> {
                     request: reference,
                     dispatch: dispatch.reference()?,
                     viewer,
-                    item: q.item,
+                    item,
                 }),
                 Parcel { dispatch, bytes },
             ))

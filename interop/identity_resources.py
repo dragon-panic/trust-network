@@ -13,7 +13,7 @@ def vectors(proof):
     network = {"id": archive["introduction"]["body"]["network"], "seed": [55] * 32}
     printer = {"id": [9] * 16, "seed": [9] * 32}
     inventory = archive["inventory"]
-    receipt = verify(inventory, "cas/retention/1", archive["host"], inventory["body"])
+    receipt = verify(inventory, "archive/inventory/1", archive["host"], inventory["body"])
     require(digest(compact(receipt)) == archive["inventory_reference"], "wrong inventory")
     resource = {"Reference": "Proof"}
     proof_schema = "printer/proof-bytes/1"
@@ -27,10 +27,17 @@ def vectors(proof):
 
     subject, collection = mira["id"], [3] * 16
 
+    def commitment(content):
+        if content == "Removed":
+            return {}
+        value = bytes(content["Value"] if "Value" in content else content["Document"]["value"])
+        return {"inline": {"length": len(value), "sha256": digest(value)}}
+
     def record(key, schema, revision, content):
         item = {"collection": {"subject": subject, "collection": collection}, "key": key}
-        return sign(mira, "ids/record/1", {"item": item, "schema": schema,
-                                          "revision": revision, "content": content})
+        return sign(mira, "ids/record/2", {"item": item, "schema": schema,
+                                          "revision": revision, "content": content,
+                                          **commitment(content)})
 
     def value(body):
         return {"Value": list(compact(body))}
@@ -46,15 +53,21 @@ def vectors(proof):
     pin = {"item": watch["body"]["item"], "schema": schema, "revision": 1,
            "digest": digest(compact(watch))}
     removal = record(key, schema, 2, "Removed")
-    filing = record(archive["inventory_reference"], "cas/retention/1", 1, value(receipt))
+    filing = record(archive["inventory_reference"], "archive/inventory/1", 1, value(receipt))
     proof_key = digest(proof)
+
+    registration = sign(mira, "irs/service-registration/1", {
+        "network": network["id"], "subject": subject, "credential_revision": 2,
+        "profile": "printer/proofs/1", "methods": [
+            {"method": "local-fifo/1", "endpoint": "/run/printer"}], "revision": 3})
 
     def answer(nonce, assignment):
         lookup = {"nonce": [nonce] * 16, "subject": subject,
                   "collection": collection if assignment else None}
         return [lookup, sign(network, "irs/resolution/1", {
             "request": digest(compact(lookup)), "credential": identity(mira),
-            "credential_revision": 2, "assignment": assignment})]
+            "credential_revision": 2, "assignment": assignment,
+            "service_revision": 0 if assignment else 3, "services": [] if assignment else [registration]})]
 
     document = sign(printer, "ids/schema/1", {
         "name": "calendar/event/1", "encoding": {"Json": {"type": "object",

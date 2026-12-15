@@ -1,109 +1,85 @@
-"""Exercise any pinned endpoint using only signed inventory, actor wallets and the public protocol."""
+"""Exercise direct purchases, retention and replay across independent hosts."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 from threading import Barrier
+import time
 
-from control import Client, Denied, grant, load
-from wire import digest, packet
+from control import Client, Denied, load, retain
+from wire import digest, guid, packet, verify
 
 
 def exercise(case, route, owner, reader, stranger):
-    root = route["retention"]["body"]["root"]
-    req = {"root": root, "address": root}
+    address = route["retention"]["body"]["inventory"]["blocks"][0]["hash"]
 
-    def call(wallet, name, body):
-        with Client(route, wallet) as client:
-            return client.call(name, body)
-
-    def result(client, request=req, operation="ReadBlock"):
+    def rejected(call):
         try:
-            block = client.call(operation, request)
-        except Denied as err:
-            return "denied" if str(err) else "empty error"
-        return "verified" if digest(bytes(block)) == request["address"] else "incorrect bytes"
-
-    def install(limit):
-        g = grant(route, reader["id"], limit)
-        call(owner, "GrantDelivery", g)
-        return g
-
-    # Calibrate the ciphertext length with a separately funded grant.
-    install(65576)
-    block = call(reader, "ReadBlock", req)
-    assert digest(bytes(block)) == root
-    size = len(block)
+            call()
+        except Denied as e:
+            assert str(e)
+            return "denied"
+        raise AssertionError("expected rejection")
 
     if case == "race":
-        install(size)
         gate = Barrier(2, timeout=15)
-        def compete(_):
-            with Client(route, reader) as client:
+        def compete(wallet):
+            with Client(route, wallet) as c:
+                quote = c.quote(address)
                 gate.wait()
-                return result(client)
+                c.fetch(wallet, quote, guid())
+                return "verified"
         with ThreadPoolExecutor(max_workers=2) as pool:
-            return sorted(pool.map(compete, range(2)))
+            return list(pool.map(compete,[reader,stranger]))
 
-    if case == "withdraw":
-        g = install(2 * size)
-        with Client(route, reader) as client:
-            client.send_command("ReadBlock", req)
-            delayed = packet(client.process.stdout)  # relay holds the committed, encrypted reply
-            receipt = call(owner, "RevokeDelivery", g)
-            assert call(owner, "RevokeDelivery", g) == receipt
-            first = client.response(delayed)
-            return ["verified" if digest(bytes(first)) == root else "incorrect bytes", result(client)]
+    if case == "retention":
+        data = bytes([255])*262144
+        r = retain(route,owner,[data],int(time.time())+3600)
+        agreement = r["body"]["inventory"]["agreement"]
+        with Client(route,owner) as c:
+            again = c.market("Finish",agreement)["Inventory"]
+            assert verify(again,"archive/inventory/1",c.host,r["body"])==r
+        with Client(route,stranger) as c:
+            assert c.market("Status",agreement)=="Absent"
+            assert c.fetch(stranger,c.quote(digest(data)),guid())[0]==data
+        return ["verified","verified"]
 
     if case == "lost":
-        g = install(2 * size)
-        with Client(route, reader) as client:
-            client.send_command("ReadBlock", req)
-            assert packet(client.process.stdout)  # drop ciphertext before the client decodes it
-        call(owner, "GrantDelivery", g)  # retrying authorization must preserve usage
-        with Client(route, reader) as client:
-            return [result(client), result(client)]
+        order = guid()
+        with Client(route,reader) as c:
+            quote = c.quote(address)
+            c.pattern = "Command"
+            c.send_command("Fetch",{"quote":quote,"order":order,"offset":0})
+            assert packet(c.process.stdout)
+        with Client(route,reader) as c:
+            assert c.fetch(reader,quote,order)==c.fetch(reader,quote,order)
+            other = route["retention"]["body"]["inventory"]["blocks"][1]["hash"]
+            different = c.quote(other)
+            return ["verified",rejected(lambda:c.fetch(reader,different,order))]
 
     if case == "scope":
-        g = install(size)
-        forged = grant(route, stranger["id"], size)
-        with Client(route, stranger) as client:
-            try:
-                client.call("GrantDelivery", forged)
-                forged_result = "accepted"
-            except Denied:
-                forged_result = "denied"
-            outsider = result(client)
-        with Client(route, reader) as client:
-            foreign = result(client, dict(req, address=digest(b"outside this inventory")))
-            good = result(client)
-        call(owner, "RevokeDelivery", g)
-        return [forged_result, outsider, foreign, good]
+        with Client(route,stranger) as c:
+            agreement = route["retention"]["body"]["inventory"]["agreement"]
+            absent = rejected(lambda:c.market("Finish",agreement))
+            missing = rejected(lambda:c.quote(digest(b"unavailable")))
+            c.fetch(stranger,c.quote(address),guid())
+            return [absent,missing,"verified"]
 
     if case == "bounds":
-        retrieval = install(size)
-        try:
-            call(owner, "RevokeDelivery", dict(retrieval, byte_limit=size + 1))
-            raise AssertionError("signed a withdrawal for altered terms")
-        except Denied:
-            pass
-        call(owner, "RevokeDelivery", retrieval)
-        call(owner, "GrantDelivery", dict(grant(route, reader["id"], size), purpose="Audit"))
-        with Client(route, reader) as client:
-            audit_only = result(client)
-            sample = result(client, operation="AuditBlock")
-            exhausted = result(client, operation="AuditBlock")
-            call(owner, "GrantDelivery", dict(grant(route, reader["id"], size), through=0))
-            expired = result(client)
-            install(size)
-            call(owner, "RevokeDelivery", retrieval)  # delayed withdrawal for the old reference
-            return [audit_only, sample, exhausted, expired, result(client), result(client)]
-
+        with Client(route,reader) as c:
+            q = c.quote(address)
+            request = {"quote":q,"order":guid(),"offset":1}
+            wrong_part = rejected(lambda:c.market("Fetch",request))
+            request["offset"] = 0
+            q["body"]["terms"]["expires"] += 1
+            forged = rejected(lambda:c.market("Fetch",request))
+            c.fetch(reader,c.quote(address),guid())
+            return [wrong_part,forged,"verified"]
     raise ValueError("unknown case")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for arg in ("case", "route", "owner", "reader", "stranger"):
+    for arg in ("case","route","owner","reader","stranger"):
         parser.add_argument(arg)
     args = parser.parse_args()
-    print(json.dumps(exercise(args.case, *map(load, [args.route, args.owner, args.reader, args.stranger]))))
+    print(json.dumps(exercise(args.case,*map(load,[args.route,args.owner,args.reader,args.stranger]))))

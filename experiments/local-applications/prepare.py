@@ -54,7 +54,7 @@ def prepare(root, library):
             agreement, receipt = f"{host}-{index}.agreement", f"{host}-{index}.receipt"
             inventory = [a for n, a in enumerate(draft["data"]) if n % 3 != i] + draft["index"]
             (root / "inventory").write_text("\n".join(bytes(a).hex() for a in inventory))
-            swarm("agree", offer, publisher, bytes(draft["child"]["share"]["root"]).hex(),
+            swarm("agree", offer, publisher,
                   staging / "blocks", "inventory", agreement)
             swarm("place", "village", offer, publisher, agreement, staging / "blocks", receipt)
             terms += ["--custody", offer, agreement, receipt]

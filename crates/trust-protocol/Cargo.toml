@@ -10,3 +10,4 @@ cost.workspace = true
 crypto.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+layout.workspace = true

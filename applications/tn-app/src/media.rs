@@ -114,6 +114,18 @@ fn expired(through: u64) -> bool {
 }
 
 impl Entry {
+    #[cfg(feature = "files")]
+    pub fn sealed(file: &std::fs::File, seconds: u32) -> Self {
+        use std::os::fd::AsRawFd;
+        Self {
+            label: "Verified recording".into(),
+            adapter: None,
+            path: format!("{}/{}", std::process::id(), file.as_raw_fd()).into(),
+            revision: "sealed".into(),
+            seconds,
+        }
+    }
+
     pub fn local(path: PathBuf, seconds: u32, number: usize) -> Result<Self> {
         let info = path.symlink_metadata()?;
         if !info.is_file() || info.len() > 64 << 20 {

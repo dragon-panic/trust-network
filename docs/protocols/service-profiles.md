@@ -2,7 +2,7 @@
 
 Jo requests a block of a film. The host sends it, but the connection drops before the reply reaches Jo. Can he ask again? Will he spend his remaining allowance twice?
 
-A **service profile** tells independent clients and providers what an operation means, what changes when it succeeds and how to tell what happened. The [Archive service](../services/archive.md) charges for each committed dispatch. A second read consumes more allowance. The [payment service](../../services/payment) returns the original receipt when it receives the same posting instruction twice. A client needs to know which retry rule applies before it sends the first request.
+A **service profile** tells independent clients and providers what an operation means, what changes when it succeeds and how to tell what happened. The [Archive service](../services/archive.md) records the dispatch before sending bytes. Retrying the same order and quote recovers that evidence. The [payment service](../../services/payment) returns the original receipt when it receives the same posting instruction twice. A client needs to know which retry rule applies before it sends the first request.
 
 The Trust Protocol gives profiles a common way to name permissions and scopes. Each profile specifies the behavior of its own operations. The [infrastructure profiles](../trust-internet-design.md#infrastructure-service-profiles) cover identity resolution, identity data and circuits. Applications choose the additional services they use.
 
@@ -10,7 +10,7 @@ The Trust Protocol gives profiles a common way to name permissions and scopes. E
 
 A service identity tells the caller **who** will decide. A versioned profile name tells it **which rules** to expect. Several providers can implement one profile. One identity can offer several profiles. In the lab, the collection identity also serves the key desk.
 
-1. Select a service and its credential under the network's recognition rules. Verify a signed descriptor against that credential. A route descriptor such as `kerux/endpoint/1` supplies an address. The caller still needs the service's profile.
+1. Resolve the offering GUID through the pinned [IRS](../services/directory.md#look-up-a-key-or-a-route). Verify the current credential and registration for the exact profile. Check a separately pinned detailed descriptor at its assigned IDS.
 2. Look up the vocabulary with `descriptor.body.permissions()` for a known descriptor or `profiles::find(name)` for a canonical name. The lab descriptor `collection` resolves to `collection/1`. Use the canonical name in grants.
 3. For an independent profile, obtain its definition through an agreed channel. Check the signature on `Signed<ServiceProfile>` against a recognized authority and call `validate()`. A changed meaning requires a new version. An unknown name supplies no authority.
 4. Check the terms for this operation. Two clearinghouses can implement the same profile, but a reservation names the one whose instructions the custodian will honor.
@@ -80,11 +80,11 @@ Pass the selected schema names to [`profiles::actions`](../../crates/trust-proto
 
 | Operation | Required input | Optional input | Output |
 | --- | --- | --- | --- |
-| `content-archive/1` · `Inventory` | Owner query by root | None | Signed `cas/retention/1` |
-| `audit/1` · `SampleInventory` | Signed `cas/retention/1` | None | Signed `cas/audit-sample/1` |
+| `content-archive/2` · `Finish` | Customer command by agreement | None | Signed `archive/inventory/1` |
+| `audit/1` · `SampleInventory` | Signed `archive/inventory/1` | None | Signed `cas/audit-sample/1` |
 | `photography/1` · `Develop` | `media/photo/1` | `photography/development/1` | `photography/development/1` |
 
-The archive query has a root scope and no selected input schema. Its output can feed the audit operation. After selection the auditor needs the recognized archive credential, a count, a deadline and a funded audit grant. [Try both sources](../../applications/trust-share/README.md#audit-without-the-private-ticket).
+The signed inventory can feed the audit operation. After selection the auditor needs the recognized archive credential, a count, a deadline and approval of delivery terms. [Try both sources](../../applications/trust-share/README.md#audit-without-the-private-ticket).
 
 ## Link an extension
 
@@ -127,9 +127,9 @@ The SDK exposes the [catalog](../../crates/trust-protocol/src/profiles.rs) as `p
 
 | Context | Canonical profiles |
 | --- | --- |
-| Network and lookup | `directory/1`, `ids/1`, `ncs/1`, `kerux/directory/1`, `discovery/1`, `relay/1` |
+| Network and lookup | [`identity-directory/1`](../services/directory.md), [`directory/1`](../services/record-directory.md), `ids/2`, `ncs/1`, `kerux/directory/1`, `discovery/1`, `relay/1` |
 | Publication and work | `collection/1`, `file-inspection/1`, `standing/1`, `addition/1`, `photography/1` |
-| Storage and delivery | `content-archive/1`, `audit/1`, `custody/1`, `tracking/1`, `keydesk/1`, `metering/1` |
+| Storage and delivery | `content-archive/2`, `audit/1`, `custody/2`, `keydesk/1`, `metering/1` |
 | Accounts and evidence | `clearing/1`, `payment/1`, `arbitration/1`, `insurance/1`, `reputation/1` |
 | Film society | `kerux/catalog/1`, `kerux/membership/1` |
 

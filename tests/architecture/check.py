@@ -39,7 +39,8 @@ def check():
     }
     failures = []
     names = {p["name"] for p in local.values()}
-    required = {"trust-network", "trust-payment", "trust-identity", "trust-directory",
+    required = {"trust-cas", "trust-archive-client", "trust-local-storage", "trust-custody", "tn-app",
+                "trust-network", "trust-payment", "trust-identity", "trust-directory", "trust-record-directory",
                 "trust-circuit", "trust-swarm", "trust-share", "kerux", "trust-calculator", "tn", "tn-agent", "tn-node", "trust-backup", "trust-recovery"}
     if required - names:
         failures.append(f"missing packages {sorted(required - names)}")
@@ -59,9 +60,9 @@ def check():
                 chain = chain + [dest]
                 denied = layers[dep] not in allowed[layers[key]]
                 # These providers do not participate in content storage or delivery.
-                if name in {"trust-payment", "trust-identity", "trust-directory", "trust-circuit"}:
+                if name in {"trust-payment", "trust-identity", "trust-directory", "trust-record-directory", "trust-circuit"}:
                     denied |= (layers[dep] == "capabilities" or
-                               dest in {"trust-archive", "trust-archive-contracts", "trust-tracking"})
+                               dest in {"trust-archive", "trust-archive-contracts", "trust-archive-client"})
                 if name == "trust-directory" and dest == "trust-identity":
                     denied = True
                 if name == "tn":
@@ -72,7 +73,9 @@ def check():
                     denied = True
                 if name in {"trust-network", "trust-recovery"} and dest == "trust-backup":
                     denied = True
-                if name == "trust-network" and dest == "trust-store":
+                if name == "trust-network" and dest in {"trust-store", "trust-local-storage"}:
+                    denied = True
+                if name == "tn-app" and layers[dep] not in {"sdk", "crates"}:
                     denied = True
                 if denied:
                     failures.append("forbidden dependency " + " -> ".join(chain))

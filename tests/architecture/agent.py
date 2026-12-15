@@ -234,9 +234,10 @@ def check(bins, client, root):
         key = {"identity": "mira", "name": "initial", "credential": pins["mira"]}
         body = {"item": {"collection": {"subject": pins["mira"]["id"], "collection": list(collection.bytes)},
                          "key": [1] * 32}, "schema": "private/note/1", "revision": 1,
-                "content": {"Value": list(b"private content")}}
+                "content": {"Value": list(b"private content")},
+                "inline": {"length": 15, "sha256": wire.digest(b"private content")}}
 
-        def sign(schema="ids/record/1", content=None):
+        def sign(schema="ids/record/2", content=None):
             return request({"Sign": {"key": key, "schema": schema, "body": content or wire.compact(body).decode()}})
 
         assert "Err" in sign("unrecognized/1")

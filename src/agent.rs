@@ -33,6 +33,11 @@ pub enum Request {
         domain: private::Domain,
         op: Box<secrets::Operation>,
     },
+    Retention {
+        key: Key,
+        offer: Box<Signed<custody::Provider>>,
+        agreement: Box<custody::Agreement>,
+    },
     Backup(Box<backup::Operation>),
     Transfer(Box<transfer::Operation>),
     Reader {
@@ -255,6 +260,21 @@ impl Agent {
 pub struct AgentSigner {
     agent: Agent,
     key: Key,
+}
+impl AgentSigner {
+    /// Ask for one priced retention agreement with its signed offer.
+    pub fn retain(
+        &self,
+        offer: &Signed<custody::Provider>,
+        agreement: custody::Agreement,
+    ) -> Result<Signed<custody::Agreement>> {
+        let reply = self.agent.request(Request::Retention {
+            key: self.key.clone(),
+            offer: Box::new(offer.clone()),
+            agreement: Box::new(agreement.clone()),
+        })?;
+        verified(self.credential(), agreement, reply)
+    }
 }
 impl Signer for AgentSigner {
     fn credential(&self) -> Credential {

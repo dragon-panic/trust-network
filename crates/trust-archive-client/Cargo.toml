@@ -1,0 +1,15 @@
+[package]
+name = "trust-archive-client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+client.workspace = true
+crypto.workspace = true
+inventory.workspace = true
+protocol.workspace = true
+serde_json.workspace = true
+transport.workspace = true
+types.workspace = true

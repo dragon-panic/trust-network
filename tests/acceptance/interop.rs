@@ -40,7 +40,7 @@ fn experiment(w: &World, action: &str) -> Result<Vec<u8>> {
     )
 }
 
-#[given(expr = "a provisioned {word} archive for the read profile")]
+#[given(expr = "a provisioned {word} archive for the market profile")]
 fn setup(w: &mut World, host: String) -> Result<()> {
     experiment(w, "setup")?;
     w.interop.host = host;
@@ -63,31 +63,27 @@ fn exercise(w: &mut World, case: &str) -> Result<()> {
     Ok(())
 }
 
-#[when("two circuits request the same block with allowance for one dispatch")]
+#[when("two admitted buyers request the same block")]
 fn race(w: &mut World) -> Result<()> {
     exercise(w, "race")
 }
 
-#[when("Mira withdraws access while a committed reply is held in transit")]
-fn withdraw(w: &mut World) -> Result<()> {
-    exercise(w, "withdraw")
+#[when("Mira deposits a 256 KiB block and recovers the receipt on another circuit")]
+fn retention(w: &mut World) -> Result<()> {
+    exercise(w, "retention")
 }
 
-#[when("the first reply is dropped and Mira retries the original two-dispatch grant")]
+#[when("the buyer retries the same order and attempts to change its hash")]
 fn lost(w: &mut World) -> Result<()> {
     exercise(w, "lost")
 }
 
-#[when(
-    "a stranger tries to grant and read, then the reader requests an unrelated and a retained block"
-)]
+#[when("a stranger tries to finish another deposit then requests a missing and a retained block")]
 fn scope(w: &mut World) -> Result<()> {
     exercise(w, "scope")
 }
 
-#[when(
-    "the reader tries audit-only and expired authority, then spends a replacement after an old withdrawal"
-)]
+#[when("the buyer substitutes a part offset and a deadline before an honest purchase")]
 fn bounds(w: &mut World) -> Result<()> {
     exercise(w, "bounds")
 }
@@ -108,23 +104,13 @@ fn operator(w: &World, action: &str, extra: &[&Path]) -> Result<()> {
     Ok(())
 }
 
-#[when("the recognized reader rotates its credential after Mira grants access")]
+#[when("the recognized buyer rotates its credential")]
 fn rotate(w: &mut World) -> Result<()> {
     let base = &w.temp.0;
     let lab = Lab::open(&base.join("village"))?;
     let prior = lab.wallet("reader")?;
     let next = Wallet::for_id(prior.id())?;
     let route = base.join(format!("{}.route", w.interop.host));
-    python(
-        "control.py",
-        &[
-            &route,
-            &base.join("village/wallets/mira.json"),
-            "grant".as_ref(),
-            &base.join("reader.pin"),
-            "65576".as_ref(),
-        ],
-    )?;
     atomic_write(&base.join("rotated.wallet"), &serde_json::to_vec(&next)?)?;
     if w.interop.host == "rust" {
         lab.rotate(&prior, &next)?;
@@ -144,11 +130,10 @@ fn rotate(w: &mut World) -> Result<()> {
     Ok(())
 }
 
-#[when("the operator rebuilds the archive projections after exhausting a grant")]
+#[when("the operator rebuilds projections after a lost reply")]
 fn rebuild(w: &mut World) -> Result<()> {
     exercise(w, "lost")?;
     assert_eq!(w.interop.observed, json!(["verified", "denied"]));
-    operator(w, "rebuild", &[])?;
     let base = &w.temp.0;
     let route = base.join("sqlite.route");
     let reader = base.join("village/wallets/reader.json");
@@ -158,22 +143,13 @@ fn rebuild(w: &mut World) -> Result<()> {
             &[&route, &reader],
         )?)?)
     };
-    let exhausted = probe()?;
-    python(
-        "control.py",
-        &[
-            &route,
-            &base.join("village/wallets/mira.json"),
-            "grant".as_ref(),
-            &base.join("reader.pin"),
-            "65576".as_ref(),
-        ],
-    )?;
-    w.interop.observed = json!([exhausted[0], probe()?[0]]);
+    let first = probe()?;
+    operator(w, "rebuild", &[])?;
+    w.interop.observed = json!([first[0], probe()?[0]]);
     Ok(())
 }
 
-#[when("the original custodian goes offline and Mira authorizes delivery at the new host")]
+#[when("the original custodian goes offline and a buyer approaches the new host")]
 fn migrate(w: &mut World) -> Result<()> {
     w.interop.observed = serde_json::from_slice(&experiment(w, "migrate")?)?;
     Ok(())
@@ -183,7 +159,7 @@ fn migrate(w: &mut World) -> Result<()> {
 fn recovered(w: &mut World) {
     assert_eq!(
         w.interop.observed,
-        json!({"old_only_reader":"denied", "ticket":"unchanged",
+        json!({"buyer":"verified", "ticket":"unchanged",
         "bytes":196625,"independent_identity":true})
     );
     assert!(w.temp.0.join("posting").is_file());

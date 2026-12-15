@@ -1,3 +1,5 @@
+#[cfg(feature = "files")]
+mod desk;
 mod host;
 #[cfg(feature = "media")]
 mod media;
@@ -5,6 +7,8 @@ mod media;
 mod release;
 mod render;
 mod script;
+#[cfg(feature = "files")]
+use local_storage as storage;
 #[cfg(feature = "tui")]
 mod terminal;
 #[cfg(feature = "component")]
@@ -115,6 +119,18 @@ fn lines(
 fn main() -> io::Result<()> {
     let tty = io::stdin().is_terminal() && io::stdout().is_terminal();
     let mut args = std::env::args_os().skip(1).peekable();
+    #[cfg(feature = "files")]
+    if let Some(mode) = args.next_if(|arg| arg == "--files" || arg == "--viewer") {
+        let package = args
+            .next()
+            .ok_or_else(|| io::Error::other("expected a signed application package"))?;
+        return desk::run(
+            if mode == "--files" { "Files" } else { "Viewer" },
+            std::path::Path::new(&package),
+            args,
+        )
+        .map_err(io::Error::other);
+    }
     let component = args.next_if(|arg| arg == "--component").is_some();
     const USAGE: &str = "tn-app [--component | --signed FILE] [--file PATH SECONDS ... | --source DIR] [--line | --tui]";
     let signed = if !component && args.next_if(|arg| arg == "--signed").is_some() {
@@ -158,6 +174,13 @@ fn main() -> io::Result<()> {
         (Some("--help" | "-h"), None) => {
             println!(
                 "{USAGE}\nLocal simulation by default. --component needs tn-worker. --signed requires a restricted worker and a developer fixture. --file and --source require the media build."
+            );
+            #[cfg(feature = "files")]
+            println!(
+                "tn-app --files PACKAGE --persona NAME [--setup] [--supplier GUID] [--offline] [--line | --tui]\n\
+                 tn-app --viewer PACKAGE --persona NAME [--supplier GUID] [--offline] [--line | --tui]\n\
+                 tn-app --files PACKAGE --guest LINK [--supplier GUID] [--offline]\n\
+                 Use TN_HOME or --home DIR. The network defaults to home. Repeat --supplier to select additional sources."
             );
             return Ok(());
         }

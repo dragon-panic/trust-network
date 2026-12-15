@@ -231,7 +231,7 @@ class Trial:
                 with self.connection() as send:
                     assert "Err" in send(value)
             body = wire.compact({"profile": "trust-internet/circuit-json-secretbox/1",
-                                 "network": self.pins["network"]["id"], "service": self.pins["calculator"],
+                                 "service_profile": "addition/1", "network": self.pins["network"]["id"], "service": self.pins["calculator"],
                                  "recipient": [2]*32}).decode()
             statement = {"schema": "ncs/connect/1", "body": body}
             for name in ("personal", "missing"):

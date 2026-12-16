@@ -375,6 +375,7 @@ dependencies = [
  "trust-client",
  "trust-core",
  "trust-crypto",
+ "trust-payment-contracts",
  "trust-protocol",
  "trust-transport",
 ]
@@ -387,6 +388,8 @@ dependencies = [
  "serde",
  "serde_json",
  "trust-crypto",
+ "trust-orders",
+ "trust-payment-contracts",
 ]
 
 [[package]]
@@ -432,6 +435,7 @@ dependencies = [
  "serde",
  "serde_json",
  "trust-core",
+ "trust-metrics",
  "zeroize",
 ]
 

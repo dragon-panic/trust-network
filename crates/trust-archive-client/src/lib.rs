@@ -1,4 +1,5 @@
 //! Direct purchasing by hash. The default buyer accepts only zero-price terms.
+pub mod paid;
 use anyhow::{Context, Result, ensure};
 use client::Authority;
 use crypto::{Address, Credential, Id, Signed, Signer};
@@ -54,11 +55,22 @@ impl<F: FnMut(Pattern, Request) -> Result<Reply>> ArchiveClient<F> {
         let pattern = match &request {
             Request::StorageQuote(_)
             | Request::Have(_)
+            | Request::StockQuote(_)
             | Request::DeliveryQuote(_)
             | Request::Status(_) => Pattern::Query,
             _ => Pattern::Command,
         };
         (self.exchange)(pattern, request)
+    }
+
+    pub fn describe(&mut self, group: &Group) -> Result<()> {
+        group.check()?;
+        ensure!(
+            matches!(self.call(Request::Describe(group.clone()))?,
+            Reply::Described(id) if id == group.id),
+            "unconfirmed group"
+        );
+        Ok(())
     }
 
     pub fn have(&mut self, hash: Address) -> Result<Option<Block>> {
@@ -73,7 +85,18 @@ impl<F: FnMut(Pattern, Request) -> Result<Reply>> ArchiveClient<F> {
     }
 
     pub fn quote(&mut self, hash: Address) -> Result<Signed<DeliveryQuote>> {
-        let Reply::DeliveryQuote(quote) = self.call(Request::DeliveryQuote(hash))? else {
+        self.delivery_quote(hash, Request::DeliveryQuote(hash))
+    }
+
+    /// A stock quote binds the seller to local-only dispatch even on retry.
+    pub fn stock_quote(&mut self, hash: Address) -> Result<Signed<DeliveryQuote>> {
+        let quote = self.delivery_quote(hash, Request::StockQuote(hash))?;
+        ensure!(quote.body.supply == Supply::Stock, "expected a stock quote");
+        Ok(quote)
+    }
+
+    fn delivery_quote(&mut self, hash: Address, request: Request) -> Result<Signed<DeliveryQuote>> {
+        let Reply::DeliveryQuote(quote) = self.call(request)? else {
             anyhow::bail!("expected a delivery quote")
         };
         quote.verify(self.provider)?;
@@ -103,6 +126,20 @@ impl<F: FnMut(Pattern, Request) -> Result<Reply>> ArchiveClient<F> {
             quote.body.terms.price == 0 && quote.body.terms.expires > (self.clock)()?,
             "unapproved delivery terms"
         );
+        self.read_parts(order, quote, |offset| Request::Fetch {
+            order,
+            quote: quote.clone(),
+            offset,
+        })
+    }
+
+    fn read_parts(
+        &mut self,
+        order: Id,
+        quote: &Signed<DeliveryQuote>,
+        request: impl Fn(u32) -> Request,
+    ) -> Result<(Vec<u8>, Signed<Dispatch>)> {
+        let block = quote.body.block;
         let reference = quote.reference()?;
         let mut data = Vec::with_capacity(block.bytes as usize);
         let mut evidence = None;
@@ -112,11 +149,7 @@ impl<F: FnMut(Pattern, Request) -> Result<Reply>> ArchiveClient<F> {
                 dispatch,
                 offset,
                 bytes,
-            } = self.call(Request::Fetch {
-                order,
-                quote: quote.clone(),
-                offset: expected,
-            })?
+            } = self.call(request(expected))?
             else {
                 anyhow::bail!("missing delivery part")
             };
@@ -279,6 +312,47 @@ pub struct Candidates {
     pub complete: bool,
 }
 
+/// Each mask is scoped to the verified publisher, key and exclusive deadline.
+pub struct GroupOffer {
+    pub provider: Id,
+    pub coverage: Coverage,
+    pub expires: u64,
+}
+
+pub fn discover_group(
+    directory: &mut client::directory::DirectoryClient<'_>,
+    group: &Group,
+    page_limit: usize,
+) -> Result<(Vec<GroupOffer>, bool)> {
+    group.check()?;
+    ensure!((1..=16).contains(&page_limit), "invalid page limit");
+    let mut offers = vec![];
+    let mut complete = true;
+    let mut after = None;
+    for _ in 0..page_limit {
+        let page = directory.lookup(group.id, after)?;
+        complete &= page.complete;
+        for signed in page.records {
+            if signed.body.id == Id::for_obligation(group.id)
+                && let Some(value) = signed.body.value
+                && let Ok(coverage) = serde_json::from_slice::<Coverage>(&value)
+                && coverage.check(group).is_ok()
+            {
+                offers.push(GroupOffer {
+                    provider: signed.issuer.id,
+                    coverage,
+                    expires: signed.body.expires,
+                });
+            }
+        }
+        after = page.next;
+        if after.is_none() {
+            return Ok((offers, complete));
+        }
+    }
+    Ok((offers, false))
+}
+
 pub fn discover(
     directory: &mut client::directory::DirectoryClient<'_>,
     hash: Address,
@@ -327,7 +401,7 @@ pub fn buy_advertised(
     let block = client
         .have(ad.hash)?
         .context("advertised block unavailable")?;
-    let quote = client.quote(ad.hash)?;
+    let quote = client.stock_quote(ad.hash)?;
     ensure!(
         quote.body.block == block && quote.body.terms.offer == ad.offer,
         "advertised terms changed"
@@ -340,6 +414,50 @@ mod tests {
     use super::*;
     use crypto::Wallet;
     use protocol::Session;
+    #[test]
+    fn an_upstream_must_sign_for_stock_and_return_the_exact_bytes() -> Result<()> {
+        let actor = Id::new()?;
+        let seller = Wallet::new()?;
+        let block = Block::of(b"apple")?;
+        let quote = |supply| {
+            seller.sign(DeliveryQuote {
+                block,
+                supply,
+                terms: Terms {
+                    offer: Address::of(b"sample"),
+                    payout: seller.credential(),
+                    price: 0,
+                    expires: u64::MAX,
+                },
+            })
+        };
+        let mut client = ArchiveClient::new(actor, seller.credential(), |_, req| match req {
+            Request::StockQuote(_) => Ok(Reply::DeliveryQuote(quote(Supply::OnDemand)?)),
+            Request::Fetch {
+                order,
+                quote,
+                offset,
+            } => Ok(Reply::Part {
+                dispatch: seller.sign(Dispatch {
+                    buyer: actor,
+                    order,
+                    block,
+                    quote: quote.reference()?,
+                    served: 1,
+                })?,
+                offset,
+                bytes: b"peach".to_vec(),
+            }),
+            _ => unreachable!(),
+        });
+        assert!(client.stock_quote(block.hash).is_err());
+        let err = client
+            .fetch(Id::new()?, &quote(Supply::Stock)?)
+            .unwrap_err();
+        assert!(err.to_string().contains("corrupt block"));
+        Ok(())
+    }
+
     #[test]
     fn bounded_encrypted_frames_and_exact_recovered_coverage() -> Result<()> {
         let actor = Id::new()?;

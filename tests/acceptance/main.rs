@@ -5,6 +5,11 @@ use trust_tests::{crypto::Id, lab::Lab};
 
 mod accounts;
 mod archive;
+#[path = "../../experiments/storage/archive_distribution.rs"]
+mod archive_distribution;
+mod archive_groups;
+mod archive_resources;
+mod archive_trade;
 mod authorization;
 mod block_market;
 mod cas_swarm;

@@ -63,7 +63,7 @@ impl Replica {
             self.network,
             wallet,
             self.host,
-            "content-archive/2",
+            "content-archive/3",
             op,
         )
     }

@@ -22,7 +22,7 @@ CREATE TABLE contracts(customer BLOB, agreement BLOB, quote TEXT, until_time INT
 CREATE TABLE deliveries(buyer BLOB, order_id BLOB, dispatch TEXT, PRIMARY KEY(buyer,order_id));
 """
 PART = 131072
-PROFILE = "content-archive/2"
+PROFILE = "content-archive/3"
 
 
 def load(path):
@@ -111,11 +111,15 @@ def read(db, address, length):
 def decide(db, actor, request, config, pattern):
     require(isinstance(request,dict) and len(request)==1, "expected one operation")
     op, p = next(iter(request.items()))
-    query = op in ("StorageQuote","Status","Have","DeliveryQuote")
+    query = op in ("StorageQuote","Status","Have","StockQuote","DeliveryQuote")
     require(pattern == ("Query" if query else "Command"), "wrong interaction pattern")
     now = int(time.time())
     wallet = config["wallet"]
-    if op in ("Have", "DeliveryQuote", "Fetch"):
+    if op in ("FundedFetch","Settle"):
+        raise ValueError("paid delivery disabled")
+    if op == "Describe":
+        raise ValueError("group descriptions disabled")
+    if op in ("Have", "StockQuote", "DeliveryQuote", "Fetch"):
         h = octets(p if query else p["quote"]["body"]["block"]["hash"], 32)
         n = holdings(db, now).get(h)
         if not n and op == "Have":
@@ -125,12 +129,14 @@ def decide(db, actor, request, config, pattern):
         b = {"hash":list(h), "bytes":n}
         if op == "Have":
             return {"Present":b}
-        if op == "DeliveryQuote":
-            return {op:sign(wallet,"archive/delivery-quote/1",{"block":b,"terms":terms(config,now+300)})}
+        if op in ("StockQuote", "DeliveryQuote"):
+            return {"DeliveryQuote":sign(wallet,"archive/delivery-quote/2",
+                    {"block":b,"supply":"Stock","terms":terms(config,now+300)})}
         expiry = number(p["quote"]["body"]["terms"]["expires"])
         require(expiry > now, "expired delivery quote")
-        q = verify(p["quote"], "archive/delivery-quote/1", identity(wallet),
-                   {"block":b, "terms":terms(config,expiry)})
+        q = verify(p["quote"], "archive/delivery-quote/2", identity(wallet),
+                   {"block":b, "supply":"Stock", "terms":terms(config,expiry)})
+        require(q == p["quote"], "changed stock quote")
         order = octets(p["order"],16)
         offset = number(p["offset"])
         require(offset < n and offset % PART == 0, "invalid offset")

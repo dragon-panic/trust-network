@@ -314,9 +314,9 @@ pub fn serve_with_telemetry(
         input,
         output,
         &[
-            ("archive", "content-archive/2"),
+            ("archive", "content-archive/3"),
             ("archive", "metering/1"),
-            ("archive-b", "content-archive/2"),
+            ("archive-b", "content-archive/3"),
             ("archive-b", "metering/1"),
             ("runner", "file-inspection/1"),
             ("clearer", "clearing/1"),

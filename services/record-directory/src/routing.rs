@@ -175,6 +175,15 @@ impl Provider {
         actor: Credential,
         record: Signed<Record>,
     ) -> Result<Reply> {
+        // The local key stream already checks signatures, conflicts and slot
+        // capacity atomically. Only a peered writer needs remote revisions.
+        if self.peers.is_empty() {
+            return Ok(Reply::Applied(self.local.apply(
+                actor,
+                &record,
+                types::now()?,
+            )?));
+        }
         let key = record.body.key;
         Record::verify(&record, self.local.network, key, actor, types::now()?)?;
         let search = self.search(lab, owner, key)?;

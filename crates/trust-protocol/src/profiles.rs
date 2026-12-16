@@ -81,7 +81,7 @@ fn reference(kind: &str) -> Resource {
 }
 
 pub const IRS: &str = "identity-directory/1";
-pub const ARCHIVE: &str = "content-archive/2";
+pub const ARCHIVE: &str = "content-archive/3";
 pub const DIRECTORY: &str = "directory/1";
 pub const IDS: &str = "ids/2";
 pub const COLLECTION: &str = "collection/1";
@@ -214,8 +214,30 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
                 acknowledged("Finish", id("Agreement"), "archive/inventory/1"),
                 query("Status", id("Agreement")),
                 query("Have", reference("Block")),
-                query("DeliveryQuote", reference("Block")),
-                command("Fetch", reference("Block")),
+                command("Describe", reference("Group")),
+                Operation {
+                    produces: vec!["archive/delivery-quote/2".into()],
+                    ..query("StockQuote", reference("Block"))
+                },
+                Operation {
+                    produces: vec!["archive/delivery-quote/2".into()],
+                    ..query("DeliveryQuote", reference("Block"))
+                },
+                Operation {
+                    requires: vec!["archive/delivery-quote/2".into()],
+                    ..acknowledged("Fetch", reference("Block"), "archive/dispatched/1")
+                },
+                Operation {
+                    requires: vec!["swarm/block-order/2".into(), "payment/reservation/1".into()],
+                    ..acknowledged("FundedFetch", reference("Block"), "archive/dispatched/1")
+                },
+                Operation {
+                    requires: vec![
+                        "archive/dispatched/1".into(),
+                        "swarm/block-verified/1".into(),
+                    ],
+                    ..acknowledged("Settle", reference("Order"), "payment/posting/1")
+                },
             ],
         ),
         profile(
@@ -232,6 +254,7 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
             vec![
                 command("Settle", reference("Order")),
                 command("ClearDelivery", reference("Order")),
+                command("ClearArchive", reference("Order")),
                 command("FileDispatch", reference("Terms")),
                 command("StreamAccount", reference("Terms")),
                 query("StreamAccount", reference("Terms")),

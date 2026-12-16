@@ -30,7 +30,7 @@ impl ArchiveClient<'_> {
         );
         let provider = Archive::at(&self.network.providers, self.host);
         self.network
-            .session(owner, self.host, "content-archive/2", |c| {
+            .session(owner, self.host, "content-archive/3", |c| {
                 let mut buyer = market::ArchiveClient::new(
                     owner.id(),
                     self.host.credential(),
@@ -54,7 +54,7 @@ impl ArchiveClient<'_> {
     ) -> Result<T> {
         let provider = Archive::at(&self.network.providers, self.host);
         self.network
-            .session(actor, self.host, "content-archive/2", |c| {
+            .session(actor, self.host, "content-archive/3", |c| {
                 let mut buyer = market::ArchiveClient::new(
                     actor.id(),
                     self.host.credential(),

@@ -2,31 +2,7 @@
 //! (e.g. a signed edition reference) independently of individual provider offers.
 use super::*;
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-pub struct Limit {
-    pub payer: Id,
-    pub purpose: Address,
-    pub cap: u64,
-}
-impl Statement for Limit {
-    const SCHEMA: &'static str = "payment/spending-limit/1";
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-pub struct Usage {
-    pub limit: Limit,
-    pub posted: u64,
-    /// Includes the portion on dispute hold.
-    pub reserved: u64,
-    pub held: u64,
-    pub unused: u64,
-    /// Cumulative returns over the lifetime of the limit.
-    pub refunded: u128,
-}
-impl Statement for Usage {
-    const SCHEMA: &'static str = "payment/limit-usage/1";
-}
-
+pub use funding::{Limit, Line, Lines, Usage};
 impl Accounts {
     pub(super) fn usage(&self, payer: Id, purpose: Address) -> Result<Usage> {
         let limit = self
@@ -108,25 +84,6 @@ impl Payment<'_> {
         self.signer
             .sign(self.stream.state()?.usage(payer.id, purpose)?)
     }
-}
-
-/// Itemized at the same stream revision as the totals. Incoming delivery
-/// earnings are separate from the allocations against the member's cap.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Lines {
-    pub usage: Address,
-    pub orders: Vec<Line>,
-    pub earnings: Vec<Signed<Posting>>,
-}
-impl Statement for Lines {
-    const SCHEMA: &'static str = "payment/limit-lines/1";
-}
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Line {
-    pub reservation: Signed<Funding>,
-    pub posting: Option<Signed<Posting>>,
-    pub returned: bool,
-    pub held: bool,
 }
 
 impl Payment<'_> {

@@ -1,4 +1,4 @@
-"""Archive profile 2 framing and libsodium operations, using only the Python stdlib."""
+"""Archive profile 3 framing and libsodium operations, using only the Python stdlib."""
 import ctypes as c
 from ctypes.util import find_library
 import hashlib

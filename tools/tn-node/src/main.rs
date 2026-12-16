@@ -1,10 +1,14 @@
 //! Foreground local operator. Only public service endpoints are attached.
+mod distribution;
+mod groups;
+mod listings;
 mod placement;
 mod provider;
 mod recovery;
 mod requests;
 mod setup;
 mod standalone;
+mod trade;
 
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
@@ -55,10 +59,35 @@ enum Action {
         #[arg(long)]
         owner: Vec<crypto::Id>,
     },
-    /// Sell delivery and retention at zero price, subject to a physical byte limit.
+    /// Create or inspect the public credential before provisioning credit accounts.
+    ServiceKey {
+        #[arg(value_parser=["archive","payment","clearer"])]
+        role: String,
+    },
+    /// Operate a closed cooperative credit ledger with a pinned opening allocation.
+    Ledger {
+        #[arg(long)]
+        network: PathBuf,
+        #[arg(long)]
+        opening: PathBuf,
+    },
+    /// Verify Archive delivery evidence and file payment instructions.
+    Clear {
+        #[arg(long)]
+        network: PathBuf,
+        #[arg(long)]
+        custodian: crypto::Id,
+    },
+    /// Offer retention and block delivery with a physical byte limit.
     Archive {
         #[arg(long)]
         network: PathBuf,
+        /// Opt in to buying missing blocks under a JSON operator policy.
+        #[arg(long)]
+        distribution: Option<PathBuf>,
+        /// Explicit cooperative credit policy for sales and optional acquisitions.
+        #[arg(long)]
+        trade: Option<PathBuf>,
         #[arg(long, default_value_t = 1_073_741_824)]
         capacity: u64,
     },
@@ -468,8 +497,31 @@ fn main() -> Result<()> {
             retire,
         } => return recovery::snapshot(&home, recipient.as_bytes(), role, *retire),
         Action::Reconcile { owner } => return recovery::reconcile(&home, owner),
-        Action::Archive { network, capacity } => {
-            return standalone::archive(&home, network, *capacity);
+        Action::ServiceKey { role } => {
+            setup::create(&home)?;
+            let _lock = setup::lock(&home.join("service"))?;
+            let key = setup::key(&home, role)?;
+            println!(
+                "{}",
+                json!({"service":key.credential(),"guid":key.id().to_string()})
+            );
+            return Ok(());
+        }
+        Action::Ledger { network, opening } => return trade::ledger(&home, network, opening),
+        Action::Clear { network, custodian } => return trade::clearing(&home, network, *custodian),
+        Action::Archive {
+            trade,
+            network,
+            capacity,
+            distribution,
+        } => {
+            return standalone::archive(
+                &home,
+                network,
+                *capacity,
+                distribution.as_deref(),
+                trade.as_deref(),
+            );
         }
         Action::Cache {
             hash,
@@ -555,6 +607,9 @@ fn main() -> Result<()> {
         | Action::Init { .. }
         | Action::Import { .. }
         | Action::CloseLookup { .. }
+        | Action::ServiceKey { .. }
+        | Action::Ledger { .. }
+        | Action::Clear { .. }
         | Action::Archive { .. }
         | Action::Cache { .. }
         | Action::Advertise { .. }

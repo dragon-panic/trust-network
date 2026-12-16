@@ -38,6 +38,16 @@ pub(super) fn service(
     role: &str,
     peers: &[Id],
 ) -> Result<(Node, Credential)> {
+    configured_service(root, name, role, peers, None)
+}
+
+pub(super) fn configured_service(
+    root: &Path,
+    name: &str,
+    role: &str,
+    peers: &[Id],
+    policy: Option<&Path>,
+) -> Result<(Node, Credential)> {
     let mut command = Command::new(binary("tn-node"));
     command
         .current_dir(root)
@@ -45,6 +55,9 @@ pub(super) fn service(
         .env("KERUX_COUNTERS", root.join(format!("{name}.traffic")));
     for peer in peers {
         command.arg("--peer").arg(peer.to_string());
+    }
+    if let Some(path) = policy {
+        command.arg("--distribution").arg(path);
     }
     let mut node = Node(
         command
@@ -77,10 +90,17 @@ pub(super) fn consumer() -> Result<std::path::PathBuf> {
                 "--target-dir"
             ])
             .arg(&dir)
+            .args((!cfg!(debug_assertions)).then_some("--release"))
             .status()?
             .success()
     );
-    Ok(dir.join("debug/outside-client"))
+    Ok(dir
+        .join(if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "release"
+        })
+        .join("outside-client"))
 }
 
 fn outside(root: &Path, service: Credential) -> Result<()> {

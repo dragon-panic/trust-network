@@ -204,13 +204,13 @@ def audit(path):
             quote=request["quote"]
             provider=evidence["provider"]
             host=next(h for h,p in providers.items() if p==provider)
-            sale=signed(quote,"archive/delivery-quote/1",key(host))
+            sale=signed(quote,"archive/delivery-quote/2",key(host))
             item={"address":sale["block"]["hash"],"bytes":sale["block"]["bytes"]}
             terms=sale["terms"]
             dispatch=signed(evidence["dispatch"],"swarm/block-dispatched/1",key(host))
             ack=signed(evidence["ack"],"swarm/block-verified/1",viewer)
             reference=ref(order["request"])
-            check(terms["offer"]==ref(provider) and terms["payout"]==provider["body"]["payout"]
+            check(sale["supply"]=="Stock" and terms["offer"]==ref(provider) and terms["payout"]==provider["body"]["payout"]
                   and terms["price"]==item["bytes"]//1024 and item in agreements[host]["body"]["inventory"]
                   and dispatch["served"]<terms["expires"] and dispatch["request"]==reference
                   and dispatch["reservation"]==ref(order["funds"]) and dispatch["item"]==item==ack["item"]

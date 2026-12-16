@@ -48,6 +48,7 @@ impl Wallet {
             .sign(&signing_bytes(issuer, &body)?)
             .to_bytes()
             .to_vec();
+        cost::count("sign", T::SCHEMA, 1);
         Ok(Signed {
             issuer,
             body,

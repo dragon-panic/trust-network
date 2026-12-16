@@ -19,6 +19,13 @@ pub fn measure(mut source: impl Read) -> Result<Payload> {
 }
 
 pub trait Blocks {
+    /// Readers disclose neighboring hashes only by explicit opt-in.
+    fn group_width(&self) -> Option<u8> {
+        None
+    }
+    fn describe(&self, _service: Id, _addresses: &[Address]) -> Result<()> {
+        anyhow::bail!("group disclosure disabled")
+    }
     fn fetch(&self, service: Id, hash: Address) -> Result<Vec<u8>>;
     fn prepare(&self, _service: Id, _hashes: &[Address]) -> Result<()> {
         Ok(())
@@ -102,16 +109,25 @@ impl<F: FnMut(Request) -> Result<Reply>> Reader<'_, F> {
         };
         match &self.data {
             Data::ArchiveLink { service, root } => {
-                layout::read_child_batched(
-                    &layout::Child {
-                        share: root.clone(),
-                        logical_bytes: self.payload.length,
-                    },
-                    range.clone(),
-                    |hash| archive.fetch(*service, hash),
-                    |batch| archive.prepare(*service, batch),
-                    &mut sink,
-                )?;
+                let child = layout::Child {
+                    share: root.clone(),
+                    logical_bytes: self.payload.length,
+                };
+                let fetch = |hash| archive.fetch(*service, hash);
+                let prepare = |batch: &[Address]| archive.prepare(*service, batch);
+                if let Some(width) = archive.group_width() {
+                    layout::read_child_grouped(
+                        &child,
+                        range.clone(),
+                        width,
+                        fetch,
+                        |group| archive.describe(*service, group),
+                        prepare,
+                        &mut sink,
+                    )?;
+                } else {
+                    layout::read_child_batched(&child, range.clone(), fetch, prepare, &mut sink)?;
+                }
             }
             Data::ByteStream => {
                 if let Some(bytes) = self.metadata.record.body.content.inline() {

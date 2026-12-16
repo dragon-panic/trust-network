@@ -10,6 +10,8 @@ The [SDK](../../crates/trust-client/src/directory.rs) opens `authority.directory
 
 The [reference provider](../../services/record-directory/src/lib.rs) journals decisions per key. Each key supports 64 local slots. Expired versions and withdrawals remain effective against replay through the maximum lifetime of an older value. Reusing a slot after this window still requires a fresh, unexpired signature. A key replacement requires signing new publications with the current recognized credential.
 
+In the [65-supplier trial](../../features/services/archive_popularity.feature) the last publication received a refusal. The supplier could still sell the block on a direct request. A bounded search across the first two pages found 32 offers. A buyer that wants more can request up to four pages to see all 64 local slots.
+
 ## Read a page
 
 Start with `lookup(key, None)`. Pass each returned `next` cursor to the next call until absent. Each page contains at most 16 live records ordered by publisher and record GUID. Pages are independent observations. The SDK verifies signatures, key, network, order and lifetime. The application decides what the bytes mean and verifies any offer with its issuer.

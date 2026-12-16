@@ -31,6 +31,12 @@ struct Supplier {
     bytes: AtomicUsize,
 }
 
+struct Hint {
+    group: Group,
+    sent: bool,
+    repeated: BTreeMap<Address, Vec<u8>>,
+}
+
 pub struct Pool<'a> {
     open: Box<dyn Fn(Id) -> Result<Connection> + Sync + 'a>,
     actor: Id,
@@ -40,6 +46,8 @@ pub struct Pool<'a> {
     window: Mutex<BTreeMap<Address, Vec<u8>>>,
     cache: &'a dyn Cache,
     hits: AtomicUsize,
+    width: Option<u8>,
+    hint: Mutex<Option<Hint>>,
 }
 
 impl<'a> Pool<'a> {
@@ -77,7 +85,20 @@ impl<'a> Pool<'a> {
             window: Mutex::default(),
             cache,
             hits: AtomicUsize::new(0),
+            width: None,
+            hint: Mutex::default(),
         })
+    }
+
+    /// Allow one selected intermediary to learn adjacent data addresses.
+    /// The reader never sends the decryption key, root or byte range here.
+    pub fn grouped(mut self, width: u8) -> Result<Self> {
+        ensure!(
+            matches!(width, 32 | 64) && self.suppliers.len() == 1,
+            "select one Archive and a group width of 32 or 64"
+        );
+        self.width = Some(width);
+        Ok(self)
     }
 
     pub fn traffic(&self) -> Vec<(Id, usize)> {
@@ -90,6 +111,16 @@ impl<'a> Pool<'a> {
         self.hits.load(Ordering::Relaxed)
     }
     fn obtain(&self, hash: Address, first: usize) -> Result<Vec<u8>> {
+        if let Some(data) = self
+            .hint
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|h| h.repeated.get(&hash))
+        {
+            self.hits.fetch_add(1, Ordering::Relaxed);
+            return Ok(data.clone());
+        }
         if let Some(bytes) = self.cache.get(hash)?
             && Block::of(&bytes).is_ok_and(|b| b.hash == hash)
         {
@@ -106,13 +137,37 @@ impl<'a> Pool<'a> {
                 .get_or_init(|| (self.open)(supplier.id).map_err(|e| format!("{e:#}")))
             {
                 Ok((credential, link)) => {
-                    channel(self.actor, *credential, &mut link.lock().unwrap()).buy(hash)
+                    let mut locked = link.lock().unwrap();
+                    let mut client = channel(self.actor, *credential, &mut locked);
+                    {
+                        let mut hint = self.hint.lock().unwrap();
+                        if let Some(h) = hint.as_mut()
+                            && !h.sent
+                            && h.group.hashes.contains(&hash)
+                        {
+                            client
+                                .describe(&h.group)
+                                .with_context(|| format!("describing group for {hash}"))?;
+                            h.sent = true;
+                        }
+                    }
+                    client.buy(hash)
                 }
                 Err(error) => Err(anyhow::anyhow!("{error}")),
             };
             match result {
                 Ok(bytes) => {
                     supplier.bytes.fetch_add(bytes.len(), Ordering::Relaxed);
+                    if let Some(h) = self.hint.lock().unwrap().as_mut()
+                        && h.group
+                            .hashes
+                            .iter()
+                            .filter(|&&other| other == hash)
+                            .count()
+                            > 1
+                    {
+                        h.repeated.insert(hash, bytes.clone());
+                    }
                     self.cache.put(hash, &bytes)?;
                     return Ok(bytes);
                 }
@@ -123,6 +178,19 @@ impl<'a> Pool<'a> {
     }
 }
 impl Blocks for Pool<'_> {
+    fn group_width(&self) -> Option<u8> {
+        self.width
+    }
+    fn describe(&self, service: Id, addresses: &[Address]) -> Result<()> {
+        ensure!(service == self.link, "unapproved Archive link");
+        let group = Group::new(self.width.context("group disclosure disabled")?, addresses)?;
+        *self.hint.lock().unwrap() = Some(Hint {
+            group,
+            sent: false,
+            repeated: BTreeMap::new(),
+        });
+        Ok(())
+    }
     fn fetch(&self, service: Id, hash: Address) -> Result<Vec<u8>> {
         ensure!(service == self.link, "unapproved Archive link");
         if let Some(b) = self.window.lock().unwrap().get(&hash) {

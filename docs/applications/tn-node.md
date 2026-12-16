@@ -72,6 +72,86 @@ Publishing requires a circuit from the supplier to each selected directory. Repe
 
 The operator recovery archive includes verified local payloads from accepted IDS histories. An imported Archive-only backing needs an independent copy of its bytes before a complete local backup. Restoration serves the recovered bytes directly. Back up persona decryption keys separately. Keep the Archive home, credential, retained ciphertext, journals and the IDS customer's deposit receipts separately when continuing the original storage contracts. An IDS checkpoint alone supplies none of that evidence.
 
+## Buy missing blocks
+
+A standalone Archive serves local stock by default. To let X buy from Y, grant X circuit access to Y and the readers access to X. Start X with a policy file. Here `$upstream` is Y's registered GUID.
+
+```sh
+printf '{"upstreams":["%s"],"ttl":3600,"max_block_bytes":262144,"concurrency":4}\n' "$upstream" > distribution.json
+tn-node --home "$supplier" archive --network "$pin" --distribution distribution.json
+```
+
+X can ask up to eight named suppliers about a requested hash. By default it accepts zero-price stock only. A reader who accepts [on-demand delivery](../services/archive.md#wire-contract) causes X to buy as itself and retain verified ciphertext for the configured number of seconds. Choose a lifetime of 1 to 31,536,000 seconds, a block limit of 1 to 262,144 bytes and 1 to 32 concurrent upstream operations. The physical Archive capacity still applies. If a block will not fit, release an optional holding first.
+
+The operator admits up to 128 simultaneous circuits. A miss can wait up to 25 seconds for a concurrent fill, 10 seconds for an upstream slot and 45 seconds for upstream pipe operations per lookup or fill. The delivery quote must still be live at dispatch. Restart with the same home and policy to retry an interrupted purchase under the original upstream order while its quote remains live.
+
+## Discover and advertise holdings
+
+Give X access to the chosen [record Directory](../services/record-directory.md) and to suppliers it may use. Include the Directory GUID in `lookup` to disclose requested lookup keys there and allow X to approach the suppliers it finds. Include it in `publish` to offer automatically acquired holdings there. Each list accepts up to four GUIDs and defaults to empty. The two choices are independent. For example, use this policy for X, then set `upstreams` to `[]` on Z to rely entirely on discovery.
+
+```sh
+cat > distribution.json <<EOF
+{
+  "upstreams": ["$upstream"],
+  "lookup": ["$directory_guid"],
+  "publish": ["$directory_guid"],
+  "cache_bytes": 67108864,
+  "upstream_bytes_per_hour": 268435456,
+  "upload_bytes_per_second": 2097152,
+  "ttl": 3600,
+  "max_block_bytes": 262144,
+  "concurrency": 4
+}
+EOF
+tn-node --home "$supplier" archive --network "$pin" --distribution distribution.json
+```
+
+The three optional byte limits apply to different decisions.
+
+| Setting | What consumes the allowance |
+| --- | --- |
+| `cache_bytes` | Distinct live automatic holdings. Defaults to the physical capacity. Retention and manual cache entries still count toward physical capacity. |
+| `upstream_bytes_per_hour` | Each automatic fetch attempt reserves its full block length before dispatch. An interrupted attempt counts even if the reply was lost. The allowance resets at the next UTC hour and survives restart. |
+| `upload_bytes_per_second` | Delivery fragments across buyers in the current Unix second. The counter is local to the process. Set at least 131,072 bytes so a full fragment fits. Excess requests fail and can retry. |
+
+Omitting a transfer or upload limit leaves that allowance uncapped. X checks at most two pages per Directory and considers up to sixteen distinct suppliers including the known ones. A partial answer can identify usable suppliers. Every candidate still needs a recognized credential and a matching stock quote. X chooses the cheapest eligible stock quote for each requested hash. For equal prices it favors successful deliveries, then lower delivery times, using up to 256 recent attempts in this process. If the Directory goes offline, known suppliers remain eligible.
+
+While distribution is enabled the operator checks inventory and pending publications between sweeps, with a two-second pause after each sweep. A listing expires by the earlier of the automatic holding deadline and one day. The operator renews long holdings, retries unconfirmed records and withdraws unavailable or damaged inventory. Explicit eviction releases the cache entry even if withdrawal needs a retry. Omitting `--distribution` stops automatic purchasing and publication. Previously signed listings can still circulate until they expire. Use an explicit withdrawal to remove one sooner.
+
+To opt in to [grouped discovery](../services/archive.md#grouped-discovery), add `"group_width": 32` or `"group_width": 64` to the policy object. A reader chooses the same width on its supplier pool. Omit this setting to refuse descriptions. Ordinary hash requests still work. The Archive accepts up to 256 descriptions per buyer, eight distinct group IDs per hash and 4,096 descriptions in total per UTC minute within one operator process. The quotas span circuits.
+
+The Archive combines changes in each publication sweep. A grouped acquisition contributes only the verified positions it supplies. A group listing expires within 60 seconds and by the earliest advertised holding. The Archive withdraws empty masks. Buyers reuse a lookup on the same circuit for at most 15 seconds, less for incomplete results and expiring records. When no mask covers an address they can still consult its individual listings. A plain reader needs a known supplier or a per-hash advertisement.
+
+## Trade with independent credits
+
+The [paid scenarios](../../tests/acceptance/archive_trade.rs) run the complete setup on local pipes. Use separate homes for the [custodian and clearer](../decisions/0041-archive-payment-evidence.md), each Archive and each customer. Prepare the service credentials before allocating credits.
+
+```sh
+tn-node --home bank service-key payment
+tn-node --home claims service-key clearer
+tn-node --home origin service-key archive
+tn-node --home reseller service-key archive
+```
+
+Each output gives a `service` credential with byte arrays for `id` and `key`, and a printable `guid`. Use the public values to prepare the following JSON files. Keep the wallets private.
+
+- In `opening.json`, set `clearer` to the clearer's credential. Set `credits` to an array of pairs, each containing one payer's ID byte array and a positive whole number of cooperative credits. Include the reseller and both readers. Opening credits issue once. Keep the file unchanged on restart.
+- In each trading file set `pins` to an object with `custodian` and `clearer` credentials. Set `sale_price` to the seller's price per block. Only the seller's own credential can receive the payout. Use 3 for the origin and 2 for the reseller.
+- Set `max_price` and `budget` to 0 on the origin and 3 on the reseller. Use an exclusive Unix second for `expires`, the last boundary for initiating purchases. The home pins the credit services and lifetime budget. Changing the time or earning income cannot reset that budget. Existing signed claims can still settle.
+
+Run these services in separate terminals. Use the public network attachment for `$pin` and the bank's printable GUID for `$bank`. Configure `policy.json` as in [Buy missing blocks](#buy-missing-blocks), using the origin GUID.
+
+```sh
+tn-node --home bank ledger --network "$pin" --opening opening.json
+tn-node --home claims clear --network "$pin" --custodian "$bank"
+tn-node --home origin archive --network "$pin" --trade origin.json
+tn-node --home reseller archive --network "$pin" --trade reseller.json --distribution policy.json
+```
+
+Admit each buyer to its seller and bank, each seller to the clearer and the clearer to the bank. For these [paid purchases](../services/archive.md#pay-for-delivery), the buyer selects the same credit services as the seller. The Archive charges only for delivery of 4 KiB or 256 KiB blocks. Retention stays free. Without `--distribution` a seller never buys missing stock. Without `--trade` an operator accepts only free upstream offers and charges zero.
+
+Each `upstream/HASH/orders` journal records the selection, approval, verified claim and posting for a paid purchase. The operator stages the verified ciphertext beside it until installation. Retry the same hash after an interruption. The operator resumes the claim or checks the spending statement before replacing an expired order. An unpaid reservation remains unavailable until the claim window closes and the payer releases it. A missing seller can delay confirmation of a posting. Keep the original home for retries.
+
 ## Offer a cached block
 
 The operator selects a known service hash. For a standalone Archive use the same supplier home as above. Choose one source per request. The first example buys at zero price from a selected upstream GUID. The second uses an explicitly selected installation's verified service cache. Neither opens a private workspace.
@@ -83,4 +163,4 @@ tn-node --home "$supplier" advertise --hash "$hash" --directory "$directory_guid
 tn-node --home "$supplier" cache --hash "$hash" --evict
 ```
 
-A per-hash lock coalesces concurrent fills. Each acquisition is limited to one block, with a default limit of 256 KiB. Upstream orders stay under the operator's home. Each downstream buyer makes its own order. The operator and Directory can correlate times, participants and hashes. Listings expire no later than the holding. Eviction withdraws recorded listings and releases opportunistic space. A live retention commitment can keep that hash available. Use the [paid household trial](../architecture/cas-swarm-walkthrough.md) for priced resale.
+A per-hash lock coalesces concurrent fills. Each acquisition is limited to one block, with a default limit of 256 KiB. Upstream orders stay under the operator's home. Each downstream buyer makes its own order. The operator and Directory can correlate times, participants and hashes. Listings expire no later than the holding. Eviction withdraws recorded listings and releases opportunistic space. A live retention commitment can keep that hash available. Use the [trading policy](#trade-with-independent-credits) to price automatic resale.

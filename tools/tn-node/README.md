@@ -2,6 +2,8 @@
 
 The [personal network operator](../../docs/applications/tn-node.md) provisions and runs the directory, circuit authority and a separate identity data process. Use the sibling [tn](../../applications/tn) for setup and lifetime commands. Keep each operator home private. Participant signing stays in [tn-agent](../tn-agent).
 
+A standalone Archive can [source and advertise verified blocks](../../docs/applications/tn-node.md#buy-missing-blocks). Configure [delivery prices and spending](../../docs/applications/tn-node.md#trade-with-independent-credits) separately. The `ledger` and `clear` commands each need their own service credential and private home.
+
 Use [host and import](../../docs/applications/tn-node.md#host-a-collection-for-another-participant) to operate an independent IDS with its own credential and storage on a pinned network. The initial network operator decides admissions, private lookup and the final placement switch.
 
 Use `tn start --revision-limit N` to give each local IDS collection a smaller write quota during this run. Existing history remains readable.

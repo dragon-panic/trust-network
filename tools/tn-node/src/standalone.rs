@@ -1,5 +1,9 @@
 //! Independent services have their own keys, pinned network and private homes.
-use crate::setup;
+use crate::{
+    distribution::{Buyer, Distribution, Fill, Lead, Source},
+    listings::Publisher,
+    setup,
+};
 use anyhow::{Result, ensure};
 use client::{
     Authority, ConnectionMethod,
@@ -28,31 +32,109 @@ pub fn directory(home: &Path, attachment: &Path, peers: &[Id]) -> Result<()> {
     })
 }
 
-pub fn archive(home: &Path, attachment: &Path, capacity: u64) -> Result<()> {
+pub fn archive(
+    home: &Path,
+    attachment: &Path,
+    capacity: u64,
+    policy: Option<&Path>,
+    trade: Option<&Path>,
+) -> Result<()> {
     ensure!(capacity > 0, "archive capacity must be positive");
     run(home, attachment, "archive", ARCHIVE, "blocks", |lab| {
         store::install_or_compare(&home.join("capacity"), &serde_json::to_vec(&capacity)?)?;
         let wallet = lab.wallet("archive")?;
+        let trade = trade
+            .map(|p| crate::trade::Trade::load(home, p))
+            .transpose()?;
+        let mut distribution = policy
+            .map(|p| Distribution::load(home, p, wallet.id()))
+            .transpose()?;
+        if let Some(d) = &mut distribution {
+            d.trade = trade;
+        }
         archive::market::Market::at(&lab.providers, &wallet, capacity).reclaim(types::now()?)?;
+        if let Some(d) = &distribution {
+            let publish = d.publish.clone();
+            let width = d.group_width;
+            let network = lab.authority()?.clone();
+            let providers = lab.providers.clone();
+            let home = home.to_owned();
+            thread::spawn(move || {
+                let publisher = Publisher {
+                    home: &home,
+                    network: &network,
+                    owner: &wallet,
+                    market: archive::Market::at(&providers, &wallet, capacity),
+                };
+                loop {
+                    if let Err(e) = publisher.sweep(&publish, width) {
+                        eprintln!("Archive publication: {e:#}");
+                    }
+                    thread::sleep(std::time::Duration::from_secs(2));
+                }
+            });
+        }
         Ok(move |lab: &Network, pipe: transport::pipe::Pipe| {
+            let read = archive::market::ActiveRead::default();
+            let session = crate::groups::Session::default();
             endpoint::serve(
                 lab,
-                pipe.try_clone()?,
-                pipe,
+                cost::Traffic("archive", pipe.try_clone()?),
+                cost::Traffic("archive", pipe),
                 &[("archive", ARCHIVE)],
                 |_, host, caller, request| {
-                    archive::market::Market::at(&lab.providers, host, capacity).handle(
-                        caller,
-                        request,
-                        types::now()?,
-                    )
+                    let mut market =
+                        archive::Market::at(&lab.providers, host, capacity).with_read(&read);
+                    let source;
+                    if let Some(distribution) = &distribution {
+                        source = Source {
+                            session: &session,
+                            distribution,
+                            buyer: Buyer {
+                                network: lab.authority()?,
+                                owner: host,
+                            },
+                        };
+                        market = market
+                            .with_cache_limit(distribution.quota(capacity))
+                            .with_sourcing(&source);
+                    }
+                    let file;
+                    if let Some(t) = trade {
+                        file = move |claim: &market::paid::Claim| {
+                            lab.authority()?
+                                .channel(host, t.pins.clearer, "clearing/1")?
+                                .call(protocol::Pattern::Command, claim)
+                        };
+                        market = market.with_sale(archive::market::Sale {
+                            price: t.sale_price,
+                            pins: t.pins,
+                            file: &file,
+                        });
+                    }
+                    if cost::clock().is_some() && matches!(&request, market::Request::Describe(_)) {
+                        cost::count(
+                            "archive",
+                            "description",
+                            serde_json::to_vec(&request)?.len() as u64,
+                        );
+                    }
+                    let result = market.handle(caller, request, types::now()?);
+                    match &result {
+                        Ok(market::Reply::Part { bytes, .. }) => {
+                            cost::count("archive", "payload", bytes.len() as u64)
+                        }
+                        Err(_) => cost::count("archive", "refusal", 1),
+                        _ => {}
+                    }
+                    result
                 },
             )
         })
     })
 }
 
-fn run<F>(
+pub(crate) fn run<F>(
     home: &Path,
     attachment: &Path,
     role: &str,
@@ -119,9 +201,14 @@ where
         json!({"status":"ready","service":wallet.credential(),"guid":wallet.id().to_string(),"profile":profile})
     );
     io::stdout().flush()?;
+    let archive = profile == ARCHIVE;
     thread::spawn(move || {
         loop {
             if let Ok(pipe) = listener.accept() {
+                // Each circuit contributes at most one in-flight request.
+                if archive && Arc::strong_count(&service) > 128 {
+                    continue;
+                }
                 let (lab, service) = (lab.clone(), service.clone());
                 thread::spawn(move || {
                     let _ = service(&lab, pipe);
@@ -132,15 +219,6 @@ where
     io::copy(&mut io::stdin().lock(), &mut io::sink())?;
     fs::File::open(home)?.sync_all()?;
     Ok(())
-}
-
-#[derive(Default)]
-struct Advertisements(u64);
-impl store::Aggregate for Advertisements {
-    type Event = crypto::Signed<client::directory::Record>;
-    fn apply(&mut self, signed: &Self::Event) {
-        self.0 = signed.body.revision
-    }
 }
 
 pub fn advertise(
@@ -156,74 +234,14 @@ pub fn advertise(
     let network = lab.authority()?;
     let capacity = store::load(&home.join("capacity"))?;
     let market = archive::Market::at(&lab.providers, &owner, capacity);
-    ensure!(
-        (1..=client::directory::MAX_TTL).contains(&ttl),
-        "invalid advertisement lifetime"
-    );
-    let issued = types::now()?;
-    let key = market::availability_key(hash);
-    let value = if withdraw {
-        None
-    } else {
-        ensure!(
-            network.locate(owner.id(), ARCHIVE)?.credential == owner.credential(),
-            "unregistered supplier"
-        );
-        Some(serde_json::to_vec(&market.listing(hash, issued)?)?)
-    };
-    let ttl = if withdraw {
-        ttl
-    } else {
-        ttl.min(market.available_until(hash)?.saturating_sub(issued))
-    };
-    ensure!(ttl > 0, "expired holding");
-    let destinations = home.join("listings").join(hash.to_string());
-    if !withdraw {
-        fs::create_dir_all(&destinations)?;
-        for id in directories {
-            store::install_or_compare(&destinations.join(id.to_string()), b"")?;
-        }
+    let _gate = Fill::lock(home, hash)?;
+    Publisher {
+        home,
+        network,
+        owner: &owner,
+        market,
     }
-    let stream =
-        store::Stream::<Advertisements>::new(home.join("advertisements").join(key.to_string()));
-    let signed = stream.decide(|state, _| {
-        let record = owner.sign(client::directory::Record {
-            network: network.issuer.id,
-            key,
-            publisher: owner.id(),
-            id: Id::for_obligation(key),
-            revision: state
-                .0
-                .checked_add(1)
-                .ok_or_else(|| anyhow::anyhow!("revision exhausted"))?,
-            issued,
-            expires: issued + ttl,
-            value,
-        })?;
-        Ok((Some(record.clone()), record))
-    })?;
-    let mut pending = vec![];
-    for &id in directories {
-        let send = || -> Result<_> {
-            let peer = network.locate(id, DIRECTORY)?.credential;
-            let mut directory = network.directory(&owner, peer)?;
-            if withdraw {
-                directory.withdraw(&signed)
-            } else {
-                directory.publish(&signed)
-            }
-        };
-        if let Err(e) = send() {
-            pending.push((id, e.to_string()));
-        }
-    }
-    println!("{}", json!({"record":signed,"pending":pending}));
-    ensure!(
-        pending.is_empty(),
-        "advertisement pending at {} directories",
-        pending.len()
-    );
-    Ok(())
+    .manual(hash, directories, ttl, withdraw)
 }
 
 /// The operator chooses one hash and exactly one source. An advisory lock
@@ -245,33 +263,19 @@ pub fn cache(
     let network = lab.authority()?;
     let capacity = store::load(&home.join("capacity"))?;
     let market = archive::Market::at(&lab.providers, &owner, capacity);
-    let dir = home.join("upstream").join(hash.to_string());
-    fs::create_dir_all(&dir)?;
-    let lock = fs::File::open(&dir)?;
-    lock.lock()?;
+    let fill = Fill::lock(home, hash)?;
     let now = types::now()?;
     if evict {
-        let destinations = home.join("listings").join(hash.to_string());
-        if destinations.try_exists()? {
-            let mut ids = vec![];
-            for entry in fs::read_dir(&destinations)? {
-                ids.push(
-                    entry?
-                        .file_name()
-                        .to_str()
-                        .context("bad listing")?
-                        .parse()?,
-                );
-            }
-            if !ids.is_empty() {
-                advertise(home, &ids, hash, client::directory::MAX_TTL, true)?;
-            }
-        }
         market.evict(hash, now)?;
-        println!(
-            "{}",
-            json!({"released":hash,"still_available":market.available_until(hash)?>now})
-        );
+        let available = market.available_until(hash)? > now;
+        Publisher {
+            home,
+            network,
+            owner: &owner,
+            market,
+        }
+        .withdraw_all(hash)?;
+        println!("{}", json!({"released":hash,"still_available":available}));
         return Ok(());
     }
     ensure!(
@@ -294,30 +298,17 @@ pub fn cache(
         (bytes, 0)
     } else {
         let provider = source.context("choose --source or --host-cache")?;
-        ensure!(provider != owner.id(), "cannot buy from self");
-        let peer = network.locate(provider, ARCHIVE)?.credential;
-        let mut buyer = market::open(network, &owner, peer)?;
-        let pending = dir.join("pending");
-        let (order, quote): (Id, crypto::Signed<market::DeliveryQuote>) = if pending.try_exists()? {
-            store::load(&pending)?
-        } else {
-            let q = buyer.quote(hash)?;
-            ensure!(
-                q.body.terms.price == 0 && q.body.block.bytes <= max_bytes,
-                "terms outside operator policy"
-            );
-            let pair = (Id::new()?, q);
-            store::save(&pending, &pair)?;
-            pair
-        };
-        ensure!(
-            quote.issuer == peer
-                && quote.body.block.hash == hash
-                && quote.body.block.bytes <= max_bytes,
-            "different pending acquisition"
-        );
-        let (data, dispatch) = buyer.fetch(order, &quote)?;
-        store::save(&dir.join(order.to_string()), &(quote, dispatch))?;
+        let data = fill.buy(
+            &Buyer {
+                network,
+                owner: &owner,
+            },
+            &[Lead::known(provider)],
+            None,
+            max_bytes,
+            through,
+            None,
+        )?;
         let size = data.len();
         (data, size)
     };
@@ -326,9 +317,7 @@ pub fn cache(
         "block exceeds operator limit"
     );
     market.cache(hash, &bytes, through, types::now()?)?;
-    if dir.join("pending").try_exists()? {
-        fs::remove_file(dir.join("pending"))?;
-    }
+    fill.finish()?;
     println!(
         "{}",
         json!({"hash":hash,"through":through,"bytes":bytes.len(),"upstream_bytes":upstream,"cost":0})

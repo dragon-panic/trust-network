@@ -40,7 +40,7 @@ def exercise(case, route, owner, reader, stranger):
             assert verify(again,"archive/inventory/1",c.host,r["body"])==r
         with Client(route,stranger) as c:
             assert c.market("Status",agreement)=="Absent"
-            assert c.fetch(stranger,c.quote(digest(data)),guid())[0]==data
+            assert c.fetch(stranger,c.quote(digest(data),stock=True),guid())[0]==data
         return ["verified","verified"]
 
     if case == "lost":
@@ -61,6 +61,7 @@ def exercise(case, route, owner, reader, stranger):
             agreement = route["retention"]["body"]["inventory"]["agreement"]
             absent = rejected(lambda:c.market("Finish",agreement))
             missing = rejected(lambda:c.quote(digest(b"unavailable")))
+            rejected(lambda:c.describe(32, [address]))
             c.fetch(stranger,c.quote(address),guid())
             return [absent,missing,"verified"]
 
@@ -71,9 +72,12 @@ def exercise(case, route, owner, reader, stranger):
             wrong_part = rejected(lambda:c.market("Fetch",request))
             request["offset"] = 0
             q["body"]["terms"]["expires"] += 1
+            deadline = rejected(lambda:c.market("Fetch",request))
+            q["body"]["terms"]["expires"] -= 1
+            q["body"]["supply"] = "OnDemand"
             forged = rejected(lambda:c.market("Fetch",request))
             c.fetch(reader,c.quote(address),guid())
-            return [wrong_part,forged,"verified"]
+            return [wrong_part,deadline,forged,"verified"]
     raise ValueError("unknown case")
 
 

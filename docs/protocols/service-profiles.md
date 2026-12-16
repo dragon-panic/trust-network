@@ -80,7 +80,11 @@ Pass the selected schema names to [`profiles::actions`](../../crates/trust-proto
 
 | Operation | Required input | Optional input | Output |
 | --- | --- | --- | --- |
-| `content-archive/2` · `Finish` | Customer command by agreement | None | Signed `archive/inventory/1` |
+| `content-archive/3` · `Finish` | Customer command by agreement | None | Signed `archive/inventory/1` |
+| `content-archive/3` · `StockQuote` or `DeliveryQuote` | Block hash | None | Signed `archive/delivery-quote/2` |
+| `content-archive/3` · `Fetch` | Signed `archive/delivery-quote/2`, order and offset | None | Signed `archive/dispatched/1` and ciphertext fragment |
+| `content-archive/3` · `FundedFetch` | Signed custody order, reservation and offset | None | Dispatch bound to the signed reservation and ciphertext fragment |
+| `content-archive/3` · `Settle` | Funded order, dispatch and signed acknowledgment | None | Signed clearing instruction and payment posting |
 | `audit/1` · `SampleInventory` | Signed `archive/inventory/1` | None | Signed `cas/audit-sample/1` |
 | `photography/1` · `Develop` | `media/photo/1` | `photography/development/1` | `photography/development/1` |
 
@@ -129,7 +133,7 @@ The SDK exposes the [catalog](../../crates/trust-protocol/src/profiles.rs) as `p
 | --- | --- |
 | Network and lookup | [`identity-directory/1`](../services/directory.md), [`directory/1`](../services/record-directory.md), `ids/2`, `ncs/1`, `kerux/directory/1`, `discovery/1`, `relay/1` |
 | Publication and work | `collection/1`, `file-inspection/1`, `standing/1`, `addition/1`, `photography/1` |
-| Storage and delivery | `content-archive/2`, `audit/1`, `custody/2`, `keydesk/1`, `metering/1` |
+| Storage and delivery | `content-archive/3`, `audit/1`, `custody/2`, `keydesk/1`, `metering/1` |
 | Accounts and evidence | `clearing/1`, `payment/1`, `arbitration/1`, `insurance/1`, `reputation/1` |
 | Film society | `kerux/catalog/1`, `kerux/membership/1` |
 

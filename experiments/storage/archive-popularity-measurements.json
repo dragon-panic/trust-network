@@ -1,0 +1,14 @@
+{
+  "accepted": 64,
+  "advertisement_bytes": 272089,
+  "failed_suppliers": 1,
+  "four_page_bytes": 120847,
+  "publish_ms": 7957,
+  "rejected": 1,
+  "retry_ms": 271,
+  "suppliers": 65,
+  "two_page_bytes": 62277,
+  "two_page_ms": 6843,
+  "two_page_offers": 32,
+  "verified_bytes": 4096
+}

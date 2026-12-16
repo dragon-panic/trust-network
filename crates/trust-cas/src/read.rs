@@ -108,6 +108,7 @@ impl Pages {
 type Prefetch<'a> = dyn FnMut(&[Address]) -> Result<()> + 'a;
 struct Reader<'a> {
     prefetch: Option<&'a mut Prefetch<'a>>,
+    group: Option<(u8, &'a mut Prefetch<'a>)>,
     fetch: &'a mut Fetch<'a>,
     out: &'a mut dyn Write,
     stats: ReadStats,
@@ -178,34 +179,57 @@ impl Reader<'_> {
                 pages.check_remaining(address_bytes)?;
                 if !range.is_empty() {
                     let first = range.start / capacity;
-                    pages.skip(first * 32, self.fetch, &mut self.stats)?;
                     let last = range.end.div_ceil(capacity);
                     let window = if self.prefetch.is_some() { 4 } else { 1 };
-                    for base in (first..last).step_by(window) {
-                        let mut batch = Vec::with_capacity(window);
-                        for i in base..base.saturating_add(window as u64).min(last) {
-                            batch.push(Address::from_bytes(
+                    // Index lookahead is independent of the data transfer window.
+                    // Align each child to its own authenticated position zero.
+                    let width = self.group.as_ref().map_or(window, |(n, _)| usize::from(*n));
+                    let start = if self.group.is_some() {
+                        first / width as u64 * width as u64
+                    } else {
+                        first
+                    };
+                    pages.skip(start * 32, self.fetch, &mut self.stats)?;
+                    for base in (start..last).step_by(width) {
+                        let limit = if self.group.is_some() { count } else { last };
+                        let end = (base + width as u64).min(limit);
+                        let mut addresses = Vec::with_capacity(width);
+                        for i in base..end {
+                            addresses.push(Address::from_bytes(
                                 pages.take(self.fetch, &mut self.stats)?,
                             ));
                             pages.check_remaining((count - i - 1) * 32)?;
                         }
-                        if let Some(prefetch) = &mut self.prefetch {
-                            prefetch(&batch)?;
+                        if let Some((_, describe)) = &mut self.group {
+                            describe(&addresses)?;
                         }
-                        for (i, address) in (base..).zip(batch) {
-                            let data = block::open(address, &share.key, &(self.fetch)(address)?)?;
-                            let offset = i * capacity;
-                            ensure!(
-                                data.mode == mode
-                                    && data.kind == 0
-                                    && data.payload.len() as u64 == (length - offset).min(capacity),
-                                "unexpected CAS data kind, size or length"
-                            );
-                            let a = range.start.saturating_sub(offset) as usize;
-                            let b = (range.end - offset).min(capacity) as usize;
-                            self.out.write_all(&data.payload[a..b])?;
-                            self.stats.data_blocks += 1;
-                            self.stats.returned_bytes += (b - a) as u64;
+                        let from = first.max(base);
+                        let wanted =
+                            &addresses[(from - base) as usize..(last.min(end) - base) as usize];
+                        let mut position = from;
+                        for batch in wanted.chunks(window) {
+                            if let Some(prefetch) = &mut self.prefetch {
+                                prefetch(batch)?;
+                            }
+                            for &address in batch {
+                                let i = position;
+                                position += 1;
+                                let data =
+                                    block::open(address, &share.key, &(self.fetch)(address)?)?;
+                                let offset = i * capacity;
+                                ensure!(
+                                    data.mode == mode
+                                        && data.kind == 0
+                                        && data.payload.len() as u64
+                                            == (length - offset).min(capacity),
+                                    "unexpected CAS data kind, size or length"
+                                );
+                                let a = range.start.saturating_sub(offset) as usize;
+                                let b = (range.end - offset).min(capacity) as usize;
+                                self.out.write_all(&data.payload[a..b])?;
+                                self.stats.data_blocks += 1;
+                                self.stats.returned_bytes += (b - a) as u64;
+                            }
                         }
                     }
                 }
@@ -254,7 +278,7 @@ pub fn read(
     mut fetch: impl FnMut(Address) -> Result<Vec<u8>>,
     mut out: impl Write,
 ) -> Result<ReadStats> {
-    read_object(share, range, None, &mut fetch, None, &mut out)
+    read_object(share, range, None, &mut fetch, None, None, &mut out)
 }
 
 pub fn read_child(
@@ -268,6 +292,7 @@ pub fn read_child(
         Some(range),
         Some(child.logical_bytes),
         &mut fetch,
+        None,
         None,
         &mut out,
     )
@@ -287,6 +312,31 @@ pub fn read_child_batched(
         Some(child.logical_bytes),
         &mut fetch,
         Some(&mut prepare),
+        None,
+        &mut out,
+    )
+}
+
+/// Describe the authenticated addresses of each touched group once. No keys
+/// or index metadata are passed to the supplier. Only requested data enters
+/// the ordinary four-block preparation window.
+pub fn read_child_grouped(
+    child: &super::Child,
+    range: Range<u64>,
+    width: u8,
+    mut fetch: impl FnMut(Address) -> Result<Vec<u8>>,
+    mut describe: impl FnMut(&[Address]) -> Result<()>,
+    mut prepare: impl FnMut(&[Address]) -> Result<()>,
+    mut out: impl Write,
+) -> Result<ReadStats> {
+    ensure!(matches!(width, 32 | 64), "invalid group width");
+    read_object(
+        &child.share,
+        Some(range),
+        Some(child.logical_bytes),
+        &mut fetch,
+        Some(&mut prepare),
+        Some((width, &mut describe)),
         &mut out,
     )
 }
@@ -297,10 +347,12 @@ fn read_object<'a>(
     expected: Option<u64>,
     fetch: &'a mut Fetch<'a>,
     prefetch: Option<&'a mut Prefetch<'a>>,
+    group: Option<(u8, &'a mut Prefetch<'a>)>,
     out: &'a mut dyn Write,
 ) -> Result<ReadStats> {
     let mut reader = Reader {
         prefetch,
+        group,
         fetch,
         out,
         stats: ReadStats::default(),
@@ -315,6 +367,83 @@ mod tests {
     use super::*;
     use crate::{Child, compose, pack};
     use std::collections::HashMap;
+
+    #[test]
+    fn grouped_seek_keeps_duplicate_positions_across_index_pages() -> Result<()> {
+        let mode = Mode::Small;
+        let capacity = mode.capacity();
+        let key = [18; 32];
+        let mut blobs = HashMap::new();
+        let mut index = crate::spool()?;
+        let length = 131 * capacity;
+        crate::header(length as u64, b"", &mut index)?;
+        let mut addresses = vec![];
+        let mut original = vec![];
+        for i in 0..131u8 {
+            let value = if i == 127 { 123 } else { i };
+            let data = vec![value; capacity];
+            let hash: Address = if i == 127 {
+                addresses[123]
+            } else {
+                let bytes = block::seal(mode, &key, 0, &data)?;
+                let hash = Address::of(&bytes);
+                blobs.insert(hash, bytes);
+                hash
+            };
+            index.write_all(hash.as_bytes())?;
+            addresses.push(hash);
+            original.extend(data);
+        }
+        let root = crate::pages(
+            mode,
+            &key,
+            2,
+            index,
+            &mut |hash, data| {
+                blobs.insert(hash, data.to_vec());
+                Ok(())
+            },
+            &mut crate::WriteStats::default(),
+        )?;
+        let child = Child {
+            share: Share { root, key },
+            logical_bytes: length as u64,
+        };
+        for width in [32, 64] {
+            let start = 123 * capacity + 11;
+            let end = 129 * capacity + 9;
+            let mut groups = vec![];
+            let mut wanted = vec![];
+            let mut data = vec![];
+            let stats = read_child_grouped(
+                &child,
+                start as u64..end as u64,
+                width,
+                |h| Ok(blobs[&h].clone()),
+                |hashes| {
+                    groups.push(hashes.to_vec());
+                    Ok(())
+                },
+                |batch| {
+                    assert!(batch.len() <= 4);
+                    wanted.extend_from_slice(batch);
+                    Ok(())
+                },
+                &mut data,
+            )?;
+            assert_eq!(
+                groups,
+                [
+                    addresses[128 - width as usize..128].to_vec(),
+                    addresses[128..].to_vec()
+                ]
+            );
+            assert_eq!(wanted, addresses[123..130]);
+            assert_eq!((stats.index_blocks, stats.data_blocks), (2, 7));
+            assert_eq!(data, original[start..end]);
+        }
+        Ok(())
+    }
 
     #[test]
     fn integrity_and_declared_lengths_are_checked() -> Result<()> {

@@ -1,5 +1,6 @@
 //! A provider quotes an exact retention inventory or a single block delivery.
 //! Ciphertext addresses are independent of the customer's application.
+pub use crate::group::{Coverage, Group};
 use anyhow::{Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement};
 use serde::{Deserialize, Serialize};
@@ -119,10 +120,18 @@ impl Receipt {
 #[serde(deny_unknown_fields)]
 pub struct DeliveryQuote {
     pub block: Block,
+    pub supply: Supply,
     pub terms: Terms,
 }
+/// A Stock dispatch must fail if the holding disappears. Only an OnDemand
+/// quote allows the seller to source missing bytes when accepting Fetch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Supply {
+    Stock,
+    OnDemand,
+}
 impl Statement for DeliveryQuote {
-    const SCHEMA: &'static str = "archive/delivery-quote/1";
+    const SCHEMA: &'static str = "archive/delivery-quote/2";
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -149,8 +158,19 @@ pub enum Request {
     },
     Finish(Id),
     Status(Id),
+    /// Verified local inventory. Never consults another provider.
     Have(Address),
+    /// Replace the previous ordered group hint on this circuit.
+    Describe(Group),
+    /// Quote only verified inventory. Use for every upstream purchase.
+    StockQuote(Address),
+    /// May also quote an acquisition under the seller's standing policy.
     DeliveryQuote(Address),
+    FundedFetch {
+        funded: Box<crate::paid::Funded>,
+        offset: u32,
+    },
+    Settle(Box<crate::paid::Claim>),
     Fetch {
         order: Id,
         quote: Signed<DeliveryQuote>,
@@ -168,7 +188,9 @@ pub enum Reply {
     Inventory(Signed<Receipt>),
     Absent,
     Present(Block),
+    Described(Address),
     DeliveryQuote(Signed<DeliveryQuote>),
+    Settled(Box<crate::paid::Settlement>),
     Part {
         dispatch: Signed<Dispatch>,
         offset: u32,

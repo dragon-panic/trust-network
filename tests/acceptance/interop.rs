@@ -83,7 +83,7 @@ fn scope(w: &mut World) -> Result<()> {
     exercise(w, "scope")
 }
 
-#[when("the buyer substitutes a part offset and a deadline before an honest purchase")]
+#[when("the buyer changes the offset, deadline and supply mode in separate attempts")]
 fn bounds(w: &mut World) -> Result<()> {
     exercise(w, "bounds")
 }

@@ -161,7 +161,7 @@ impl Lab {
             let profile = match role.as_str() {
                 "catalog-a" | "catalog-b" => "kerux/catalog/1",
                 "runner" => "file-inspection/1",
-                "archive" | "archive-b" => "content-archive/2",
+                "archive" | "archive-b" => "content-archive/3",
                 "calculator" => "addition/1",
                 other => other,
             };

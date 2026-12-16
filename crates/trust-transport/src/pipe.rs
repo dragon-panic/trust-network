@@ -8,10 +8,12 @@ use rustix::{
     fs::{CWD, Mode, OFlags, mkfifoat},
 };
 use std::{
+    cell::Cell,
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
     os::unix::fs::{FileTypeExt, OpenOptionsExt},
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
 pub const METHOD: &str = "local-fifo/1";
@@ -45,12 +47,35 @@ fn open(path: &Path, read: bool) -> Result<File> {
     ensure!(f.metadata()?.file_type().is_fifo(), "expected a named pipe");
     Ok(f)
 }
+thread_local! {
+    static DEADLINE: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// Bound a sequence of synchronous FIFO calls, including connection setup
+/// and fragmented replies. Nested scopes can only shorten the deadline.
+pub fn with_timeout<T>(timeout: Duration, work: impl FnOnce() -> T) -> T {
+    struct Restore(Option<Instant>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            DEADLINE.set(self.0);
+        }
+    }
+    let old = Restore(DEADLINE.get());
+    let end = Instant::now() + timeout;
+    DEADLINE.set(Some(old.0.map_or(end, |prior| prior.min(end))));
+    work()
+}
+
 fn ready(file: &File, flags: PollFlags) -> io::Result<()> {
+    let mut wait = Duration::from_secs(90);
+    if let Some(end) = DEADLINE.get() {
+        wait = wait.min(end.saturating_duration_since(Instant::now()));
+    }
     let deadline = Timespec {
-        tv_sec: 90,
-        tv_nsec: 0,
+        tv_sec: wait.as_secs() as _,
+        tv_nsec: wait.subsec_nanos() as _,
     };
-    if poll(&mut [PollFd::new(file, flags)], Some(&deadline))? == 0 {
+    if wait.is_zero() || poll(&mut [PollFd::new(file, flags)], Some(&deadline))? == 0 {
         return Err(io::Error::new(
             io::ErrorKind::TimedOut,
             "operator stream timeout",

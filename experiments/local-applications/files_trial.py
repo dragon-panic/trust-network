@@ -57,7 +57,8 @@ def trial(root, bins, here):
 
     def traffic():
         orders = home.home.rglob("market/orders/*/*.json")
-        return sum(json.loads(p.read_bytes())["body"]["block"]["bytes"] for p in orders)
+        return sum(event["Dispatched"]["body"]["block"]["bytes"] for p in orders
+                   if "Dispatched" in (event := json.loads(p.read_bytes())))
 
     with operator as ready, agent(home):
         supplier = json.loads(ready)["supplier"]

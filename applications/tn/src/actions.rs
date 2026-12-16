@@ -125,7 +125,7 @@ pub fn audit(home: &Home, ctx: Option<&crate::local::Pin>, args: Audit) -> Resul
         network.id,
         &signer,
         host,
-        "content-archive/2",
+        "content-archive/3",
         |channel| {
             let mut buyer = trust_network::archive::channel(signer.id(), host, channel);
             sample_inventory(

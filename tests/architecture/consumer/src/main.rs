@@ -116,7 +116,7 @@ fn main() -> Result<()> {
         println!("denied");
         return Ok(());
     }
-    if source == "--item" {
+    if source == "--item" || source == "--grouped-item" {
         use trust_network::{
             archive::Pool,
             resources::{Data, address::ResourceAddress},
@@ -133,14 +133,38 @@ fn main() -> Result<()> {
         match reader.data() {
             Data::ByteStream => reader.copy(&(), std::io::stdout())?,
             Data::ArchiveLink { service, .. } => {
+                let width = if source == "--grouped-item" {
+                    Some(args.next().unwrap().to_string_lossy().parse()?)
+                } else {
+                    None
+                };
                 let suppliers = args
                     .map(|arg| arg.to_string_lossy().parse())
                     .collect::<Result<Vec<_>>>()?;
                 let pool = Pool::connect(&network, &actor, *service, &suppliers, &())?;
+                let pool = if let Some(width) = width {
+                    pool.grouped(width)?
+                } else {
+                    pool
+                };
                 reader.copy(&pool, std::io::stdout())?;
             }
         }
         assert!(reader.verified());
+        return Ok(());
+    }
+    if source == "--pool-block" {
+        use std::io::Write;
+        use trust_network::{archive::Pool, data::Blocks};
+        let network = Authority::from_attachment(&attachment)?;
+        let actor = Wallet::from_json(&fs::read(args.next().unwrap())?)?;
+        let link = args.next().unwrap().to_string_lossy().parse()?;
+        let selected = args.next().unwrap().to_string_lossy().parse()?;
+        let hash = args.next().unwrap().to_string_lossy().parse()?;
+        let pool = Pool::connect(&network, &actor, link, &[selected], &())?;
+        let bytes = pool.fetch(link, hash)?;
+        assert_eq!(pool.traffic(), [(selected, bytes.len())]);
+        std::io::stdout().write_all(&bytes)?;
         return Ok(());
     }
     if source == "--block" {

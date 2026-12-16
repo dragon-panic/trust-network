@@ -24,7 +24,7 @@ def outcome(obj):
 
 
 class Client:
-    def __init__(self, route, wallet, pattern="Command", service_profile="content-archive/2"):
+    def __init__(self, route, wallet, pattern="Command", service_profile="content-archive/3"):
         self.pattern = pattern
         self.host = route["host"]
         self.process = subprocess.Popen(route["command"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -77,16 +77,25 @@ class Client:
         return self.response(packet(self.process.stdout))
 
     def market(self, name, body):
-        self.pattern = "Query" if name in ("StorageQuote","Status","Have","DeliveryQuote") else "Command"
+        self.pattern = "Query" if name in ("StorageQuote","Status","Have","StockQuote","DeliveryQuote") else "Command"
         return self.call(name,body)
 
-    def quote(self, address):
-        signed = self.market("DeliveryQuote",address)["DeliveryQuote"]
+    def describe(self, width, addresses):
+        require(width in (32, 64) and 0 < len(addresses) <= width, "invalid group")
+        raw = b"archive/group/1" + bytes([width, len(addresses)])
+        key = digest(raw + b"".join(octets(h, 32) for h in addresses))
+        reply = self.market("Describe", {"id":key, "width":width, "hashes":addresses})
+        require(reply == {"Described":key}, "unconfirmed group")
+
+    def quote(self, address, stock=False):
+        signed = self.market("StockQuote" if stock else "DeliveryQuote",address)["DeliveryQuote"]
+        supply = signed["body"]["supply"]
+        require(supply == "Stock" or (not stock and supply == "OnDemand"), "invalid supply")
         block = fields(signed["body"]["block"],"hash","bytes")
         terms = fields(signed["body"]["terms"],"offer","payout","price","expires")
         require(block["hash"]==address and 0 < block["bytes"] <= 262144 and
                 terms["price"]==0 and terms["expires"]>time.time(),"unexpected terms")
-        return verify(signed,"archive/delivery-quote/1",self.host,{"block":block,"terms":terms})
+        return verify(signed,"archive/delivery-quote/2",self.host,{"block":block,"supply":supply,"terms":terms})
 
     def fetch(self, wallet, quote, order):
         block = quote["body"]["block"]

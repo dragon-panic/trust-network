@@ -48,7 +48,7 @@ pub fn collect(
         network,
         reader.wallet,
         reader.attachment.role("archive")?,
-        "content-archive/2",
+        "content-archive/3",
         |channel| {
             let mut buyer = market::channel(
                 reader.wallet.id(),

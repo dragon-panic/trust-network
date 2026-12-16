@@ -42,8 +42,8 @@ Feature: An admitted buyer can buy blocks across implementations
 
   Scenario Outline: A buyer cannot alter a quote at the <host> archive
     Given a provisioned <host> archive for the market profile
-    When the buyer substitutes a part offset and a deadline before an honest purchase
-    Then the observed archive outcomes are "denied denied verified"
+    When the buyer changes the offset, deadline and supply mode in separate attempts
+    Then the observed archive outcomes are "denied denied denied verified"
 
     Examples:
       | host   |

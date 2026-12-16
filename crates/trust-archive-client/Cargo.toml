@@ -13,3 +13,5 @@ protocol.workspace = true
 serde_json.workspace = true
 transport.workspace = true
 types.workspace = true
+
+funding.workspace = true

@@ -3,6 +3,7 @@ use anyhow::{Context, Result, ensure};
 use circuit::{Caller, Pattern};
 use crypto::{Address, Id, Signed, Wallet};
 use inventory::market::*;
+use inventory::paid::{Accounts, Claim, Funded, Settlement};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -10,6 +11,14 @@ use std::{
     path::{Path, PathBuf},
 };
 use store::{Aggregate, Stream, install_or_compare};
+
+/// The first acquisition commits the ordered description. Later purchases
+/// in that group need only its authenticated digest.
+#[derive(Serialize, Deserialize)]
+enum Membership {
+    First(Group),
+    Known(Address),
+}
 
 #[derive(Serialize, Deserialize)]
 enum Event {
@@ -21,6 +30,8 @@ enum Event {
     Cached {
         block: Block,
         through: u64,
+        automatic: bool,
+        group: Option<Membership>,
     },
     Evicted(Address),
 }
@@ -42,17 +53,44 @@ impl Agreement {
 #[derive(Default)]
 struct State {
     cache: BTreeMap<Address, (Block, u64)>,
+    automatic: BTreeMap<Address, u64>,
+    groups: BTreeMap<Address, Address>,
+    descriptions: BTreeMap<Address, Group>,
     agreements: BTreeMap<Key, Agreement>,
 }
 impl Aggregate for State {
     type Event = Event;
     fn apply(&mut self, event: &Event) {
         match event {
-            Event::Cached { block, through } => {
-                self.cache.insert(block.hash, (*block, *through));
+            Event::Cached {
+                block,
+                through,
+                automatic,
+                group,
+            } => {
+                if *automatic {
+                    self.automatic.insert(block.hash, *through);
+                    if let Some(group) = group {
+                        let id = match group {
+                            Membership::First(group) => {
+                                self.descriptions.insert(group.id, group.clone());
+                                group.id
+                            }
+                            Membership::Known(id) => *id,
+                        };
+                        self.groups.insert(block.hash, id);
+                    } else {
+                        self.groups.remove(&block.hash);
+                    }
+                }
+                let previous = self.cache.get(&block.hash).map_or(0, |(_, end)| *end);
+                self.cache
+                    .insert(block.hash, (*block, previous.max(*through)));
             }
             Event::Evicted(hash) => {
                 self.cache.remove(hash);
+                self.automatic.remove(hash);
+                self.groups.remove(hash);
             }
             Event::Accepted { quote, until } => {
                 let r = &quote.body.retention;
@@ -109,20 +147,67 @@ impl State {
 
 // Delivery retries contend only with the same buyer and order. Retention
 // decisions never replay the entire provider's delivery history.
+#[derive(Serialize, Deserialize)]
+enum DeliveryEvent {
+    Accepted(Signed<DeliveryQuote>),
+    Dispatched(Signed<Dispatch>),
+    Funded(Box<Funded>),
+    Settled(Box<(Claim, Settlement)>),
+}
 #[derive(Default)]
-struct Delivery(Option<Signed<Dispatch>>);
+struct Delivery {
+    accepted: Option<Signed<DeliveryQuote>>,
+    dispatch: Option<Signed<Dispatch>>,
+    funded: Option<Box<Funded>>,
+    settled: Option<Box<(Claim, Settlement)>>,
+}
 impl Aggregate for Delivery {
-    type Event = Signed<Dispatch>;
+    type Event = DeliveryEvent;
     fn apply(&mut self, event: &Self::Event) {
-        self.0 = Some(event.clone());
+        match event {
+            DeliveryEvent::Accepted(q) => self.accepted = Some(q.clone()),
+            DeliveryEvent::Dispatched(d) => self.dispatch = Some(d.clone()),
+            DeliveryEvent::Funded(f) => self.funded = Some(f.clone()),
+            DeliveryEvent::Settled(s) => self.settled = Some(s.clone()),
+        }
     }
 }
+
+/// The host owns network access and policy. Neither call holds a journal
+/// lock or receives the downstream buyer's identity or order.
+pub trait Sourcing: Sync {
+    fn describe(&self, _customer: Id, _group: Group, _now: u64) -> Result<()> {
+        anyhow::bail!("group descriptions disabled")
+    }
+    fn lookup(&self, hash: Address) -> Result<Block>;
+    /// Install a verified holding through Market::acquired and return the current time.
+    fn acquire(&self, market: &Market<'_>, block: Block, expires: u64) -> Result<u64>;
+    fn allow_upload(&self, _bytes: usize, _now: u64) -> Result<()> {
+        Ok(())
+    }
+}
+
+/// A circuit carries one sequential block read at a time. Keep the verified
+/// final fragment private to that circuit if the holding expires mid-read.
+#[derive(Default)]
+pub struct ActiveRead(std::sync::Mutex<Option<(Key, Address, Vec<u8>)>>);
+
+pub struct Sale<'a> {
+    pub price: u64,
+    pub pins: Accounts,
+    pub file: &'a dyn Fn(&Claim) -> Result<Settlement>,
+}
+
 pub struct Market<'a> {
+    sale: Option<Sale<'a>>,
     host: &'a Wallet,
     capacity: u64,
     customer_limit: u64,
+    automatic_limit: u64,
     events: Stream<State>,
     dir: PathBuf,
+    sourcing: Option<&'a dyn Sourcing>,
+    read: Option<&'a ActiveRead>,
 }
 impl<'a> Market<'a> {
     pub fn at(root: &Path, host: &'a Wallet, capacity: u64) -> Self {
@@ -131,9 +216,97 @@ impl<'a> Market<'a> {
             host,
             capacity,
             customer_limit: u64::MAX,
+            automatic_limit: capacity,
             events: Stream::new(dir.join("events")),
             dir,
+            sourcing: None,
+            sale: None,
+            read: None,
         }
+    }
+    pub fn with_sourcing(mut self, source: &'a dyn Sourcing) -> Self {
+        self.sourcing = Some(source);
+        self
+    }
+    pub fn with_sale(mut self, sale: Sale<'a>) -> Self {
+        self.sale = Some(sale);
+        self
+    }
+    pub fn with_read(mut self, read: &'a ActiveRead) -> Self {
+        self.read = Some(read);
+        self
+    }
+    pub fn with_cache_limit(mut self, bytes: u64) -> Self {
+        self.automatic_limit = bytes;
+        self
+    }
+
+    /// Candidates still need a fresh inventory and integrity check at publication.
+    pub fn automatic_candidates(&self, now: u64) -> Result<Vec<Address>> {
+        let state = self.events.state()?;
+        Ok(state
+            .automatic
+            .into_iter()
+            .filter_map(|(hash, end)| {
+                (end > now && !state.groups.contains_key(&hash)).then_some(hash)
+            })
+            .collect())
+    }
+
+    /// A description cannot cause publication. Only a successful, eligible
+    /// acquisition associates a position with this group in the journal.
+    pub fn group_inventory(
+        &self,
+        width: u8,
+        now: u64,
+    ) -> Result<BTreeMap<Address, (Coverage, u64)>> {
+        let state = self.events.state()?;
+        let mut live = BTreeMap::new();
+        let mut groups = BTreeMap::new();
+        for (&hash, id) in &state.groups {
+            let group = state
+                .descriptions
+                .get(id)
+                .context("missing group description")?;
+            let end = state.automatic[&hash];
+            if group.width == width && end > now && self.check(state.cache[&hash].0).is_ok() {
+                live.insert(hash, (group.id, end));
+                groups.insert(group.id, group);
+            }
+        }
+        let offer = self.terms(now)?.offer;
+        let mut values = BTreeMap::new();
+        for (id, group) in groups {
+            let mut expires = u64::MAX;
+            let coverage = Coverage::new(group, offer, |hash| {
+                if let Some(&(key, end)) = live.get(&hash)
+                    && key == id
+                {
+                    expires = expires.min(end);
+                    return true;
+                }
+                false
+            })?;
+            values.insert(id, (coverage, expires));
+        }
+        Ok(values)
+    }
+    /// A longer, independent retention agreement cannot extend permission to advertise.
+    pub fn publication(&self, hash: Address, now: u64) -> Result<(Availability, Option<u64>)> {
+        let state = self.events.state()?;
+        self.check(state.available(hash, now).context("block unavailable")?)?;
+        Ok((
+            Availability {
+                provider: self.host.id(),
+                hash,
+                offer: self.terms(now)?.offer,
+            },
+            state
+                .automatic
+                .get(&hash)
+                .copied()
+                .filter(|end| *end > now && !state.groups.contains_key(&hash)),
+        ))
     }
     pub(crate) fn with_limit(mut self, limit: u64) -> Self {
         self.customer_limit = limit;
@@ -154,7 +327,7 @@ impl<'a> Market<'a> {
         }
         let mut total = 0u64;
         for row in fs::read_dir(orders)? {
-            if let Some(d) = Stream::<Delivery>::new(row?.path()).state()?.0 {
+            if let Some(d) = Stream::<Delivery>::new(row?.path()).state()?.dispatch {
                 total = total
                     .checked_add(u64::from(d.body.block.bytes))
                     .context("dispatch total overflow")?;
@@ -163,12 +336,7 @@ impl<'a> Market<'a> {
         Ok(total)
     }
     pub fn listing(&self, hash: Address, now: u64) -> Result<Availability> {
-        self.local_block(hash, now)?;
-        Ok(Availability {
-            provider: self.host.id(),
-            hash,
-            offer: self.terms(now)?.offer,
-        })
+        Ok(self.publication(hash, now)?.0)
     }
     fn terms(&self, now: u64) -> Result<Terms> {
         Ok(Terms {
@@ -218,24 +386,88 @@ impl<'a> Market<'a> {
         }
         Ok(())
     }
+    fn check_capacity(&self, state: &State, block: Block, now: u64, automatic: bool) -> Result<()> {
+        if automatic {
+            let used: u64 = state
+                .automatic
+                .iter()
+                .filter(|(hash, end)| **hash != block.hash && **end > now)
+                .map(|(hash, _)| u64::from(state.cache[hash].0.bytes))
+                .sum();
+            ensure!(
+                u64::from(block.bytes) <= self.automatic_limit.saturating_sub(used),
+                "automatic storage quota exceeded"
+            );
+        }
+        let mut physical = state.held(now)?;
+        ensure!(
+            physical
+                .insert(block.hash, block.bytes)
+                .is_none_or(|n| n == block.bytes),
+            "conflicting size"
+        );
+        ensure!(
+            physical.values().map(|&n| u64::from(n)).sum::<u64>() <= self.capacity,
+            "cache full, evict a holding first"
+        );
+        Ok(())
+    }
     /// Operator inventory is optional and carries no storage promise.
     pub fn cache(&self, hash: Address, bytes: &[u8], through: u64, now: u64) -> Result<()> {
+        self.install(hash, bytes, through, now, false, None)
+    }
+    pub fn acquired(
+        &self,
+        hash: Address,
+        bytes: &[u8],
+        through: u64,
+        now: u64,
+        group: Option<Group>,
+    ) -> Result<()> {
+        if let Some(g) = &group {
+            g.check()?;
+            ensure!(g.hashes.contains(&hash), "block outside group");
+        }
+        self.install(hash, bytes, through, now, true, group)
+    }
+    fn install(
+        &self,
+        hash: Address,
+        bytes: &[u8],
+        through: u64,
+        now: u64,
+        automatic: bool,
+        group: Option<Group>,
+    ) -> Result<()> {
         let block = Block::of(bytes)?;
         ensure!(
             block.hash == hash && through > now,
             "invalid cache selection"
         );
         self.events.decide(|s, _| {
-            let mut physical = s.held(now)?;
-            physical.insert(hash, block.bytes);
-            ensure!(
-                physical.values().map(|&n| u64::from(n)).sum::<u64>() <= self.capacity,
-                "cache full, evict a holding first"
-            );
+            self.check_capacity(s, block, now, automatic)?;
             self.collect(s, now)?;
             install_or_compare(&self.blob(hash), bytes)?;
-            let needed = s.cache.get(&hash).is_none_or(|(_, end)| *end < through);
-            Ok((needed.then_some(Event::Cached { block, through }), ()))
+            let needed = if automatic {
+                s.automatic.get(&hash).is_none_or(|end| *end < through)
+            } else {
+                s.cache.get(&hash).is_none_or(|(_, end)| *end < through)
+            };
+            Ok((
+                needed.then_some(Event::Cached {
+                    block,
+                    through,
+                    automatic,
+                    group: group.map(|g| {
+                        if s.descriptions.contains_key(&g.id) {
+                            Membership::Known(g.id)
+                        } else {
+                            Membership::First(g)
+                        }
+                    }),
+                }),
+                (),
+            ))
         })
     }
     pub fn evict(&self, hash: Address, now: u64) -> Result<()> {
@@ -386,6 +618,49 @@ impl<'a> Market<'a> {
             ))
         })
     }
+    fn delivery_terms(&self, now: u64) -> Result<Terms> {
+        let mut terms = self.terms(now)?;
+        if let Some(sale) = &self.sale {
+            terms.price = sale.price;
+        }
+        Ok(terms)
+    }
+
+    fn settle(&self, claim: Claim) -> Result<Reply> {
+        let sale = self.sale.as_ref().context("paid delivery disabled")?;
+        let d = &claim.dispatch;
+        d.verify(self.host.credential())?;
+        claim.instruction(sale.pins)?;
+        let dir = self
+            .dir
+            .join("orders")
+            .join(format!("{}-{}", d.body.buyer, d.body.order));
+        let stream = Stream::<Delivery>::new(dir);
+        let state = stream.state()?;
+        ensure!(
+            state.dispatch.as_ref() == Some(d) && state.funded.as_deref() == Some(&claim.funded),
+            "unknown sale"
+        );
+        if let Some(previous) = state.settled {
+            ensure!(previous.0 == claim, "conflicting claim");
+            previous.1.check(sale.pins, &claim)?;
+            return Ok(Reply::Settled(Box::new(previous.1)));
+        }
+        let result = (sale.file)(&claim)?;
+        result.check(sale.pins, &claim)?;
+        stream.decide(|s, _| {
+            let pair = Box::new((claim, result.clone()));
+            ensure!(
+                s.settled.as_ref().is_none_or(|v| v == &pair),
+                "conflicting posting"
+            );
+            Ok((
+                s.settled.is_none().then_some(DeliveryEvent::Settled(pair)),
+                Reply::Settled(Box::new(result)),
+            ))
+        })
+    }
+
     fn fetch(
         &self,
         actor: Id,
@@ -398,20 +673,76 @@ impl<'a> Market<'a> {
         let block = quote.body.block;
         let terms = &quote.body.terms;
         ensure!(
-            terms.price == 0 && terms.expires > now && terms.offer == self.terms(now)?.offer,
+            terms.price == self.delivery_terms(now)?.price
+                && terms.payout == self.host.credential()
+                && terms.expires > now
+                && terms.offer == self.terms(now)?.offer,
             "invalid delivery terms"
         );
         let len = block.part(offset)?;
-        ensure!(
-            self.events.state()?.available(block.hash, now) == Some(block),
-            "block unavailable"
-        );
-        let data = self.check(block)?;
-        let bytes = data[offset as usize..][..len].to_vec();
+        let reference = quote.reference()?;
         let order_dir = self.dir.join("orders").join(format!("{actor}-{order}"));
-        Stream::<Delivery>::new(order_dir).decide(|s, _| {
-            let previous = s.0.as_ref();
-            let reference = quote.reference()?;
+        let stream = Stream::<Delivery>::new(order_dir);
+        let mut served = now;
+        if quote.body.supply == Supply::OnDemand && offset == 0 {
+            // Bind this order before any external side effect. A replay of
+            // an already dispatched order must never buy a second copy.
+            let acquire = stream.decide(|s, _| {
+                if let Some(d) = &s.dispatch {
+                    ensure!(d.body.quote == reference, "order conflict");
+                    return Ok((None, false));
+                }
+                if let Some(q) = &s.accepted {
+                    ensure!(q == &quote, "order conflict");
+                    return Ok((None, true));
+                }
+                ensure!(self.sourcing.is_some(), "acquisition disabled");
+                Ok((Some(DeliveryEvent::Accepted(quote.clone())), true))
+            })?;
+            if acquire && self.events.state()?.available(block.hash, now).is_none() {
+                served = self.sourcing.context("acquisition disabled")?.acquire(
+                    self,
+                    block,
+                    terms.expires,
+                )?;
+                ensure!(
+                    served < terms.expires,
+                    "delivery quote expired during acquisition"
+                );
+            }
+        }
+        let mut tail = None;
+        let pinned = self.read.and_then(|read| {
+            let guard = read.0.lock().unwrap();
+            guard
+                .as_ref()
+                .filter(|(key, q, _)| {
+                    offset as usize == PART && *key == (actor, order) && *q == reference
+                })
+                .map(|(_, _, bytes)| bytes.clone())
+        });
+        let bytes = if let Some(bytes) = pinned {
+            bytes
+        } else {
+            ensure!(
+                self.events.state()?.available(block.hash, served) == Some(block),
+                "block unavailable"
+            );
+            let mut data = self.check(block)?;
+            if offset == 0 && data.len() > PART && self.read.is_some() {
+                tail = Some(((actor, order), reference, data.split_off(PART)));
+            }
+            data[offset as usize..][..len].to_vec()
+        };
+        if let Some(policy) = self.sourcing {
+            policy.allow_upload(len, served)?;
+        }
+        let reply = stream.decide(|s, _| {
+            ensure!(
+                s.accepted.as_ref().is_none_or(|q| q == &quote),
+                "order conflict"
+            );
+            let previous = s.dispatch.as_ref();
             let dispatch = if let Some(d) = previous {
                 ensure!(d.body.quote == reference, "order conflict");
                 d.clone()
@@ -422,18 +753,26 @@ impl<'a> Market<'a> {
                     order,
                     quote: reference,
                     block,
-                    served: now,
+                    served,
                 })?
             };
             Ok((
-                previous.is_none().then(|| dispatch.clone()),
+                previous
+                    .is_none()
+                    .then(|| DeliveryEvent::Dispatched(dispatch.clone())),
                 Reply::Part {
                     dispatch,
                     offset,
                     bytes,
                 },
             ))
-        })
+        })?;
+        if offset == 0
+            && let Some(read) = self.read
+        {
+            *read.0.lock().unwrap() = tail;
+        }
+        Ok(reply)
     }
     pub fn handle(&self, caller: &Caller, request: Request, now: u64) -> Result<Reply> {
         ensure!(
@@ -442,16 +781,59 @@ impl<'a> Market<'a> {
         );
         let pattern = match &request {
             Request::StorageQuote(_)
+            | Request::StockQuote(_)
             | Request::DeliveryQuote(_)
             | Request::Have(_)
             | Request::Status(_) => Pattern::Query,
             _ => Pattern::Command,
         };
-        let actor = caller.for_service(self.host.credential(), pattern)?.id;
-        self.execute(actor, request, now)
+        let actor = caller.for_service(self.host.credential(), pattern)?;
+        match request {
+            Request::FundedFetch { funded, offset } => {
+                let sale = self.sale.as_ref().context("paid delivery disabled")?;
+                let order = funded.check(sale.pins, actor, self.host.credential())?;
+                let quote = funded.request.body.quote.0.clone();
+                ensure!(
+                    quote.body.terms.price == sale.price && quote.body.terms.expires > now,
+                    "invalid paid quote"
+                );
+                let dir = self
+                    .dir
+                    .join("orders")
+                    .join(format!("{}-{order}", actor.id));
+                Stream::<Delivery>::new(dir).decide(|s, _| {
+                    ensure!(
+                        s.funded.as_ref().is_none_or(|f| f == &funded),
+                        "changed funding"
+                    );
+                    ensure!(
+                        s.funded.is_some() || (s.dispatch.is_none() && offset == 0),
+                        "unknown order"
+                    );
+                    Ok((
+                        s.funded.is_none().then_some(DeliveryEvent::Funded(funded)),
+                        (),
+                    ))
+                })?;
+                self.fetch(actor.id, order, quote, offset, now)
+            }
+            Request::Settle(claim) => {
+                ensure!(actor == claim.funded.request.issuer, "wrong buyer");
+                self.settle(*claim)
+            }
+            _ => self.execute(actor.id, request, now),
+        }
     }
     fn execute(&self, actor: Id, request: Request, now: u64) -> Result<Reply> {
         match request {
+            Request::Describe(group) => {
+                group.check()?;
+                let id = group.id;
+                self.sourcing
+                    .context("group descriptions disabled")?
+                    .describe(actor, group, now)?;
+                Ok(Reply::Described(id))
+            }
             Request::StorageQuote(retention) => {
                 ensure!(
                     retention.customer == actor
@@ -484,23 +866,39 @@ impl<'a> Market<'a> {
                 }
                 None => Reply::Absent,
             }),
-            Request::DeliveryQuote(hash) => {
-                let block = self
-                    .events
-                    .state()?
-                    .available(hash, now)
-                    .context("block unavailable")?;
-                self.check(block)?;
+            Request::DeliveryQuote(hash) | Request::StockQuote(hash) => {
+                let state = self.events.state()?;
+                let (block, supply) = if let Some(block) = state.available(hash, now) {
+                    self.check(block)?;
+                    (block, Supply::Stock)
+                } else {
+                    ensure!(
+                        matches!(request, Request::DeliveryQuote(_)),
+                        "block unavailable"
+                    );
+                    let block = self.sourcing.context("block unavailable")?.lookup(hash)?;
+                    block.check()?;
+                    ensure!(block.hash == hash, "wrong source block");
+                    self.check_capacity(&state, block, now, true)?;
+                    (block, Supply::OnDemand)
+                };
                 Ok(Reply::DeliveryQuote(self.host.sign(DeliveryQuote {
                     block,
-                    terms: self.terms(now)?,
+                    supply,
+                    terms: self.delivery_terms(now)?,
                 })?))
+            }
+            Request::FundedFetch { .. } | Request::Settle(_) => {
+                anyhow::bail!("requires authenticated payer")
             }
             Request::Fetch {
                 order,
                 quote,
                 offset,
-            } => self.fetch(actor, order, quote, offset, now),
+            } => {
+                ensure!(quote.body.terms.price == 0, "funding required");
+                self.fetch(actor, order, quote, offset, now)
+            }
         }
     }
 }
@@ -533,6 +931,126 @@ mod tests {
             unreachable!()
         };
         Ok(missing)
+    }
+
+    #[test]
+    fn coverage_expires_with_its_first_holding_and_excludes_manual_stock() -> Result<()> {
+        let home = Home::new()?;
+        let wallet = Wallet::new()?;
+        let m = Market::at(&home.0, &wallet, 1024);
+        let [a, b, c] = [b"a", b"b", b"c"].map(|bytes| Address::of(bytes));
+        let group = Group::new(64, &[a, b, c, b])?;
+        m.cache(c, b"c", 99, 1)?;
+        m.acquired(a, b"a", 10, 2, Some(group.clone()))?;
+        m.acquired(b, b"b", 8, 3, Some(group.clone()))?;
+        m.cache(b, b"b", 20, 4)?;
+        assert!(m.automatic_candidates(4)?.is_empty());
+        let inventory = m.group_inventory(64, 4)?;
+        let (coverage, end) = &inventory[&group.id];
+        assert_eq!(coverage.mask, [11, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(*end, 8);
+        let inventory = m.group_inventory(64, 8)?;
+        assert_eq!(inventory[&group.id].0.mask[0], 1);
+        assert_eq!(inventory[&group.id].1, 10);
+        assert!(m.group_inventory(32, 4)?.is_empty());
+        assert!(m.local_block(b, 8).is_ok());
+        fs::write(m.blob(a), b"bad")?;
+        assert!(m.group_inventory(64, 8)?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn automatic_quota_and_expiry_do_not_interrupt_an_active_read() -> Result<()> {
+        let home = Home::new()?;
+        let wallet = Wallet::new()?;
+        let actor = Id::new()?;
+        let order = Id::new()?;
+        let active = ActiveRead::default();
+        let m = Market::at(&home.0, &wallet, 2 * BLOCK_LIMIT as u64)
+            .with_cache_limit(BLOCK_LIMIT as u64)
+            .with_read(&active);
+        let data = vec![77; BLOCK_LIMIT];
+        let hash = Address::of(&data);
+        let extra = Address::of(b"another block");
+        m.acquired(hash, &data, 12, 10, None)?;
+        assert!(m.acquired(extra, b"another block", 15, 10, None).is_err());
+        m.cache(extra, b"another block", 15, 10)?;
+        assert_eq!(m.automatic_candidates(10)?, [hash]);
+        assert_eq!(m.publication(extra, 10)?.1, None);
+        let Reply::DeliveryQuote(q) = m.execute(actor, Request::StockQuote(hash), 10)? else {
+            unreachable!()
+        };
+        m.fetch(actor, order, q.clone(), 0, 11)?;
+        m.reclaim(12)?;
+        assert!(m.automatic_candidates(12)?.is_empty());
+        assert!(m.listing(hash, 12).is_err());
+        assert!(
+            m.fetch(actor, Id::new()?, q.clone(), PART as u32, 12)
+                .is_err()
+        );
+        assert!(
+            m.fetch(Id::new()?, order, q.clone(), PART as u32, 12)
+                .is_err()
+        );
+        let Reply::Part { bytes, .. } = m.fetch(actor, order, q, PART as u32, 12)? else {
+            unreachable!()
+        };
+        assert_eq!(bytes, data[PART..]);
+        Ok(())
+    }
+
+    #[test]
+    fn only_first_part_of_an_accepted_demand_order_can_source_stock() -> Result<()> {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        struct Source(AtomicUsize);
+        impl Sourcing for Source {
+            fn lookup(&self, _: Address) -> Result<Block> {
+                Block::of(&vec![1; BLOCK_LIMIT])
+            }
+            fn acquire(&self, m: &Market<'_>, b: Block, _: u64) -> Result<u64> {
+                let attempt = self.0.fetch_add(1, Ordering::SeqCst);
+                let bytes = vec![if attempt == 0 { 2 } else { 1 }; BLOCK_LIMIT];
+                m.cache(b.hash, &bytes, 300, 20)?;
+                Ok(20)
+            }
+        }
+        let home = Home::new()?;
+        let wallet = Wallet::new()?;
+        let source = Source(AtomicUsize::default());
+        let m = Market::at(&home.0, &wallet, BLOCK_LIMIT as u64).with_sourcing(&source);
+        let hash = Address::of(&vec![1; BLOCK_LIMIT]);
+        let actor = Id::new()?;
+        let order = Id::new()?;
+        let Reply::DeliveryQuote(q) = m.execute(actor, Request::DeliveryQuote(hash), 10)? else {
+            unreachable!()
+        };
+        assert!(m.fetch(actor, order, q.clone(), PART as u32, 10).is_err());
+        assert!(
+            m.fetch(actor, order, q.clone(), 0, q.body.terms.expires)
+                .is_err()
+        );
+        assert_eq!(source.0.load(Ordering::SeqCst), 0);
+        assert!(m.fetch(actor, order, q.clone(), 0, 11).is_err());
+        assert!(matches!(
+            m.execute(actor, Request::Have(hash), 12)?,
+            Reply::Absent
+        ));
+        assert_eq!(m.dispatched_bytes()?, 0);
+        let Reply::DeliveryQuote(other) = m.execute(actor, Request::DeliveryQuote(hash), 12)?
+        else {
+            unreachable!()
+        };
+        assert!(m.fetch(actor, order, other, 0, 12).is_err());
+        assert_eq!(source.0.load(Ordering::SeqCst), 1);
+        m.fetch(actor, order, q.clone(), 0, 13)?;
+        let Reply::DeliveryQuote(stock) = m.execute(actor, Request::StockQuote(hash), 21)? else {
+            unreachable!()
+        };
+        m.evict(hash, 22)?;
+        assert!(m.fetch(actor, Id::new()?, stock, 0, 22).is_err());
+        assert!(m.fetch(actor, order, q, 0, 22).is_err());
+        assert_eq!(source.0.load(Ordering::SeqCst), 2);
+        Ok(())
     }
 
     #[test]

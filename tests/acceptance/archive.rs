@@ -59,7 +59,7 @@ fn connected(w: &mut World) -> Result<()> {
     lab.session(
         &lab.wallet("observer")?,
         &lab.wallet("archive")?,
-        "content-archive/2",
+        "content-archive/3",
         |_| Ok(()),
     )
 }

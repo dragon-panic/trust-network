@@ -285,15 +285,17 @@ An earlier workspace snapshot run alongside several builds reported two failing 
 
 ## Later experiments
 
+The [sandbox storage plan](sandbox-storage.md) follows this trial. It covers private workspaces and independent access to service resources in Files and a player. The host handles caching and synchronization.
+
 **Deferred by design.** Open boxes below describe optional experiments. Start a separate plan if someone needs a second handler, remote operation or distribution path. Keep browser integration, persistence and additional control types out until an application needs them. Revisit a public ABI only after another developer builds an app and a second host runs the same component. Do not claim portability from the two-app test. The private package, runtime, decoder and presenter are replaceable trials. No engine, media stack or support window is committed for production.
 
 ### Bring mobile-style intents to the action menu
 
 - [ ] Use the existing [schema matcher](../crates/trust-protocol/src/profiles.rs) and [action menu](../applications/tn/src/actions.rs). Preserve [discovery without execution](../docs/decisions/0012-action-execution.md). Keep application declarations separate from signed service profiles. Match a recognized profile definition, permission and required schemas to a local handler. A match supplies no authority.
-- [ ] Add a runner-owned picker in both directions. Start from an item and choose a handler, or let an app ask for one compatible input. Support cancellation, a remembered handler preference and fresh item selection. Always support a standalone app with no selected item.
+- [ ] Add a runner-owned picker in both directions. Start from a service resource and choose a handler, or let an app ask for one compatible resource. The handler opens it independently. Private sandbox files are ineligible. Support cancellation, a remembered handler preference and fresh item selection. Always support a standalone app with no selected item.
 - [ ] Implement two independent handlers for the existing [photography action](../docs/protocols/service-profiles.md#offer-actions-locally). One takes a manual rectangle. The other proposes a centered square. Start with dimensions and a tiny host-rendered grayscale preview. No full graphics toolkit is needed to decide whether the returned crop is valid.
 - [ ] For this operation, the host can supply dimensions and the prior recipe alone. Keep the exact source revision in the host. Accept only a bounded rectangle inside the image, attach it to the reviewed revision and offer to save a new linked recipe. Use the [existing example](../applications/trust-share/src/photo.rs) for behavior, without importing its fixture wallet into a guest. A later app that needs pixels can request a read-only, short-lived selected-item handle.
-- [ ] Test a composer requesting one image. Select a private original, apply either recipe, then approve a flattened rendition. Only the approved pixels reach the composer. Do not include the original, source links or private metadata. Expire handles on close, persona change or release switch. A recipient can retain bytes already delivered.
+- [ ] Test a composer requesting one image. Select a private IDS original, apply either recipe, then approve saving a flattened rendition as a separate private IDS item. The composer requests only that accepted rendition through the IDS. Do not include the original, source links or private metadata. Expire handles on close, persona change or release switch. A recipient can retain bytes already delivered.
 
 **Decision.** The composer and renderer stay unchanged when the editor changes. Listing handlers discloses no photo data. A new source revision cannot silently replace the reviewed input. Existing [resource scenarios](../features/applications/resource_actions.feature) continue to pass. Expand the common interface only where two implementations need the same behavior.
 

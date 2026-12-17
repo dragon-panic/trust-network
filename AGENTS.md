@@ -1,5 +1,8 @@
 # Trust Network
 
+## Know the theory
+Ground with docs/trust-internet-design.md and docs/trust-internet-publishing.md
+
 ## Keep main current and self-contained
 
 Always leave `main` in a state where someone new to the project can understand, build, run and test the system from the code and documentation alone. Treat both as the authoritative description of the system as it exists today. Keep them in sync.

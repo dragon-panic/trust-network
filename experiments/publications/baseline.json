@@ -1,0 +1,856 @@
+[
+  {
+    "attach": {
+      "directory_calls.public": 10,
+      "operator_bytes.network": 18199,
+      "signatures": 30
+    },
+    "attach_us": [
+      212754,
+      212754,
+      212754
+    ],
+    "circuits": {
+      "alerts": 0,
+      "cost": {
+        "directory_calls.admit": 2,
+        "directory_calls.public": 2,
+        "operator_bytes.archive": 1887,
+        "operator_bytes.network": 8262,
+        "operator_bytes.records": 1909,
+        "signatures": 10
+      },
+      "us": [
+        132221,
+        132221,
+        132221
+      ],
+      "wall_us": 132352
+    },
+    "cold": {
+      "alerts": 1,
+      "cost": {
+        "directory_calls.admit": 4,
+        "directory_calls.observation": 2,
+        "directory_calls.private": 2,
+        "ids_calls.observation": 2,
+        "mirror.origin_refresh": 2,
+        "operator_bytes.ids": 21103,
+        "operator_bytes.network": 18054,
+        "operator_bytes.records": 16167,
+        "signatures": 20
+      },
+      "us": [
+        571872,
+        571872,
+        571872
+      ],
+      "wall_us": 572006
+    },
+    "mirrors": 1,
+    "mode": "shared",
+    "payload": {
+      "alerts": 0,
+      "cost": {
+        "archive.payload": 4140,
+        "directory_calls.admit": 4,
+        "operator_bytes.archive": 22347,
+        "operator_bytes.network": 6499,
+        "signatures": 8
+      },
+      "us": [
+        197132,
+        197132,
+        197132
+      ],
+      "wall_us": 197217
+    },
+    "payload_bytes": 1000,
+    "publish": {
+      "archive.payload": 4140,
+      "directory_calls.admit": 21,
+      "directory_calls.observation": 2,
+      "directory_calls.private": 8,
+      "directory_calls.public": 6,
+      "operator_bytes.archive": 47992,
+      "operator_bytes.ids": 35406,
+      "operator_bytes.network": 79984,
+      "signatures": 90
+    },
+    "readers": 1,
+    "stock": 4140,
+    "warm": {
+      "alerts": 0,
+      "cost": {
+        "mirror.hit": 1,
+        "operator_bytes.records": 8650
+      },
+      "us": [
+        65712,
+        65712,
+        65712
+      ],
+      "wall_us": 65800
+    }
+  },
+  {
+    "attach": {
+      "directory_calls.public": 10,
+      "operator_bytes.network": 17869,
+      "signatures": 30
+    },
+    "attach_us": [
+      229842,
+      229842,
+      229842
+    ],
+    "circuits": {
+      "alerts": 0,
+      "cost": {
+        "directory_calls.admit": 2,
+        "directory_calls.public": 2,
+        "operator_bytes.archive": 1899,
+        "operator_bytes.network": 8151,
+        "operator_bytes.records": 1901,
+        "signatures": 10
+      },
+      "us": [
+        131281,
+        131281,
+        131281
+      ],
+      "wall_us": 131437
+    },
+    "cold": {
+      "alerts": 1,
+      "cost": {
+        "directory_calls.admit": 4,
+        "directory_calls.observation": 2,
+        "directory_calls.private": 2,
+        "ids_calls.observation": 2,
+        "mirror.origin_refresh": 2,
+        "operator_bytes.ids": 21161,
+        "operator_bytes.network": 17939,
+        "operator_bytes.records": 16219,
+        "signatures": 20
+      },
+      "us": [
+        573047,
+        573047,
+        573047
+      ],
+      "wall_us": 573430
+    },
+    "mirrors": 1,
+    "mode": "independent",
+    "payload": {
+      "alerts": 0,
+      "cost": {
+        "archive.payload": 4140,
+        "directory_calls.admit": 4,
+        "operator_bytes.archive": 22432,
+        "operator_bytes.network": 6545,
+        "signatures": 8
+      },
+      "us": [
+        198011,
+        198011,
+        198011
+      ],
+      "wall_us": 198207
+    },
+    "payload_bytes": 1000,
+    "publish": {
+      "archive.payload": 4140,
+      "directory_calls.admit": 21,
+      "directory_calls.observation": 2,
+      "directory_calls.private": 8,
+      "directory_calls.public": 6,
+      "operator_bytes.archive": 48266,
+      "operator_bytes.ids": 35508,
+      "operator_bytes.network": 79244,
+      "signatures": 90
+    },
+    "readers": 1,
+    "stock": 4140,
+    "warm": {
+      "alerts": 0,
+      "cost": {
+        "mirror.hit": 1,
+        "operator_bytes.records": 8670
+      },
+      "us": [
+        65086,
+        65086,
+        65086
+      ],
+      "wall_us": 65235
+    }
+  },
+  {
+    "attach": {
+      "directory_calls.public": 3,
+      "operator_bytes.network": 5142,
+      "signatures": 12
+    },
+    "attach_us": [
+      133755,
+      133755,
+      133755
+    ],
+    "circuits": {
+      "alerts": 0,
+      "cost": {
+        "directory_calls.admit": 1,
+        "directory_calls.public": 1,
+        "operator_bytes.archive": 1910,
+        "operator_bytes.network": 4104,
+        "signatures": 5
+      },
+      "us": [
+        60896,
+        60896,
+        60896
+      ],
+      "wall_us": 61030
+    },
+    "cold": {
+      "alerts": 1,
+      "cost": {
+        "directory_calls.admit": 4,
+        "directory_calls.observation": 2,
+        "directory_calls.private": 2,
+        "ids_calls.observation": 2,
+        "operator_bytes.ids": 21014,
+        "operator_bytes.network": 17966,
+        "signatures": 20
+      },
+      "us": [
+        472292,
+        472292,
+        472292
+      ],
+      "wall_us": 472621
+    },
+    "mirrors": 0,
+    "mode": "direct",
+    "payload": {
+      "alerts": 0,
+      "cost": {
+        "archive.payload": 4140,
+        "directory_calls.admit": 4,
+        "operator_bytes.archive": 22301,
+        "operator_bytes.network": 6544,
+        "signatures": 8
+      },
+      "us": [
+        187234,
+        187234,
+        187234
+      ],
+      "wall_us": 187379
+    },
+    "payload_bytes": 1000,
+    "publish": {
+      "archive.payload": 4140,
+      "directory_calls.admit": 21,
+      "directory_calls.observation": 2,
+      "directory_calls.private": 8,
+      "directory_calls.public": 6,
+      "operator_bytes.archive": 47930,
+      "operator_bytes.ids": 35234,
+      "operator_bytes.network": 79930,
+      "signatures": 90
+    },
+    "readers": 1,
+    "stock": 4140,
+    "warm": {
+      "alerts": 0,
+      "cost": {
+        "directory_calls.admit": 2,
+        "directory_calls.observation": 1,
+        "directory_calls.private": 1,
+        "ids_calls.observation": 1,
+        "operator_bytes.ids": 11057,
+        "operator_bytes.network": 8970,
+        "signatures": 10
+      },
+      "us": [
+        233172,
+        233172,
+        233172
+      ],
+      "wall_us": 233611
+    }
+  },
+  {
+    "attach": {
+      "directory_calls.public": 46,
+      "operator_bytes.network": 79619,
+      "signatures": 165
+    },
+    "attach_us": [
+      183518,
+      210069,
+      210069
+    ],
+    "circuits": {
+      "alerts": 0,
+      "cost": {
+        "directory_calls.admit": 20,
+        "directory_calls.public": 20,
+        "operator_bytes.archive": 18799,
+        "operator_bytes.network": 81616,
+        "operator_bytes.records": 18925,
+        "signatures": 100
+      },
+      "us": [
+        154511,
+        188677,
+        188677
+      ],
+      "wall_us": 188824
+    },
+    "cold": {
+      "alerts": 10,
+      "cost": {
+        "directory_calls.admit": 4,
+        "directory_calls.observation": 2,
+        "directory_calls.private": 2,
+        "ids_calls.observation": 2,
+        "mirror.hit": 18,
+        "mirror.origin_refresh": 2,
+        "operator_bytes.ids": 21041,
+        "operator_bytes.network": 17991,
+        "operator_bytes.records": 161234,
+        "signatures": 20
+      },
+      "us": [
+        719824,
+        865331,
+        865331
+      ],
+      "wall_us": 865563
+    },
+    "mirrors": 1,
+    "mode": "shared",
+    "payload": {
+      "alerts": 0,
+      "cost": {
+        "archive.payload": 41400,
+        "directory_calls.admit": 40,
+        "operator_bytes.archive": 223539,
+        "operator_bytes.network": 64986,
+        "signatures": 80
+      },
+      "us": [
+        234167,
+        266665,
+        266665
+      ],
+      "wall_us": 266745
+    },
+    "payload_bytes": 1000,
+    "publish": {
+      "archive.payload": 4140,
+      "directory_calls.admit": 21,
+      "directory_calls.observation": 2,
+      "directory_calls.private": 8,
+      "directory_calls.public": 6,
+      "operator_bytes.archive": 48041,
+      "operator_bytes.ids": 35311,
+      "operator_bytes.network": 79573,
+      "signatures": 90
+    },
+    "readers": 10,
+    "stock": 4140,
+    "warm": {
+      "alerts": 0,
+      "cost": {
+        "mirror.hit": 10,
+        "operator_bytes.records": 86192
+      },
+      "us": [
+        179445,
+        328295,
+        328295
+      ],
+      "wall_us": 328438
+    }
+  },
+  {
+    "attach": {
+      "directory_calls.public": 100,
+      "operator_bytes.network": 181980,
+      "signatures": 300
+    },
+    "attach_us": [
+      239575,
+      246621,
+      246621
+    ],
+    "circuits": {
+      "alerts": 0,
+      "cost": {
+        "directory_calls.admit": 20,
+        "directory_calls.public": 20,
+        "operator_bytes.archive": 18891,
+        "operator_bytes.network": 82132,
+        "operator_bytes.records": 18864,
+        "signatures": 100
+      },
+      "us": [
+        153447,
+        180382,
+        180382
+      ],
+      "wall_us": 180512
+    },
+    "cold": {
+      "alerts": 10,
+      "cost": {
+        "directory_calls.admit": 40,
+        "directory_calls.observation": 20,
+        "directory_calls.private": 20,
+        "ids_calls.observation": 20,
+        "mirror.origin_refresh": 20,
+        "operator_bytes.ids": 211590,
+        "operator_bytes.network": 181243,
+        "operator_bytes.records": 161855,
+        "signatures": 200
+      },
+      "us": [
+        737343,
+        809795,
+        809795
+      ],
+      "wall_us": 809980
+    },
+    "mirrors": 10,
+    "mode": "independent",
+    "payload": {
+      "alerts": 0,
+      "cost": {
+        "archive.payload": 41400,
+        "directory_calls.admit": 40,
+        "operator_bytes.archive": 223722,
+        "operator_bytes.network": 65632,
+        "signatures": 80
+      },
+      "us": [
+        236527,
+        263938,
+        263938
+      ],
+      "wall_us": 264051
+    },
+    "payload_bytes": 1000,
+    "publish": {
+      "archive.payload": 4140,
+      "directory_calls.admit": 21,
+      "directory_calls.observation": 2,
+      "directory_calls.private": 8,
+      "directory_calls.public": 6,
+      "operator_bytes.archive": 47940,
+      "operator_bytes.ids": 35418,
+      "operator_bytes.network": 80111,
+      "signatures": 90
+    },
+    "readers": 10,
+    "stock": 4140,
+    "warm": {
+      "alerts": 0,
+      "cost": {
+        "mirror.hit": 10,
+        "operator_bytes.records": 86571
+      },
+      "us": [
+        90738,
+        103934,
+        103934
+      ],
+      "wall_us": 104030
+    }
+  },
+  {
+    "attach": {
+      "directory_calls.public": 30,
+      "operator_bytes.network": 51126,
+      "signatures": 120
+    },
+    "attach_us": [
+      110982,
+      132155,
+      132155
+    ],
+    "circuits": {
+      "alerts": 0,
+      "cost": {
+        "directory_calls.admit": 10,
+        "directory_calls.public": 10,
+        "operator_bytes.archive": 18988,
+        "operator_bytes.network": 40941,
+        "signatures": 50
+      },
+      "us": [
+        75737,
+        90113,
+        90113
+      ],
+      "wall_us": 90204
+    },
+    "cold": {
+      "alerts": 10,
+      "cost": {
+        "directory_calls.admit": 40,
+        "directory_calls.observation": 20,
+        "directory_calls.private": 20,
+        "ids_calls.observation": 20,
+        "operator_bytes.ids": 211554,
+        "operator_bytes.network": 180283,
+        "signatures": 200
+      },
+      "us": [
+        584341,
+        620110,
+        620110
+      ],
+      "wall_us": 620171
+    },
+    "mirrors": 0,
+    "mode": "direct",
+    "payload": {
+      "alerts": 0,
+      "cost": {
+        "archive.payload": 41400,
+        "directory_calls.admit": 40,
+        "operator_bytes.archive": 223802,
+        "operator_bytes.network": 65324,
+        "signatures": 80
+      },
+      "us": [
+        242088,
+        262178,
+        262178
+      ],
+      "wall_us": 262252
+    },
+    "payload_bytes": 1000,
+    "publish": {
+      "archive.payload": 4140,
+      "directory_calls.admit": 21,
+      "directory_calls.observation": 2,
+      "directory_calls.private": 8,
+      "directory_calls.public": 6,
+      "operator_bytes.archive": 48054,
+      "operator_bytes.ids": 35459,
+      "operator_bytes.network": 79770,
+      "signatures": 90
+    },
+    "readers": 10,
+    "stock": 4140,
+    "warm": {
+      "alerts": 0,
+      "cost": {
+        "directory_calls.admit": 20,
+        "directory_calls.observation": 10,
+        "directory_calls.private": 10,
+        "ids_calls.observation": 10,
+        "operator_bytes.ids": 111322,
+        "operator_bytes.network": 90160,
+        "signatures": 100
+      },
+      "us": [
+        286839,
+        321433,
+        321433
+      ],
+      "wall_us": 321510
+    }
+  },
+  {
+    "attach": {
+      "directory_calls.public": 406,
+      "operator_bytes.network": 701100,
+      "signatures": 1515
+    },
+    "attach_us": [
+      177723,
+      201902,
+      234288
+    ],
+    "circuits": {
+      "alerts": 0,
+      "cost": {
+        "directory_calls.admit": 200,
+        "directory_calls.public": 200,
+        "operator_bytes.archive": 189891,
+        "operator_bytes.network": 824774,
+        "operator_bytes.records": 189181,
+        "signatures": 1000
+      },
+      "us": [
+        1165917,
+        1255371,
+        1262827
+      ],
+      "wall_us": 1265057
+    },
+    "cold": {
+      "alerts": 100,
+      "cost": {
+        "directory_calls.admit": 4,
+        "directory_calls.observation": 2,
+        "directory_calls.private": 2,
+        "ids_calls.observation": 2,
+        "mirror.hit": 198,
+        "mirror.origin_refresh": 2,
+        "operator_bytes.ids": 21191,
+        "operator_bytes.network": 18133,
+        "operator_bytes.records": 1622840,
+        "signatures": 20
+      },
+      "us": [
+        2137128,
+        3532609,
+        3677943
+      ],
+      "wall_us": 3679373
+    },
+    "mirrors": 1,
+    "mode": "shared",
+    "payload": {
+      "alerts": 0,
+      "cost": {
+        "archive.payload": 414000,
+        "directory_calls.admit": 400,
+        "operator_bytes.archive": 2238731,
+        "operator_bytes.network": 656163,
+        "signatures": 800
+      },
+      "us": [
+        1851757,
+        1967205,
+        1987336
+      ],
+      "wall_us": 2000817
+    },
+    "payload_bytes": 1000,
+    "publish": {
+      "archive.payload": 4140,
+      "directory_calls.admit": 21,
+      "directory_calls.observation": 2,
+      "directory_calls.private": 8,
+      "directory_calls.public": 6,
+      "operator_bytes.archive": 48058,
+      "operator_bytes.ids": 35465,
+      "operator_bytes.network": 80250,
+      "signatures": 90
+    },
+    "readers": 100,
+    "stock": 4140,
+    "warm": {
+      "alerts": 0,
+      "cost": {
+        "mirror.hit": 100,
+        "operator_bytes.records": 869220
+      },
+      "us": [
+        1495402,
+        2813081,
+        2959204
+      ],
+      "wall_us": 2959966
+    }
+  },
+  {
+    "attach": {
+      "directory_calls.public": 1000,
+      "operator_bytes.network": 1815361,
+      "signatures": 3000
+    },
+    "attach_us": [
+      243014,
+      267692,
+      274149
+    ],
+    "circuits": {
+      "alerts": 0,
+      "cost": {
+        "directory_calls.admit": 200,
+        "directory_calls.public": 200,
+        "operator_bytes.archive": 189388,
+        "operator_bytes.network": 821888,
+        "operator_bytes.records": 188979,
+        "signatures": 1000
+      },
+      "us": [
+        1189590,
+        1257476,
+        1266235
+      ],
+      "wall_us": 1269104
+    },
+    "cold": {
+      "alerts": 100,
+      "cost": {
+        "directory_calls.admit": 400,
+        "directory_calls.observation": 200,
+        "directory_calls.private": 200,
+        "ids_calls.observation": 200,
+        "mirror.origin_refresh": 200,
+        "operator_bytes.ids": 2117495,
+        "operator_bytes.network": 1814053,
+        "operator_bytes.records": 1618153,
+        "signatures": 2000
+      },
+      "us": [
+        5646768,
+        5959703,
+        5997230
+      ],
+      "wall_us": 6001764
+    },
+    "mirrors": 100,
+    "mode": "independent",
+    "payload": {
+      "alerts": 0,
+      "cost": {
+        "archive.payload": 414000,
+        "directory_calls.admit": 400,
+        "operator_bytes.archive": 2240368,
+        "operator_bytes.network": 655670,
+        "signatures": 800
+      },
+      "us": [
+        1942584,
+        2114434,
+        2150521
+      ],
+      "wall_us": 2151004
+    },
+    "payload_bytes": 1000,
+    "publish": {
+      "archive.payload": 4140,
+      "directory_calls.admit": 21,
+      "directory_calls.observation": 2,
+      "directory_calls.private": 8,
+      "directory_calls.public": 6,
+      "operator_bytes.archive": 48074,
+      "operator_bytes.ids": 35439,
+      "operator_bytes.network": 80296,
+      "signatures": 90
+    },
+    "readers": 100,
+    "stock": 4140,
+    "warm": {
+      "alerts": 0,
+      "cost": {
+        "mirror.hit": 100,
+        "operator_bytes.records": 866089
+      },
+      "us": [
+        605001,
+        651112,
+        661160
+      ],
+      "wall_us": 664551
+    }
+  },
+  {
+    "attach": {
+      "directory_calls.public": 300,
+      "operator_bytes.network": 512796,
+      "signatures": 1200
+    },
+    "attach_us": [
+      134359,
+      146287,
+      163391
+    ],
+    "circuits": {
+      "alerts": 0,
+      "cost": {
+        "directory_calls.admit": 100,
+        "directory_calls.public": 100,
+        "operator_bytes.archive": 189160,
+        "operator_bytes.network": 408449,
+        "signatures": 500
+      },
+      "us": [
+        569481,
+        629273,
+        635261
+      ],
+      "wall_us": 636424
+    },
+    "cold": {
+      "alerts": 100,
+      "cost": {
+        "directory_calls.admit": 400,
+        "directory_calls.observation": 200,
+        "directory_calls.private": 200,
+        "ids_calls.observation": 200,
+        "operator_bytes.ids": 2118196,
+        "operator_bytes.network": 1807283,
+        "signatures": 2000
+      },
+      "us": [
+        4486470,
+        4737724,
+        4791699
+      ],
+      "wall_us": 4792478
+    },
+    "mirrors": 0,
+    "mode": "direct",
+    "payload": {
+      "alerts": 0,
+      "cost": {
+        "archive.payload": 414000,
+        "directory_calls.admit": 400,
+        "operator_bytes.archive": 2231826,
+        "operator_bytes.network": 652564,
+        "signatures": 800
+      },
+      "us": [
+        1964739,
+        2086840,
+        2114035
+      ],
+      "wall_us": 2119449
+    },
+    "payload_bytes": 1000,
+    "publish": {
+      "archive.payload": 4140,
+      "directory_calls.admit": 21,
+      "directory_calls.observation": 2,
+      "directory_calls.private": 8,
+      "directory_calls.public": 6,
+      "operator_bytes.archive": 47905,
+      "operator_bytes.ids": 35333,
+      "operator_bytes.network": 79863,
+      "signatures": 90
+    },
+    "readers": 100,
+    "stock": 4140,
+    "warm": {
+      "alerts": 0,
+      "cost": {
+        "directory_calls.admit": 200,
+        "directory_calls.observation": 100,
+        "directory_calls.private": 100,
+        "ids_calls.observation": 100,
+        "operator_bytes.ids": 1114394,
+        "operator_bytes.network": 903983,
+        "signatures": 1000
+      },
+      "us": [
+        2308457,
+        2486405,
+        2517863
+      ],
+      "wall_us": 2518813
+    }
+  }
+]

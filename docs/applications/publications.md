@@ -1,0 +1,109 @@
+# Publish and follow field notes
+
+Start with a [personal network](../../README.md#start-a-personal-network), the selected persona and both consoles running. The editor writes a signed IDS item. A reader needs permission to resolve its collection and read that item. A separate [item grant](private-collections.md) can let someone open a recording without giving them your journal. A journal can describe a notebook the visitor cannot open.
+
+## Prepare home
+
+Create the collection once. Deriving its address works before the first edition exists.
+
+```sh
+tn collection create tn-publications --schema tn/publication/1
+address=$(tn publication home)
+printf '%s\n' '{"title":"Field notes","form":"feed","entries":[]}' > field.json
+tn publication edit home field.json --expected 0
+```
+
+Read the preview. Check the address, descriptions and every target. Copy the displayed `approve` digest into `APPROVAL`. Signing binds the selection to this item and revision. A change to the previewed record or network pin requires another preview.
+
+```sh
+tn publication edit home field.json --expected 0 --approve "$APPROVAL"
+tn publication open "$address"
+tn private create reading --cache
+tn publication follow reading "$address" --label gardening
+```
+
+Set `FOLLOW` to the private item key in the last reply. Use `tn publication refresh reading "$FOLLOW"` after each edit. With a cached private collection you can add `--offline` to follow and run `tn private sync reading` when connected. Saving the source contacts no publisher. Refreshing discloses a request to the selected network and provider. The client checks the assigned IDS directly. The stored maximum observation age is available to readers using cached observations.
+
+## Announce a work
+
+Use `tn address COLLECTION/KEY` for a stable target. Add an entry to the array, substituting the actual address for `LINK`. Preview and sign again with the current revision in `--expected`. For another publication, substitute its own collection GUID and slash-separated SHA-256 item key for `home`. Supply its stable address directly to visitors or include it in home.
+
+```json
+{"id":"ditch-1","title":"Where the water goes",
+ "references":[{"name":"watch","address":"LINK"}]}
+```
+
+Keep the ID through spelling corrections and moves. Give a separate announcement a new ID. A new cut of the recording alone leaves this journal unchanged. To recommend one cut, get an exact link with `tn address COLLECTION/KEY --pin`. Run `tn -o json publication review "$EXACT" 'Watch the ditch at 2:35'` and put the returned `review` object alongside the reference's `name` and `address`. The review is a signed IDS record about the exact cut. The reference can remain stable. Opening the publication checks the embedded signature. Use an independently recognized reviewer credential with `Review::verify` before attributing the note. Save the cut separately if you want to play it later.
+
+Opening a publication fetches no target and launches no application. Only canonical IDS addresses are accepted. Keep private material out of all free text. Anyone who sees an entry can learn the relationship. Removing the entry changes the selection alone. Removing the IDS item retires its address.
+
+## Implement a reader
+
+The [SDK](../../src/publications.rs) derives home in the selected network with the subject GUID, the first 16 bytes of SHA-256 of the UTF-8 string `tn-publications` for the collection and SHA-256 of `home` for the key. The descriptor collection uses the subject GUID. No other publication address is implied. The [Python generator](../../interop/publications.py) produces [signed examples](../../interop/publications.json). See the [proof format](../protocols/publications.md) for signature domains, keys and validation.
+
+The IDS schema is `tn/publication/1`. Encode a UTF-8 JSON object with a title, optional description and presentation string, form and entries array. Each entry needs an ID and at least one reference. IDs and reference names use 1–64 ASCII letters, digits, dots, underscores or hyphens. IDs are unique within the selection and names within an entry. Optional editorial fields are title, summary, tags (strings), date and attribution. All are publisher commentary. A qualified link must match the selected network.
+
+Up to eight references and 32 KiB fit inline. Flatten references in array order as relations `r0`, `r1` and so on. Readers check the index against the body. Larger selections use the same complete JSON in an IDS stream. The SDK caps a document at 8 MiB. The command reads direct IDS streams and declines Archive disclosure.
+
+| Form | On a newer verified edition |
+| --- | --- |
+| `single` | Show its one entry. |
+| `set` | Show membership sorted by ID. |
+| `ordered_list` | Use the supplied order. |
+| `feed` | Surface unseen IDs in array order, including backdated entries. |
+
+The [private value](../protocols/private-collections.md) named `tn/publication-follow/1` keeps the network, stable item, labels, notification and freshness preferences, last verified pin, public decision history for that source and seen IDs together. A suspension advances that history even when the latest readable edition stays the same. Restoring that edition produces no new feed alert. One follow must fit one private item. An unchanged pin skips stream retrieval. A failed read leaves the checkpoint intact. Keep read status separate. An entry added and removed between checks can escape notice.
+
+Use the [reader API](../../src/publications/reader.rs) to group verified editions, retain introductions and deduplicate signed reviews. Its resolver needs access to saved editions for historical targets. Keep `Reading` in separate private storage. A pin contains no playable bytes. Approve any traversal explicitly and enforce its remaining byte limit in the transport.
+
+Run the [personal node scenario](../../features/applications/publications.feature) with the [offline launcher](../../tests/sandbox/README.md).
+
+## Release an inline selection
+
+Use a collection whose provider and connection address you are willing to make public. Set `EXACT` to the exact URI returned by the editor. Inspect the placement first. The preview digest in `DISCLOSURE` approves disclosure of that particular assignment. Disclosure lasts for the assignment and cannot recall a locator. A later move requires separate approval.
+
+```sh
+tn publication disclose "$address"
+tn publication disclose "$address" --approve "$DISCLOSURE"
+tn publication release "$EXACT" --expected 0
+tn publication public "$address"
+tn publication suspend "$address" --expected 1
+tn publication release "$EXACT" --expected 2
+```
+
+The release counter belongs to the item at this assignment. A new privately accepted edition leaves the public choice alone. Suspending and restoring the same cut advances only the release counter. Repeat a lost release request with the same expected counter and edition. Suspend before deleting an item. Copies already delivered can remain readable.
+
+A visitor selects a pinned network and runs `tn publication home SUBJECT` to derive the address. Use `tn publication public "$address"` to require a fresh answer. To use an admitted Directory, add `--directory GUID --max-age 120` to allow observations up to two minutes old. The publisher can run `tn publication seed "$address" GUID` after release or suspension. The Directory needs permission to open a circuit to the origin IDS for a cold miss. Each CLI invocation needs a new circuit. A running SDK reader can reuse an open one.
+
+Use `tn publication follow reading "$address" --max-age 120` and `tn publication refresh reading "$FOLLOW" --public --directory GUID` to check one public source. Omit the Directory for a fresh public check. These options are explicit on each refresh. A public lookup discloses interest to the chosen operator. A direct private read still requires its own permissions.
+
+For a recording, the [SDK example](../../tests/acceptance/publications.rs) packs a Merkle tree, submits the signed item stream, deposits objects with a zero-price Archive and verifies an independent download before releasing the exact pin and root-bound material. Anyone with the release can decrypt those objects. Encrypt restricted editions separately. The editor's ordinary streamed JSON uses direct IDS delivery and has no public Merkle root.
+
+## Keep a cut and move to another reader
+
+For a released work, Jo can run the following with his own selected persona. Set `EXACT` to the full address of the cut he watched and `ARCHIVE` to the GUID of an approved supplier. Omit `--archive` for an inline selection.
+
+```sh
+tn publication save "$EXACT" --archive "$ARCHIVE"
+tn publication review "$EXACT" 'Watch the ditch at 2:35' --public
+tn publication offline "$EXACT"
+tn publication offline "$EXACT" --extract cut.webm
+```
+
+Save obtains a fresh answer, accepts only zero-price delivery and checks the entire payload before committing the proof. Review with `--public` checks the released pin directly. The note is signed but still needs an editor to distribute it. Offline checks the saved receipt against the selected network pin and verifies every requested block without a service connection. Extraction writes plaintext to a new file. Keep the participant home private. The context's `copies` directory contains decryption material, encrypted blocks and any inline content. Back it up with the corresponding trusted network credential. Losing blocks leaves a verifiable pin and a missing-content error.
+
+A seed command saves its pending bundle in the local context before contacting the Directory. After a lost reply, repeat the command. It checks the current decision and repeats the same bytes while they remain valid. A move, rotation, changed decision or expiry requires new evidence. Failure to seed leaves the release intact. Announcing a selection is another edit with its own approval and expected revision.
+
+Use a separate [private collection](private-collections.md) for reading state and saved queries. A reader can store the JSON representation of SDK `Reading` and `View` values with `tn private put reading FILE --schema tn/publication-reading/1` and `tn private put reading FILE --schema tn/publication-view/1` respectively. Preserve each returned item key. Use one reading state per pinned network. Also preserve the network's verified public `History` when moving readers. A reader that loses this history can accept a still-valid observation from before a withdrawal.
+
+The host can hand a player just a `Play` with the selected network and exact edition. Keep the view, family notes, payments and approval policy in the host. To stop following, remove the private follow using `tn private remove reading "$FOLLOW" --expected REVISION` at its current private revision. This leaves memberships, signed reviews and saved cuts alone. To end another device's future access, revoke its grant and [rotate the private collection key](private-collections.md#read-offline-and-reconcile-edits). A holder of old keys and ciphertext can still read old values.
+
+## Run the stories
+
+From the repository root with the [offline launcher](../../tests/sandbox/README.md) installed, run
+
+```sh
+"$HOME/.local/bin/tn-ipc-test" spec features/applications/publications.feature features/network/public_placement.feature features/services/public_mirrors.feature
+```
+
+The [application scenario](../../features/applications/publications.feature) exercises private follows, signed edits and streams. The [network scenarios](../../features/network/public_placement.feature) exercise a public reader, independent curators and a provider move. The [mirror scenario](../../features/services/public_mirrors.feature) changes delivery providers, rotates the key and stops the origins. For timing and traffic see the [reader trials](../experiments/publications.md).

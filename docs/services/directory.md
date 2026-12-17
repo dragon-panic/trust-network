@@ -47,7 +47,7 @@ The IRS checks both signatures and the expected revision under the same subject 
 
 ## Freshness and history
 
-The directory lookup snapshot is the cutoff. An operation already checked can finish. New introductions and each circuit dispatch recheck the caller and service. An unavailable directory stops those checks. Each new descriptor publication requires a fresh signed answer for the exact public assignment.
+The directory lookup snapshot is the cutoff. An operation already checked can finish. New introductions and ordinary circuit dispatches recheck the caller and service. The network permits [public mirror queries](../decisions/0048-public-query-admission.md) on an established Directory circuit for up to 60 seconds per admission. An unavailable directory stops those checks. Each new descriptor publication requires a fresh signed answer for the exact public assignment.
 
 The [IDS](../../services/identity/src/lib.rs) retains the descriptor, lookup, signed answer and an acceptance signed by the host over the two envelope digests. To verify an old publication, supply its network pin, provider pin and expected subject to `Publication::verify`. This establishes which key and assignment the provider attested to when it admitted the descriptor. A signature by a former key alone cannot establish when a record was accepted. Provider testimony depends on the operator keeping an honest history.
 
@@ -80,3 +80,7 @@ Call `Authority::assignments(&wallet, after)` over an authenticated circuit to t
 The request contains `nonce, subject, after`. The signed `irs/assignments/1` response contains the SHA-256 of the compact request JSON, the owner credential, up to 16 entries ordered by collection GUID, and an optional next GUID. Pass that last GUID as the exclusive lower bound. An entry is either an assigned locator and revision with its collection ID, or an unresolved ID. Resolve placements again before use. Each page observes an independent snapshot, so refresh from the beginning to include additions before the last boundary.
 
 The [participant client](../applications/tn.md) gets names from the assigned IDS. A provider outage can leave an assignment visible without a name.
+
+## Disclose one public placement
+
+An authenticated owner can clear one locally issued assignment with `Authority::disclose_placement`. The decision compares the full assignment with the current subject snapshot. A provider move takes the new route out of public lookup until another disclosure. A lookup by subject alone returns local credential recognition. A lookup by subject and collection additionally requires the cleared placement. Neither returns other routes, assignments or scoped peer registrations. Conflicting recognition stops the answer. The network signs a challenge and a five-minute observation window. See [public copies](identity.md#release-an-exact-public-edition).

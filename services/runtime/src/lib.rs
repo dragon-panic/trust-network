@@ -14,6 +14,7 @@ use std::{
 use transport::endpoint::RoutedChannel;
 pub mod directory_host;
 pub mod endpoint;
+mod public;
 /// Default profile for a named in-process lab role.
 pub fn role_profile(role: &str) -> Result<&'static str> {
     Ok(&protocol::profiles::for_role(role)

@@ -37,6 +37,7 @@ mod passwords;
 mod personal_network;
 mod personas;
 mod private_collections;
+mod publications;
 mod record_directory;
 mod recovery;
 mod recovery_app;

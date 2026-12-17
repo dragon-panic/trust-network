@@ -45,6 +45,9 @@ pub struct Join {
     /// Accept a verified new location for the same authority.
     #[arg(long, requires = "fingerprint")]
     replace_endpoint: bool,
+    /// After independent verification, replace the named network's old key fingerprint.
+    #[arg(long,requires_all=["fingerprint","name"])]
+    replace_pin: Option<Address>,
 }
 
 fn qr(link: &str, kind: &str) -> Result<Vec<u8>> {
@@ -167,21 +170,51 @@ pub fn join(home: &Home, args: Join) -> Result<Value> {
     lock.lock()?;
     let path = home.network(&name)?;
     let proposed = Authority::bootstrap(invitation.issuer, &invitation.bootstrap)?;
+    let conflict = home
+        .path("pin-conflicts")
+        .join(invitation.issuer.id.to_string());
+    let mut replacing = None;
     for existing in names(&dir)? {
         let other: Authority = load(&dir.join(&existing))?;
         if existing == name || other.issuer.id == invitation.issuer.id {
             ensure!(
-                other.issuer == invitation.issuer,
-                "conflicting authority pin"
+                other.issuer.id == invitation.issuer.id,
+                "name belongs to another network"
             );
+            if other.issuer != invitation.issuer {
+                let old = Address::of(&other.issuer.key);
+                let new = Address::of(&invitation.issuer.key);
+                if existing != name || args.replace_pin != Some(old) {
+                    save(&conflict, &proposed, true)?;
+                    anyhow::bail!(
+                        "network suspended. Installed key {old} proposed key {new}. Confirm independently and rejoin with the original invitation or --replace-pin {old}"
+                    )
+                }
+                replacing = Some(other.clone());
+            }
             ensure!(
                 other.endpoint == proposed.endpoint || (existing == name && args.replace_endpoint),
                 "different endpoint requires explicit replacement"
             );
         }
     }
+    ensure!(
+        replacing.is_some() || args.replace_pin.is_none(),
+        "no matching previous network pin"
+    );
     let authority = invitation.verify(expected)?;
+    if let Some(old) = replacing {
+        let history = home
+            .path("pin-history")
+            .join(old.issuer.id.to_string())
+            .join(Address::of(&old.issuer.key).to_string());
+        save(&history, &old, true)?;
+    }
     save(&path, &authority, true)?;
+    if conflict.try_exists()? {
+        fs::remove_file(&conflict)?;
+        fs::File::open(conflict.parent().unwrap())?.sync_all()?;
+    }
     result["attached"] = json!(name);
     Ok(result)
 }

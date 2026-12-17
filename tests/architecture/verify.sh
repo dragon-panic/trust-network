@@ -15,6 +15,7 @@ trap 'rm -rf "$work"' EXIT
 manifest=tests/architecture/consumer/Cargo.toml
 cargo build --locked --offline --manifest-path "$manifest" --target-dir "$target/sdk-consumer"
 client="$target/sdk-consumer/debug/outside-client"
+"$client" --publications
 "$client" --private
 "$client" --federation
 "$client" --recovery

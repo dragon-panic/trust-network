@@ -124,7 +124,10 @@ impl Ncs {
 }
 enum Gate {
     Local(Ncs, Directory),
-    Network(Box<(client::Authority, Signed<Connect>)>),
+    Network(
+        Box<(client::Authority, Signed<Connect>)>,
+        std::time::Instant,
+    ),
 }
 impl Circuit {
     pub fn accept_remote(
@@ -132,9 +135,9 @@ impl Circuit {
         service: &Wallet,
         request: &Signed<Connect>,
     ) -> Result<(Self, Signed<Welcome>)> {
-        authority.admit(request)?;
+        let until = std::time::Instant::now() + authority.admission(request)?;
         Self::admitted(
-            Gate::Network(Box::new((authority.clone(), request.clone()))),
+            Gate::Network(Box::new((authority.clone(), request.clone())), until),
             service,
             request,
         )
@@ -221,7 +224,7 @@ impl Circuit {
         handler: impl FnOnce(&Caller, I) -> Result<O>,
     ) -> Result<Vec<u8>> {
         let (sequence, pattern, body) = self.session.receive(self.received, bytes)?;
-        match &self.gate {
+        match &mut self.gate {
             Gate::Local(ncs, directory) => {
                 ncs.check(self.actor.id, self.service.id)?;
                 ensure!(
@@ -230,7 +233,28 @@ impl Circuit {
                     "credential changed"
                 );
             }
-            Gate::Network(binding) => binding.0.admit(&binding.1)?,
+            Gate::Network(binding, until) => {
+                use protocol::public::MirrorRequest;
+                // Authenticate and parse the actual frame. The pattern alone
+                // cannot distinguish a public read from another query.
+                let now = std::time::Instant::now();
+                let covered = now < *until
+                    && self.profile == protocol::profiles::DIRECTORY
+                    && pattern == Pattern::Query
+                    && matches!(
+                        self.session.receive::<MirrorRequest>(self.received, bytes),
+                        Ok((
+                            _,
+                            _,
+                            MirrorRequest::Discover { .. }
+                                | MirrorRequest::Replica { .. }
+                                | MirrorRequest::Bundle(_)
+                        ))
+                    );
+                if !covered {
+                    *until = now + binding.0.admission(&binding.1)?;
+                }
+            }
         }
         self.received = sequence;
         let caller = Caller {

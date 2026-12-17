@@ -155,8 +155,14 @@ Use [MerkleV1](../protocols/merkle-archives.md) when a reader needs a publisher-
 
 On a fresh authorized read use `reader.edition(&material)` with the selected [supplier](archive.md#read-a-pinned-manifest). The IDS provides the record and its own stream. Anyone with access to the record can see the root. For a private item submit sealed bytes. An export carries the signed commitment and the submitted stream. Keep the exact stored objects and reader material independently to restore the pinned tree. A fresh encryption would change the root.
 
-For an offline copy keep the exact pin, signed record and independently recognized publisher credential. Call `data::Edition::open(&pin, &record, owner, &material)` and supply local objects by hash. Only a fresh lookup and authorized read can resolve the current edition. See the [provider move](../../features/services/merkle_editions.feature).
+For an offline copy keep the exact pin, signed record and independently recognized publisher credential. Call `data::Edition::open(&pin, &record, owner, &material)` and supply local objects by hash. Use a fresh lookup and authorized read to resolve the current IDS head. A [public release](#release-an-exact-public-edition) can select an earlier accepted edition. See the [provider move](../../features/services/merkle_editions.feature).
 
 ## Preferred tracker on an item read
 
 An authorized `Item` reply with Archive backing or a signed Merkle root can carry an optional `tracker_v1` field. It names one preferred tracker GUID and can relay a signed service overload notice. The [local operator](../applications/tn-node.md#run-a-local-tracker) supplies this field after authorization. No tracker request runs in the item transaction. Ordinary direct byte streams omit it. The hint stays out of the signed revision, stored backing and export package. After a move the next authorized reply uses the destination's policy. The [reader decides](archive.md#read-through-a-preferred-tracker) whether to reveal the hint to an Archive.
+
+## Release an exact public edition
+
+The [public commands](../applications/publications.md#release-an-inline-selection) use a named collection. The owner first clears the exact assignment for disclosure at the IRS. The IDS compares the signed public route with its fresh placement check. It releases only the specified accepted head, with its original IRS request, signed answer and provider receipt. An acceptance under another placement cannot be released on this path. After a move accept a new edition at the new provider. The release sequence begins at one for the new placement.
+
+A public query names one item and schema. The IDS signs the release sequence, exact edition and optional Merkle reader material or a suspension, assignment revision, network, observation time, deadline and challenge. It serves neither a listing nor private payload data. A fresh query and its route must share the caller's challenge. [Historical verification](../../crates/trust-client/src/public.rs) uses an exact pin and the credentials recorded at acceptance. A saved proof alone cannot supply missing Archive objects.

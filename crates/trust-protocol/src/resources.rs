@@ -552,6 +552,8 @@ pub struct Changes {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Request {
+    Release(Box<crate::public::Change>),
+    Public(Box<crate::public::Query>),
     Checkpoint(Collection, Option<crate::resolution::Locator>),
     History(Collection, u64, u64),
     Define(Definition),
@@ -574,6 +576,8 @@ pub enum Request {
 impl Request {
     pub fn collection(&self) -> Collection {
         match self {
+            Self::Release(change) => change.item.collection,
+            Self::Public(query) => query.item.collection,
             Self::Checkpoint(c, _) | Self::History(c, ..) | Self::Describe(c) => *c,
             Self::Define(d) => d.collection,
             Self::Stage(s, ..) | Self::Submit(s) => s.record.body.item.collection,
@@ -590,14 +594,16 @@ impl Request {
 
     pub fn pattern(&self) -> crate::Pattern {
         match self {
-            Self::Checkpoint(..)
+            Self::Release(_)
+            | Self::Checkpoint(..)
             | Self::Define(_)
             | Self::Stage(..)
             | Self::Submit(_)
             | Self::Grant(..)
             | Self::Withdraw(..) => crate::Pattern::Command,
             Self::Snapshot(_) | Self::Continue(..) | Self::Poll(..) => crate::Pattern::Subscribe,
-            Self::Part(..)
+            Self::Public(_)
+            | Self::Part(..)
             | Self::ExportData(..)
             | Self::Read(_)
             | Self::Schema(_)
@@ -610,6 +616,8 @@ impl Request {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Reply {
+    PublicBusy(Signed<crate::public::Busy>),
+    Public(Box<crate::public::Proof>),
     Checkpoint(Box<Signed<transfer::Checkpoint>>, Definition),
     History(Vec<Stored>),
     Defined,

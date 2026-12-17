@@ -77,3 +77,7 @@ path = "integration/private_envelope.rs"
 [[test]]
 name = "recovery_vectors"
 path = "integration/recovery_vectors.rs"
+
+[[example]]
+name = "publication-trial"
+path = "../experiments/publications/participant.rs"

@@ -14,6 +14,8 @@ use std::{
 use store::{Aggregate, Stream};
 
 mod federation;
+#[cfg(test)]
+mod resource_trial;
 pub use protocol::federation::Recognition;
 use protocol::federation::{Agreement, Decision};
 
@@ -26,6 +28,7 @@ enum Evidence {
 
 #[derive(Serialize, Deserialize)]
 enum Event {
+    Disclosed(Assignment),
     Offered(Box<Signed<Agreement>>),
     Considered(Box<Decision>),
     Enrolled {
@@ -58,6 +61,7 @@ enum Event {
 
 #[derive(Default)]
 struct State {
+    public: BTreeMap<Id, Assignment>,
     service_revision: u64,
     services: BTreeMap<String, Signed<ServiceRegistration>>,
     withdrawals: BTreeMap<String, Signed<ServiceRegistration>>,
@@ -154,6 +158,9 @@ impl Aggregate for State {
     type Event = Event;
     fn apply(&mut self, event: &Event) {
         match event {
+            Event::Disclosed(route) => {
+                self.public.insert(route.collection, route.clone());
+            }
             Event::Offered(agreement) => {
                 let terms = &agreement.body;
                 self.offers
@@ -224,16 +231,26 @@ impl Aggregate for State {
 pub struct Directory {
     pub authority: Credential,
     root: PathBuf,
+    #[cfg(test)]
+    resources: Option<std::sync::Arc<Wallet>>,
 }
 
 impl Directory {
     pub fn attach(root: &Path, anchor: Credential) -> Self {
         Self {
             authority: anchor,
+            #[cfg(test)]
+            resources: None,
             root: root.join(anchor.id.to_string()).join("irs"),
         }
     }
 
+    #[cfg(test)]
+    fn stream(&self, subject: Id) -> resource_trial::Subject<'_> {
+        resource_trial::Subject(self, subject)
+    }
+
+    #[cfg(not(test))]
     fn stream(&self, subject: Id) -> Stream<State> {
         Stream::new(self.root.join(subject.to_string()))
     }
@@ -697,6 +714,84 @@ impl Directory {
             owner: caller,
             entries,
             next,
+        })
+    }
+}
+
+use protocol::public::{Disclosure, Recognition as Observation, WINDOW};
+
+impl Directory {
+    /// An authenticated owner clears one exact, locally issued assignment for
+    /// public use. A later move requires a new disclosure.
+    pub fn disclose(
+        &self,
+        admin: &Wallet,
+        caller: Credential,
+        request: Disclosure,
+    ) -> Result<Signed<Observation>> {
+        self.authorize(admin)?;
+        let c = request.collection;
+        ensure!(
+            c.subject == caller.id && c.collection != c.subject,
+            "only the owner can disclose a named placement"
+        );
+        self.stream(c.subject).decide(|state, _| {
+            ensure!(
+                state.key(self.authority)?.0 == caller
+                    && state.get(admin.id(), None).is_some()
+                    && state.get(admin.id(), Some(c.collection)).is_some(),
+                "local owner and placement required"
+            );
+            let assignment = state.assignment(self.authority, c.collection)?;
+            ensure!(
+                assignment == request.assignment,
+                "placement changed before disclosure"
+            );
+            Ok((
+                (state.public.get(&c.collection) != Some(&assignment))
+                    .then_some(Event::Disclosed(assignment)),
+                (),
+            ))
+        })?;
+        self.observe(
+            admin,
+            &Lookup {
+                subject: c.subject,
+                collection: Some(c.collection),
+                nonce: request.challenge,
+            },
+        )
+    }
+
+    pub fn observe(&self, admin: &Wallet, lookup: &Lookup) -> Result<Signed<Observation>> {
+        self.authorize(admin)?;
+        let state = self.stream(lookup.subject).state()?;
+        ensure!(
+            state.get(admin.id(), None).is_some(),
+            "only locally issued recognition is public"
+        );
+        let (credential, revision) = state.key(self.authority)?;
+        let assignment = lookup
+            .collection
+            .map(|id| -> Result<_> {
+                let current = state.assignment(self.authority, id)?;
+                ensure!(
+                    state.get(admin.id(), Some(id)).is_some()
+                        && state.public.get(&id) == Some(&current),
+                    "private placement"
+                );
+                Ok(current)
+            })
+            .transpose()?;
+        let observed = federation::now()?;
+        admin.sign(Observation {
+            network: admin.id(),
+            credential,
+            revision,
+            assignment,
+            observed,
+            expires: observed + WINDOW,
+            challenge: lookup.nonce,
         })
     }
 }

@@ -45,3 +45,5 @@ Use [item access](../../docs/applications/invitations.md#share-fridays-note-with
 [Offer a credential or placement](../../docs/applications/federation.md) to a pinned authority. Track the signed decision and outstanding deliveries with `tn federation list`.
 
 [Recover on a clean installation](../../docs/applications/recovery.md) and [exercise both providers](../../docs/applications/recovery-drill.md).
+
+Use the [publication guide](../../docs/applications/publications.md) to edit a signed selection, distribute a public copy, follow a journal privately and save an edition offline.

@@ -103,6 +103,8 @@ pub enum Action {
     Sharing(Sharing),
     #[command(skip)]
     Deposit {
+        update: Option<(Address, u64)>,
+        offline: bool,
         name: String,
         schema: String,
         value: Vec<u8>,
@@ -560,7 +562,19 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
         | Action::Prepare(_)) => {
             state.owner()?;
             let (key, expected, schema, value, offline) = match action {
-                Action::Deposit { schema, value, .. } => (None, 0, schema, value, false),
+                Action::Deposit {
+                    schema,
+                    value,
+                    update,
+                    offline,
+                    ..
+                } => (
+                    update.map(|u| u.0),
+                    update.map_or(0, |u| u.1),
+                    schema,
+                    value,
+                    offline,
+                ),
                 Action::Publish { include, .. } => (
                     None,
                     0,

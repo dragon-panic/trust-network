@@ -32,6 +32,7 @@ enum Peer {
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Incoming {
+    Mirror(protocol::public::MirrorRequest),
     Public(Request),
     Internal(Peer),
 }
@@ -43,13 +44,15 @@ struct Answer {
 #[derive(Serialize)]
 #[serde(untagged)]
 enum Outgoing {
+    Mirror(protocol::public::MirrorReply),
     Public(Reply),
     Internal(Answer),
 }
 
 pub struct Provider {
-    local: Directory,
-    peers: BTreeSet<Id>,
+    pub(super) mirror: super::mirror::Mirror,
+    pub(super) local: Directory,
+    pub(super) peers: BTreeSet<Id>,
 }
 struct Search {
     values: Values,
@@ -66,12 +69,13 @@ impl Provider {
             "invalid directory peers"
         );
         Ok(Self {
+            mirror: Default::default(),
             local: Directory::at(&lab.providers, lab.authority()?.issuer.id),
             peers: set,
         })
     }
 
-    fn neighbors(&self, key: Address) -> Vec<Id> {
+    pub(super) fn neighbors(&self, key: Address) -> Vec<Id> {
         let mut nearest: Vec<_> = self.peers.iter().copied().collect();
         nearest.sort_by_key(|id| distance(node(*id), key));
         nearest.truncate(NEIGHBORS);
@@ -217,6 +221,16 @@ impl Provider {
             |_, owner, caller, request| {
                 let actor = |pattern| caller.for_service(owner.credential(), pattern);
                 let result = match request {
+                    Incoming::Mirror(query) => {
+                        let pattern = if matches!(query, protocol::public::MirrorRequest::Seed(_)) {
+                            Pattern::Command
+                        } else {
+                            Pattern::Query
+                        };
+                        return self
+                            .mirror_request(lab, owner, actor(pattern)?, query)
+                            .map(Outgoing::Mirror);
+                    }
                     Incoming::Public(Request::Lookup { key, after }) => {
                         actor(Pattern::Query)?;
                         cost::count("directory_calls", "lookup", 1);

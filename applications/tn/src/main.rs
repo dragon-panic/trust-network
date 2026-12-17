@@ -11,6 +11,7 @@ mod local;
 mod node;
 mod preferences;
 mod private;
+mod publication;
 mod records;
 mod transfer;
 use catalog::Session;
@@ -76,6 +77,9 @@ enum Command {
     Vault(private::passwords::Vault),
     /// Save a login or request one reveal on the trusted terminal.
     Password(private::passwords::Password),
+    /// Edit and follow signed publications.
+    #[command(subcommand)]
+    Publication(publication::Action),
     /// Manage encrypted private collections in this context.
     #[command(subcommand)]
     Private(private::Action),
@@ -472,6 +476,7 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
         Command::Access(action) => private::access::run(home, ctx, action),
         Command::Vault(action) => private::passwords::vault(home, ctx, action),
         Command::Password(args) => private::passwords::password(home, ctx, args),
+        Command::Publication(action) => publication::run(home, ctx, action),
         Command::Private(action) => private::run(home, ctx, action),
         Command::Init {
             network,

@@ -95,6 +95,8 @@ pub fn write(home: &Home, ctx: Option<&Pin>, args: Save) -> Result<Value> {
             home,
             ctx,
             Action::Deposit {
+                update: None,
+                offline: false,
                 name: args.collection.context("missing destination")?,
                 schema: SCHEMA.into(),
                 value: serde_json::to_vec(&package)?,

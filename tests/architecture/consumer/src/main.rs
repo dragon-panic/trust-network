@@ -12,6 +12,30 @@ mod document;
 mod merkle;
 
 fn main() -> Result<()> {
+    if env::args_os().nth(1).is_some_and(|s| s == "--publications") {
+        use trust_network::publications::{Document, Follow, Form, home};
+        let owner = Wallet::new()?;
+        let network = Wallet::new()?.id();
+        let address = home(network, owner.id());
+        let mut reader = Follow::new(network, &address.to_string())?;
+        let draft = Document {
+            title: "Field notes".into(),
+            description: String::new(),
+            form: Form::Set,
+            presentation: None,
+            entries: vec![],
+        }
+        .prepare(network, address.link.item(), 0)?;
+        let record = owner.sign(draft.record)?;
+        let check = |reader: &mut Follow| {
+            reader.refresh(network, owner.credential(), &record, |_| {
+                panic!("unexpected stream")
+            })
+        };
+        assert_eq!(check(&mut reader)?.unwrap().document.title, "Field notes");
+        assert!(check(&mut reader)?.is_none());
+        return Ok(());
+    }
     if env::args_os().nth(1).is_some_and(|s| s == "--recovery") {
         use trust_network::{
             ConnectionMethod, Id,
@@ -217,6 +241,49 @@ fn main() -> Result<()> {
         let hash = args.next().unwrap().to_string_lossy().parse()?;
         let bytes = trust_network::archive::open(&network, &actor, provider)?.buy(hash)?;
         std::io::stdout().write_all(&bytes)?;
+        return Ok(());
+    }
+    if source == "--public-home" {
+        use trust_network::{
+            profiles,
+            public::{Evidence, History, Scope},
+            publications::{Follow, SCHEMA, home},
+            resources::address::ResourceAddress,
+        };
+        let network = Authority::from_attachment(&attachment)?;
+        let actor = Wallet::from_json(&fs::read(args.next().unwrap())?)?;
+        let subject = args.next().unwrap().to_string_lossy().parse()?;
+        let provider = network
+            .locate(
+                args.next().unwrap().to_string_lossy().parse()?,
+                profiles::DIRECTORY,
+            )?
+            .credential;
+        let mut directory = network.directory(&actor, provider)?;
+        let mut history = History::default();
+        let mut read = |follow: &mut Follow| -> Result<_> {
+            let scope = Scope::Edition(follow.source, SCHEMA.into());
+            let Evidence::Edition(proof) = directory.discover(scope, 180, &mut history)? else {
+                panic!("wrong proof")
+            };
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_secs();
+            follow.refresh_public(network.issuer, &proof, now, 180, |_| {
+                panic!("expected inline document")
+            })
+        };
+        let address = home(network.issuer.id, subject);
+        let home = read(&mut Follow::new(network.issuer.id, &address.to_string())?)?.unwrap();
+        let uri: ResourceAddress = home.document.entries[0].references[0].address.parse()?;
+        let mut journal = Follow::new(network.issuer.id, &uri.to_string())?;
+        let selection = read(&mut journal)?.unwrap();
+        assert!(read(&mut journal)?.is_none());
+        println!(
+            "{} {}",
+            selection.document.title,
+            selection.new_entries.len()
+        );
         return Ok(());
     }
     if source == "--directory" {

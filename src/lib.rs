@@ -113,6 +113,7 @@ pub mod agent;
 pub use anyhow::{Error, Result};
 pub use client::data;
 pub use client::directory;
+pub use client::public;
 pub use client::recovery;
 pub use client::{
     Attachment, Authority, ConnectionMethod, Record, ResourceClient, federation, invitation,
@@ -130,3 +131,4 @@ pub use protocol::{
     profiles, resolution, resources,
 };
 pub use transport::{Channel, Refusal, with_channel};
+pub mod publications;

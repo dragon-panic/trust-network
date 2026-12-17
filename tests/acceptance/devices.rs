@@ -576,3 +576,57 @@ fn note_again(w: &mut World) -> Result<()> {
     );
     Ok(())
 }
+
+#[then("the reader must resolve a network key conflict before using the attachment")]
+fn resolve_pin(w: &mut World) -> Result<()> {
+    use trust_network::{Address, Wallet, invitation::Invitation};
+    let phone = w.temp.0.join("phone");
+    let path = phone.join("client/networks/own");
+    let installed: Authority = store::load(&path)?;
+    let real = Invitation::new(&installed)?;
+    let link = real.link()?;
+    let fingerprint = real.fingerprint()?.to_string();
+    let join = [
+        "network",
+        "join",
+        "--name",
+        "own",
+        "--link",
+        &link,
+        "--fingerprint",
+        &fingerprint,
+    ];
+    denied(&phone, &["network", "invite", "own"])?;
+    tn(&phone, &join)?;
+    tn(&phone, &["network", "invite", "own"])?;
+    // Reconstruct a reader that still has the old credential for this GUID.
+    let old = Authority {
+        issuer: Wallet::for_id(installed.issuer.id)?.credential(),
+        endpoint: installed.endpoint.clone(),
+    };
+    fs::write(&path, serde_json::to_vec(&old)?)?;
+    let old_hash = Address::of(&old.issuer.key).to_string();
+    let new_hash = Address::of(&installed.issuer.key).to_string();
+    let refusal = client(&phone).args(join).output()?;
+    let reason = String::from_utf8(refusal.stderr)?;
+    assert!(!refusal.status.success() && reason.contains(&old_hash) && reason.contains(&new_hash));
+    denied(&phone, &["network", "invite", "own"])?;
+    denied(
+        &phone,
+        &[join.as_slice(), &["--replace-pin", &new_hash]].concat(),
+    )?;
+    tn(
+        &phone,
+        &[join.as_slice(), &["--replace-pin", &old_hash]].concat(),
+    )?;
+    let prior: Authority = store::load(
+        &phone
+            .join("client/pin-history")
+            .join(old.issuer.id.to_string())
+            .join(old_hash),
+    )?;
+    assert_eq!(prior.issuer, old.issuer);
+    let current: Authority = store::load(&path)?;
+    assert_eq!(current.issuer, installed.issuer);
+    Ok(())
+}

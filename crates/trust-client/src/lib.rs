@@ -3,6 +3,7 @@ pub mod directory;
 pub mod federation;
 pub mod invitation;
 pub mod local_operator;
+pub mod public;
 pub mod recovery;
 mod resources;
 pub mod routing;
@@ -86,6 +87,7 @@ pub struct Question {
 }
 #[derive(Serialize, Deserialize)]
 pub enum Decision {
+    Observe(Lookup),
     Resolve(Lookup),
     Admit(Box<Signed<Connect>>),
     Change(Box<ChangeProof>),
@@ -96,9 +98,12 @@ pub enum Decision {
 
 #[derive(Serialize, Deserialize)]
 pub enum Reply {
+    PublicBusy(Signed<protocol::public::Busy>),
+    Observed(Box<Signed<protocol::public::Recognition>>),
     Resolution(Box<Signed<Resolution>>),
     Changed(Credential),
     Admitted,
+    DirectoryReadLease(u64),
     Registered(Address),
     Descriptor(Option<Box<protocol::resources::Stored>>),
 }
@@ -386,15 +391,23 @@ impl Authority {
     }
 
     pub fn admit(&self, opening: &Signed<Connect>) -> Result<()> {
+        self.admission(opening).map(|_| ())
+    }
+
+    /// The network can explicitly authorize a short interval of public
+    /// mirror queries. All other messages require a new admission decision.
+    pub fn admission(&self, opening: &Signed<Connect>) -> Result<std::time::Duration> {
         ensure!(self.issuer.id == opening.body.network, "wrong network");
-        ensure!(
-            matches!(
-                self.ask(Decision::Admit(Box::new(opening.clone())))?,
-                Reply::Admitted
-            ),
-            "expected circuit admission"
-        );
-        Ok(())
+        match self.ask(Decision::Admit(Box::new(opening.clone())))? {
+            Reply::Admitted => Ok(std::time::Duration::ZERO),
+            Reply::DirectoryReadLease(seconds)
+                if opening.body.service_profile == protocol::profiles::DIRECTORY
+                    && seconds <= 60 =>
+            {
+                Ok(std::time::Duration::from_secs(seconds))
+            }
+            _ => anyhow::bail!("expected circuit admission"),
+        }
     }
 }
 

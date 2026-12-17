@@ -123,6 +123,10 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
         profile(
             DIRECTORY,
             vec![
+                query("Discover", reference("DirectoryKey")),
+                query("Replica", reference("DirectoryKey")),
+                query("Bundle", reference("DirectoryBundle")),
+                command("Seed", reference("DirectoryKey")),
                 command("Publish", reference("DirectoryKey")),
                 query("Lookup", reference("DirectoryKey")),
                 command("Withdraw", reference("DirectoryKey")),
@@ -136,6 +140,9 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
                 command("WithdrawService", id("Identity")),
                 command("ChangeKey", id("Identity")),
                 command("Assign", reference("IdsCollection")),
+                command("Disclose", reference("IdsCollection")),
+                query("ObserveCredential", id("Identity")),
+                query("ObservePlacement", reference("IdsCollection")),
                 command("Switch", reference("IdsCollection")),
                 acknowledged(
                     "PermitLookup",
@@ -153,6 +160,8 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
             "ids/2",
             vec![
                 command("PublishDescriptor", id("Identity")),
+                command("Release", reference("IdsItem")),
+                query("Public", reference("IdsItem")),
                 command("Define", reference("IdsCollection")),
                 command("Checkpoint", reference("IdsCollection")),
                 query("History", reference("IdsCollection")),

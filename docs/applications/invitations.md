@@ -87,3 +87,9 @@ The list describes the local record of signed grants and withdrawal attempts. A 
 ## Move the note
 
 Pin the replacement as `barn` and follow the [operator procedure](private-collections.md#move-encrypted-history-to-another-ids), substituting `tn access move notes barn --export FILE` and `tn access move notes barn --handoff HANDOFF` for the two owner commands. A frozen writer cannot accept new edits. Check the signed cutoff, destination credential, new assignment revision and original receipt. The owner's address still works after restarting the new IDS. A replacement requires new admission and service grants. If it goes offline the directory can still verify credentials. Losing the directory stops fresh introductions and directory-dependent service checks.
+
+## Resolve a changed network key
+
+Inspection alone changes nothing. If a join with a matching invitation digest proposes a different key for the same network GUID, the client shows the installed and proposed key fingerprints and suspends use of the network across restarts. Retain the original files. Contact the operator independently, for example by calling a number you already know.
+
+To reject the change, join again using the verified original invitation and its fingerprint. To approve a replacement, confirm the new invitation digest and both key fingerprints independently. Run `tn network join family.json --name family --fingerprint NEW_INVITATION_DIGEST --replace-pin OLD_KEY_SHA256`. A changed endpoint also requires `--replace-endpoint`. A live answer from the proposed key is required after the comparison. The client keeps the old attachment under `pin-history/NETWORK_GUID/OLD_KEY_SHA256`. Select a context explicitly for the new key. Earlier records remain tied to the earlier pin.

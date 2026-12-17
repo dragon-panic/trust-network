@@ -3,6 +3,7 @@ pub mod authorization;
 pub mod directory;
 pub mod federation;
 pub mod profiles;
+pub mod public;
 pub mod recovery;
 pub mod resolution;
 pub mod resources;

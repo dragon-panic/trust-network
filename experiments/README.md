@@ -10,6 +10,8 @@ Use the same launcher for [private storage](identity/private_collections.py), [f
 
 The [loss drill](../docs/applications/recovery-drill.md) checks a deliberate retirement with each provider surviving in turn, a rebuild under fresh authority and refusal of damaged inputs.
 
+The [publication trials](../docs/experiments/publications.md) compare warm mirrors, simultaneous expiry and direct reads with up to 100 independent readers. Run the [load](publications/load.py) and [expiry](publications/expiry.py) scripts through the same launcher.
+
 ## Longer experiments
 
 Build release binaries with `cargo build --release --locked` from the repository root. Give each driver a fresh work directory. Keep work directories private. They can contain participant wallets, playable shares, provider journals and original media.

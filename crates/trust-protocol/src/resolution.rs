@@ -233,6 +233,7 @@ impl ChangeProof {
 #[derive(Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum PrivateQuery {
+    Disclose(crate::public::Disclosure),
     One(Lookup),
     List(ListAssignments),
 }
@@ -240,6 +241,7 @@ pub enum PrivateQuery {
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum PrivateAnswer {
+    Disclosed(Signed<crate::public::Recognition>),
     One(Signed<Resolution>),
     List(Signed<Assignments>),
 }

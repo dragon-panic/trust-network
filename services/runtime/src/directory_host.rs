@@ -10,6 +10,13 @@ fn decide(lab: &Network, role: &str, owner: &Wallet, decision: Decision) -> Resu
     if role == "network" {
         let dir = lab.directory()?;
         return match decision {
+            Decision::Observe(request) => {
+                cost::count("directory_calls", "observation", 1);
+                let Some(_permit) = public::Permit::acquire(&public::IRS) else {
+                    return Ok(Reply::PublicBusy(public::busy(owner, owner.id())?));
+                };
+                Ok(Reply::Observed(Box::new(dir.observe(owner, &request)?)))
+            }
             Decision::Resolve(request) => {
                 cost::count("directory_calls", "public", 1);
                 ensure!(
@@ -34,7 +41,11 @@ fn decide(lab: &Network, role: &str, owner: &Wallet, decision: Decision) -> Resu
                     "unknown service credential"
                 );
                 Ncs::at(&lab.providers, owner.credential()).check(actor.id, service.id)?;
-                Ok(Reply::Admitted)
+                if opening.body.service_profile == protocol::profiles::DIRECTORY {
+                    Ok(Reply::DirectoryReadLease(60))
+                } else {
+                    Ok(Reply::Admitted)
+                }
             }
             Decision::Change(proof) => {
                 let next = proof.possession.body.next;
@@ -118,8 +129,16 @@ pub fn serve_with_limit(
                     .map(|(c, w)| (owner, c, w)),
                 |owner, caller, lookup: PrivateQuery| {
                     cost::count("directory_calls", "private", 1);
-                    let reader = caller.for_service(owner.credential(), Pattern::Query)?;
+                    let pattern = if matches!(lookup, PrivateQuery::Disclose(_)) {
+                        Pattern::Command
+                    } else {
+                        Pattern::Query
+                    };
+                    let reader = caller.for_service(owner.credential(), pattern)?;
                     match lookup {
+                        PrivateQuery::Disclose(q) => {
+                            dir.disclose(owner, reader, q).map(PrivateAnswer::Disclosed)
+                        }
                         PrivateQuery::One(q) => {
                             dir.answer_for(owner, reader, &q).map(PrivateAnswer::One)
                         }

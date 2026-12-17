@@ -116,6 +116,17 @@ pub(super) fn limited_resources(
     if let Some(retain) = placement {
         ids = ids.with_placement(retain);
     }
+    let _permit = if matches!(request, protocol::resources::Request::Public(_)) {
+        cost::count("ids_calls", "observation", 1);
+        let Some(permit) = public::Permit::acquire(&public::IDS) else {
+            return Ok(protocol::resources::Reply::PublicBusy(public::busy(
+                provider, network.id,
+            )?));
+        };
+        Some(permit)
+    } else {
+        None
+    };
     let mut reply = ids.handle(actor, request, |lookup| {
         if lab.access.is_some() {
             lab.authority()?.private_lookup(provider, lookup)

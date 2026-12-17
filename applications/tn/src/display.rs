@@ -160,6 +160,11 @@ pub fn print_result(output: Output, value: &Value) {
         if let Some(key) = value["next"].as_str() {
             println!("next --after {key}");
         }
+    } else if value["document"]["entries"].is_array() {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(value).expect("publication preview")
+        );
     } else if value["document"].is_object() {
         println!(
             "{}  {}",

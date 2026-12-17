@@ -150,7 +150,19 @@ impl Home {
         Ok(self.path("networks").join(label(name)?))
     }
     pub fn authority(&self, net: &str) -> Result<Authority> {
-        load(&self.network(net)?)
+        let authority: Authority = load(&self.network(net)?)?;
+        let conflict = self
+            .path("pin-conflicts")
+            .join(authority.issuer.id.to_string());
+        if conflict.try_exists()? {
+            let proposed: Authority = load(&conflict)?;
+            anyhow::bail!(
+                "network suspended pending independent verification. Installed key {} proposed key {}",
+                Address::of(&authority.issuer.key),
+                Address::of(&proposed.issuer.key)
+            )
+        }
+        Ok(authority)
     }
     pub fn subject(&self, name: &str) -> Result<Id> {
         let path = self.path("received").join(label(name)?);

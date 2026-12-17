@@ -2,6 +2,8 @@
 
 [Start locally](../../README.md#start-a-personal-network) to create `personal@home` and verify a signed note. Run `tn init --network home` once, then keep the [operator](tn-node.md) and signing agent in separate terminals. Use `tn network enroll personal --network home` for operator approval. After selecting the persona, `tn collection create notes --schema personal/note/1` requests placement and defines the collection. Run `tn collections` to refresh names.
 
+Use the [publication guide](publications.md) to introduce a work, release a public selection and follow other people’s journals privately.
+
 ## Read IDs and fingerprints
 
 `tn init` and `tn status` show the network authority and its storage service (IDS) separately. Each ID is a full lowercase UUID. Use the **IDS ID** when a command asks for the storage service GUID. The endpoint belongs to the network directory.

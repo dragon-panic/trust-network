@@ -1,6 +1,7 @@
 //! Every conditional write is decided against the same history it extends.
 mod access;
 mod data;
+mod public;
 pub use data::Placement;
 mod transfer;
 use access::{Access, Feed};
@@ -26,6 +27,7 @@ use protocol::resources::transfer::{Checkpoint, Handoff, MAX_REVISIONS, validate
 
 #[derive(Serialize, Deserialize)]
 enum Event {
+    Release(Box<protocol::public::Change>),
     Suspended(Vec<Address>),
     Frozen(Box<Signed<Checkpoint>>),
     Imported {
@@ -44,6 +46,7 @@ enum Event {
 
 #[derive(Default)]
 struct State {
+    releases: BTreeMap<Address, protocol::public::Change>,
     definition: Option<Definition>,
     frozen: Option<Signed<Checkpoint>>,
     import: Option<Handoff>,
@@ -57,6 +60,9 @@ impl Aggregate for State {
     type Event = Event;
     fn apply(&mut self, event: &Event) {
         match event {
+            Event::Release(change) => {
+                self.releases.insert(change.item.key, *change.clone());
+            }
             Event::Suspended(refs) => {
                 for reference in refs {
                     self.access.revoke(*reference);
@@ -244,6 +250,11 @@ impl<'a> Collections<'a> {
             )
         };
         match request {
+            Request::Release(change) => {
+                owner_only()?;
+                self.release(*change, placement)
+            }
+            Request::Public(query) => self.observe(*query, placement),
             Request::Checkpoint(_, destination) => {
                 owner_only()?;
                 ensure!(!public, "reserved descriptor collection");

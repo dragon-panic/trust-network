@@ -1,0 +1,3 @@
+cargo test -p trust-directory --lib resource_trial --offline --locked -- --nocapture
+resources=false events=5 reads=10 bytes=8464 elapsed_us=176743
+resources=true events=5 reads=10 bytes=13504 elapsed_us=471032

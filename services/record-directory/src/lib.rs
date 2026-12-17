@@ -8,6 +8,8 @@ use std::{
 };
 use store::{Aggregate, Stream};
 
+mod breaker;
+mod mirror;
 pub mod routing;
 pub use routing::Provider;
 

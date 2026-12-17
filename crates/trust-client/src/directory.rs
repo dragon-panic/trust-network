@@ -170,3 +170,91 @@ impl DirectoryClient<'_> {
         Ok(page)
     }
 }
+
+use protocol::public::{Evidence, History, MirrorReply, MirrorRequest, Scope};
+
+impl DirectoryClient<'_> {
+    /// A cached lookup uses this open circuit alone. Persist history before
+    /// acting on the result. Missing evidence is never a withdrawal.
+    pub fn discover(
+        &mut self,
+        scope: Scope,
+        max_age: u64,
+        history: &mut History,
+    ) -> Result<Evidence> {
+        self.mirror(scope, max_age, history, false)
+    }
+
+    pub fn replica(
+        &mut self,
+        scope: Scope,
+        max_age: u64,
+        history: &mut History,
+    ) -> Result<Evidence> {
+        self.mirror(scope, max_age, history, true)
+    }
+
+    fn mirror(
+        &mut self,
+        scope: Scope,
+        max_age: u64,
+        history: &mut History,
+        replica: bool,
+    ) -> Result<Evidence> {
+        ensure!(self.tracker.is_none(), "expected record Directory");
+        let request = if replica {
+            MirrorRequest::Replica {
+                scope: scope.clone(),
+                max_age,
+            }
+        } else {
+            MirrorRequest::Discover {
+                scope: scope.clone(),
+                max_age,
+            }
+        };
+        let reply: MirrorReply = self.channel.call(Pattern::Query, &request)?;
+        let value = match reply {
+            MirrorReply::Inline(e) => e,
+            MirrorReply::Digest(hash) => {
+                let MirrorReply::Inline(e) = self
+                    .channel
+                    .call(Pattern::Query, &MirrorRequest::Bundle(hash))?
+                else {
+                    anyhow::bail!("missing mirror evidence bundle")
+                };
+                ensure!(e.digest()? == hash, "unrelated mirror bundle");
+                e
+            }
+            MirrorReply::Missing => anyhow::bail!("incomplete public lookup"),
+        };
+        history.accept(
+            self.authority.issuer,
+            &scope,
+            &value,
+            types::now()?,
+            max_age,
+        )?;
+        Ok(*value)
+    }
+
+    /// Relay the original signed evidence. No publisher credential is delegated.
+    pub fn seed(&mut self, evidence: Evidence) -> Result<Address> {
+        ensure!(self.tracker.is_none(), "expected record Directory");
+        evidence.verify(
+            self.authority.issuer,
+            &evidence.scope(),
+            types::now()?,
+            protocol::public::WINDOW,
+        )?;
+        let hash = evidence.digest()?;
+        let MirrorReply::Digest(receipt) = self
+            .channel
+            .call(Pattern::Command, &MirrorRequest::Seed(Box::new(evidence)))?
+        else {
+            anyhow::bail!("missing mirror acknowledgement")
+        };
+        ensure!(receipt == hash, "wrong mirror acknowledgement");
+        Ok(hash)
+    }
+}

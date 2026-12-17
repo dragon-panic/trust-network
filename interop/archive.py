@@ -1,5 +1,6 @@
 """An independently operated archive. Control of the private host directory is its operator capability."""
 import argparse
+import merkle
 from contextlib import contextmanager
 import json
 import os
@@ -111,17 +112,21 @@ def read(db, address, length):
 def decide(db, actor, request, config, pattern):
     require(isinstance(request,dict) and len(request)==1, "expected one operation")
     op, p = next(iter(request.items()))
-    query = op in ("StorageQuote","Status","Have","StockQuote","DeliveryQuote")
+    query = op in ("GraphQuoteV1","StorageQuote","Status","Have","StockQuote","DeliveryQuote","ManifestV1","CoverageV1","RangeV1")
     require(pattern == ("Query" if query else "Command"), "wrong interaction pattern")
     now = int(time.time())
     wallet = config["wallet"]
-    if op in ("FundedFetch","Settle"):
+    if op in ("FundedFetch","Settle","GraphQuoteV1","GraphAcceptV1","GraphPartV1","GraphSettleV1"):
         raise ValueError("paid delivery disabled")
-    if op == "TrackV1":
+    if op in ("TrackV1", "TrackRootV1"):
         raise ValueError("tracker disclosure disabled")
     if op in ("Describe", "DescribeResourceV1"):
         raise ValueError("group descriptions disabled")
-    if op in ("Have", "StockQuote", "DeliveryQuote", "Fetch"):
+    if op in ("CoverageV1", "RangeV1"):
+        sizes = holdings(db, now)
+        return merkle.stock(op, p, terms(config, now+300)["offer"], sizes,
+                            lambda h: read(db, h, sizes[h]))
+    if op in ("Have", "StockQuote", "DeliveryQuote", "ManifestV1", "Fetch"):
         h = octets(p if query else p["quote"]["body"]["block"]["hash"], 32)
         n = holdings(db, now).get(h)
         if not n and op == "Have":
@@ -131,7 +136,9 @@ def decide(db, actor, request, config, pattern):
         b = {"hash":list(h), "bytes":n}
         if op == "Have":
             return {"Present":b}
-        if op in ("StockQuote", "DeliveryQuote"):
+        if op == "ManifestV1":
+            merkle.decode(data)
+        if op in ("StockQuote", "DeliveryQuote", "ManifestV1"):
             return {"DeliveryQuote":sign(wallet,"archive/delivery-quote/2",
                     {"block":b,"supply":"Stock","terms":terms(config,now+300)})}
         expiry = number(p["quote"]["body"]["terms"]["expires"])

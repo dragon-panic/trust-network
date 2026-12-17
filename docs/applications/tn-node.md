@@ -148,9 +148,35 @@ tn-node --home origin archive --network "$pin" --trade origin.json
 tn-node --home reseller archive --network "$pin" --trade reseller.json --distribution policy.json
 ```
 
-Admit each buyer to its seller and bank, each seller to the clearer and the clearer to the bank. For these [paid purchases](../services/archive.md#pay-for-delivery), the buyer selects the same credit services as the seller. The Archive charges only for delivery of 4 KiB or 256 KiB blocks. Retention stays free. Without `--distribution` a seller never buys missing stock. Without `--trade` an operator accepts only free upstream offers and charges zero.
+Admit each buyer to its seller and bank, each seller to the clearer and the clearer to the bank. For these [paid purchases](../services/archive.md#pay-for-delivery), the buyer selects the same credit services as the seller. Individual orders charge for each data block or manifest node. [Grouped orders](../services/archive.md#buy-a-range-a-whole-graph-or-a-seed-term) charge for distinct data blocks and include paths. A paid seed requires its own price and maximum term. Without `--distribution` a seller never buys missing stock. Without `--trade` an operator accepts only free upstream offers and charges zero.
 
 Each `upstream/HASH/orders` journal records the selection, approval, verified claim and posting for a paid purchase. The operator stages the verified ciphertext beside it until installation. Retry the same hash after an interruption. The operator resumes the claim or checks the spending statement before replacing an expired order. An unpaid reservation remains unavailable until the claim window closes and the payer releases it. A missing seller can delay confirmation of a posting. Keep the original home for retries.
+
+## Buy a seed term from the publishing IDS
+
+Give the seller a trading file with `seed_price` in whole test credits and `max_term` in seconds. For example set them to 2 and 31536000 for a two-credit term of up to 365 days. Set `sale_price` to zero to serve the retained objects for free. A seller with a positive seed price limits ordinary new free storage agreements to 3,600 seconds. Renewal needs another explicit order. Advertising a retained root requires the [separate tracker policy](#run-a-local-tracker).
+
+Admit the IDS service GUID to the seller and bank. Fund that GUID at the bank. Admit the seller to the clearer and the clearer to the bank. Use the [credit setup](#trade-with-independent-credits). The IDS operator pays from this service account. Submitting an item grants no spending authority.
+
+Save the exact encrypted objects produced by `merkle::pack` or `merkle::join` in a private directory. Each filename is the lowercase hex digest of its stored bytes. Keep the publisher's reader material elsewhere. Prepare a private JSON order file with the following fields.
+
+| Field | Value |
+| --- | --- |
+| `pin` | Exact IDS revision returned by `submit_data`, including item, schema, revision and signed record digest |
+| `operation` | Fresh GUID encoded as an array of 16 octets |
+| `seller` | Chosen Archive credential with `id` and `key` arrays |
+| `pins` | Independently recognized `custodian` and `clearer` credentials |
+| `ceiling` | Maximum test credits for this order |
+| `deadline` | Exclusive Unix second for the order, at most 300 seconds from now |
+| `through` | Exclusive end of retention, later than the deadline and within the seller's maximum term |
+
+```sh
+tn-node --home "$operator" seed --order order.json --objects "$objects"
+```
+
+The [command](../../tools/tn-node/src/seed.rs) verifies the accepted revision in the local IDS history, traverses the supplied graph and stages the distinct objects with the seller until the deadline. It checks the seller's signed inventory commitment before funding the term. It prints the pin, root, seller, exclusive end, inventory, credits and posting digest. Give the publisher the signed evidence in `$operator/seed-orders/<operation-guid>/verified` and `posted` through an approved channel. A signed order can disclose the buyer's credential, root, price and credit providers.
+
+Repeat the identical command to recover a lost reply. Keep the order directory and credit records with the operator's private material. Reconcile pending reservations before issuing another order. A new term or seller needs a new operation. Restore direct IDS data with the [operator backup](../decisions/0038-operator-payload-recovery.md). Save a separate copy of the original encrypted objects for repair. Repacking the IDS bytes changes their root. Verify the new seller's inventory and term before retiring the old seller.
 
 ## Offer a cached block
 
@@ -186,6 +212,8 @@ tn-node --home "$supplier" archive --network "$pin" --distribution distribution.
 ```
 
 Configure up to four contexts. Each entry approves lookup, publication or both. Use `lease` between 4 and 60 seconds. The default is 60 seconds. The operator renews when one third of the lease remains plus an offset of up to one eighth, derived from the key and supplier GUID. A short lease speeds up discovery after overload at the [cost of more idle traffic](../experiments/archive-trackers.md#renewal-cost-and-gaps). A verified purchase belongs to at most one context. A different hint on a later hit cannot add a listing. To provision Y's original stock, set `publish` and supply `hashes` as hex strings for the index and any individually advertised blocks. Use `groups` for ordered [Group](../../crates/trust-archive-contracts/src/group.rs) objects of the configured width. Only live, verified retention inventory qualifies. The operator can provision the same retained bytes explicitly in more than one context.
+
+Set `"merkle":true` on a tracker entry to allow [root offers](../services/archive.md#discover-a-pinned-root). A cache needs `lookup` to discover sellers and `publish` to advertise its own tracked purchases. To advertise a retained seed, also set `roots` to an array of up to 64 lowercase hex root addresses in that entry. The supplier must hold the root itself. Leave child addresses out of `hashes` to avoid individually advertising them. A verified root can disclose the whole graph to a peer with access to the nodes.
 
 ### Choose a fallback
 

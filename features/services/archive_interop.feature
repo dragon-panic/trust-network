@@ -69,3 +69,13 @@ Feature: An admitted buyer can buy blocks across implementations
     Given a provisioned sqlite archive for the market profile
     When the original custodian goes offline and a buyer approaches the new host
     Then the reader recovers the original file and verifies the pickup posting
+
+  Scenario Outline: A <host> supplier derives partial coverage from a manifest
+    Given a provisioned <host> archive for the market profile
+    When a reader requests a Merkle path and a range across two branches
+    Then the observed archive outcomes are "partial verified denied"
+
+    Examples:
+      | host   |
+      | rust   |
+      | sqlite |

@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-14.
 
+[ADR 0043](0043-merkle-editions.md) supersedes the exclusion of layout from the publisher signature for Merkle editions.
+
 Mira shares a recording. Her Identity Data Service (IDS) can stream it from local storage today and use an Archive provider tomorrow. Jo should be able to open the same share link both days. The choice of delivery belongs in the IDS service profile.
 
 ## Decisions

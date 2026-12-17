@@ -218,14 +218,37 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
         profile(
             ARCHIVE,
             vec![
+                Operation {
+                    produces: vec!["archive/graph-quote/1".into()],
+                    ..query("GraphQuoteV1", reference("Root"))
+                },
+                Operation {
+                    requires: vec![
+                        "archive/graph-order/1".into(),
+                        "payment/reservation/1".into(),
+                    ],
+                    ..acknowledged("GraphAcceptV1", id("Operation"), "archive/graph-accepted/1")
+                },
+                command("GraphPartV1", id("Operation")),
+                Operation {
+                    requires: vec!["archive/graph-verified/1".into()],
+                    ..acknowledged("GraphSettleV1", id("Operation"), "payment/posting/1")
+                },
                 query("StorageQuote", reference("Inventory")),
                 command("Accept", id("Agreement")),
                 command("Put", id("Agreement")),
                 acknowledged("Finish", id("Agreement"), "archive/inventory/1"),
                 query("Status", id("Agreement")),
                 query("Have", reference("Block")),
+                Operation {
+                    produces: vec!["archive/delivery-quote/2".into()],
+                    ..query("ManifestV1", reference("Block"))
+                },
+                query("CoverageV1", reference("Root")),
+                query("RangeV1", reference("Root")),
                 command("Describe", reference("Group")),
                 command("TrackV1", id("Tracker")),
+                command("TrackRootV1", reference("Root")),
                 command("DescribeResourceV1", reference("ResourceSegment")),
                 Operation {
                     produces: vec!["archive/delivery-quote/2".into()],

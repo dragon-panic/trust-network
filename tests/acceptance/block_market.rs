@@ -1,3 +1,4 @@
+mod merkle;
 use super::{
     World, binary,
     personal_network::Node,

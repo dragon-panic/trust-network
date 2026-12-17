@@ -1,8 +1,10 @@
 //! Direct purchasing by hash. The default buyer accepts only zero-price terms.
+mod graph_orders;
 pub mod paid;
 use anyhow::{Context, Result, ensure};
 use client::Authority;
 use crypto::{Address, Credential, Id, Signed, Signer};
+pub use inventory::graph;
 pub use inventory::market::*;
 use protocol::{Pattern, profiles::ARCHIVE};
 use std::collections::BTreeMap;
@@ -53,7 +55,11 @@ impl<F: FnMut(Pattern, Request) -> Result<Reply>> ArchiveClient<F> {
     }
     fn call(&mut self, request: Request) -> Result<Reply> {
         let pattern = match &request {
-            Request::StorageQuote(_)
+            Request::GraphQuoteV1(_)
+            | Request::StorageQuote(_)
+            | Request::ManifestV1(_)
+            | Request::CoverageV1(_)
+            | Request::RangeV1(_)
             | Request::Have(_)
             | Request::StockQuote(_)
             | Request::DeliveryQuote(_)
@@ -68,6 +74,14 @@ impl<F: FnMut(Pattern, Request) -> Result<Reply>> ArchiveClient<F> {
             matches!(self.call(Request::TrackV1(Box::new(hint.clone())))?,
             Reply::TrackingV1(id) if id == hint.primary),
             "unconfirmed tracker context"
+        );
+        Ok(())
+    }
+
+    pub fn track_root(&mut self, root: Address) -> Result<()> {
+        ensure!(
+            matches!(self.call(Request::TrackRootV1(root))?,Reply::TrackingRootV1(h) if h==root),
+            "unconfirmed manifest disclosure"
         );
         Ok(())
     }
@@ -88,6 +102,47 @@ impl<F: FnMut(Pattern, Request) -> Result<Reply>> ArchiveClient<F> {
             "unconfirmed group"
         );
         Ok(())
+    }
+
+    pub fn manifest_quote(&mut self, hash: Address) -> Result<Signed<DeliveryQuote>> {
+        let quote = self.delivery_quote(hash, Request::ManifestV1(hash))?;
+        ensure!(
+            quote.body.supply == Supply::Stock
+                && (8..=inventory::merkle::MAX_NODE_BYTES)
+                    .contains(&(quote.body.block.bytes as usize)),
+            "expected local manifest"
+        );
+        Ok(quote)
+    }
+
+    pub fn coverage(
+        &mut self,
+        path: &VerifiedNode,
+        offer: Address,
+    ) -> Result<Option<ManifestStock>> {
+        match self.call(Request::CoverageV1(path.path().clone()))? {
+            Reply::Absent => Ok(None),
+            Reply::CoverageV1(stock) => {
+                stock.check(path, offer)?;
+                Ok(Some(stock))
+            }
+            _ => anyhow::bail!("expected manifest stock"),
+        }
+    }
+
+    pub fn range_stock(
+        &mut self,
+        range: &VerifiedRange,
+        offer: Address,
+    ) -> Result<Option<RangeStock>> {
+        match self.call(Request::RangeV1(range.range()))? {
+            Reply::Absent => Ok(None),
+            Reply::RangeV1(stock) => {
+                stock.check(range, offer)?;
+                Ok(Some(stock))
+            }
+            _ => anyhow::bail!("expected range stock"),
+        }
     }
 
     pub fn have(&mut self, hash: Address) -> Result<Option<Block>> {

@@ -23,6 +23,10 @@ pub struct Route {
     #[serde(default)]
     pub hashes: Vec<String>,
     #[serde(default)]
+    pub merkle: bool,
+    #[serde(default)]
+    pub roots: Vec<String>,
+    #[serde(default)]
     pub groups: Vec<market::Group>,
     #[serde(default)]
     pub segments: Vec<market::Segment>,
@@ -39,6 +43,8 @@ pub struct Context {
     pub lookup: bool,
     pub publish: bool,
     pub hashes: BTreeSet<Address>,
+    pub merkle: bool,
+    pub roots: BTreeSet<Address>,
     pub groups: Vec<market::Group>,
     pub segments: Vec<market::Segment>,
     pub fallbacks: Vec<Id>,
@@ -67,6 +73,8 @@ pub fn routes(
                 && (4..=60).contains(&r.lease)
                 && fallbacks.len() <= 3
                 && fallbacks.iter().all(|id| seen.insert(*id))
+                && r.roots.len() <= 64
+                && (r.roots.is_empty() || r.merkle && r.publish)
                 && (r.publish
                     || r.hashes.is_empty() && r.groups.is_empty() && r.segments.is_empty()),
             "invalid tracker policy"
@@ -91,6 +99,8 @@ pub fn routes(
                 lookup: r.lookup,
                 publish: r.publish,
                 hashes,
+                merkle: r.merkle,
+                roots: r.roots.iter().map(|s| s.parse()).collect::<Result<_>>()?,
                 groups: r.groups,
                 segments: r.segments,
                 fallbacks,
@@ -251,6 +261,86 @@ impl Discovery {
             destination,
             key,
         });
+    }
+
+    pub fn merkle_candidates(
+        &self,
+        buyer: &Buyer<'_>,
+        primary: Id,
+        destination: Id,
+        base: Address,
+        trail: &[(market::VerifiedNode, usize)],
+    ) -> Result<Vec<Lead>> {
+        let query = Query {
+            destination,
+            primary: Some(primary),
+            key: tracker_key(primary, base),
+        };
+        let Some(answer) = self.records(buyer, query, None)? else {
+            return Ok(vec![]);
+        };
+        let mut ranked = vec![];
+        let now = types::now()?;
+        let manifest = trail
+            .last()
+            .is_none_or(|(parent, _)| parent.node().height() > 0);
+        for record in answer.records.iter().filter(|r| r.body.live(now)).take(16) {
+            let Some(value) = &record.body.value else {
+                continue;
+            };
+            let Ok(market::RootOffer::MerkleV1(mut mask)) = serde_json::from_slice(value) else {
+                continue;
+            };
+            let id = record.issuer.id;
+            let mut eligible = true;
+            let mut complete = mask.all_nodes;
+            for (level, (parent, index)) in trail.iter().enumerate() {
+                if level > 0 {
+                    // Only a partial ancestor needs another stock query.
+                    let query = || -> Result<_> {
+                        let peer = buyer
+                            .network
+                            .locate(id, protocol::profiles::ARCHIVE)?
+                            .credential;
+                        market::open(buyer.network, buyer.owner, peer)?.coverage(parent, mask.offer)
+                    };
+                    let Ok(Some(stock)) =
+                        transport::pipe::with_timeout(Duration::from_secs(5), query)
+                    else {
+                        eligible = false;
+                        break;
+                    };
+                    mask = stock.mask;
+                }
+                if mask.check(parent.node()).is_err() {
+                    eligible = false;
+                    break;
+                }
+                let bit = 1u64 << index;
+                complete = u64::from_le_bytes(mask.complete) & bit != 0;
+                if complete || manifest {
+                    // A manifest-only supplier can help even with zero data.
+                    complete |= manifest && mask.all_nodes;
+                    break;
+                }
+                if u64::from_le_bytes(mask.presence) & bit == 0 {
+                    eligible = false;
+                    break;
+                }
+            }
+            if eligible {
+                ranked.push((
+                    !complete,
+                    Lead {
+                        id,
+                        offer: Some(mask.offer),
+                        until: answer.until,
+                    },
+                ));
+            }
+        }
+        ranked.sort_by_key(|(partial, _)| *partial);
+        Ok(ranked.into_iter().map(|(_, lead)| lead).collect())
     }
 
     pub fn candidates(

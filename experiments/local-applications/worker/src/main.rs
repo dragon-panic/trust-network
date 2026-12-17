@@ -48,6 +48,10 @@ fn run() -> Result<()> {
                 include_bytes!("../../fixtures/screening.wasm"),
                 include_bytes!("../../fixtures/files.wasm"),
                 include_bytes!("../../fixtures/viewer.wasm"),
+                include_bytes!("../../fixtures/crop-1.3.wasm"),
+                include_bytes!("../../fixtures/crop-1.4.wasm"),
+                include_bytes!("../../fixtures/square-1.0.wasm"),
+                include_bytes!("../../fixtures/estimator-1.0.wasm"),
             ];
             if !APPROVED.contains(&bytes.as_slice()) {
                 return Err("unknown developer fixture".into());

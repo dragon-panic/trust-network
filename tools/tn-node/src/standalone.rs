@@ -106,14 +106,23 @@ pub fn archive(
                             .with_sourcing(&source);
                     }
                     let file;
+                    let graph_file;
                     if let Some(t) = trade {
                         file = move |claim: &market::paid::Claim| {
                             lab.authority()?
                                 .channel(host, t.pins.clearer, "clearing/1")?
                                 .call(protocol::Pattern::Command, claim)
                         };
+                        graph_file = move |claim: &market::graph::Claim| {
+                            lab.authority()?
+                                .channel(host, t.pins.clearer, "clearing/1")?
+                                .call(protocol::Pattern::Command, claim)
+                        };
                         market = market.with_sale(archive::market::Sale {
                             price: t.sale_price,
+                            seed_price: t.seed_price,
+                            max_term: t.max_term,
+                            graph_file: &graph_file,
                             pins: t.pins,
                             file: &file,
                         });

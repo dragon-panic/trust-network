@@ -1,3 +1,4 @@
+mod graph;
 use super::{
     World, binary, block_market::provision_role, personal_network::Node,
     resource_operators::Operators,
@@ -47,6 +48,9 @@ struct Market {
 }
 impl Market {
     fn new(ops: &Operators) -> Result<Self> {
+        Self::accounts(ops, None)
+    }
+    fn accounts(ops: &Operators, operator: Option<Id>) -> Result<Self> {
         let x = Wallet::new()?;
         let y = Wallet::new()?;
         let bank = Wallet::new()?;
@@ -55,20 +59,19 @@ impl Market {
             custodian: bank.credential(),
             clearer: clear.credential(),
         };
-        provision_role(ops, "x", "archive", &x, &[ops.mira.id(), ops.jo.id()])?;
+        let mut customers = vec![ops.mira.id(), ops.jo.id()];
+        customers.extend(operator);
+        provision_role(ops, "x", "archive", &x, &customers)?;
+        let mut credits = customers.iter().map(|&id| (id, 10)).collect::<Vec<_>>();
+        credits.push((x.id(), 10));
+        customers.extend([x.id(), clear.id()]);
         provision_role(ops, "y", "archive", &y, &[x.id()])?;
-        provision_role(
-            ops,
-            "bank",
-            "payment",
-            &bank,
-            &[clear.id(), x.id(), ops.mira.id(), ops.jo.id()],
-        )?;
+        provision_role(ops, "bank", "payment", &bank, &customers)?;
         provision_role(ops, "clear", "clearer", &clear, &[x.id(), y.id()])?;
         store::save(
             &ops.root.join("credits"),
             &json!({"clearer":pins.clearer,
-            "credits":[[ops.jo.id(),10],[ops.mira.id(),10],[x.id(),10]]}),
+            "credits":credits}),
         )?;
         let _ledger = start(ops, "bank", "ledger", &["--opening", "credits"])?;
         let _clearer = start(

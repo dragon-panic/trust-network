@@ -115,7 +115,7 @@ impl Accounts {
             self.clearer.id != self.custodian.id
                 && q.issuer.id != request.issuer.id
                 && t.payout == q.issuer
-                && matches!(q.body.block.bytes, 4096 | 262144)
+                && q.body.block.paid_size()
                 && (1..=request.body.ceiling).contains(&t.price),
             "invalid paid delivery terms"
         );
@@ -206,9 +206,11 @@ pub struct Settlement {
 }
 impl Settlement {
     pub fn check(&self, pins: Accounts, claim: &Claim) -> Result<()> {
+        self.check_instruction(pins, claim.instruction(pins)?)
+    }
+    pub(crate) fn check_instruction(&self, pins: Accounts, i: Instruction) -> Result<()> {
         self.instruction.verify(pins.clearer)?;
         self.posting.verify(pins.custodian)?;
-        let i = claim.instruction(pins)?;
         let p = &self.posting.body;
         ensure!(
             i == self.instruction.body

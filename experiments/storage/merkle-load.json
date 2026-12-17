@@ -1,0 +1,434 @@
+[
+  {
+    "claims": 1,
+    "evidence": 6325,
+    "finish_us": [
+      14158,
+      14158
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "whole",
+    "peak_waiting": 0,
+    "peer": 16536,
+    "play_us": [
+      14137,
+      14137
+    ],
+    "posted": 4,
+    "readers": 1,
+    "reserved_total": 4,
+    "retries": 0,
+    "risk_per_sale": 4,
+    "seed": 16536,
+    "separate": false
+  },
+  {
+    "claims": 2,
+    "evidence": 12561,
+    "finish_us": [
+      23223,
+      23223
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "range",
+    "peak_waiting": 0,
+    "peer": 16536,
+    "play_us": [
+      12917,
+      12917
+    ],
+    "posted": 4,
+    "readers": 1,
+    "reserved_total": 4,
+    "retries": 0,
+    "risk_per_sale": 2,
+    "seed": 16536,
+    "separate": false
+  },
+  {
+    "claims": 5,
+    "evidence": 32953,
+    "finish_us": [
+      53265,
+      53265
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "individual",
+    "peak_waiting": 0,
+    "peer": 16536,
+    "play_us": [
+      22692,
+      22692
+    ],
+    "posted": 5,
+    "readers": 1,
+    "reserved_total": 5,
+    "retries": 0,
+    "risk_per_sale": 1,
+    "seed": 16536,
+    "separate": false
+  },
+  {
+    "claims": 1,
+    "evidence": 6242,
+    "finish_us": [
+      14038,
+      14038
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "whole",
+    "peak_waiting": 0,
+    "peer": 16536,
+    "play_us": [
+      14016,
+      14016
+    ],
+    "posted": 4,
+    "readers": 1,
+    "reserved_total": 4,
+    "retries": 0,
+    "risk_per_sale": 4,
+    "seed": 16536,
+    "separate": true
+  },
+  {
+    "claims": 2,
+    "evidence": 12559,
+    "finish_us": [
+      23685,
+      23685
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "range",
+    "peak_waiting": 0,
+    "peer": 16536,
+    "play_us": [
+      12778,
+      12778
+    ],
+    "posted": 4,
+    "readers": 1,
+    "reserved_total": 4,
+    "retries": 0,
+    "risk_per_sale": 2,
+    "seed": 16536,
+    "separate": true
+  },
+  {
+    "claims": 5,
+    "evidence": 33164,
+    "finish_us": [
+      52975,
+      52975
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "individual",
+    "peak_waiting": 0,
+    "peer": 16536,
+    "play_us": [
+      21872,
+      21872
+    ],
+    "posted": 5,
+    "readers": 1,
+    "reserved_total": 5,
+    "retries": 0,
+    "risk_per_sale": 1,
+    "seed": 16536,
+    "separate": true
+  },
+  {
+    "claims": 10,
+    "evidence": 62659,
+    "finish_us": [
+      33137,
+      52675
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "whole",
+    "peak_waiting": 6,
+    "peer": 165360,
+    "play_us": [
+      33115,
+      52644
+    ],
+    "posted": 40,
+    "readers": 10,
+    "reserved_total": 40,
+    "retries": 0,
+    "risk_per_sale": 4,
+    "seed": 16536,
+    "separate": false
+  },
+  {
+    "claims": 20,
+    "evidence": 125516,
+    "finish_us": [
+      57883,
+      89223
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "range",
+    "peak_waiting": 6,
+    "peer": 165360,
+    "play_us": [
+      44728,
+      76082
+    ],
+    "posted": 40,
+    "readers": 10,
+    "reserved_total": 40,
+    "retries": 0,
+    "risk_per_sale": 2,
+    "seed": 16536,
+    "separate": false
+  },
+  {
+    "claims": 50,
+    "evidence": 331771,
+    "finish_us": [
+      132609,
+      208359
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "individual",
+    "peak_waiting": 6,
+    "peer": 165360,
+    "play_us": [
+      92084,
+      166019
+    ],
+    "posted": 50,
+    "readers": 10,
+    "reserved_total": 50,
+    "retries": 0,
+    "risk_per_sale": 1,
+    "seed": 16536,
+    "separate": false
+  },
+  {
+    "claims": 10,
+    "evidence": 62617,
+    "finish_us": [
+      29320,
+      37313
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "whole",
+    "peak_waiting": 0,
+    "peer": 165360,
+    "play_us": [
+      29294,
+      37278
+    ],
+    "posted": 40,
+    "readers": 10,
+    "reserved_total": 40,
+    "retries": 0,
+    "risk_per_sale": 4,
+    "seed": 165360,
+    "separate": true
+  },
+  {
+    "claims": 20,
+    "evidence": 125447,
+    "finish_us": [
+      42046,
+      51061
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "range",
+    "peak_waiting": 0,
+    "peer": 165360,
+    "play_us": [
+      20224,
+      30633
+    ],
+    "posted": 40,
+    "readers": 10,
+    "reserved_total": 40,
+    "retries": 0,
+    "risk_per_sale": 2,
+    "seed": 165360,
+    "separate": true
+  },
+  {
+    "claims": 50,
+    "evidence": 332070,
+    "finish_us": [
+      109192,
+      119544
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "individual",
+    "peak_waiting": 0,
+    "peer": 165360,
+    "play_us": [
+      36635,
+      49351
+    ],
+    "posted": 50,
+    "readers": 10,
+    "reserved_total": 50,
+    "retries": 0,
+    "risk_per_sale": 1,
+    "seed": 165360,
+    "separate": true
+  },
+  {
+    "claims": 100,
+    "evidence": 625018,
+    "finish_us": [
+      459116,
+      925373
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "whole",
+    "peak_waiting": 96,
+    "peer": 1653600,
+    "play_us": [
+      459080,
+      925340
+    ],
+    "posted": 400,
+    "readers": 100,
+    "reserved_total": 400,
+    "retries": 0,
+    "risk_per_sale": 4,
+    "seed": 16536,
+    "separate": false
+  },
+  {
+    "claims": 200,
+    "evidence": 1253780,
+    "finish_us": [
+      791003,
+      1748448
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "range",
+    "peak_waiting": 96,
+    "peer": 1653600,
+    "play_us": [
+      759079,
+      1708509
+    ],
+    "posted": 400,
+    "readers": 100,
+    "reserved_total": 400,
+    "retries": 0,
+    "risk_per_sale": 2,
+    "seed": 16536,
+    "separate": false
+  },
+  {
+    "claims": 500,
+    "evidence": 3324088,
+    "finish_us": [
+      2180998,
+      5985809
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "individual",
+    "peak_waiting": 96,
+    "peer": 1653600,
+    "play_us": [
+      2032112,
+      5737335
+    ],
+    "posted": 500,
+    "readers": 100,
+    "reserved_total": 500,
+    "retries": 0,
+    "risk_per_sale": 1,
+    "seed": 16536,
+    "separate": false
+  },
+  {
+    "claims": 100,
+    "evidence": 623916,
+    "finish_us": [
+      595801,
+      719387
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "whole",
+    "peak_waiting": 0,
+    "peer": 1653600,
+    "play_us": [
+      595760,
+      719348
+    ],
+    "posted": 400,
+    "readers": 100,
+    "reserved_total": 400,
+    "retries": 0,
+    "risk_per_sale": 4,
+    "seed": 1653600,
+    "separate": true
+  },
+  {
+    "claims": 200,
+    "evidence": 1259639,
+    "finish_us": [
+      1320296,
+      1563905
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "range",
+    "peak_waiting": 0,
+    "peer": 1653600,
+    "play_us": [
+      502066,
+      844887
+    ],
+    "posted": 400,
+    "readers": 100,
+    "reserved_total": 400,
+    "retries": 0,
+    "risk_per_sale": 2,
+    "seed": 1653600,
+    "separate": true
+  },
+  {
+    "claims": 500,
+    "evidence": 3321280,
+    "finish_us": [
+      6032423,
+      6365861
+    ],
+    "ids": 0,
+    "open": 0,
+    "order": "individual",
+    "peak_waiting": 0,
+    "peer": 1653600,
+    "play_us": [
+      1306533,
+      1560708
+    ],
+    "posted": 500,
+    "readers": 100,
+    "reserved_total": 500,
+    "retries": 0,
+    "risk_per_sale": 1,
+    "seed": 1653600,
+    "separate": true
+  }
+]

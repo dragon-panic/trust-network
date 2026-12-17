@@ -1,6 +1,10 @@
 //! A provider quotes an exact retention inventory or a single block delivery.
 //! Ciphertext addresses are independent of the customer's application.
 pub use crate::group::{Coverage, Group};
+pub use crate::merkle::{
+    ManifestMask, ManifestPath, ManifestStock, PositionRange, RangeStock, RootOffer, VerifiedNode,
+    VerifiedRange, merkle_key,
+};
 pub use crate::resource::{Layout, ResourceMask, Segment, resource_key};
 use anyhow::{Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement};
@@ -35,6 +39,14 @@ impl Block {
             "invalid block length"
         );
         Ok(())
+    }
+    /// Bound a standalone purchase before fetching the object. Only the
+    /// hash and subsequent decoding establish that it is a valid node.
+    pub fn paid_size(&self) -> bool {
+        let n = self.bytes;
+        matches!(n, 4096 | 262144)
+            || (8..=2312).contains(&n) && (n - 8).is_multiple_of(36)
+            || (112..=2344).contains(&n) && (n - 40).is_multiple_of(36)
     }
     pub fn part(&self, offset: u32) -> Result<usize> {
         self.check()?;
@@ -149,6 +161,14 @@ impl Statement for Dispatch {
 
 #[derive(Serialize, Deserialize)]
 pub enum Request {
+    GraphQuoteV1(crate::graph::Request),
+    GraphAcceptV1(Box<crate::graph::Funded>),
+    GraphPartV1 {
+        operation: Id,
+        hash: Address,
+        offset: u32,
+    },
+    GraphSettleV1(Box<crate::graph::Claim>),
     StorageQuote(Retention),
     Accept(Signed<StorageQuote>),
     Put {
@@ -161,11 +181,16 @@ pub enum Request {
     Status(Id),
     /// Verified local inventory. Never consults another provider.
     Have(Address),
+    /// Local manifest quote. Delivery still needs its own order.
+    ManifestV1(Address),
+    CoverageV1(ManifestPath),
+    RangeV1(PositionRange),
     /// Replace the previous ordered group hint on this circuit.
     Describe(Group),
     DescribeResourceV1(Segment),
     /// Select a preapproved discovery context for this circuit.
     TrackV1(Box<protocol::directory::TrackerHint>),
+    TrackRootV1(Address),
     /// Quote only verified inventory. Use for every upstream purchase.
     StockQuote(Address),
     /// May also quote an acquisition under the seller's standing policy.
@@ -184,6 +209,13 @@ pub enum Request {
 
 #[derive(Serialize, Deserialize)]
 pub enum Reply {
+    GraphQuoteV1(Box<Signed<crate::graph::Quote>>),
+    GraphAcceptedV1(Signed<crate::graph::Receipt>),
+    GraphPartV1 {
+        block: Block,
+        offset: u32,
+        bytes: Vec<u8>,
+    },
     StorageQuote(Signed<StorageQuote>),
     Staging {
         missing: Vec<Address>,
@@ -192,8 +224,11 @@ pub enum Reply {
     Inventory(Signed<Receipt>),
     Absent,
     Present(Block),
+    CoverageV1(ManifestStock),
+    RangeV1(RangeStock),
     Described(Address),
     TrackingV1(Id),
+    TrackingRootV1(Address),
     DeliveryQuote(Signed<DeliveryQuote>),
     Settled(Box<crate::paid::Settlement>),
     Part {

@@ -169,8 +169,13 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
             item,
             expected.unwrap_or(&stored.record.body.schema),
         )?;
+        let pinned = stored.record.body.content.manifest().is_some();
         ensure!(
-            tracker_v1.is_none() || matches!(data, Data::ArchiveLink { .. }),
+            !pinned || data == Data::ByteStream,
+            "opaque link for pinned manifest"
+        );
+        ensure!(
+            tracker_v1.is_none() || pinned || matches!(data, Data::ArchiveLink { .. }),
             "unexpected tracker on byte stream"
         );
         Ok((*stored, data, tracker_v1))

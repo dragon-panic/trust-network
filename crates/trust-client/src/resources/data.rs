@@ -84,7 +84,133 @@ impl<W: Write> Write for Output<'_, W> {
         self.sink.flush()
     }
 }
+impl<W> Output<'_, W> {
+    fn finish(self, payload: Payload, range: Range<u64>) -> Result<bool> {
+        ensure!(*self.sent == self.limit, "truncated item data");
+        if range != (0..payload.length) {
+            return Ok(false);
+        }
+        ensure!(
+            Address::from_bytes(self.hash.finalize().into()) == payload.sha256,
+            "item payload digest mismatch"
+        );
+        Ok(true)
+    }
+}
+
+/// Encode for a separately authorized recipient. This contains the secret key.
+pub fn reader_material(share: &layout::Share) -> Result<Vec<u8>> {
+    Ok(serde_json::to_vec(share)?)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum Material {
+    Stream(layout::Share),
+    Joined(layout::merkle::Material),
+}
+
+impl Material {
+    fn root(&self) -> Address {
+        match self {
+            Self::Stream(s) => s.root,
+            Self::Joined(s) => s.root,
+        }
+    }
+}
+
+/// An authenticated exact edition. Keep its key local. No IDS connection is
+/// necessary once the reader has saved the publisher evidence and objects.
+pub struct Edition {
+    share: Material,
+    payload: Payload,
+    verified: bool,
+    progress: u64,
+}
+
+impl Edition {
+    pub fn open(
+        pin: &Exact,
+        record: &Signed<Record>,
+        owner: Credential,
+        material: &[u8],
+    ) -> Result<Self> {
+        pin.verify(record, owner)?;
+        let Content::MerkleV1 { root, payload, .. } = record.body.content else {
+            anyhow::bail!("expected MerkleV1 publication")
+        };
+        ensure!(
+            material.len() <= 4 * 1024 * 1024,
+            "reader material too large"
+        );
+        let share: Material = serde_json::from_slice(material)?;
+        ensure!(share.root() == root, "reader material for another root");
+        Ok(Self {
+            share,
+            payload,
+            verified: false,
+            progress: 0,
+        })
+    }
+
+    pub fn verified(&self) -> bool {
+        self.verified
+    }
+    pub fn progress(&self) -> u64 {
+        self.progress
+    }
+    pub fn payload(&self) -> Payload {
+        self.payload
+    }
+    pub fn root(&self) -> Address {
+        self.share.root()
+    }
+
+    pub fn copy(
+        &mut self,
+        fetch: impl FnMut(Address) -> Result<Vec<u8>>,
+        out: impl Write,
+    ) -> Result<layout::ReadStats> {
+        self.range(0..self.payload.length, fetch, out)
+    }
+
+    pub fn range(
+        &mut self,
+        range: Range<u64>,
+        fetch: impl FnMut(Address) -> Result<Vec<u8>>,
+        out: impl Write,
+    ) -> Result<layout::ReadStats> {
+        self.progress = 0;
+        self.verified = false;
+        let mut sink = Output {
+            sink: out,
+            sent: &mut self.progress,
+            limit: range
+                .end
+                .checked_sub(range.start)
+                .context("inverted range")?,
+            hash: Sha256::new(),
+        };
+        let stats = match &self.share {
+            Material::Stream(s) => {
+                layout::merkle::read(s, self.payload.length, range.clone(), fetch, &mut sink)?
+            }
+            Material::Joined(s) => s.read(self.payload.length, range.clone(), fetch, &mut sink)?,
+        };
+        self.verified = sink.finish(self.payload, range)?;
+        Ok(stats)
+    }
+}
+
 impl<F: FnMut(Request) -> Result<Reply>> Reader<'_, F> {
+    pub fn edition(&self, material: &[u8]) -> Result<Edition> {
+        Edition::open(
+            &self.pin,
+            &self.metadata.record,
+            self.metadata.resolution.body.credential,
+            material,
+        )
+    }
     pub fn metadata(&self) -> &Stored {
         &self.metadata
     }
@@ -176,14 +302,7 @@ impl<F: FnMut(Request) -> Result<Reply>> Reader<'_, F> {
                 }
             }
         }
-        ensure!(*sink.sent == sink.limit, "truncated item data");
-        if range == (0..self.payload.length) {
-            ensure!(
-                Address::from_bytes(sink.hash.finalize().into()) == self.payload.sha256,
-                "item payload digest mismatch"
-            );
-            self.verified = true;
-        }
+        self.verified = sink.finish(self.payload, range)?;
         Ok(())
     }
 }
@@ -219,7 +338,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
     ) -> Result<Exact> {
         let body = &record.body;
         Record::verify(&record, record.issuer, body.item, &body.schema)?;
-        let Content::Data(payload) = body.content else {
+        let Some(payload) = body.content.stream() else {
             anyhow::bail!("expected stream metadata")
         };
         let submission = Submission {
@@ -275,7 +394,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
         let mut result = Vec::new();
         for r in records {
             let body = &r.record.body;
-            if let Content::Data(p) = body.content {
+            if let Some(p) = body.content.stream() {
                 let pin = Record::verify(
                     &r.record,
                     r.resolution.body.credential,

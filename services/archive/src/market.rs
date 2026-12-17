@@ -1,9 +1,12 @@
 //! Provider storage, independent of any stream, collection or audience.
+mod graph;
+mod merkle;
 use anyhow::{Context, Result, ensure};
 use circuit::{Caller, Pattern};
 use crypto::{Address, Id, Signed, Wallet};
 use inventory::market::*;
 use inventory::paid::{Accounts, Claim, Funded, Settlement};
+pub use merkle::Memberships;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -22,6 +25,7 @@ enum Membership {
 
 #[derive(Serialize, Deserialize)]
 enum Event {
+    Seeded(Box<graph::Accepted>),
     Accepted {
         quote: Signed<StorageQuote>,
         until: u64,
@@ -33,6 +37,7 @@ enum Event {
         automatic: bool,
         group: Option<Membership>,
         tracker: Option<Id>,
+        manifest: Option<Address>,
     },
     Evicted(Address),
 }
@@ -56,24 +61,36 @@ struct State {
     cache: BTreeMap<Address, (Block, u64)>,
     automatic: BTreeMap<Address, u64>,
     trackers: BTreeMap<Address, Id>,
+    manifests: BTreeMap<Address, Address>,
     groups: BTreeMap<Address, Address>,
     descriptions: BTreeMap<Address, Description>,
     agreements: BTreeMap<Key, Agreement>,
+    seeds: BTreeMap<Key, graph::Accepted>,
 }
 impl Aggregate for State {
     type Event = Event;
     fn apply(&mut self, event: &Event) {
         match event {
+            Event::Seeded(seed) => {
+                let request = seed.request();
+                self.seeds
+                    .insert((request.buyer.id, request.operation), *seed.clone());
+            }
             Event::Cached {
                 block,
                 through,
                 automatic,
                 group,
                 tracker,
+                manifest,
             } => {
                 if *automatic {
                     self.automatic.insert(block.hash, *through);
                     self.trackers.remove(&block.hash);
+                    self.manifests.remove(&block.hash);
+                    if let Some(root) = manifest {
+                        self.manifests.insert(block.hash, *root);
+                    }
                     if let Some(id) = tracker {
                         self.trackers.insert(block.hash, *id);
                     }
@@ -98,6 +115,7 @@ impl Aggregate for State {
                 self.cache.remove(hash);
                 self.automatic.remove(hash);
                 self.trackers.remove(hash);
+                self.manifests.remove(hash);
                 self.groups.remove(hash);
             }
             Event::Accepted { quote, until } => {
@@ -128,6 +146,12 @@ impl State {
             .filter(|a| a.receipt.is_some() && a.live(now))
             .find_map(|a| a.quote.body.retention.block(hash).ok())
             .or_else(|| {
+                self.seeds
+                    .values()
+                    .filter(|a| a.through() > now)
+                    .find_map(|a| a.block(hash))
+            })
+            .or_else(|| {
                 self.cache
                     .get(&hash)
                     .filter(|(_, end)| *end > now)
@@ -135,7 +159,7 @@ impl State {
             })
     }
     fn held(&self, now: u64) -> Result<BTreeMap<Address, u32>> {
-        let mut held = BTreeMap::new();
+        let mut held: BTreeMap<_, _> = self.seed_blocks(now).map(|b| (b.hash, b.bytes)).collect();
         for a in self.agreements.values().filter(|a| a.live(now)) {
             for b in &a.quote.body.retention.blocks {
                 ensure!(
@@ -181,6 +205,20 @@ impl Aggregate for Delivery {
     }
 }
 
+// A local cache entry carries no publication context. Each automatic
+// acquisition may identify one tracker and one kind of membership.
+enum Origin {
+    Local,
+    Fill {
+        group: Option<Description>,
+        tracker: Option<Id>,
+    },
+    Manifest {
+        primary: Id,
+        root: Address,
+    },
+}
+
 /// Only include memberships designated at acquisition.
 pub struct TrackedStock {
     pub offer: Address,
@@ -203,7 +241,10 @@ pub trait Sourcing: Sync {
     fn describe(&self, _customer: Id, _group: Group, _now: u64) -> Result<()> {
         anyhow::bail!("group descriptions disabled")
     }
-    fn lookup(&self, hash: Address) -> Result<Block>;
+    fn track_root(&self, _root: Address) -> Result<()> {
+        anyhow::bail!("manifest tracking disabled")
+    }
+    fn lookup(&self, market: &Market<'_>, hash: Address, now: u64) -> Result<Block>;
     /// Install a verified holding through Market::acquired and return the current time.
     fn acquire(&self, market: &Market<'_>, block: Block, expires: u64) -> Result<u64>;
     fn allow_upload(&self, _bytes: usize, _now: u64) -> Result<()> {
@@ -214,10 +255,16 @@ pub trait Sourcing: Sync {
 /// A circuit carries one sequential block read at a time. Keep the verified
 /// final fragment private to that circuit if the holding expires mid-read.
 #[derive(Default)]
-pub struct ActiveRead(std::sync::Mutex<Option<(Key, Address, Vec<u8>)>>);
+pub struct ActiveRead {
+    tail: std::sync::Mutex<Option<(Key, Address, Vec<u8>)>>,
+    stock: store::Snapshot<State>,
+}
 
 pub struct Sale<'a> {
     pub price: u64,
+    pub seed_price: u64,
+    pub max_term: u64,
+    pub graph_file: &'a dyn Fn(&inventory::graph::Claim) -> Result<Settlement>,
     pub pins: Accounts,
     pub file: &'a dyn Fn(&Claim) -> Result<Settlement>,
 }
@@ -260,6 +307,14 @@ impl<'a> Market<'a> {
         self.read = Some(read);
         self
     }
+    fn stock(&self) -> Result<std::sync::Arc<State>> {
+        if let Some(read) = self.read {
+            self.events.snapshot(&read.stock)
+        } else {
+            Ok(std::sync::Arc::new(self.events.state()?))
+        }
+    }
+
     pub fn with_cache_limit(mut self, bytes: u64) -> Self {
         self.automatic_limit = bytes;
         self
@@ -393,8 +448,12 @@ impl<'a> Market<'a> {
             .join(format!("{}-{}", key.0, key.1))
     }
     fn check(&self, block: Block) -> Result<Vec<u8>> {
-        let data = fs::read(self.blob(block.hash))
-            .with_context(|| format!("missing block {}", block.hash))?;
+        use std::io::Read;
+        let mut data = Vec::new();
+        fs::File::open(self.blob(block.hash))
+            .with_context(|| format!("missing block {}", block.hash))?
+            .take(u64::from(block.bytes) + 1)
+            .read_to_end(&mut data)?;
         ensure!(Block::of(&data)? == block, "corrupt block {}", block.hash);
         Ok(data)
     }
@@ -448,7 +507,7 @@ impl<'a> Market<'a> {
     }
     /// Operator inventory is optional and carries no storage promise.
     pub fn cache(&self, hash: Address, bytes: &[u8], through: u64, now: u64) -> Result<()> {
-        self.install(hash, bytes, through, now, false, None, None)
+        self.install(hash, bytes, through, now, Origin::Local)
     }
     pub fn acquired(
         &self,
@@ -467,9 +526,10 @@ impl<'a> Market<'a> {
             bytes,
             through,
             now,
-            true,
-            group.map(Description::Group),
-            None,
+            Origin::Fill {
+                group: group.map(Description::Group),
+                tracker: None,
+            },
         )
     }
 
@@ -488,7 +548,16 @@ impl<'a> Market<'a> {
             group.as_ref().is_none_or(|g| g.hashes().contains(&hash)),
             "block outside description"
         );
-        self.install(hash, bytes, through, now, true, group, Some(primary))
+        self.install(
+            hash,
+            bytes,
+            through,
+            now,
+            Origin::Fill {
+                group,
+                tracker: Some(primary),
+            },
+        )
     }
 
     /// Read and verify each candidate once against one inventory snapshot.
@@ -524,7 +593,11 @@ impl<'a> Market<'a> {
         }
         for (&hash, &context) in &state.trackers {
             let end = state.automatic[&hash];
-            if context == primary && end > now && self.check(state.cache[&hash].0).is_ok() {
+            if !state.manifests.contains_key(&hash)
+                && context == primary
+                && end > now
+                && self.check(state.cache[&hash].0).is_ok()
+            {
                 stock.live.insert(hash, end);
                 if let Some(id) = state.groups.get(&hash) {
                     stock.membership.insert(hash, *id);
@@ -541,16 +614,36 @@ impl<'a> Market<'a> {
         }
         Ok(stock)
     }
+    pub fn acquired_manifest(
+        &self,
+        hash: Address,
+        bytes: &[u8],
+        through: u64,
+        now: u64,
+        primary: Id,
+        root: Address,
+    ) -> Result<()> {
+        self.install(
+            hash,
+            bytes,
+            through,
+            now,
+            Origin::Manifest { primary, root },
+        )
+    }
     fn install(
         &self,
         hash: Address,
         bytes: &[u8],
         through: u64,
         now: u64,
-        automatic: bool,
-        group: Option<Description>,
-        tracker: Option<Id>,
+        origin: Origin,
     ) -> Result<()> {
+        let (automatic, group, tracker, manifest) = match origin {
+            Origin::Local => (false, None, None, None),
+            Origin::Fill { group, tracker } => (true, group, tracker, None),
+            Origin::Manifest { primary, root } => (true, None, Some(primary), Some(root)),
+        };
         let block = Block::of(bytes)?;
         ensure!(
             block.hash == hash && through > now,
@@ -571,6 +664,7 @@ impl<'a> Market<'a> {
                     through,
                     automatic,
                     tracker,
+                    manifest,
                     group: group
                         .map(|g| -> Result<_> {
                             let id = g.reference()?;
@@ -601,6 +695,7 @@ impl<'a> Market<'a> {
             .values()
             .filter(|a| a.receipt.is_some() && a.quote.body.retention.block(hash).is_ok())
             .map(|a| a.quote.body.retention.through)
+            .chain([s.seed_end(hash)])
             .chain(s.cache.get(&hash).map(|(_, end)| *end))
             .max()
             .unwrap_or(0))
@@ -636,14 +731,7 @@ impl<'a> Market<'a> {
                         && quote.body.terms.offer == self.terms(now)?.offer,
                     "expired or changed terms"
                 );
-                let committed = s
-                    .agreements
-                    .values()
-                    .filter(|a| a.live(now) && a.quote.body.retention.customer == actor)
-                    .try_fold(0u64, |n, a| {
-                        n.checked_add(a.quote.body.retention.bytes()?)
-                            .context("capacity overflow")
-                    })?;
+                let committed = s.committed(actor, now)?;
                 ensure!(
                     r.bytes()? <= self.customer_limit.saturating_sub(committed),
                     "retention capacity exceeded"
@@ -678,39 +766,41 @@ impl<'a> Market<'a> {
         })
     }
     fn put(&self, key: Key, hash: Address, offset: u32, bytes: Vec<u8>, now: u64) -> Result<Reply> {
-        self.events.decide(|s, _| {
-            let a = s.agreements.get(&key).context("unknown agreement")?;
-            ensure!(a.live(now), "expired agreement");
-            let block = a.quote.body.retention.block(hash)?;
-            ensure!(block.part(offset)? == bytes.len(), "wrong upload length");
-            if self.blob(hash).try_exists()? {
-                let data = self.check(block)?;
-                ensure!(
-                    data[offset as usize..][..bytes.len()] == bytes,
-                    "conflicting upload"
-                );
-                return Ok((None, Reply::Stored));
-            }
-            ensure!(a.receipt.is_none(), "committed block missing");
-            let stage = self.stage(key).join(hash.to_string());
-            fs::create_dir_all(&stage)?;
-            install_or_compare(&stage.join(offset.to_string()), &bytes)?;
-            let mut data = Vec::new();
-            for start in (0..block.bytes).step_by(PART) {
-                let path = stage.join(start.to_string());
-                if !path.try_exists()? {
-                    return Ok((None, Reply::Stored));
+        let scratch = store::Snapshot::default();
+        self.events
+            .stage(self.read.map_or(&scratch, |r| &r.stock), |s| {
+                let a = s.agreements.get(&key).context("unknown agreement")?;
+                ensure!(a.live(now), "expired agreement");
+                let block = a.quote.body.retention.block(hash)?;
+                ensure!(block.part(offset)? == bytes.len(), "wrong upload length");
+                if self.blob(hash).try_exists()? {
+                    let data = self.check(block)?;
+                    ensure!(
+                        data[offset as usize..][..bytes.len()] == bytes,
+                        "conflicting upload"
+                    );
+                    return Ok(Reply::Stored);
                 }
-                data.extend(fs::read(path)?);
-            }
-            if Block::of(&data)? != block {
+                ensure!(a.receipt.is_none(), "committed block missing");
+                let stage = self.stage(key).join(hash.to_string());
+                fs::create_dir_all(&stage)?;
+                install_or_compare(&stage.join(offset.to_string()), &bytes)?;
+                let mut data = Vec::new();
+                for start in (0..block.bytes).step_by(PART) {
+                    let path = stage.join(start.to_string());
+                    if !path.try_exists()? {
+                        return Ok(Reply::Stored);
+                    }
+                    data.extend(fs::read(path)?);
+                }
+                if Block::of(&data)? != block {
+                    fs::remove_dir_all(stage)?;
+                    anyhow::bail!("incorrect uploaded hash")
+                }
+                install_or_compare(&self.blob(hash), &data)?;
                 fs::remove_dir_all(stage)?;
-                anyhow::bail!("incorrect uploaded hash")
-            }
-            install_or_compare(&self.blob(hash), &data)?;
-            fs::remove_dir_all(stage)?;
-            Ok((None, Reply::Stored))
-        })
+                Ok(Reply::Stored)
+            })
     }
     fn finish(&self, key: Key, now: u64) -> Result<Reply> {
         self.events.decide(|s, _| {
@@ -815,7 +905,7 @@ impl<'a> Market<'a> {
                 ensure!(self.sourcing.is_some(), "acquisition disabled");
                 Ok((Some(DeliveryEvent::Accepted(quote.clone())), true))
             })?;
-            if acquire && self.events.state()?.available(block.hash, now).is_none() {
+            if acquire && self.stock()?.available(block.hash, now).is_none() {
                 served = self.sourcing.context("acquisition disabled")?.acquire(
                     self,
                     block,
@@ -829,7 +919,7 @@ impl<'a> Market<'a> {
         }
         let mut tail = None;
         let pinned = self.read.and_then(|read| {
-            let guard = read.0.lock().unwrap();
+            let guard = read.tail.lock().unwrap();
             guard
                 .as_ref()
                 .filter(|(key, q, _)| {
@@ -841,7 +931,7 @@ impl<'a> Market<'a> {
             bytes
         } else {
             ensure!(
-                self.events.state()?.available(block.hash, served) == Some(block),
+                self.stock()?.available(block.hash, served) == Some(block),
                 "block unavailable"
             );
             let mut data = self.check(block)?;
@@ -886,7 +976,7 @@ impl<'a> Market<'a> {
         if offset == 0
             && let Some(read) = self.read
         {
-            *read.0.lock().unwrap() = tail;
+            *read.tail.lock().unwrap() = tail;
         }
         Ok(reply)
     }
@@ -896,15 +986,27 @@ impl<'a> Market<'a> {
             "wrong market profile"
         );
         let pattern = match &request {
-            Request::StorageQuote(_)
+            Request::GraphQuoteV1(_)
+            | Request::StorageQuote(_)
             | Request::StockQuote(_)
             | Request::DeliveryQuote(_)
+            | Request::ManifestV1(_)
+            | Request::CoverageV1(_)
+            | Request::RangeV1(_)
             | Request::Have(_)
             | Request::Status(_) => Pattern::Query,
             _ => Pattern::Command,
         };
         let actor = caller.for_service(self.host.credential(), pattern)?;
         match request {
+            Request::GraphQuoteV1(request) => self.graph_quote(actor, request, now),
+            Request::GraphAcceptV1(funded) => self.graph_accept(actor, *funded, now),
+            Request::GraphPartV1 {
+                operation,
+                hash,
+                offset,
+            } => self.graph_part(actor, operation, hash, offset, now),
+            Request::GraphSettleV1(claim) => self.graph_settle(actor, *claim),
             Request::FundedFetch { funded, offset } => {
                 let sale = self.sale.as_ref().context("paid delivery disabled")?;
                 let order = funded.check(sale.pins, actor, self.host.credential())?;
@@ -949,6 +1051,12 @@ impl<'a> Market<'a> {
                     .segment(actor, segment, now)?;
                 Ok(Reply::Described(reference))
             }
+            Request::TrackRootV1(root) => {
+                self.sourcing
+                    .context("manifest tracking disabled")?
+                    .track_root(root)?;
+                Ok(Reply::TrackingRootV1(root))
+            }
             Request::TrackV1(hint) => {
                 let primary = hint.primary;
                 self.sourcing.context("tracking disabled")?.track(*hint)?;
@@ -963,6 +1071,12 @@ impl<'a> Market<'a> {
                 Ok(Reply::Described(id))
             }
             Request::StorageQuote(retention) => {
+                if self.sale.as_ref().is_some_and(|s| s.seed_price > 0) {
+                    ensure!(
+                        retention.through <= now.saturating_add(STAGE_SECONDS),
+                        "use a paid seed for longer retention"
+                    );
+                }
                 ensure!(
                     retention.customer == actor
                         && retention.through > now
@@ -982,29 +1096,43 @@ impl<'a> Market<'a> {
                 bytes,
             } => self.put((actor, agreement), hash, offset, bytes, now),
             Request::Finish(id) => self.finish((actor, id), now),
-            Request::Status(id) => Ok(match self.events.state()?.agreements.get(&(actor, id)) {
+            Request::Status(id) => Ok(match self.stock()?.agreements.get(&(actor, id)) {
                 Some(a) if a.receipt.is_some() => Reply::Inventory(a.receipt.clone().unwrap()),
                 Some(a) if a.live(now) => Reply::StorageQuote(a.quote.clone()),
                 _ => Reply::Absent,
             }),
-            Request::Have(hash) => Ok(match self.events.state()?.available(hash, now) {
+            Request::CoverageV1(path) => Ok(self
+                .manifest_stock(&path, now)?
+                .map_or(Reply::Absent, Reply::CoverageV1)),
+            Request::RangeV1(range) => Ok(self
+                .range_stock(range, now)?
+                .map_or(Reply::Absent, Reply::RangeV1)),
+            Request::Have(hash) => Ok(match self.stock()?.available(hash, now) {
                 Some(b) => {
                     self.check(b)?;
                     Reply::Present(b)
                 }
                 None => Reply::Absent,
             }),
-            Request::DeliveryQuote(hash) | Request::StockQuote(hash) => {
-                let state = self.events.state()?;
+            Request::DeliveryQuote(hash)
+            | Request::StockQuote(hash)
+            | Request::ManifestV1(hash) => {
+                let state = self.stock()?;
                 let (block, supply) = if let Some(block) = state.available(hash, now) {
-                    self.check(block)?;
+                    let bytes = self.check(block)?;
+                    if matches!(request, Request::ManifestV1(_)) {
+                        inventory::merkle::Node::decode(hash, &bytes)?;
+                    }
                     (block, Supply::Stock)
                 } else {
                     ensure!(
                         matches!(request, Request::DeliveryQuote(_)),
                         "block unavailable"
                     );
-                    let block = self.sourcing.context("block unavailable")?.lookup(hash)?;
+                    let block = self
+                        .sourcing
+                        .context("block unavailable")?
+                        .lookup(self, hash, now)?;
                     block.check()?;
                     ensure!(block.hash == hash, "wrong source block");
                     self.check_capacity(&state, block, now, true)?;
@@ -1016,7 +1144,12 @@ impl<'a> Market<'a> {
                     terms: self.delivery_terms(now)?,
                 })?))
             }
-            Request::FundedFetch { .. } | Request::Settle(_) => {
+            Request::GraphQuoteV1(_)
+            | Request::GraphAcceptV1(_)
+            | Request::GraphPartV1 { .. }
+            | Request::GraphSettleV1(_)
+            | Request::FundedFetch { .. }
+            | Request::Settle(_) => {
                 anyhow::bail!("requires authenticated payer")
             }
             Request::Fetch {
@@ -1035,9 +1168,9 @@ impl<'a> Market<'a> {
 mod tests {
     use super::*;
 
-    struct Home(PathBuf);
+    pub(super) struct Home(pub(super) PathBuf);
     impl Home {
-        fn new() -> Result<Self> {
+        pub(super) fn new() -> Result<Self> {
             let path = std::env::temp_dir().join(format!("market-{}", Id::new()?));
             fs::create_dir(&path)?;
             Ok(Self(path))
@@ -1132,7 +1265,7 @@ mod tests {
         use std::sync::atomic::{AtomicUsize, Ordering};
         struct Source(AtomicUsize);
         impl Sourcing for Source {
-            fn lookup(&self, _: Address) -> Result<Block> {
+            fn lookup(&self, _: &Market<'_>, _: Address, _: u64) -> Result<Block> {
                 Block::of(&vec![1; BLOCK_LIMIT])
             }
             fn acquire(&self, m: &Market<'_>, b: Block, _: u64) -> Result<u64> {

@@ -694,6 +694,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tn-crop"
+version = "0.1.0"
+dependencies = [
+ "wit-bindgen",
+]
+
+[[package]]
+name = "tn-estimator"
+version = "0.1.0"
+dependencies = [
+ "wit-bindgen",
+]
+
+[[package]]
 name = "tn-files"
 version = "0.1.0"
 dependencies = [
@@ -719,6 +733,13 @@ dependencies = [
 
 [[package]]
 name = "tn-screening"
+version = "0.1.0"
+dependencies = [
+ "wit-bindgen",
+]
+
+[[package]]
+name = "tn-square"
 version = "0.1.0"
 dependencies = [
  "wit-bindgen",

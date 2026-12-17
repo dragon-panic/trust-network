@@ -1,0 +1,1501 @@
+{
+  "samples": [
+    {
+      "fmt": "group64",
+      "trace": "dense",
+      "suppliers": 1,
+      "ads": 64,
+      "idle": 11626058,
+      "publish": 117547,
+      "tracker": 64,
+      "lookup": 129060,
+      "direct": 8192,
+      "direct_bytes": 11958574,
+      "filtered": 0,
+      "false": 0,
+      "stale": 0,
+      "success": 4096,
+      "failed": 0,
+      "bytes_per_success": 2951.08,
+      "signatures": 8256
+    },
+    {
+      "fmt": "group64",
+      "trace": "sparse",
+      "suppliers": 8,
+      "ads": 512,
+      "idle": 90203859,
+      "publish": 913695,
+      "tracker": 1,
+      "lookup": 10946,
+      "direct": 16,
+      "direct_bytes": 23256,
+      "filtered": 0,
+      "false": 0,
+      "stale": 0,
+      "success": 8,
+      "failed": 56,
+      "bytes_per_success": 4275.25,
+      "signatures": 528
+    },
+    {
+      "fmt": "group64",
+      "trace": "rare",
+      "suppliers": 9,
+      "ads": 17,
+      "idle": 3072234,
+      "publish": 31070,
+      "tracker": 3,
+      "lookup": 24569,
+      "direct": 6,
+      "direct_bytes": 8814,
+      "filtered": 0,
+      "false": 0,
+      "stale": 0,
+      "success": 3,
+      "failed": 0,
+      "bytes_per_success": 11127.67,
+      "signatures": 23
+    },
+    {
+      "fmt": "group64",
+      "trace": "evicted",
+      "suppliers": 2,
+      "ads": 128,
+      "idle": 22971501,
+      "publish": 232440,
+      "tracker": 2,
+      "lookup": 6609,
+      "direct": 5,
+      "direct_bytes": 6317,
+      "filtered": 0,
+      "false": 0,
+      "stale": 1,
+      "success": 2,
+      "failed": 1,
+      "bytes_per_success": 6463.0,
+      "signatures": 132
+    },
+    {
+      "fmt": "single64",
+      "trace": "dense",
+      "suppliers": 1,
+      "ads": 1,
+      "idle": 204200,
+      "publish": 2042,
+      "tracker": 1,
+      "lookup": 2236,
+      "direct": 8192,
+      "direct_bytes": 11958574,
+      "filtered": 0,
+      "false": 0,
+      "stale": 0,
+      "success": 4096,
+      "failed": 0,
+      "bytes_per_success": 2920.12,
+      "signatures": 8193
+    },
+    {
+      "fmt": "single64",
+      "trace": "sparse",
+      "suppliers": 8,
+      "ads": 8,
+      "idle": 1598353,
+      "publish": 16285,
+      "tracker": 1,
+      "lookup": 12966,
+      "direct": 492,
+      "direct_bytes": 256741,
+      "filtered": 0,
+      "false": 476,
+      "stale": 0,
+      "success": 8,
+      "failed": 56,
+      "bytes_per_success": 33713.38,
+      "signatures": 24
+    },
+    {
+      "fmt": "single64",
+      "trace": "rare",
+      "suppliers": 9,
+      "ads": 9,
+      "idle": 1765655,
+      "publish": 17910,
+      "tracker": 1,
+      "lookup": 14085,
+      "direct": 6,
+      "direct_bytes": 8814,
+      "filtered": 0,
+      "false": 0,
+      "stale": 0,
+      "success": 3,
+      "failed": 0,
+      "bytes_per_success": 7633.0,
+      "signatures": 15
+    },
+    {
+      "fmt": "single64",
+      "trace": "evicted",
+      "suppliers": 2,
+      "ads": 2,
+      "idle": 412892,
+      "publish": 4088,
+      "tracker": 1,
+      "lookup": 3777,
+      "direct": 7,
+      "direct_bytes": 7293,
+      "filtered": 0,
+      "false": 2,
+      "stale": 1,
+      "success": 2,
+      "failed": 1,
+      "bytes_per_success": 5535.0,
+      "signatures": 6
+    },
+    {
+      "fmt": "double32",
+      "trace": "dense",
+      "suppliers": 1,
+      "ads": 1,
+      "idle": 207700,
+      "publish": 2077,
+      "tracker": 1,
+      "lookup": 2270,
+      "direct": 8192,
+      "direct_bytes": 11958574,
+      "filtered": 0,
+      "false": 0,
+      "stale": 0,
+      "success": 4096,
+      "failed": 0,
+      "bytes_per_success": 2920.13,
+      "signatures": 8193
+    },
+    {
+      "fmt": "double32",
+      "trace": "sparse",
+      "suppliers": 8,
+      "ads": 8,
+      "idle": 1612577,
+      "publish": 16432,
+      "tracker": 1,
+      "lookup": 13122,
+      "direct": 492,
+      "direct_bytes": 256741,
+      "filtered": 0,
+      "false": 476,
+      "stale": 0,
+      "success": 8,
+      "failed": 56,
+      "bytes_per_success": 33732.88,
+      "signatures": 24
+    },
+    {
+      "fmt": "double32",
+      "trace": "rare",
+      "suppliers": 9,
+      "ads": 9,
+      "idle": 1807120,
+      "publish": 18332,
+      "tracker": 1,
+      "lookup": 14507,
+      "direct": 6,
+      "direct_bytes": 8814,
+      "filtered": 0,
+      "false": 0,
+      "stale": 0,
+      "success": 3,
+      "failed": 0,
+      "bytes_per_success": 7773.67,
+      "signatures": 15
+    },
+    {
+      "fmt": "double32",
+      "trace": "evicted",
+      "suppliers": 2,
+      "ads": 2,
+      "idle": 418570,
+      "publish": 4144,
+      "tracker": 1,
+      "lookup": 3837,
+      "direct": 7,
+      "direct_bytes": 7301,
+      "filtered": 0,
+      "false": 1,
+      "stale": 2,
+      "success": 2,
+      "failed": 1,
+      "bytes_per_success": 5569.0,
+      "signatures": 6
+    },
+    {
+      "fmt": "double64",
+      "trace": "dense",
+      "suppliers": 1,
+      "ads": 1,
+      "idle": 217600,
+      "publish": 2176,
+      "tracker": 1,
+      "lookup": 2370,
+      "direct": 8192,
+      "direct_bytes": 11958574,
+      "filtered": 0,
+      "false": 0,
+      "stale": 0,
+      "success": 4096,
+      "failed": 0,
+      "bytes_per_success": 2920.15,
+      "signatures": 8193
+    },
+    {
+      "fmt": "double64",
+      "trace": "sparse",
+      "suppliers": 8,
+      "ads": 8,
+      "idle": 1668725,
+      "publish": 17004,
+      "tracker": 1,
+      "lookup": 13680,
+      "direct": 492,
+      "direct_bytes": 256741,
+      "filtered": 0,
+      "false": 476,
+      "stale": 0,
+      "success": 8,
+      "failed": 56,
+      "bytes_per_success": 33802.62,
+      "signatures": 24
+    },
+    {
+      "fmt": "double64",
+      "trace": "rare",
+      "suppliers": 9,
+      "ads": 9,
+      "idle": 1848640,
+      "publish": 18753,
+      "tracker": 1,
+      "lookup": 14920,
+      "direct": 6,
+      "direct_bytes": 8814,
+      "filtered": 0,
+      "false": 0,
+      "stale": 0,
+      "success": 3,
+      "failed": 0,
+      "bytes_per_success": 7911.33,
+      "signatures": 15
+    },
+    {
+      "fmt": "double64",
+      "trace": "evicted",
+      "suppliers": 2,
+      "ads": 2,
+      "idle": 435970,
+      "publish": 4316,
+      "tracker": 1,
+      "lookup": 4011,
+      "direct": 7,
+      "direct_bytes": 7301,
+      "filtered": 0,
+      "false": 1,
+      "stale": 2,
+      "success": 2,
+      "failed": 1,
+      "bytes_per_success": 5656.0,
+      "signatures": 6
+    },
+    {
+      "fmt": "recursive",
+      "trace": "dense",
+      "suppliers": 1,
+      "ads": 1,
+      "idle": 214302,
+      "publish": 2101,
+      "tracker": 1,
+      "lookup": 2273,
+      "direct": 8192,
+      "direct_bytes": 11958574,
+      "filtered": 0,
+      "false": 0,
+      "stale": 0,
+      "success": 4096,
+      "failed": 0,
+      "bytes_per_success": 2920.13,
+      "signatures": 8193
+    },
+    {
+      "fmt": "recursive",
+      "trace": "sparse",
+      "suppliers": 8,
+      "ads": 8,
+      "idle": 1600496,
+      "publish": 16350,
+      "tracker": 1,
+      "lookup": 13003,
+      "direct": 24,
+      "direct_bytes": 31045,
+      "filtered": 476,
+      "false": 0,
+      "stale": 0,
+      "success": 8,
+      "failed": 56,
+      "bytes_per_success": 5506.0,
+      "signatures": 24
+    },
+    {
+      "fmt": "recursive",
+      "trace": "rare",
+      "suppliers": 9,
+      "ads": 9,
+      "idle": 1767403,
+      "publish": 18013,
+      "tracker": 1,
+      "lookup": 14181,
+      "direct": 7,
+      "direct_bytes": 9808,
+      "filtered": 0,
+      "false": 0,
+      "stale": 0,
+      "success": 3,
+      "failed": 0,
+      "bytes_per_success": 7996.33,
+      "signatures": 15
+    },
+    {
+      "fmt": "recursive",
+      "trace": "evicted",
+      "suppliers": 2,
+      "ads": 2,
+      "idle": 420710,
+      "publish": 4166,
+      "tracker": 1,
+      "lookup": 3832,
+      "direct": 8,
+      "direct_bytes": 8765,
+      "filtered": 1,
+      "false": 0,
+      "stale": 2,
+      "success": 2,
+      "failed": 1,
+      "bytes_per_success": 6298.5,
+      "signatures": 6
+    }
+  ],
+  "churn": [
+    {
+      "fmt": "group64",
+      "publications": 64,
+      "withdrawals": 64
+    },
+    {
+      "fmt": "single64",
+      "publications": 64,
+      "withdrawals": 1
+    },
+    {
+      "fmt": "double32",
+      "publications": 64,
+      "withdrawals": 1
+    },
+    {
+      "fmt": "double64",
+      "publications": 64,
+      "withdrawals": 1
+    },
+    {
+      "fmt": "recursive",
+      "publications": 65,
+      "withdrawals": 1
+    }
+  ],
+  "recovery": [
+    {
+      "layout": "tree",
+      "sellers": 1,
+      "lease": 12,
+      "overloaded": 1,
+      "missing": false,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 2,
+      "accepted_publications": 1,
+      "lookups": 1,
+      "idle_hour": 1079914
+    },
+    {
+      "layout": "tree",
+      "sellers": 1,
+      "lease": 12,
+      "overloaded": 1,
+      "missing": true,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": null,
+      "failed": 64,
+      "positions": [
+        [
+          null,
+          64
+        ],
+        [
+          7,
+          4032
+        ]
+      ],
+      "refusals": 2,
+      "accepted_publications": 1,
+      "lookups": 1,
+      "idle_hour": 1080942
+    },
+    {
+      "layout": "tree",
+      "sellers": 1,
+      "lease": 12,
+      "overloaded": 2,
+      "missing": false,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 4,
+      "accepted_publications": 1,
+      "lookups": 1,
+      "idle_hour": 1079914
+    },
+    {
+      "layout": "tree",
+      "sellers": 1,
+      "lease": 12,
+      "overloaded": 2,
+      "missing": true,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": null,
+      "failed": 64,
+      "positions": [
+        [
+          null,
+          64
+        ],
+        [
+          7,
+          4032
+        ]
+      ],
+      "refusals": 4,
+      "accepted_publications": 1,
+      "lookups": 1,
+      "idle_hour": 1080942
+    },
+    {
+      "layout": "tree",
+      "sellers": 1,
+      "lease": 60,
+      "overloaded": 1,
+      "missing": false,
+      "first_offer": 35,
+      "first_path": 35,
+      "all_verified_ready": 35,
+      "failed": 0,
+      "positions": [
+        [
+          35,
+          4096
+        ]
+      ],
+      "refusals": 2,
+      "accepted_publications": 1,
+      "lookups": 1,
+      "idle_hour": 214302
+    },
+    {
+      "layout": "tree",
+      "sellers": 1,
+      "lease": 60,
+      "overloaded": 1,
+      "missing": true,
+      "first_offer": 35,
+      "first_path": 35,
+      "all_verified_ready": null,
+      "failed": 64,
+      "positions": [
+        [
+          null,
+          64
+        ],
+        [
+          35,
+          4032
+        ]
+      ],
+      "refusals": 2,
+      "accepted_publications": 1,
+      "lookups": 1,
+      "idle_hour": 214506
+    },
+    {
+      "layout": "tree",
+      "sellers": 1,
+      "lease": 60,
+      "overloaded": 2,
+      "missing": false,
+      "first_offer": 35,
+      "first_path": 35,
+      "all_verified_ready": 35,
+      "failed": 0,
+      "positions": [
+        [
+          35,
+          4096
+        ]
+      ],
+      "refusals": 4,
+      "accepted_publications": 1,
+      "lookups": 1,
+      "idle_hour": 214302
+    },
+    {
+      "layout": "tree",
+      "sellers": 1,
+      "lease": 60,
+      "overloaded": 2,
+      "missing": true,
+      "first_offer": 35,
+      "first_path": 35,
+      "all_verified_ready": null,
+      "failed": 64,
+      "positions": [
+        [
+          null,
+          64
+        ],
+        [
+          35,
+          4032
+        ]
+      ],
+      "refusals": 4,
+      "accepted_publications": 1,
+      "lookups": 1,
+      "idle_hour": 214506
+    },
+    {
+      "layout": "tree",
+      "sellers": 4,
+      "lease": 12,
+      "overloaded": 1,
+      "missing": false,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 5,
+      "accepted_publications": 4,
+      "lookups": 1,
+      "idle_hour": 4153712
+    },
+    {
+      "layout": "tree",
+      "sellers": 4,
+      "lease": 12,
+      "overloaded": 1,
+      "missing": true,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 5,
+      "accepted_publications": 4,
+      "lookups": 1,
+      "idle_hour": 4154740
+    },
+    {
+      "layout": "tree",
+      "sellers": 4,
+      "lease": 12,
+      "overloaded": 2,
+      "missing": false,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 10,
+      "accepted_publications": 4,
+      "lookups": 1,
+      "idle_hour": 4153712
+    },
+    {
+      "layout": "tree",
+      "sellers": 4,
+      "lease": 12,
+      "overloaded": 2,
+      "missing": true,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 10,
+      "accepted_publications": 4,
+      "lookups": 1,
+      "idle_hour": 4154740
+    },
+    {
+      "layout": "tree",
+      "sellers": 4,
+      "lease": 60,
+      "overloaded": 1,
+      "missing": false,
+      "first_offer": 35,
+      "first_path": 35,
+      "all_verified_ready": 35,
+      "failed": 0,
+      "positions": [
+        [
+          35,
+          4096
+        ]
+      ],
+      "refusals": 5,
+      "accepted_publications": 4,
+      "lookups": 1,
+      "idle_hour": 805546
+    },
+    {
+      "layout": "tree",
+      "sellers": 4,
+      "lease": 60,
+      "overloaded": 1,
+      "missing": true,
+      "first_offer": 35,
+      "first_path": 35,
+      "all_verified_ready": 36,
+      "failed": 0,
+      "positions": [
+        [
+          36,
+          64
+        ],
+        [
+          35,
+          4032
+        ]
+      ],
+      "refusals": 5,
+      "accepted_publications": 4,
+      "lookups": 1,
+      "idle_hour": 805750
+    },
+    {
+      "layout": "tree",
+      "sellers": 4,
+      "lease": 60,
+      "overloaded": 2,
+      "missing": false,
+      "first_offer": 35,
+      "first_path": 35,
+      "all_verified_ready": 35,
+      "failed": 0,
+      "positions": [
+        [
+          35,
+          4096
+        ]
+      ],
+      "refusals": 10,
+      "accepted_publications": 4,
+      "lookups": 1,
+      "idle_hour": 805546
+    },
+    {
+      "layout": "tree",
+      "sellers": 4,
+      "lease": 60,
+      "overloaded": 2,
+      "missing": true,
+      "first_offer": 35,
+      "first_path": 35,
+      "all_verified_ready": 36,
+      "failed": 0,
+      "positions": [
+        [
+          36,
+          64
+        ],
+        [
+          35,
+          4032
+        ]
+      ],
+      "refusals": 10,
+      "accepted_publications": 4,
+      "lookups": 1,
+      "idle_hour": 805750
+    },
+    {
+      "layout": "tree",
+      "sellers": 10,
+      "lease": 12,
+      "overloaded": 1,
+      "missing": false,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 11,
+      "accepted_publications": 10,
+      "lookups": 1,
+      "idle_hour": 9945964
+    },
+    {
+      "layout": "tree",
+      "sellers": 10,
+      "lease": 12,
+      "overloaded": 1,
+      "missing": true,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 11,
+      "accepted_publications": 10,
+      "lookups": 1,
+      "idle_hour": 9946992
+    },
+    {
+      "layout": "tree",
+      "sellers": 10,
+      "lease": 12,
+      "overloaded": 2,
+      "missing": false,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 22,
+      "accepted_publications": 10,
+      "lookups": 1,
+      "idle_hour": 9945964
+    },
+    {
+      "layout": "tree",
+      "sellers": 10,
+      "lease": 12,
+      "overloaded": 2,
+      "missing": true,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 22,
+      "accepted_publications": 10,
+      "lookups": 1,
+      "idle_hour": 9946992
+    },
+    {
+      "layout": "tree",
+      "sellers": 10,
+      "lease": 60,
+      "overloaded": 1,
+      "missing": false,
+      "first_offer": 34,
+      "first_path": 34,
+      "all_verified_ready": 34,
+      "failed": 0,
+      "positions": [
+        [
+          34,
+          4096
+        ]
+      ],
+      "refusals": 11,
+      "accepted_publications": 10,
+      "lookups": 1,
+      "idle_hour": 2056657
+    },
+    {
+      "layout": "tree",
+      "sellers": 10,
+      "lease": 60,
+      "overloaded": 1,
+      "missing": true,
+      "first_offer": 34,
+      "first_path": 34,
+      "all_verified_ready": 34,
+      "failed": 0,
+      "positions": [
+        [
+          34,
+          4096
+        ]
+      ],
+      "refusals": 11,
+      "accepted_publications": 10,
+      "lookups": 1,
+      "idle_hour": 2056861
+    },
+    {
+      "layout": "tree",
+      "sellers": 10,
+      "lease": 60,
+      "overloaded": 2,
+      "missing": false,
+      "first_offer": 34,
+      "first_path": 34,
+      "all_verified_ready": 34,
+      "failed": 0,
+      "positions": [
+        [
+          34,
+          4096
+        ]
+      ],
+      "refusals": 22,
+      "accepted_publications": 10,
+      "lookups": 1,
+      "idle_hour": 2056657
+    },
+    {
+      "layout": "tree",
+      "sellers": 10,
+      "lease": 60,
+      "overloaded": 2,
+      "missing": true,
+      "first_offer": 34,
+      "first_path": 34,
+      "all_verified_ready": 34,
+      "failed": 0,
+      "positions": [
+        [
+          34,
+          4096
+        ]
+      ],
+      "refusals": 22,
+      "accepted_publications": 10,
+      "lookups": 1,
+      "idle_hour": 2056861
+    },
+    {
+      "layout": "chain",
+      "sellers": 1,
+      "lease": 12,
+      "overloaded": 1,
+      "missing": false,
+      "first_offer": 7,
+      "first_path": 8,
+      "all_verified_ready": 8,
+      "failed": 0,
+      "positions": [
+        [
+          8,
+          4096
+        ]
+      ],
+      "refusals": 2,
+      "accepted_publications": 34,
+      "lookups": 34,
+      "idle_hour": 37496274
+    },
+    {
+      "layout": "chain",
+      "sellers": 1,
+      "lease": 12,
+      "overloaded": 1,
+      "missing": true,
+      "first_offer": 7,
+      "first_path": 8,
+      "all_verified_ready": null,
+      "failed": 3971,
+      "positions": [
+        [
+          8,
+          125
+        ],
+        [
+          null,
+          3971
+        ]
+      ],
+      "refusals": 2,
+      "accepted_publications": 33,
+      "lookups": 2,
+      "idle_hour": 36462624
+    },
+    {
+      "layout": "chain",
+      "sellers": 1,
+      "lease": 12,
+      "overloaded": 2,
+      "missing": false,
+      "first_offer": 7,
+      "first_path": 8,
+      "all_verified_ready": 8,
+      "failed": 0,
+      "positions": [
+        [
+          8,
+          4096
+        ]
+      ],
+      "refusals": 4,
+      "accepted_publications": 34,
+      "lookups": 34,
+      "idle_hour": 37496274
+    },
+    {
+      "layout": "chain",
+      "sellers": 1,
+      "lease": 12,
+      "overloaded": 2,
+      "missing": true,
+      "first_offer": 7,
+      "first_path": 8,
+      "all_verified_ready": null,
+      "failed": 3971,
+      "positions": [
+        [
+          8,
+          125
+        ],
+        [
+          null,
+          3971
+        ]
+      ],
+      "refusals": 4,
+      "accepted_publications": 33,
+      "lookups": 2,
+      "idle_hour": 36462624
+    },
+    {
+      "layout": "chain",
+      "sellers": 1,
+      "lease": 60,
+      "overloaded": 1,
+      "missing": false,
+      "first_offer": 35,
+      "first_path": 36,
+      "all_verified_ready": 40,
+      "failed": 0,
+      "positions": [
+        [
+          36,
+          125
+        ],
+        [
+          40,
+          3971
+        ]
+      ],
+      "refusals": 2,
+      "accepted_publications": 34,
+      "lookups": 34,
+      "idle_hour": 7636660
+    },
+    {
+      "layout": "chain",
+      "sellers": 1,
+      "lease": 60,
+      "overloaded": 1,
+      "missing": true,
+      "first_offer": 35,
+      "first_path": 36,
+      "all_verified_ready": null,
+      "failed": 3971,
+      "positions": [
+        [
+          36,
+          125
+        ],
+        [
+          null,
+          3971
+        ]
+      ],
+      "refusals": 2,
+      "accepted_publications": 33,
+      "lookups": 2,
+      "idle_hour": 7429930
+    },
+    {
+      "layout": "chain",
+      "sellers": 1,
+      "lease": 60,
+      "overloaded": 2,
+      "missing": false,
+      "first_offer": 35,
+      "first_path": 36,
+      "all_verified_ready": 40,
+      "failed": 0,
+      "positions": [
+        [
+          36,
+          125
+        ],
+        [
+          40,
+          3971
+        ]
+      ],
+      "refusals": 4,
+      "accepted_publications": 34,
+      "lookups": 34,
+      "idle_hour": 7636660
+    },
+    {
+      "layout": "chain",
+      "sellers": 1,
+      "lease": 60,
+      "overloaded": 2,
+      "missing": true,
+      "first_offer": 35,
+      "first_path": 36,
+      "all_verified_ready": null,
+      "failed": 3971,
+      "positions": [
+        [
+          36,
+          125
+        ],
+        [
+          null,
+          3971
+        ]
+      ],
+      "refusals": 4,
+      "accepted_publications": 33,
+      "lookups": 2,
+      "idle_hour": 7429930
+    },
+    {
+      "layout": "chain",
+      "sellers": 4,
+      "lease": 12,
+      "overloaded": 1,
+      "missing": false,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 5,
+      "accepted_publications": 136,
+      "lookups": 34,
+      "idle_hour": 149339680
+    },
+    {
+      "layout": "chain",
+      "sellers": 4,
+      "lease": 12,
+      "overloaded": 1,
+      "missing": true,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 5,
+      "accepted_publications": 135,
+      "lookups": 34,
+      "idle_hour": 148306030
+    },
+    {
+      "layout": "chain",
+      "sellers": 4,
+      "lease": 12,
+      "overloaded": 2,
+      "missing": false,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 10,
+      "accepted_publications": 136,
+      "lookups": 34,
+      "idle_hour": 149339680
+    },
+    {
+      "layout": "chain",
+      "sellers": 4,
+      "lease": 12,
+      "overloaded": 2,
+      "missing": true,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 10,
+      "accepted_publications": 135,
+      "lookups": 34,
+      "idle_hour": 148306030
+    },
+    {
+      "layout": "chain",
+      "sellers": 4,
+      "lease": 60,
+      "overloaded": 1,
+      "missing": false,
+      "first_offer": 35,
+      "first_path": 35,
+      "all_verified_ready": 36,
+      "failed": 0,
+      "positions": [
+        [
+          35,
+          125
+        ],
+        [
+          36,
+          3971
+        ]
+      ],
+      "refusals": 5,
+      "accepted_publications": 136,
+      "lookups": 34,
+      "idle_hour": 30430444
+    },
+    {
+      "layout": "chain",
+      "sellers": 4,
+      "lease": 60,
+      "overloaded": 1,
+      "missing": true,
+      "first_offer": 35,
+      "first_path": 35,
+      "all_verified_ready": 36,
+      "failed": 0,
+      "positions": [
+        [
+          35,
+          125
+        ],
+        [
+          36,
+          3971
+        ]
+      ],
+      "refusals": 5,
+      "accepted_publications": 135,
+      "lookups": 34,
+      "idle_hour": 30223714
+    },
+    {
+      "layout": "chain",
+      "sellers": 4,
+      "lease": 60,
+      "overloaded": 2,
+      "missing": false,
+      "first_offer": 35,
+      "first_path": 35,
+      "all_verified_ready": 36,
+      "failed": 0,
+      "positions": [
+        [
+          35,
+          125
+        ],
+        [
+          36,
+          3971
+        ]
+      ],
+      "refusals": 10,
+      "accepted_publications": 136,
+      "lookups": 34,
+      "idle_hour": 30430444
+    },
+    {
+      "layout": "chain",
+      "sellers": 4,
+      "lease": 60,
+      "overloaded": 2,
+      "missing": true,
+      "first_offer": 35,
+      "first_path": 35,
+      "all_verified_ready": 36,
+      "failed": 0,
+      "positions": [
+        [
+          35,
+          125
+        ],
+        [
+          36,
+          3971
+        ]
+      ],
+      "refusals": 10,
+      "accepted_publications": 135,
+      "lookups": 34,
+      "idle_hour": 30223714
+    },
+    {
+      "layout": "chain",
+      "sellers": 10,
+      "lease": 12,
+      "overloaded": 1,
+      "missing": false,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 11,
+      "accepted_publications": 340,
+      "lookups": 34,
+      "idle_hour": 375914890
+    },
+    {
+      "layout": "chain",
+      "sellers": 10,
+      "lease": 12,
+      "overloaded": 1,
+      "missing": true,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 11,
+      "accepted_publications": 339,
+      "lookups": 34,
+      "idle_hour": 374881240
+    },
+    {
+      "layout": "chain",
+      "sellers": 10,
+      "lease": 12,
+      "overloaded": 2,
+      "missing": false,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 22,
+      "accepted_publications": 340,
+      "lookups": 34,
+      "idle_hour": 375914890
+    },
+    {
+      "layout": "chain",
+      "sellers": 10,
+      "lease": 12,
+      "overloaded": 2,
+      "missing": true,
+      "first_offer": 7,
+      "first_path": 7,
+      "all_verified_ready": 7,
+      "failed": 0,
+      "positions": [
+        [
+          7,
+          4096
+        ]
+      ],
+      "refusals": 22,
+      "accepted_publications": 339,
+      "lookups": 34,
+      "idle_hour": 374881240
+    },
+    {
+      "layout": "chain",
+      "sellers": 10,
+      "lease": 60,
+      "overloaded": 1,
+      "missing": false,
+      "first_offer": 34,
+      "first_path": 34,
+      "all_verified_ready": 35,
+      "failed": 0,
+      "positions": [
+        [
+          34,
+          125
+        ],
+        [
+          35,
+          3971
+        ]
+      ],
+      "refusals": 11,
+      "accepted_publications": 340,
+      "lookups": 34,
+      "idle_hour": 76389008
+    },
+    {
+      "layout": "chain",
+      "sellers": 10,
+      "lease": 60,
+      "overloaded": 1,
+      "missing": true,
+      "first_offer": 34,
+      "first_path": 34,
+      "all_verified_ready": 35,
+      "failed": 0,
+      "positions": [
+        [
+          34,
+          125
+        ],
+        [
+          35,
+          3971
+        ]
+      ],
+      "refusals": 11,
+      "accepted_publications": 339,
+      "lookups": 34,
+      "idle_hour": 76182278
+    },
+    {
+      "layout": "chain",
+      "sellers": 10,
+      "lease": 60,
+      "overloaded": 2,
+      "missing": false,
+      "first_offer": 34,
+      "first_path": 34,
+      "all_verified_ready": 35,
+      "failed": 0,
+      "positions": [
+        [
+          34,
+          125
+        ],
+        [
+          35,
+          3971
+        ]
+      ],
+      "refusals": 22,
+      "accepted_publications": 340,
+      "lookups": 34,
+      "idle_hour": 76389008
+    },
+    {
+      "layout": "chain",
+      "sellers": 10,
+      "lease": 60,
+      "overloaded": 2,
+      "missing": true,
+      "first_offer": 34,
+      "first_path": 34,
+      "all_verified_ready": 35,
+      "failed": 0,
+      "positions": [
+        [
+          34,
+          125
+        ],
+        [
+          35,
+          3971
+        ]
+      ],
+      "refusals": 22,
+      "accepted_publications": 339,
+      "lookups": 34,
+      "idle_hour": 76182278
+    }
+  ]
+}

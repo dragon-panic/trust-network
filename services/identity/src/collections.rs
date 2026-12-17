@@ -320,7 +320,7 @@ impl<'a> Collections<'a> {
                     "revision conflict"
                 );
                 let pin = Record::verify(&s.record, owner, body.item, &body.schema)?;
-                let Content::Data(payload) = body.content else {
+                let Some(payload) = body.content.stream() else {
                     anyhow::bail!("expected stream")
                 };
                 let state = stream.state()?;
@@ -402,8 +402,13 @@ impl<'a> Collections<'a> {
                     }
                     validate_next(state.current(key), &stored)?;
                     ensure!(state.history.len() < self.revision_limit, "collection full");
-                    if let Content::Data(payload) = stored.record.body.content {
-                        self.complete(&exact, payload, caller)?;
+                    if let Some(payload) = stored.record.body.content.stream() {
+                        self.complete(
+                            &exact,
+                            payload,
+                            caller,
+                            stored.record.body.content.manifest().is_none(),
+                        )?;
                     }
                     Ok((
                         Some(Event::Accepted(Box::new(stored))),
@@ -424,11 +429,17 @@ impl<'a> Collections<'a> {
                 }
                 .context("item unavailable")?;
                 pin.verify(&stored.record, stored.resolution.body.credential)?;
-                let Content::Data(payload) = stored.record.body.content else {
+                let Some(payload) = stored.record.body.content.stream() else {
                     anyhow::bail!("expected stream")
                 };
                 if export && offset == u64::MAX {
-                    return Ok(Reply::Source(self.source(pin)?));
+                    return Ok(Reply::Source(
+                        if stored.record.body.content.manifest().is_some() {
+                            Data::ByteStream
+                        } else {
+                            self.source(pin)?
+                        },
+                    ));
                 }
                 self.part(pin, payload, offset)
             }
@@ -502,7 +513,7 @@ impl Collections<'_> {
             let r = &stored.record.body;
             ensure!(r.item.collection == collection, "wrong item history");
             let pin = stored.verify(self.network, stored.receipt.issuer, r.item, &r.schema)?;
-            if let Content::Data(payload) = r.content {
+            if let Some(payload) = r.content.stream() {
                 files.push(self.local_payload(&pin, payload).with_context(|| {
                     format!("cannot back up missing IDS payload {}", pin.digest)
                 })?);

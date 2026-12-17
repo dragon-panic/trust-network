@@ -1,0 +1,15 @@
+[package]
+name = "tn-crop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+clip = []
+
+[dependencies]
+wit-bindgen = { version = "=0.44.0", default-features = false, features = ["macros", "realloc"] }

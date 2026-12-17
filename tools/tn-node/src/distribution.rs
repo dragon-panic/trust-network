@@ -141,8 +141,24 @@ impl Distribution {
         Ok(())
     }
 
-    fn select(&self, buyer: &Buyer<'_>, hash: Address, session: &Session) -> Result<Block> {
-        let group = session.membership(hash);
+    fn select(
+        &self,
+        buyer: &Buyer<'_>,
+        hash: Address,
+        session: &Session,
+        market: &archive::Market<'_>,
+        now: u64,
+    ) -> Result<Block> {
+        let manifest = session
+            .root
+            .get()
+            .map(|&root| market.trail(root, hash, now))
+            .transpose()?;
+        let group = if manifest.is_some() {
+            None
+        } else {
+            session.membership(hash)
+        };
         let primary = session.context();
         let mut leads = self
             .upstreams
@@ -158,7 +174,11 @@ impl Distribution {
             .into_iter()
             .skip(usize::from(group.is_none()))
         {
-            let base = hint.map_or_else(|| market::availability_key(hash), |g| g.key());
+            let base = if let Some(&root) = session.root.get() {
+                market::merkle_key(root)
+            } else {
+                hint.map_or_else(|| market::availability_key(hash), |g| g.key())
+            };
             let directories = if let Some(id) = primary {
                 let route = &self.trackers[&id];
                 if route.lookup {
@@ -178,7 +198,13 @@ impl Distribution {
                 .enumerate()
             {
                 if let Some(id) = id {
-                    let ads = match self.discovery.candidates(buyer, primary, id, hash, hint) {
+                    let candidates = if let (Some(path), Some(primary)) = (&manifest, primary) {
+                        self.discovery
+                            .merkle_candidates(buyer, primary, id, base, path)
+                    } else {
+                        self.discovery.candidates(buyer, primary, id, hash, hint)
+                    };
+                    let ads = match candidates {
                         Ok(ads) => ads,
                         Err(e) if primary.is_some() => {
                             refused = Some(e);
@@ -200,7 +226,10 @@ impl Distribution {
                     }
                 }
                 if !leads.is_empty() {
-                    self.rank(&mut leads);
+                    // Discovery already orders root offers by verified branch coverage.
+                    if manifest.is_none() {
+                        self.rank(&mut leads);
+                    }
                     if let Ok(q) =
                         buyer.select(&leads, hash, self.policy.max_block_bytes, self.trade)
                     {
@@ -324,10 +353,25 @@ impl Sourcing for Source<'_> {
         Ok(())
     }
 
+    fn track_root(&self, root: Address) -> Result<()> {
+        let primary = self.session.context().context("select a tracker first")?;
+        ensure!(
+            self.distribution.trackers[&primary].merkle,
+            "manifest tracking disabled"
+        );
+        ensure!(
+            *self.session.root.get_or_init(|| root) == root,
+            "manifest already selected"
+        );
+        self.session.quote.lock().unwrap().take();
+        Ok(())
+    }
+
     fn segment(&self, actor: Id, segment: market::Segment, now: u64) -> Result<()> {
         let layout = segment.layout;
         ensure!(
-            self.session.context().is_some()
+            self.session.root.get().is_none()
+                && self.session.context().is_some()
                 && self.distribution.policy.resource == Some((layout.width, layout.double)),
             "resource format disabled"
         );
@@ -347,7 +391,7 @@ impl Sourcing for Source<'_> {
 
     fn describe(&self, actor: Id, group: market::Group, now: u64) -> Result<()> {
         ensure!(
-            self.distribution.group_width == Some(group.width),
+            self.session.root.get().is_none() && self.distribution.group_width == Some(group.width),
             "group width disabled"
         );
         self.distribution
@@ -375,7 +419,7 @@ impl Sourcing for Source<'_> {
         Ok(())
     }
 
-    fn lookup(&self, hash: Address) -> Result<Block> {
+    fn lookup(&self, market: &archive::Market<'_>, hash: Address, now: u64) -> Result<Block> {
         let d = self.distribution;
         d.limited(|| {
             // A paid retry can already have all the bytes. It only needs
@@ -395,7 +439,7 @@ impl Sourcing for Source<'_> {
                     return Ok(b);
                 }
             }
-            d.select(&self.buyer, hash, self.session)
+            d.select(&self.buyer, hash, self.session, market, now)
         })
     }
 
@@ -432,7 +476,7 @@ impl Sourcing for Source<'_> {
                     .join("verified")
                     .exists()
                 {
-                    d.select(&self.buyer, block.hash, self.session)?;
+                    d.select(&self.buyer, block.hash, self.session, market, now)?;
                 }
                 self.session
                     .quote
@@ -453,7 +497,25 @@ impl Sourcing for Source<'_> {
             let now = types::now()?;
             let group = self.session.membership(block.hash);
             if let Some(primary) = self.session.context() {
-                market.acquired_for(block.hash, &data, now + d.policy.ttl, now, group, primary)?;
+                if let Some(&root) = self.session.root.get() {
+                    market.acquired_manifest(
+                        block.hash,
+                        &data,
+                        now + d.policy.ttl,
+                        now,
+                        primary,
+                        root,
+                    )?;
+                } else {
+                    market.acquired_for(
+                        block.hash,
+                        &data,
+                        now + d.policy.ttl,
+                        now,
+                        group,
+                        primary,
+                    )?;
+                }
             } else {
                 let ordinary = match group {
                     Some(market::Description::Group(g)) => Some(g),

@@ -1,0 +1,564 @@
+[
+  {
+    "after": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "before": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "elapsed_ms": 968,
+    "mode": "control",
+    "role": "ids",
+    "trial": {
+      "charges": [],
+      "decisions": [],
+      "download": 0,
+      "fee": 0,
+      "interrupted": false,
+      "pending_peak": 0,
+      "repeated": 0,
+      "steps": [],
+      "unavailable_ms": 0
+    }
+  },
+  {
+    "after": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "before": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "elapsed_ms": 2800,
+    "mode": "replace",
+    "role": "ids",
+    "trial": {
+      "charges": [],
+      "decisions": [
+        "select replacement",
+        "grant read and notices"
+      ],
+      "download": 276926,
+      "fee": 0,
+      "interrupted": false,
+      "pending_peak": 0,
+      "repeated": 0,
+      "steps": [
+        "freeze and export",
+        "verify import",
+        "switch placement",
+        "retire original"
+      ],
+      "unavailable_ms": 1816
+    }
+  },
+  {
+    "after": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "before": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "elapsed_ms": 4019,
+    "mode": "repair",
+    "role": "ids",
+    "trial": {
+      "charges": [],
+      "decisions": [
+        "select replacement",
+        "grant read and notices"
+      ],
+      "download": 550537,
+      "fee": 0,
+      "interrupted": true,
+      "pending_peak": 0,
+      "repeated": 273611,
+      "steps": [
+        "freeze and export",
+        "recover complete cutoff",
+        "verify import",
+        "switch placement",
+        "retire original"
+      ],
+      "unavailable_ms": 3047
+    }
+  },
+  {
+    "after": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "before": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "elapsed_ms": 4187,
+    "mode": "control",
+    "role": "seed",
+    "trial": {
+      "charges": [],
+      "decisions": [],
+      "download": 124568,
+      "fee": 0,
+      "interrupted": false,
+      "pending_peak": 0,
+      "repeated": 0,
+      "steps": [],
+      "unavailable_ms": 0
+    }
+  },
+  {
+    "after": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "before": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "elapsed_ms": 20317,
+    "mode": "replace",
+    "role": "seed",
+    "trial": {
+      "charges": [],
+      "decisions": [
+        "choose new seed"
+      ],
+      "download": 373704,
+      "fee": 0,
+      "interrupted": false,
+      "pending_peak": 0,
+      "repeated": 124568,
+      "steps": [
+        "copy inventory",
+        "read back and verify",
+        "stop first seed"
+      ],
+      "unavailable_ms": 0
+    }
+  },
+  {
+    "after": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "before": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "elapsed_ms": 5093,
+    "mode": "control",
+    "role": "seller",
+    "trial": {
+      "charges": [
+        15,
+        0
+      ],
+      "decisions": [
+        "approve range",
+        "approve range"
+      ],
+      "download": 62284,
+      "fee": 15,
+      "interrupted": false,
+      "pending_peak": 0,
+      "repeated": 0,
+      "steps": [],
+      "unavailable_ms": 0
+    }
+  },
+  {
+    "after": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "before": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "elapsed_ms": 5265,
+    "mode": "replace",
+    "role": "seller",
+    "trial": {
+      "charges": [
+        7,
+        8
+      ],
+      "decisions": [
+        "approve range",
+        "switch seller",
+        "approve range"
+      ],
+      "download": 62284,
+      "fee": 15,
+      "interrupted": false,
+      "pending_peak": 0,
+      "repeated": 0,
+      "steps": [
+        "stop first seller"
+      ],
+      "unavailable_ms": 0
+    }
+  },
+  {
+    "after": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "before": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "elapsed_ms": 1353,
+    "mode": "control",
+    "role": "handler",
+    "trial": {
+      "charges": [],
+      "decisions": [
+        "select source and recipe"
+      ],
+      "download": 0,
+      "fee": 0,
+      "interrupted": false,
+      "pending_peak": 0,
+      "repeated": 0,
+      "steps": [],
+      "unavailable_ms": 0
+    }
+  },
+  {
+    "after": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "before": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "elapsed_ms": 1000,
+    "mode": "replace",
+    "role": "handler",
+    "trial": {
+      "charges": [],
+      "decisions": [
+        "approve Square",
+        "select source and recipe"
+      ],
+      "download": 40585,
+      "fee": 0,
+      "interrupted": false,
+      "pending_peak": 0,
+      "repeated": 0,
+      "steps": [
+        "retire Crop"
+      ],
+      "unavailable_ms": 0
+    }
+  },
+  {
+    "after": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "before": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "elapsed_ms": 19,
+    "mode": "control",
+    "role": "curator",
+    "trial": {
+      "charges": [],
+      "decisions": [],
+      "download": 0,
+      "fee": 0,
+      "interrupted": false,
+      "pending_peak": 0,
+      "repeated": 0,
+      "steps": [],
+      "unavailable_ms": 0
+    }
+  },
+  {
+    "after": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 1,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "before": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "elapsed_ms": 33,
+    "mode": "replace",
+    "role": "curator",
+    "trial": {
+      "charges": [],
+      "decisions": [
+        "subscribe to substitute"
+      ],
+      "download": 4610,
+      "fee": 0,
+      "interrupted": false,
+      "pending_peak": 0,
+      "repeated": 0,
+      "steps": [
+        "retire directory"
+      ],
+      "unavailable_ms": 0
+    }
+  },
+  {
+    "after": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "before": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "elapsed_ms": 435,
+    "mode": "control",
+    "role": "payment",
+    "trial": {
+      "charges": [],
+      "decisions": [],
+      "download": 0,
+      "fee": 0,
+      "interrupted": false,
+      "pending_peak": 0,
+      "repeated": 0,
+      "steps": [],
+      "unavailable_ms": 0
+    }
+  },
+  {
+    "after": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "before": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "elapsed_ms": 419,
+    "mode": "replace",
+    "role": "payment",
+    "trial": {
+      "charges": [],
+      "decisions": [
+        "approve new agent and schedule"
+      ],
+      "download": 0,
+      "fee": 0,
+      "interrupted": false,
+      "pending_peak": 0,
+      "repeated": 0,
+      "steps": [
+        "retire old signing authority"
+      ],
+      "unavailable_ms": 11
+    }
+  },
+  {
+    "after": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "before": {
+      "broken": 0,
+      "inaccessible": 0,
+      "lost_history": 0,
+      "obligations": 0,
+      "pins": 1,
+      "recommendations": 2,
+      "stranded": 0,
+      "subscriptions": 2
+    },
+    "elapsed_ms": 502,
+    "mode": "repair",
+    "role": "payment",
+    "trial": {
+      "charges": [],
+      "decisions": [
+        "approve new agent and schedule"
+      ],
+      "download": 0,
+      "fee": 0,
+      "interrupted": true,
+      "pending_peak": 1,
+      "repeated": 0,
+      "steps": [
+        "recover missing receipt from custodian",
+        "retire old signing authority"
+      ],
+      "unavailable_ms": 101
+    }
+  }
+]

@@ -77,7 +77,7 @@ class Client:
         return self.response(packet(self.process.stdout))
 
     def market(self, name, body):
-        self.pattern = "Query" if name in ("StorageQuote","Status","Have","StockQuote","DeliveryQuote") else "Command"
+        self.pattern = "Query" if name in ("GraphQuoteV1","StorageQuote","Status","Have","StockQuote","DeliveryQuote","ManifestV1","CoverageV1","RangeV1") else "Command"
         return self.call(name,body)
 
     def describe(self, width, addresses):
@@ -87,13 +87,14 @@ class Client:
         reply = self.market("Describe", {"id":key, "width":width, "hashes":addresses})
         require(reply == {"Described":key}, "unconfirmed group")
 
-    def quote(self, address, stock=False):
-        signed = self.market("StockQuote" if stock else "DeliveryQuote",address)["DeliveryQuote"]
+    def quote(self, address, stock=False, manifest=False):
+        operation = "ManifestV1" if manifest else "StockQuote" if stock else "DeliveryQuote"
+        signed = self.market(operation, address)["DeliveryQuote"]
         supply = signed["body"]["supply"]
-        require(supply == "Stock" or (not stock and supply == "OnDemand"), "invalid supply")
+        require(supply == "Stock" or (not stock and not manifest and supply == "OnDemand"), "invalid supply")
         block = fields(signed["body"]["block"],"hash","bytes")
         terms = fields(signed["body"]["terms"],"offer","payout","price","expires")
-        require(block["hash"]==address and 0 < block["bytes"] <= 262144 and
+        require(block["hash"]==address and 0 < block["bytes"] <= (2344 if manifest else 262144) and
                 terms["price"]==0 and terms["expires"]>time.time(),"unexpected terms")
         return verify(signed,"archive/delivery-quote/2",self.host,{"block":block,"supply":supply,"terms":terms})
 

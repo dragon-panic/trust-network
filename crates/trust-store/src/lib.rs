@@ -8,6 +8,7 @@ use std::{
     marker::PhantomData,
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex},
 };
 
 mod projection;
@@ -50,6 +51,11 @@ pub trait Aggregate: Default {
     type Event: Serialize + DeserializeOwned;
     fn apply(&mut self, event: &Self::Event);
 }
+
+/// Disposable, process-local projection for repeated access to one stream.
+/// Recheck every event's file identity under the stream lock before reuse.
+#[derive(Default)]
+pub struct Snapshot<A>(Mutex<Option<(types::Address, Arc<A>)>>);
 
 pub struct Stream<A> {
     directory: PathBuf,
@@ -98,12 +104,7 @@ impl<A: Aggregate> Stream<A> {
         Ok(lock)
     }
 
-    fn fold<T>(
-        &self,
-        mut view: T,
-        mut apply: impl FnMut(&mut T, &A::Event),
-        restore: Option<impl FnOnce(u64) -> Result<(u64, T)>>,
-    ) -> Result<(u64, T)> {
+    fn paths(&self) -> Result<Vec<PathBuf>> {
         let mut paths = Vec::new();
         for entry in self.directory.read_dir()? {
             let path = entry?.path();
@@ -112,6 +113,23 @@ impl<A: Aggregate> Stream<A> {
             }
         }
         paths.sort();
+        for (index, path) in paths.iter().enumerate() {
+            ensure!(
+                *path == self.event_path(index as u64 + 1),
+                "gap in stream before {}",
+                path.display()
+            );
+        }
+        Ok(paths)
+    }
+
+    fn fold<T>(
+        &self,
+        mut view: T,
+        mut apply: impl FnMut(&mut T, &A::Event),
+        restore: Option<impl FnOnce(u64) -> Result<(u64, T)>>,
+    ) -> Result<(u64, T)> {
+        let paths = self.paths()?;
         let mut start = 0;
         if let Some(restore) = restore
             && let Ok((n, state)) = restore(paths.len() as u64)
@@ -120,8 +138,6 @@ impl<A: Aggregate> Stream<A> {
             view = state;
         }
         for (index, path) in paths.iter().enumerate() {
-            let expected = self.event_path(index as u64 + 1);
-            ensure!(*path == expected, "gap in stream before {}", path.display());
             if index < start as usize {
                 continue;
             }
@@ -147,6 +163,34 @@ impl<A: Aggregate> Stream<A> {
     pub fn state(&self) -> Result<A> {
         let _lock = self.lock(false)?;
         Ok(self.current()?.1)
+    }
+
+    fn snapshot_locked(&self, cache: &Snapshot<A>) -> Result<Arc<A>> {
+        if std::env::var_os("KERUX_REPLAY").is_some_and(|v| v == "1") {
+            return Ok(Arc::new(self.current()?.1));
+        }
+        let mut slot = cache.0.lock().unwrap();
+        let digest = self.prefix(self.paths()?.len() as u64)?;
+        if let Some((previous, state)) = &*slot
+            && *previous == digest
+        {
+            return Ok(state.clone());
+        }
+        let state = Arc::new(self.current()?.1);
+        *slot = Some((digest, state.clone()));
+        Ok(state)
+    }
+
+    pub fn snapshot(&self, cache: &Snapshot<A>) -> Result<Arc<A>> {
+        let _lock = self.lock(false)?;
+        self.snapshot_locked(cache)
+    }
+
+    /// Serialize writes to staging files against commits. No event is appended.
+    pub fn stage<R>(&self, cache: &Snapshot<A>, write: impl FnOnce(&A) -> Result<R>) -> Result<R> {
+        let _lock = self.lock(true)?;
+        let state = self.snapshot_locked(cache)?;
+        write(&state)
     }
 
     fn current(&self) -> Result<(u64, A)> {
@@ -237,4 +281,39 @@ fn read_limited(path: &Path, max: usize) -> Result<Vec<u8>> {
 }
 pub fn save<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     install_or_compare(path, &serde_json::to_vec(value)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct Sum(u64);
+    impl Aggregate for Sum {
+        type Event = u64;
+        fn apply(&mut self, value: &u64) {
+            self.0 += value;
+        }
+    }
+
+    #[test]
+    fn snapshot_tracks_replacement_append_and_gaps() -> Result<()> {
+        let directory = std::env::temp_dir().join(format!("projection-{}", types::Id::new()?));
+        let stream = Stream::<Sum>::new(directory.clone());
+        let cache = Snapshot::default();
+        stream.decide(|_, _| Ok((Some(2), ())))?;
+        let first = stream.snapshot(&cache)?;
+        assert_eq!(first.0, 2);
+        stream.clone().decide(|_, _| Ok((Some(3), ())))?;
+        assert_eq!(stream.stage(&cache, |s| Ok(s.0))?, 5);
+        let replacement = directory.join("replacement");
+        fs::write(&replacement, b"6")?;
+        fs::rename(replacement, stream.event_path(1))?;
+        assert_eq!(stream.snapshot(&cache)?.0, 9);
+        assert_eq!(first.0, 2);
+        fs::remove_file(stream.event_path(1))?;
+        assert!(stream.snapshot(&cache).is_err());
+        fs::remove_dir_all(directory)?;
+        Ok(())
+    }
 }

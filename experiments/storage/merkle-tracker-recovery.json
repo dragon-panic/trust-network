@@ -1,0 +1,4 @@
+[
+  {"a":12,"b":3,"d":3,"distinct":7,"first":"primary","positions":4097,"root_offer_ms":8505,"tail_ms":11424,"verified_ms":14265},
+  {"a":13,"b":5,"d":3,"distinct":7,"first":"fallback","positions":4097,"root_offer_ms":6406,"tail_ms":9318,"verified_ms":12157}
+]

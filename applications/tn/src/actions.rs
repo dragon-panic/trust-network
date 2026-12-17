@@ -13,7 +13,7 @@ use std::{
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use trust_network::{
-    Attachment, Inventory, Signed, Signer, Statement,
+    Address, Attachment, Inventory, Signed, Signer, Statement,
     audit::{Observation, sample_inventory},
     profiles,
     resources::Content,
@@ -34,7 +34,9 @@ pub fn menu(schema: &str) -> Value {
             ),
             _ => (None, "check the service profile"),
         };
-        rows.push(json!({"profile":profile,"operation":op,"adapter":adapter,"needed":requires}));
+        let definition = profiles::find(profile).expect("built-in action profile");
+        let hash = Address::of(&serde_json::to_vec(definition).expect("serializable profile"));
+        rows.push(json!({"profile":profile,"definition":hash.to_string(),"operation":op,"adapter":adapter,"needed":requires}));
     }
     json!(rows)
 }

@@ -34,6 +34,7 @@ swarm.workspace = true
 transfer.workspace = true
 
 [dev-dependencies]
+tn-app = { path = "../applications/tn-app", features = ["files"] }
 local-storage.workspace = true
 client.workspace = true
 trust-network = { path = ".." }

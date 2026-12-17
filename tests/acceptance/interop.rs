@@ -164,3 +164,8 @@ fn recovered(w: &mut World) {
     );
     assert!(w.temp.0.join("posting").is_file());
 }
+
+#[when("a reader requests a Merkle path and a range across two branches")]
+fn merkle(w: &mut World) -> Result<()> {
+    exercise(w, "merkle")
+}

@@ -3,6 +3,8 @@ mod desk;
 mod host;
 #[cfg(feature = "media")]
 mod media;
+#[cfg(feature = "files")]
+mod photo;
 #[cfg(feature = "signed")]
 mod release;
 mod render;
@@ -119,6 +121,13 @@ fn lines(
 fn main() -> io::Result<()> {
     let tty = io::stdin().is_terminal() && io::stdout().is_terminal();
     let mut args = std::env::args_os().skip(1).peekable();
+    #[cfg(feature = "files")]
+    if args
+        .next_if(|arg| arg == "--photo" || arg == "--package")
+        .is_some()
+    {
+        return photo::run(args).map_err(io::Error::other);
+    }
     #[cfg(feature = "files")]
     if let Some(mode) = args.next_if(|arg| arg == "--files" || arg == "--viewer") {
         let package = args

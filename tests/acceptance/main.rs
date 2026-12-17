@@ -19,6 +19,8 @@ mod collection_exit;
 mod collection_resolution;
 mod cooperation;
 mod devices;
+mod estimator;
+mod exits;
 mod federation;
 mod file_sharing;
 mod history;
@@ -27,6 +29,8 @@ mod interop;
 mod key_recognition;
 mod local_applications;
 mod media;
+#[path = "../../experiments/storage/merkle_load.rs"]
+mod merkle_load;
 mod network;
 mod orders;
 mod passwords;
@@ -149,6 +153,8 @@ fn main() {
         "tn",
         "--bin",
         "tn-app",
+        "--features",
+        "tn-app/files",
         "--bin",
         "tn-agent",
         "--bin",

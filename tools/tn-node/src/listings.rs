@@ -375,6 +375,12 @@ impl Publisher<'_> {
             stock.groups.insert(group.id, group.clone());
         }
         let mut inventory = BTreeMap::new();
+        if route.merkle {
+            for (root, (offer, end)) in self.market.tracked_manifests(primary, &route.roots, now)? {
+                let key = tracker_key(primary, market::merkle_key(root));
+                inventory.insert(key, (serde_json::to_vec(&offer)?, end));
+            }
+        }
         let mut pinned = BTreeSet::new();
         for segment in &route.segments {
             let id = segment.reference()?;
@@ -632,6 +638,8 @@ mod tests {
             lookup: false,
             publish: true,
             hashes: BTreeSet::new(),
+            merkle: false,
+            roots: BTreeSet::new(),
             groups: vec![],
             segments: vec![],
             fallbacks: vec![d],
@@ -720,6 +728,126 @@ mod tests {
     }
 
     #[test]
+    fn scoped_root_replays_then_downgrades_every_live_copy() -> Result<()> {
+        let home = std::env::temp_dir().join(format!("root-listing-{}", Id::new()?));
+        let network = Authority {
+            issuer: Wallet::new()?.credential(),
+            endpoint: home.join("offline"),
+        };
+        let primaries = [Id::new()?, Id::new()?];
+        let bytes = [0x5a; 4096];
+        let leaf = Address::of(&bytes);
+        let node = [
+            b"TNM1\0\0\x01\0".as_slice(),
+            &1u32.to_be_bytes(),
+            leaf.as_bytes(),
+        ]
+        .concat();
+        let root = Address::of(&node);
+        let directory =
+            |id: Id| records::Directory::at(&home.join(id.to_string()), network.issuer.id);
+        for (i, primary) in primaries.into_iter().enumerate() {
+            let owner = Wallet::new()?;
+            let mirror = Id::new()?;
+            let route = discovery::Context {
+                lookup: true,
+                publish: true,
+                hashes: BTreeSet::new(),
+                merkle: true,
+                roots: BTreeSet::new(),
+                groups: vec![],
+                segments: vec![],
+                fallbacks: vec![mirror],
+                lease: 60,
+            };
+            let open = || Publisher {
+                home: &home,
+                network: &network,
+                owner: &owner,
+                market: archive::Market::at(&home, &owner, 8192),
+            };
+            let now = types::now()?;
+            for (hash, data) in [(root, node.as_slice()), (leaf, bytes.as_slice())] {
+                open()
+                    .market
+                    .acquired_manifest(hash, data, now + 600, now, primary, root)?;
+            }
+            let key = tracker_key(primary, market::merkle_key(root));
+            let subject = Subject::Tracked(primary, key);
+            let entry = |expected| -> Result<_> {
+                let mut offers = open().inventory(primary, &route, now)?;
+                assert_eq!(offers.len(), 1);
+                let value = offers.remove(&key).unwrap();
+                let market::RootOffer::MerkleV1(mask) = serde_json::from_slice(&value.0)?;
+                assert!(mask.all_nodes);
+                assert_eq!(mask.complete[0], expected);
+                assert_eq!(mask.complete, mask.presence);
+                assert!(open().inventory(primaries[1 - i], &route, now)?.is_empty());
+                assert!(open().market.automatic_candidates(now)?.is_empty());
+                Ok(Some(value))
+            };
+            let mut lost = vec![];
+            open().announce(
+                primary,
+                key,
+                &route,
+                entry(1)?,
+                &Breakers::default(),
+                |dest, record| {
+                    directory(dest).apply(owner.credential(), record, now)?;
+                    lost.push(record.clone());
+                    Err(std::io::Error::from(ErrorKind::TimedOut).into())
+                },
+            )?;
+            assert_eq!(lost.len(), 2);
+            assert_eq!(lost[0], lost[1]);
+            let restarted = open();
+            let mut sent = vec![];
+            let mut deliver = |dest, record: &Signed<Record>| {
+                directory(dest).apply(owner.credential(), record, types::now()?)?;
+                sent.push((dest, record.clone()));
+                restarted.confirm(subject, dest, record.body.revision)
+            };
+            restarted.announce(
+                primary,
+                key,
+                &route,
+                entry(1)?,
+                &Breakers::default(),
+                &mut deliver,
+            )?;
+            restarted.market.evict(leaf, now)?;
+            restarted.announce(
+                primary,
+                key,
+                &route,
+                entry(0)?,
+                &Breakers::default(),
+                &mut deliver,
+            )?;
+            let live =
+                |id| -> Result<_> { Ok(directory(id).lookup(key, None, types::now()?)?.records) };
+            assert!(live(mirror)?.is_empty());
+            assert_eq!(live(primary)?.len(), 1);
+            restarted.market.evict(root, now)?;
+            assert!(restarted.inventory(primary, &route, now)?.is_empty());
+            restarted.announce(primary, key, &route, None, &Breakers::default(), deliver)?;
+            assert_eq!(sent.len(), 4);
+            assert_eq!(sent[0], (primary, lost[0].clone()));
+            assert!(live(primary)?.is_empty());
+            for dest in [primary, mirror] {
+                assert!(
+                    directory(dest)
+                        .apply(owner.credential(), &lost[0], types::now()?)
+                        .is_err()
+                );
+            }
+        }
+        fs::remove_dir_all(home)?;
+        Ok(())
+    }
+
+    #[test]
     fn a_refusal_never_widens_publication() -> Result<()> {
         let home = std::env::temp_dir().join(format!("supplier-{}", Id::new()?));
         let owner = Wallet::new()?;
@@ -732,6 +860,8 @@ mod tests {
             lookup: false,
             publish: true,
             hashes: BTreeSet::new(),
+            merkle: false,
+            roots: BTreeSet::new(),
             groups: vec![],
             segments: vec![],
             fallbacks: vec![Id::new()?],
@@ -774,6 +904,8 @@ mod tests {
             lookup: false,
             publish: true,
             hashes: BTreeSet::new(),
+            merkle: false,
+            roots: BTreeSet::new(),
             groups: vec![],
             segments: vec![],
             fallbacks: vec![],

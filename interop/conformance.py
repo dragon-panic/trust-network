@@ -20,6 +20,34 @@ def exercise(case, route, owner, reader, stranger):
             return "denied"
         raise AssertionError("expected rejection")
 
+    if case == "merkle":
+        from merkle import join, leaf, manifest
+        data = leaf(bytes(32), bytes(24), bytes(4051))
+        tail = leaf(bytes(32), bytes([1])*24, b"x")
+        objects = {}
+        root = manifest(objects, [bytes(digest(data))]*64 + [bytes(digest(tail))])
+        repeated = join(objects, [(root, 64*4051+1)]*2, bytes(32))["root"]
+        retain(route, owner, [data] + [bytes.fromhex(v) for v in objects.values()],
+               int(time.time())+3600)
+        with Client(route,reader) as c:
+            path = {"root":root, "path":[]}
+            coverage = c.market("CoverageV1",path)["CoverageV1"]
+            mask = coverage["mask"]
+            assert coverage["node"] == root and mask["all_nodes"]
+            assert mask["complete"] == mask["presence"] == [1]+[0]*7
+            request = {"root":root, "first":63, "count":2}
+            stock = c.market("RangeV1", request)["RangeV1"]
+            assert stock["held"] == [digest(data), None] and stock["range"] == request
+            spans = dict(request, root=repeated, first=64)
+            assert c.market("RangeV1", spans)["RangeV1"]["held"] == [None, digest(data)]
+            nested = c.market("CoverageV1", {"root":repeated, "path":[1]})["CoverageV1"]
+            assert nested["node"] == root and nested["mask"] == mask
+            quote = c.quote(root, manifest=True)
+            assert quote["body"]["terms"]["offer"] == mask["offer"] == stock["offer"]
+            assert c.fetch(reader,quote,guid())[0] == bytes.fromhex(objects[bytes(root).hex()])
+            invalid = rejected(lambda:c.market("RangeV1",dict(request, count=65)))
+            return ["partial", "verified", invalid]
+
     if case == "race":
         gate = Barrier(2, timeout=15)
         def compete(wallet):

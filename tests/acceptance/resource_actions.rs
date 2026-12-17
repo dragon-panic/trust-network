@@ -1,3 +1,4 @@
+mod studio;
 use super::{World, file_sharing::cli, share_bin};
 use anyhow::{Result, ensure};
 use audit::{Audit, Observation};

@@ -12,7 +12,7 @@ pub(super) fn enabled<A: Aggregate>() -> bool {
 }
 
 impl<A: Aggregate> Stream<A> {
-    fn prefix(&self, n: u64) -> Result<Address> {
+    pub(super) fn prefix(&self, n: u64) -> Result<Address> {
         use sha2::{Digest, Sha256};
         let mut hash = Sha256::new();
         hash.update(b"kerux/projection/1");

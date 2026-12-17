@@ -12,6 +12,27 @@ pub type Placement<'a> = dyn Fn(&Exact, Payload, &Path) -> Result<Data> + 'a;
 const MAX_BYTES: u64 = 1024 * 1024 * 1024;
 
 impl Collections<'_> {
+    /// Local retention orders require an exact revision in this IDS history.
+    /// No lookup of a stable name and no reader grant is implied.
+    pub fn accepted_manifest(&self, pin: &Exact) -> Result<Address> {
+        let state = self.stream(pin.item.collection).state()?;
+        let stored = state
+            .history
+            .iter()
+            .find(|s| s.record.body.item == pin.item && s.record.body.revision == pin.revision)
+            .context("unknown edition")?;
+        ensure!(
+            stored.verify(self.network, stored.receipt.issuer, pin.item, &pin.schema)? == *pin,
+            "wrong edition"
+        );
+        stored
+            .record
+            .body
+            .content
+            .manifest()
+            .context("expected a pinned manifest")
+    }
+
     fn directory(&self, pin: &Exact) -> PathBuf {
         self.root
             .join(self.provider.id().to_string())
@@ -39,7 +60,13 @@ impl Collections<'_> {
         Ok(())
     }
 
-    pub(super) fn complete(&self, pin: &Exact, p: Payload, actor: Credential) -> Result<()> {
+    pub(super) fn complete(
+        &self,
+        pin: &Exact,
+        p: Payload,
+        actor: Credential,
+        allow_repack: bool,
+    ) -> Result<()> {
         ensure!(p.length <= MAX_BYTES, "payload exceeds IDS storage limit");
         let dir = self.directory(pin);
         fs::create_dir_all(&dir)?;
@@ -79,7 +106,7 @@ impl Collections<'_> {
         if staging.try_exists()? {
             fs::remove_dir_all(staging)?;
         }
-        if let Some(place) = self.placement {
+        if allow_repack && let Some(place) = self.placement {
             let data = place(pin, p, &path)?;
             self.set_source(pin, p, &data)?;
         }

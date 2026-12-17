@@ -134,10 +134,14 @@ impl Package {
             stored.verify_at(network, source, item, &body.schema)?;
             self.definition.check_record(body)?;
             validate_next(heads.insert(item, stored), stored)?;
-            if let Content::Data(p) = body.content {
+            if let Some(p) = body.content.stream() {
                 let Some(backing) = backings.next() else {
                     anyhow::bail!("missing payload backing")
                 };
+                ensure!(
+                    body.content.manifest().is_none() || matches!(backing, Backing::Bytes(_)),
+                    "opaque backing for pinned manifest"
+                );
                 if let Backing::Bytes(bytes) = backing {
                     ensure!(super::Payload::of(bytes) == p, "wrong exported payload");
                 }
@@ -153,6 +157,12 @@ pub fn validate_next(head: Option<&Stored>, stored: &Stored) -> Result<()> {
     let body = &stored.record.body;
     if let Some(head) = head {
         let prior = &head.record.body;
+        if let Content::MerkleV1 { previous, .. } = body.content {
+            ensure!(
+                previous == Some(head.record.reference()?),
+                "wrong previous edition"
+            );
+        }
         ensure!(
             prior.item == body.item && prior.revision.checked_add(1) == Some(body.revision),
             "revision conflict"

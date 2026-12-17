@@ -384,6 +384,107 @@ fn read_object<'a>(
     Ok(reader.stats)
 }
 
+struct MerkleReader<'a> {
+    share: &'a Share,
+    length: u64,
+    range: Range<u64>,
+    fetch: &'a mut Fetch<'a>,
+    out: &'a mut dyn Write,
+    stats: ReadStats,
+}
+
+impl MerkleReader<'_> {
+    fn visit(&mut self, node: &super::merkle::Node, mut start: u64) -> Result<()> {
+        self.stats.index_blocks += 1;
+        let capacity = node.mode().capacity() as u64;
+        for (index, edge) in node.children().iter().enumerate() {
+            if start >= self.range.end {
+                break;
+            }
+            // The position and block limits keep the entire address space below 2^38 bytes.
+            let end = (start + capacity * u64::from(edge.positions)).min(self.length);
+            if end > self.range.start {
+                let hash = edge.hash;
+                let bytes =
+                    (self.fetch)(hash).with_context(|| format!("missing Merkle object {hash}"))?;
+                if node.height() > 0 {
+                    // Strictly decreasing authenticated heights rule out cycles. Two
+                    // sibling edges may still use exactly the same immutable bytes.
+                    let child = node.branch(index, &bytes)?;
+                    self.visit(&child, start)?;
+                } else {
+                    ensure!(bytes.len() == node.mode().size(), "wrong Merkle leaf size");
+                    let leaf = block::open(hash, &self.share.key, &bytes)?;
+                    ensure!(
+                        leaf.kind == 0 && leaf.payload.len() as u64 == end - start,
+                        "wrong Merkle leaf kind or length"
+                    );
+                    let from = self.range.start.saturating_sub(start) as usize;
+                    let to = (self.range.end.min(end) - start) as usize;
+                    self.out.write_all(&leaf.payload[from..to])?;
+                    self.stats.data_blocks += 1;
+                    self.stats.returned_bytes += (to - from) as u64;
+                }
+            }
+            start = end;
+        }
+        Ok(())
+    }
+}
+
+/// Verify every visited edge and decrypt only the requested leaves. A complete
+/// publisher commitment additionally requires checking the logical digest.
+pub fn read_merkle(
+    share: &Share,
+    length: u64,
+    range: Range<u64>,
+    mut fetch: impl FnMut(Address) -> Result<Vec<u8>>,
+    mut out: impl Write,
+) -> Result<ReadStats> {
+    ensure!(
+        range.start <= range.end && range.end <= length,
+        "range outside Merkle stream"
+    );
+    let root = share.root;
+    let bytes = fetch(root).with_context(|| format!("missing Merkle root {root}"))?;
+    let node = super::merkle::Node::root(root, &bytes)?;
+    read_tree(share, &node, length, range, &mut fetch, &mut out)
+}
+
+pub(crate) fn read_tree(
+    share: &Share,
+    node: &super::merkle::Node,
+    length: u64,
+    range: Range<u64>,
+    fetch: &mut dyn FnMut(Address) -> Result<Vec<u8>>,
+    out: &mut dyn Write,
+) -> Result<ReadStats> {
+    ensure!(!node.joined(), "expected stream boundaries");
+    ensure!(
+        super::merkle::positions(length, node.mode())? == node.positions(),
+        "manifest span disagrees with length"
+    );
+    let expected = range.end - range.start;
+    let mut reader = MerkleReader {
+        share,
+        length,
+        range,
+        fetch,
+        out,
+        stats: ReadStats::default(),
+    };
+    if expected != 0 {
+        reader.visit(node, 0)?;
+    } else {
+        reader.stats.index_blocks = 1;
+    }
+    ensure!(
+        reader.stats.returned_bytes == expected,
+        "truncated Merkle stream"
+    );
+    Ok(reader.stats)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

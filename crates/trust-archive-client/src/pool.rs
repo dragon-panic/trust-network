@@ -48,6 +48,7 @@ pub struct Pool<'a> {
     hits: AtomicUsize,
     tracker: Option<protocol::directory::TrackerHint>,
     resource: Option<(u8, bool)>,
+    root: Option<Address>,
     width: Option<u8>,
     hint: Mutex<Option<Hint>>,
 }
@@ -90,6 +91,7 @@ impl<'a> Pool<'a> {
             tracker: None,
             width: None,
             resource: None,
+            root: None,
             hint: Mutex::default(),
         })
     }
@@ -105,10 +107,26 @@ impl<'a> Pool<'a> {
         Ok(self)
     }
 
+    /// Approve disclosure of one public tree to one tracked intermediary.
+    pub fn merkle(mut self, root: Address) -> Result<Self> {
+        ensure!(
+            self.tracker.is_some()
+                && self.width.is_none()
+                && self.resource.is_none()
+                && self.suppliers[0].connection.get().is_none(),
+            "select one unused tracked Archive"
+        );
+        self.root = Some(root);
+        Ok(self)
+    }
+
     /// Allow the Archive to link aligned fragments to this ciphertext root.
     pub fn resource(mut self, width: u8, double: bool) -> Result<Self> {
         ensure!(
-            self.tracker.is_some() && self.width.is_none() && matches!(width, 32 | 64),
+            self.root.is_none()
+                && self.tracker.is_some()
+                && self.width.is_none()
+                && matches!(width, 32 | 64),
             "select a tracked Archive and one resource format"
         );
         self.resource = Some((width, double));
@@ -119,7 +137,10 @@ impl<'a> Pool<'a> {
     /// The reader never sends the decryption key, root or byte range here.
     pub fn grouped(mut self, width: u8) -> Result<Self> {
         ensure!(
-            matches!(width, 32 | 64) && self.suppliers.len() == 1 && self.resource.is_none(),
+            self.root.is_none()
+                && matches!(width, 32 | 64)
+                && self.suppliers.len() == 1
+                && self.resource.is_none(),
             "select one Archive and a group width of 32 or 64"
         );
         self.width = Some(width);
@@ -135,6 +156,87 @@ impl<'a> Pool<'a> {
     pub fn hits(&self) -> usize {
         self.hits.load(Ordering::Relaxed)
     }
+    fn connection<'s>(&self, supplier: &'s Supplier) -> Result<&'s Connection> {
+        supplier
+            .connection
+            .get_or_init(|| {
+                let (credential, mut link) =
+                    (self.open)(supplier.id).map_err(|e| format!("{e:#}"))?;
+                if let Some(hint) = &self.tracker {
+                    let mut client = channel(self.actor, credential, link.get_mut().unwrap());
+                    client.track(hint).map_err(|e| format!("{e:#}"))?;
+                    if let Some(root) = self.root {
+                        client.track_root(root).map_err(|e| format!("{e:#}"))?;
+                    }
+                }
+                Ok((credential, link))
+            })
+            .as_ref()
+            .map_err(|e| anyhow::anyhow!("{e}"))
+    }
+
+    fn selected(&self, id: Id) -> Result<&Supplier> {
+        self.suppliers
+            .iter()
+            .find(|s| s.id == id)
+            .context("unapproved Archive supplier")
+    }
+
+    /// Retrieve one public node from verified local stock under a zero-price
+    /// quote. A path is checked by ManifestPath::resolve or PositionRange::resolve.
+    pub fn manifest(&self, hash: Address) -> Result<Vec<u8>> {
+        if let Some(bytes) = self.cache.get(hash)?
+            && inventory::merkle::Node::decode(hash, &bytes).is_ok()
+        {
+            self.hits.fetch_add(1, Ordering::Relaxed);
+            return Ok(bytes);
+        }
+        let mut last = anyhow::anyhow!("no selected manifest supplier");
+        for supplier in &self.suppliers {
+            let attempt = || -> Result<Vec<u8>> {
+                let (credential, link) = self.connection(supplier)?;
+                let mut locked = link.lock().unwrap();
+                let mut client = channel(self.actor, *credential, &mut locked);
+                let quote = client.manifest_quote(hash)?;
+                let (bytes, _) = client.fetch(Id::new()?, &quote)?;
+                inventory::merkle::Node::decode(hash, &bytes)?;
+                Ok(bytes)
+            };
+            match attempt() {
+                Ok(bytes) => {
+                    supplier.bytes.fetch_add(bytes.len(), Ordering::Relaxed);
+                    self.cache.put(hash, &bytes)?;
+                    return Ok(bytes);
+                }
+                Err(e) => last = e,
+            }
+        }
+        Err(last).with_context(|| format!("missing manifest {hash}"))
+    }
+
+    /// Disclose exactly this root and path to the selected supplier.
+    pub fn coverage(
+        &self,
+        supplier: Id,
+        path: &VerifiedNode,
+        offer: Address,
+    ) -> Result<Option<ManifestStock>> {
+        let (credential, link) = self.connection(self.selected(supplier)?)?;
+        let mut locked = link.lock().unwrap();
+        channel(self.actor, *credential, &mut locked).coverage(path, offer)
+    }
+
+    pub fn range_stock(
+        &self,
+        supplier: Id,
+        range: &VerifiedRange,
+        offer: Address,
+    ) -> Result<Option<RangeStock>> {
+        let (credential, link) = self.connection(self.selected(supplier)?)?;
+        let mut locked = link.lock().unwrap();
+        channel(self.actor, *credential, &mut locked).range_stock(range, offer)
+    }
+
     fn obtain(&self, hash: Address, first: usize) -> Result<Vec<u8>> {
         if let Some(data) = self
             .hint
@@ -157,16 +259,7 @@ impl<'a> Pool<'a> {
             let supplier = &self.suppliers[(first + index) % self.suppliers.len()];
             // Resolve only on the first verified miss. A complete warm read
             // never introduces the buyer or any address to an Archive.
-            let result = match supplier.connection.get_or_init(|| {
-                let (credential, mut link) =
-                    (self.open)(supplier.id).map_err(|e| format!("{e:#}"))?;
-                if let Some(hint) = &self.tracker {
-                    channel(self.actor, credential, link.get_mut().unwrap())
-                        .track(hint)
-                        .map_err(|e| format!("{e:#}"))?;
-                }
-                Ok((credential, link))
-            }) {
+            let result = match self.connection(supplier) {
                 Ok((credential, link)) => {
                     let mut locked = link.lock().unwrap();
                     let mut client = channel(self.actor, *credential, &mut locked);

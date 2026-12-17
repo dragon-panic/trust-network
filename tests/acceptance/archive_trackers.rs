@@ -1,3 +1,6 @@
+mod gardens;
+mod merkle;
+mod releases;
 use super::{
     World,
     archive_resources::publish,
@@ -302,7 +305,10 @@ fn trial(w: &mut World, trial: Trial) -> Result<()> {
         if depth == 2 && id == a.id() && (!partition || !publish) {
             peers.push(b.id().to_string());
         }
-        json!({"primary":id.to_string(),"lookup":true,"publish":publish,"lease":12,"fallbacks":peers})
+        // The partition trial stops renewals, restarts two processes and
+        // exercises a denied read before using the outstanding mirror lease.
+        let lease = if partition { 18 } else { 12 };
+        json!({"primary":id.to_string(),"lookup":true,"publish":publish,"lease":lease,"fallbacks":peers})
     };
     let x_node = serve("x", json!([route(a.id(), true), route(b.id(), true)]))?;
     // Observe local journals without adding probes, IRS resolutions or
@@ -396,7 +402,7 @@ fn trial(w: &mut World, trial: Trial) -> Result<()> {
                 if !page
                     .records
                     .iter()
-                    .any(|r| r.issuer.id == x.id() && r.body.expires >= now + 6)
+                    .any(|r| r.issuer.id == x.id() && r.body.expires >= now + 10)
                 {
                     return Ok(false);
                 }

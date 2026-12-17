@@ -1,0 +1,21 @@
+package tn:trial@0.1.0;
+
+interface estimate {
+    record fields {
+        part: u32,
+        quantity: u32,
+        unit: u64,
+        inquire: bool,
+        available: option<u32>,
+    }
+    record view {
+        total: u64,
+        lookup: option<u32>,
+        sufficient: option<bool>,
+    }
+    calculate: func(input: fields) -> option<view>;
+}
+
+world estimator {
+    export estimate;
+}

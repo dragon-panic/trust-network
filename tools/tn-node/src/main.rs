@@ -8,6 +8,7 @@ mod placement;
 mod provider;
 mod recovery;
 mod requests;
+mod seed;
 mod setup;
 mod standalone;
 mod tracker;
@@ -80,6 +81,13 @@ enum Action {
         network: PathBuf,
         #[arg(long)]
         custodian: crypto::Id,
+    },
+    /// Pay for a verified seed of a signed edition accepted by this IDS.
+    Seed {
+        #[arg(long)]
+        order: PathBuf,
+        #[arg(long)]
+        objects: PathBuf,
     },
     /// Offer retention and block delivery with a physical byte limit.
     Archive {
@@ -519,6 +527,7 @@ fn main() -> Result<()> {
         }
         Action::Ledger { network, opening } => return trade::ledger(&home, network, opening),
         Action::Clear { network, custodian } => return trade::clearing(&home, network, *custodian),
+        Action::Seed { order, objects } => return seed::run(&home, order, objects),
         Action::Archive {
             trade,
             network,
@@ -621,6 +630,7 @@ fn main() -> Result<()> {
         | Action::ServiceKey { .. }
         | Action::Ledger { .. }
         | Action::Clear { .. }
+        | Action::Seed { .. }
         | Action::Archive { .. }
         | Action::Cache { .. }
         | Action::Advertise { .. }

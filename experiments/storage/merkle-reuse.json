@@ -1,0 +1,6 @@
+[
+  {"case":"original","new_bytes":37624,"new_leaves":9,"new_nodes":10,"saved_bytes":0},
+  {"case":"correction","new_bytes":4504,"new_leaves":1,"new_nodes":2,"saved_bytes":33120},
+  {"case":"fresh","new_bytes":37624,"new_leaves":9,"new_nodes":10,"saved_bytes":0},
+  {"case":"insertion","new_bytes":25240,"new_leaves":6,"new_nodes":7,"saved_bytes":16560}
+]

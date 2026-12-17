@@ -127,10 +127,12 @@ pub(super) fn limited_resources(
     // Only an authorized fresh read gets the local delivery policy. An
     // absent or unreadable hint must leave the item usable on its own.
     if let protocol::resources::Reply::Item {
-        data: protocol::resources::Data::ArchiveLink { .. },
+        data,
+        metadata,
         tracker_v1,
-        ..
     } = &mut reply
+        && (matches!(data, protocol::resources::Data::ArchiveLink { .. })
+            || metadata.record.body.content.manifest().is_some())
         && let Ok(text) = store::load::<String>(&lab.path.join("tracker.json"))
         && let Ok(primary) = text.parse()
     {

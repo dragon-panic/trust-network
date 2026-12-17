@@ -1,0 +1,6 @@
+[
+  {"evidence_bytes":6281,"inventory_bytes":16536,"postings":1,"price":2,"selection":"seed"},
+  {"evidence_bytes":6249,"inventory_bytes":8344,"postings":1,"price":2,"selection":"partial"},
+  {"evidence_bytes":6246,"inventory_bytes":16536,"postings":1,"price":4,"selection":"whole"},
+  {"evidence_bytes":33164,"inventory_bytes":16536,"postings":5,"price":5,"selection":"single"}
+]

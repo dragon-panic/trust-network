@@ -9,6 +9,7 @@ use trust_network::{
 };
 
 mod document;
+mod merkle;
 
 fn main() -> Result<()> {
     if env::args_os().nth(1).is_some_and(|s| s == "--recovery") {
@@ -91,6 +92,16 @@ fn main() -> Result<()> {
     let attachment = fs::read(args.next().expect("public attachment"))?;
     let pins = Attachment::from_json(&attachment)?;
     let source = args.next().expect("client wallet or --agent");
+    if source == "--merkle" {
+        return merkle::trial(
+            &Authority::from_attachment(&attachment)?,
+            &Wallet::from_json(&fs::read(args.next().unwrap())?)?,
+            args.next().unwrap().to_string_lossy().parse()?,
+            args.next().unwrap().to_string_lossy().parse()?,
+            &fs::read(args.next().unwrap())?,
+            args.next().unwrap() == "gap",
+        );
+    }
     if source == "--document" {
         return document::trial(
             &Authority::from_attachment(&attachment)?,

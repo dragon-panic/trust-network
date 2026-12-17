@@ -49,6 +49,7 @@ impl Admissions {
 #[derive(Default)]
 pub struct Session {
     pub primary: OnceLock<Option<Id>>,
+    pub root: OnceLock<Address>,
     group: Mutex<Option<Description>>,
     pub quote: Mutex<Option<(Address, Vec<crate::distribution::Lead>)>>,
 }

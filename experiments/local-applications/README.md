@@ -1,6 +1,6 @@
 # Local applications and offline screening
 
-This standalone Cargo workspace builds four pinned example guests and a worker. The [runner guide](../../docs/applications/tn-app.md#run-the-trusted-wasm-fixture) gives the build commands for the installed pair. The guest binaries are included so that running the trial offline needs only native Rust after the dependencies have been cached. Neither engine is a dependency of the main workspace.
+This standalone Cargo workspace builds pinned example guests and a worker. The [runner guide](../../docs/applications/tn-app.md#run-the-trusted-wasm-fixture) gives the build commands for the installed pair. The guest binaries are included so that running the trial offline needs only native Rust after the dependencies have been cached. Neither engine is a dependency of the main workspace.
 
 ## Rebuild the guest
 
@@ -61,7 +61,7 @@ python3 "$trial/measure.py" --signed > target/signed-results.json
 
 The private package consists of a 64-byte Ed25519 signature, a four-byte little-endian manifest length, the exact UTF-8 JSON manifest (at most 4 KiB) and one binary component (at most 1 MiB). Sign the ASCII bytes of `tn-local-fixture-v1`, a zero byte and the exact manifest. The manifest names the application, publisher key, component length and SHA-256 digest, interface version, state format and requested features. The host [verifies strictly](https://docs.rs/ed25519-dalek/2.2.0/ed25519_dalek/struct.VerifyingKey.html#method.verify_strict) and checks the bytes from the same read. There are no filenames inside the package.
 
-In `--load` mode the restricted worker writes `TNR1` after policy setup. The host sends a four-byte little-endian length followed by the verified component. The worker checks the bytes against the two compiled-in components, checks the world and instantiates with an empty linker before it sends `TNA1`. Only then can the first list cross the pipe.
+In `--load` mode the restricted worker writes `TNR1` after policy setup. The host sends a four-byte little-endian length followed by the verified component. The worker checks the bytes against the compiled-in fixture list, checks the world and instantiates with an empty linker before it sends `TNA1`. Only then can the first list cross the pipe.
 
 [signed.py](signed.py) replaces the package during approval, exercises restart, checks unknown and altered signatures, rejects invalid declarations and attempts to substitute a different signed component and an unrestricted worker. [isolation.py](isolation.py) includes these checks. The measurement command builds a fresh signed pair and includes the package in installed bytes.
 
@@ -88,3 +88,40 @@ Follow the [installation and walkthrough](../../docs/applications/files.md). Wit
 ```
 
 The [trial](files_trial.py) creates two participant installations, independent Files and Viewer workers, three personas and a visitor. It uses a real agent and finite operator decisions. A temporary IDS revision limit separates acceptance of the data from acceptance of the description. Restoring the encrypted queue at the same installation exercises an identical retry and a superseding edit.
+
+## Build the photo fixtures
+
+Use the [same pinned Rust toolchain](#rebuild-the-guest) from the repository root. The [build script](rebuild-photo.sh) builds the [Crop sample](crop/) twice. The `clip` feature selects the 1.4 behavior. The [Square guest](square/) builds independently against the same WIT, with no manual input. Each build must match its corresponding component and SHA-256 file. The packer rejects imports. The host and restricted worker each pin executable bytes.
+
+```sh
+experiments/local-applications/rebuild-photo.sh
+cargo test --locked --offline -p tn-app --lib --features files
+ipc="$HOME/.local/bin/tn-ipc-test"
+"$ipc" experiment experiments/local-applications/photo.py experiments/local-applications/releases.py
+```
+
+[Preview and installation](../../docs/applications/tn-app.md#inspect-and-install-the-crop-trial) use the same [inspector](../../applications/tn-app/src/kit.rs). The file consists of `TNP1`, a four-byte big-endian length, a signed JSON manifest and the concatenated component, WIT, ramp, guide and example. Each dependency has its own encrypted stream. The header and five streams form one signed Merkle edition. A direct attachment needs no tracker or keys. A link includes the signed IDS record, public key material for the streams and a separately approved tracker context. Never use this distribution method for a private item.
+
+[photo.py](photo.py) exercises the restricted worker with both releases. [releases.py](releases.py) runs the multi-process [release scenario](../../features/applications/merkle_releases.feature) and [resource actions](../../features/applications/resource_actions.feature) with worker launches enabled. It also checks the [curator paths](../../features/applications/knowledge_gardens.feature). Running the release feature alone exercises delivery, inspection and consent without a Wasm runtime. The trial interface is private. Keep third-party bundles and media disabled pending [independent review](../../plans/local-applications.md#safety-criteria-before-running-third-party-bundles).
+
+## Check Panels and the simulated parts desk
+
+The [guest build](rebuild-photo.sh) also checks the [Panels estimator](estimator/) and its private [WIT](wit-estimator/estimate.wit). The release contains the interface, a CSV of part names, a guide and a sample estimate alongside the executable. Unit prices come from a separate supplier publication. Run the [driver](estimator.py) after caching both Rust workspaces and installing the [offline launcher](../../tests/sandbox/README.md).
+
+```sh
+"$HOME/.local/bin/tn-ipc-test" experiment experiments/local-applications/estimator.py
+```
+
+The driver enables the restricted component for both scenarios. The corresponding features on their own use the host's checked arithmetic to exercise the catalog, agent and order paths without installing Wasmtime. The [simulated supplier](parts.py) uses Python, SQLite and the independent [signature implementation](../../interop/wire.py). [Try a local calculation](../../docs/applications/tn-app.md#estimate-with-a-downloaded-price-catalog).
+
+## Export a standalone editor kit
+
+With the guest toolchain selected and dependencies cached, create a new directory outside the checkout.
+
+```sh
+kit="$(mktemp -d)/editor"
+python3 experiments/local-applications/export-photo.py "$kit"
+(cd "$kit" && ./build.sh && test "$(sha256sum editor.wasm | cut -d ' ' -f1)" = "$(cut -d ' ' -f1 fixtures/crop-1.3.sha256)")
+```
+
+The [exporter](export-photo.py) copies only the sample, packer, private interface, digest and build inputs. It includes [instructions for an independent developer](photo-kit.md). The exported directory has no runtime, signing material, second implementation or access to an installation. A clean rebuild of the sample checks the kit. Record independent authorship and host results separately before considering a public interface.

@@ -19,3 +19,6 @@ Feature: Applications exchange selected items and optional extensions
     Given a photo has a signed inline extension the editor cannot preserve
     When the editor tries to save a crop in the base record
     Then it declines the edit and the signed record stays unchanged
+
+  Scenario: A saved recipe survives an editor replacement
+    Then Jo changes handlers and grants the composer only a flattened rendition

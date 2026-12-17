@@ -1,3 +1,5 @@
+#[path = "archive_range/seed.rs"]
+mod seed;
 use anyhow::Result;
 use std::collections::BTreeMap;
 use trust_tests::{

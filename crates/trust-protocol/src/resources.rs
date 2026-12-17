@@ -124,6 +124,11 @@ pub fn relation_name(name: &str) -> bool {
 #[serde(deny_unknown_fields)]
 pub enum Content {
     Data(Payload),
+    MerkleV1 {
+        payload: Payload,
+        root: Address,
+        previous: Option<Address>,
+    },
     Value(Vec<u8>),
     Linked {
         target: Link,
@@ -196,6 +201,12 @@ impl Record {
             "wrong or invalid record schema"
         );
         ensure!(self.revision > 0, "expected a positive revision");
+        if let Content::MerkleV1 { previous, .. } = self.content {
+            ensure!(
+                previous.is_some() == (self.revision > 1),
+                "invalid previous edition"
+            );
+        }
         if let Content::Document { links, .. } = &self.content {
             ensure!(
                 links.len() <= 8

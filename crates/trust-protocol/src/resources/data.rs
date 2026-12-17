@@ -44,11 +44,21 @@ impl Content {
             _ => None,
         }
     }
-    pub fn payload(&self) -> Option<Payload> {
+    /// Only these variants require staged bytes and a transfer backing.
+    pub fn stream(&self) -> Option<Payload> {
         match self {
-            Self::Data(p) => Some(*p),
-            _ => self.inline().map(Payload::of),
+            Self::Data(p) | Self::MerkleV1 { payload: p, .. } => Some(*p),
+            _ => None,
         }
+    }
+    pub fn manifest(&self) -> Option<Address> {
+        match self {
+            Self::MerkleV1 { root, .. } => Some(*root),
+            _ => None,
+        }
+    }
+    pub fn payload(&self) -> Option<Payload> {
+        self.stream().or_else(|| self.inline().map(Payload::of))
     }
 }
 

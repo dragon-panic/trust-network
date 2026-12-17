@@ -27,7 +27,7 @@ impl<S: Signer> Account<'_, S> {
                 && terms.expires > now()?
                 && terms.payout == seller
                 && (1..=ceiling).contains(&terms.price)
-                && matches!(block.bytes, 4096 | 262144),
+                && block.paid_size(),
             "unapproved block purchase"
         );
         let order = self.payer.sign(Order {

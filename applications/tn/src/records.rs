@@ -136,7 +136,10 @@ impl Session {
                             .unwrap_or(Value::Null),
                     };
                 }
-                Content::Data(payload) => {
+                Content::Data(payload) | Content::MerkleV1 { payload, .. } => {
+                    if let Some(root) = stored.record.body.content.manifest() {
+                        out["merkle_v1"] = json!(root.to_string());
+                    }
                     out["size"] = json!(payload.length);
                     out["value_digest"] = json!(payload.sha256.to_string());
                     if let Some(file) = args.export {

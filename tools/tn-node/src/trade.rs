@@ -14,6 +14,10 @@ use transport::pipe::Pipe;
 pub struct Trade {
     pub pins: Accounts,
     pub sale_price: u64,
+    #[serde(default)]
+    pub seed_price: u64,
+    #[serde(default)]
+    pub max_term: u64,
     pub max_price: u64,
     pub budget: u64,
     pub expires: u64,
@@ -23,7 +27,9 @@ impl Trade {
     pub fn load(home: &Path, path: &Path) -> Result<Self> {
         let policy: Self = store::load(path)?;
         ensure!(
-            policy.pins.custodian.id != policy.pins.clearer.id && policy.max_price <= policy.budget,
+            policy.pins.custodian.id != policy.pins.clearer.id
+                && policy.max_price <= policy.budget
+                && (policy.seed_price == 0 || policy.max_term > 300),
             "invalid trading policy"
         );
         // Pin the ledger and lifetime cap. Earnings do not reset either.
@@ -34,9 +40,7 @@ impl Trade {
         Ok(policy)
     }
     pub fn accepts(&self, q: &market::DeliveryQuote, now: u64) -> bool {
-        matches!(q.block.bytes, 4096 | 262144)
-            && q.terms.price <= self.max_price
-            && now < self.expires
+        q.block.paid_size() && q.terms.price <= self.max_price && now < self.expires
     }
     pub fn purpose() -> Address {
         Address::of(b"archive/acquisition/1")
@@ -107,6 +111,13 @@ pub fn ledger(home: &Path, attachment: &Path, opening: &Path) -> Result<()> {
     })
 }
 
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Evidence {
+    Block(Claim),
+    Graph(market::graph::Claim),
+}
+
 pub fn clearing(home: &Path, attachment: &Path, custodian: Id) -> Result<()> {
     super::standalone::run(home, attachment, "clearer", "clearing/1", "claims", |lab| {
         let custodian = lab.authority()?.locate(custodian, "payment/1")?.credential;
@@ -117,17 +128,20 @@ pub fn clearing(home: &Path, attachment: &Path, custodian: Id) -> Result<()> {
                 pipe.try_clone()?,
                 pipe,
                 &[("clearer", "clearing/1")],
-                |_, host, caller, claim: Claim| {
+                |_, host, caller, claim: Evidence| {
                     let pins = Accounts {
                         clearer: host.credential(),
                         custodian,
                     };
+                    let (seller, instruction) = match &claim {
+                        Evidence::Block(c) => (c.dispatch.issuer, c.instruction(pins)?),
+                        Evidence::Graph(c) => (c.receipt.issuer, c.instruction(pins)?),
+                    };
                     ensure!(
-                        caller.for_service(host.credential(), Pattern::Command)?
-                            == claim.dispatch.issuer,
-                        "seller must file its own dispatch"
+                        caller.for_service(host.credential(), Pattern::Command)? == seller,
+                        "seller must file its own evidence"
                     );
-                    let instruction = host.sign(claim.instruction(pins)?)?;
+                    let instruction = host.sign(instruction)?;
                     let posting = lab
                         .authority()?
                         .channel(host, custodian, "payment/1")?
@@ -139,7 +153,10 @@ pub fn clearing(home: &Path, attachment: &Path, custodian: Id) -> Result<()> {
                         instruction,
                         posting,
                     };
-                    result.check(pins, &claim)?;
+                    match &claim {
+                        Evidence::Block(c) => result.check(pins, c)?,
+                        Evidence::Graph(c) => c.check(pins, &result)?,
+                    }
                     Ok(result)
                 },
             )

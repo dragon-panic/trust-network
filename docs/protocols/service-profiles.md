@@ -88,6 +88,8 @@ Pass the selected schema names to [`profiles::actions`](../../crates/trust-proto
 | `audit/1` · `SampleInventory` | Signed `archive/inventory/1` | None | Signed `cas/audit-sample/1` |
 | `photography/1` · `Develop` | `media/photo/1` | `photography/development/1` | `photography/development/1` |
 
+Each row from `tn actions` includes `definition`, the SHA-256 of the compact JSON encoding of the recognized `ServiceProfile` in declaration order. The [local photo adapter](../applications/tn-app.md#choose-an-editor-and-share-a-result) checks this digest, the command permission and input and output schemas. A local installation cannot substitute a different definition under the same profile name. A separate signed profile still requires its own authority check.
+
 The signed inventory can feed the audit operation. After selection the auditor needs the recognized archive credential, a count, a deadline and approval of delivery terms. [Try both sources](../../applications/trust-share/README.md#audit-without-the-private-ticket).
 
 ## Link an extension
@@ -98,7 +100,7 @@ In a [signed record](authorization.md#signed-bytes-and-references), `Content::Li
 * Mira's `photography/development/1` encodes a pixel crop as JSON with fields `left, top, width, height`. Its `{"Revision":exact}` pins the complete signed photo. An editor skips the crop after a new revision.
 * The [photo example](../../applications/trust-share/src/photo.rs) encodes `width, height, pixels, inline` as JSON. Each row contains one grayscale byte per pixel. The reserved inline map associates namespaced, versioned schema names with byte arrays. The same signature, audience and removal cover the entire photo. A viewer can ignore the map. The crop editor declines to rewrite pixels when it cannot preserve the meaning of an inline mask.
 
-The IDS indexes links by target within each authorized collection. Query the extension owner's selected collection with `linked_to: Some(item)` and the extension schema. `Target::links(collection, item, schema)` filters snapshots and notices under that collection's permissions. A filter cannot serve as a grant scope. The link stays fixed for the life of the extension key, including the feed that carries its removal. [Run the three examples](../../features/applications/resource_actions.feature).
+The IDS indexes links by target within each authorized collection. Query the extension owner's selected collection with `linked_to: Some(item)` and the extension schema. `Target::links(collection, item, schema)` filters snapshots and notices under that collection's permissions. A filter cannot serve as a grant scope. The link stays fixed for the life of the extension key, including the feed that carries its removal. [Run the resource examples](../../features/applications/resource_actions.feature).
 
 ## Specify observable behavior
 
@@ -131,9 +133,9 @@ The SDK exposes the [catalog](../../crates/trust-protocol/src/profiles.rs) as `p
 
 | Context | Canonical profiles |
 | --- | --- |
-| Network and lookup | [`identity-directory/1`](../services/directory.md), [`directory/1`](../services/record-directory.md), [`tracker/1`](../services/record-directory.md#local-tracking), `ids/2`, `ncs/1`, `kerux/directory/1`, `discovery/1`, `relay/1` |
+| Network and lookup | [`identity-directory/1`](../services/directory.md), [`directory/1`](../services/record-directory.md), [`tracker/1`](../services/record-directory.md#local-tracking), [`ids/2`](../services/identity.md#read-signed-item-data) including [Merkle editions](merkle-archives.md), `ncs/1`, `kerux/directory/1`, `discovery/1`, `relay/1` |
 | Publication and work | `collection/1`, `file-inspection/1`, `standing/1`, `addition/1`, `photography/1` |
-| Storage and delivery | `content-archive/3`, `audit/1`, `custody/2`, `keydesk/1`, `metering/1` |
+| Storage and delivery | [`content-archive/3`](../services/archive.md#check-local-merkle-stock) including [root selection](../services/archive.md#discover-a-pinned-root) and [graph orders](../services/archive.md#buy-a-range-a-whole-graph-or-a-seed-term), `audit/1`, `custody/2`, `keydesk/1`, `metering/1` |
 | Accounts and evidence | `clearing/1`, `payment/1`, `arbitration/1`, `insurance/1`, `reputation/1` |
 | Film society | `kerux/catalog/1`, `kerux/membership/1` |
 

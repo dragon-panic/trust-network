@@ -1,0 +1,29 @@
+{
+  "approved_updates": 686,
+  "duplicates": 0,
+  "followers": 800,
+  "gifts": 125,
+  "ids_cutoff_bytes": 139918,
+  "late": 267,
+  "latency_seconds": [
+    2640,
+    175860,
+    176220
+  ],
+  "measured_ms": [
+    1391,
+    1427,
+    1435,
+    28170
+  ],
+  "missed": 0,
+  "net": 250,
+  "notices": 800,
+  "peer_bytes": 82220976,
+  "pins": 250,
+  "publisher_objects": [
+    62284,
+    29196
+  ],
+  "users": 1000
+}

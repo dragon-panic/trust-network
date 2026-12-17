@@ -387,6 +387,7 @@ dependencies = [
  "anyhow",
  "serde",
  "serde_json",
+ "trust-cas",
  "trust-crypto",
  "trust-orders",
  "trust-payment-contracts",

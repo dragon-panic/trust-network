@@ -9,6 +9,7 @@ use std::{
 };
 
 mod block;
+pub mod merkle;
 mod read;
 pub use read::{
     ReadStats, read, read_child, read_child_batched, read_child_grouped, read_child_linked,
@@ -26,7 +27,7 @@ impl Mode {
             Self::Large => 262144,
         }
     }
-    fn capacity(self) -> usize {
+    pub fn capacity(self) -> usize {
         self.size() - 45
     }
     pub fn from_size(n: usize) -> Result<Self> {

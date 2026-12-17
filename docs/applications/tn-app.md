@@ -164,3 +164,70 @@ The [source](../../applications/kerux/examples/tn-source.rs) checks the viewer, 
 Run `cargo test --locked --offline -p tn-app` from the repository root. The [pseudo-terminal test](../../applications/tn-app/tests/terminal.py) uses Python 3.11 or newer. The [acceptance scenarios](../../features/applications/local_applications.feature) run the binary with an empty environment in a fresh directory. With the [offline launcher](../../tests/sandbox/README.md) installed, use `~/.local/bin/tn-ipc-test spec features/applications/local_applications.feature`.
 
 Use `cargo test --locked --offline -p tn-app --all-features` for the [worker failure tests](../../applications/tn-app/tests/failure.py). The [restricted trial](../../experiments/local-applications/README.md#test-a-restricted-worker) checks the actual worker separately. The [offline screening test](../../experiments/local-applications/README.md#check-the-offline-screening) runs both guests on both sources with a locked agent and virtual devices.
+
+## Inspect and install the Crop trial
+
+The [sample project](../../experiments/local-applications/crop/src/lib.rs) exports a private [photo interface](../../experiments/local-applications/wit-photo/photo.wit). The guest receives dimensions, an optional previous rectangle and an optional manual selection. It can return a rectangle or decline. The host retains the pixels and checks the bounds. This trial accepts only the built-in fixtures.
+
+Build the host and its sibling restricted worker on Linux with cached dependencies, a C compiler and libseccomp headers. Run from the repository root.
+
+```sh
+trial=experiments/local-applications
+out="$PWD/target/tn-photo"
+cargo build --release --locked --offline -p tn-app --features files --target-dir "$out"
+cargo build --release --locked --offline --manifest-path "$trial/Cargo.toml" -p tn-worker --features restricted --target-dir "$out"
+app="$out/release/tn-app"
+cd "$(mktemp -d)"
+"$app" --photo sample dev
+"$app" --photo inspect dev/publisher.json dev/crop-1.3.tnp
+"$app" --photo preview dev/publisher.json dev/crop-1.3.tnp
+"$app" --photo install dev/publisher.json dev/crop-1.3.tnp kept
+"$app" --photo open dev/publisher.json kept private-fixture
+```
+
+For preview, enter `yes` and then `12 14 60 70` for left, top, width and height. Installation asks separately. It creates a new directory with the package and a decision for that exact publisher, package digest and permission set. Opening runs the installed release. Enter the four coordinates again. The optional `private-fixture` selects a synthetic 128 × 96 image for a local grayscale preview. Without it the host uses the 128 × 128 example. A changed package needs a new decision. Try an overflowing rectangle like `120 120 20 20` on the example. Version 1.3 declines. Version 1.4 clips to eight pixels on each axis and requests an additional `propose-save` capability. A proposal cannot write an item.
+
+For an independent build, [export the source kit](../../experiments/local-applications/README.md#export-a-standalone-editor-kit). It includes the private WIT and import checker. The worker continues to reject unlisted components.
+
+The sample command generates a disposable publisher and four freshly encrypted packages. Keep the credential file separate. To check someone else's release you need an independently trusted publisher credential. Accepting a key from the same untrusted attachment would let its sender choose the identity you verify. The [fixture rebuild](../../experiments/local-applications/README.md#build-the-photo-fixtures) reproduces the executable components. Package digests change with the publisher and encryption.
+
+The [three-home driver](../../tests/acceptance/archive_trackers/releases.rs) also uses `--photo receive PUBLISHER LINK TRACKER CACHE OUTPUT`. The operator chooses a local broker and approves the tracker GUID. The reader verifies the signed application item and requests missing SHA-256 addresses as hex lines on stdout. The broker supplies a four-byte big-endian size and that many bytes on stdin. A zero size reports pending delivery. This private trial limits each object to 4 KiB. It retains verified objects under their hashes and writes a new output file only after the entire signed edition passes inspection. Receipt never starts the worker. Keep the original link and cache to repeat verification offline. Anyone with that public link can read a copy they obtain.
+
+## Choose an editor and share a result
+
+You can run the other handler in the same sample directory. Type `yes` to approve installation. Press Enter when Square offers a centered crop.
+
+```sh
+"$app" --photo inspect dev/publisher.json dev/square-1.0.tnp
+"$app" --photo install dev/publisher.json dev/square-1.0.tnp centered
+"$app" --photo open dev/publisher.json centered private-fixture
+```
+
+For an offline Crop project the host can pass `private-fixture PROJECT` after the installed directory. The project is a JSON pair containing the source SHA-256 byte array and the saved rectangle. Enter a blank line to apply the prior rectangle. This fixture project stays local. Cross-application sharing uses signed IDS resources.
+
+The [directory reader](../../applications/tn-app/src/garden.rs) checks the curator signature on an IDS document and the reviewer's signature on each review. A directory contains notes and links. It holds no application data. Two entries with the same review digest point to one signed review. A stable recommendation can lead to a release its reviewer has never used. Check the exact reviewed edition and verify the new publisher signature independently. Choosing a supplier and approving installation remain separate actions.
+
+`tn actions --schema media/photo/1` lists local possibilities without opening a photo. The [trial host](../../applications/tn-app/src/studio.rs) matches the recognized profile definition, the Develop command and the input and output schemas to the approved handler. Selecting an installed app alone opens no item. A preference remembers a handler for one persona. Each new session requires a fresh selection. The picker takes an IDS item, so another application's sandbox files cannot be selected.
+
+Square accepts an empty line for automatic framing. Its manifest excludes manual selection. Supplying coordinates fails in preview and after installation.
+
+The [executable trial](../../tests/acceptance/resource_actions/studio.rs) drives the IDS picker and save prompts programmatically. The host keeps the selected revision, pixels, metadata and credentials. It passes dimensions, a prior rectangle if present and an optional manual rectangle to the installed component through the private `--photo develop PUBLISHER DIR` adapter. This reads one bounded JSON selection from stdin and returns inspection data and the proposed rectangle. The host checks bounds and renders the crop. Changing personas or applications, cancelling and closing invalidate the selection.
+
+A recipe links to the exact source revision. Saving requires approval and a fresh read. If the original changes, select and review again. To share just the result, approve a new private rendition. It contains the cropped pixels, dimensions and an empty metadata map. Give the composer read access to that one IDS item. Recipients can keep delivered copies even after access is withdrawn. See the [measurements](../experiments/merkle-archives.md#compare-recommendations-and-switch-editors).
+
+## Estimate with a downloaded price catalog
+
+The [Panels component](../../experiments/local-applications/estimator/src/lib.rs) uses the same signed package and restricted worker as the editors. The following runs from the temporary sample directory above. Type `yes` after checking the installation prompt. The final line shows the total and a proposed stock lookup. The command sends nothing to a supplier.
+
+```sh
+"$app" --package inspect dev/publisher.json dev/panels-1.0.tnp
+"$app" --package install dev/publisher.json dev/panels-1.0.tnp panels
+echo '[{"part":7,"quantity":3,"unit":41,"inquire":true,"available":null}]' |
+    "$app" --package estimate dev/publisher.json panels
+```
+
+This command accepts a batch of 1–256 field edits and at most 64 KiB of input. The caller supplies the unit prices here. The [catalog trial](../../tests/acceptance/estimator.rs) instead follows the supplier's signed `trial/prices/1` item and selects the price from verified bytes. An estimate keeps its own exact catalog pin, effective dates, price and quantity. Check the date again when reopening a project. Prices need confirmation before the window opens and from its exclusive end. Editing another project against the current edition leaves the earlier total alone.
+
+The [host order trial](../../tests/acceptance/estimator/live.rs) uses an independently selected supplier and a test-credit balance. Checking stock discloses the part number and the payer, provider, operation, session and fee terms. The supplier sees no customer name, draft quantity or alternate parts. The guest can request a check and receive a count. Only the host can confirm a reservation, cancellation or purchase. Each request needs a fresh review. A newer live price requires a new decision.
+
+The buyer writes the operation before asking the participant agent to sign. A missing reply leaves a pending operation. Recover the supplier's signed receipt by request digest. Without a conclusive status, stop and show uncertainty. Reopening the project and redrawing the estimate never dispatch an order. See the [measurements and service rules](../experiments/merkle-archives.md#price-a-project-offline).

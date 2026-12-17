@@ -53,8 +53,32 @@ mod resources {
     });
 }
 
+mod estimate {
+    wasmtime::component::bindgen!({
+        path: "../wit-estimator",
+        world: "estimator",
+        additional_derives: [serde::Deserialize, serde::Serialize],
+    });
+}
+
+mod photo {
+    wasmtime::component::bindgen!({
+        path: "../wit-photo",
+        world: "editor",
+        additional_derives: [serde::Deserialize, serde::Serialize],
+    });
+}
+
+#[derive(Clone, Copy)]
+enum World {
+    List,
+    Resources,
+    Photo,
+    Estimate,
+}
+
 pub struct Runtime {
-    resources: bool,
+    world: World,
     engine: Engine,
     component: Component,
     linker: Linker<Limits>,
@@ -82,28 +106,38 @@ impl Runtime {
             .exports(&engine)
             .map(|(name, _)| name)
             .collect::<Vec<_>>();
-        let resources = exports == ["tn:local/resources@0.2.0"];
-        if ty.imports(&engine).len() != 0
-            || (!resources && exports != ["tn:local/application@0.1.0"])
-        {
-            return Err("unsupported component world".into());
+        if ty.imports(&engine).len() != 0 {
+            return Err("unsupported component imports".into());
         }
+        let world = match exports.as_slice() {
+            ["tn:local/resources@0.2.0"] => World::Resources,
+            ["tn:local/application@0.1.0"] => World::List,
+            ["tn:trial/estimate@0.1.0"] => World::Estimate,
+            ["tn:trial/photo@0.1.0"] => World::Photo,
+            _ => return Err("unsupported component world".into()),
+        };
         let linker = Linker::new(&engine);
         let runtime = Self {
-            resources,
+            world,
             engine,
             component,
             linker,
         };
         // Type check and instantiate before signalling readiness for any data.
-        if resources {
-            resources::Workspace::instantiate(
-                &mut runtime.store()?,
-                &runtime.component,
-                &runtime.linker,
-            )?;
-        } else {
-            Player::instantiate(&mut runtime.store()?, &runtime.component, &runtime.linker)?;
+        let mut store = runtime.store()?;
+        match world {
+            World::Resources => {
+                resources::Workspace::instantiate(&mut store, &runtime.component, &runtime.linker)?;
+            }
+            World::Estimate => {
+                estimate::Estimator::instantiate(&mut store, &runtime.component, &runtime.linker)?;
+            }
+            World::Photo => {
+                photo::Editor::instantiate(&mut store, &runtime.component, &runtime.linker)?;
+            }
+            World::List => {
+                Player::instantiate(&mut store, &runtime.component, &runtime.linker)?;
+            }
         }
         Ok(runtime)
     }
@@ -137,7 +171,26 @@ impl Runtime {
     }
 
     pub fn step(&self, request: &[u8]) -> super::Result<Vec<u8>> {
-        if self.resources {
+        if matches!(self.world, World::Estimate) {
+            let input: estimate::exports::tn::trial::estimate::Fields =
+                serde_json::from_slice(request)?;
+            let mut store = self.store()?;
+            let guest =
+                estimate::Estimator::instantiate(&mut store, &self.component, &self.linker)?;
+            let result = guest
+                .tn_trial_estimate()
+                .call_calculate(&mut store, input)?;
+            return Ok(serde_json::to_vec(&result)?);
+        }
+        if matches!(self.world, World::Photo) {
+            let selection: photo::exports::tn::trial::photo::Selection =
+                serde_json::from_slice(request)?;
+            let mut store = self.store()?;
+            let guest = photo::Editor::instantiate(&mut store, &self.component, &self.linker)?;
+            let crop = guest.tn_trial_photo().call_develop(&mut store, selection)?;
+            return Ok(serde_json::to_vec(&crop)?);
+        }
+        if matches!(self.world, World::Resources) {
             let model: resources::exports::tn::local::resources::Model =
                 serde_json::from_slice(request)?;
             if model.entries.len() > 24

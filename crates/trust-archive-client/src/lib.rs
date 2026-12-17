@@ -63,6 +63,23 @@ impl<F: FnMut(Pattern, Request) -> Result<Reply>> ArchiveClient<F> {
         (self.exchange)(pattern, request)
     }
 
+    pub fn track(&mut self, hint: &protocol::directory::TrackerHint) -> Result<()> {
+        ensure!(
+            matches!(self.call(Request::TrackV1(Box::new(hint.clone())))?,
+            Reply::TrackingV1(id) if id == hint.primary),
+            "unconfirmed tracker context"
+        );
+        Ok(())
+    }
+
+    pub fn describe_resource(&mut self, segment: &Segment) -> Result<()> {
+        let expected = segment.reference()?;
+        ensure!(
+            matches!(self.call(Request::DescribeResourceV1(segment.clone()))?,Reply::Described(id) if id==expected),
+            "unconfirmed resource segment"
+        );
+        Ok(())
+    }
     pub fn describe(&mut self, group: &Group) -> Result<()> {
         group.check()?;
         ensure!(

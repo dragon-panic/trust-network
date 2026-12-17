@@ -10,7 +10,9 @@ use std::{
 
 mod block;
 mod read;
-pub use read::{ReadStats, read, read_child, read_child_batched, read_child_grouped};
+pub use read::{
+    ReadStats, read, read_child, read_child_batched, read_child_grouped, read_child_linked,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {

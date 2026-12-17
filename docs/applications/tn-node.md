@@ -114,13 +114,13 @@ The three optional byte limits apply to different decisions.
 | `upstream_bytes_per_hour` | Each automatic fetch attempt reserves its full block length before dispatch. An interrupted attempt counts even if the reply was lost. The allowance resets at the next UTC hour and survives restart. |
 | `upload_bytes_per_second` | Delivery fragments across buyers in the current Unix second. The counter is local to the process. Set at least 131,072 bytes so a full fragment fits. Excess requests fail and can retry. |
 
-Omitting a transfer or upload limit leaves that allowance uncapped. X checks at most two pages per Directory and considers up to sixteen distinct suppliers including the known ones. A partial answer can identify usable suppliers. Every candidate still needs a recognized credential and a matching stock quote. X chooses the cheapest eligible stock quote for each requested hash. For equal prices it favors successful deliveries, then lower delivery times, using up to 256 recent attempts in this process. If the Directory goes offline, known suppliers remain eligible.
+Omitting a transfer or upload limit leaves that allowance uncapped. X checks at most four pages per Directory and considers up to sixteen distinct suppliers including the known ones. A partial answer can identify usable suppliers. Every candidate still needs a recognized credential and a matching stock quote. X chooses the cheapest eligible stock quote for each requested hash. For equal prices it favors successful deliveries, then lower delivery times, using up to 256 recent attempts in this process. If the Directory goes offline, known suppliers remain eligible.
 
-While distribution is enabled the operator checks inventory and pending publications between sweeps, with a two-second pause after each sweep. A listing expires by the earlier of the automatic holding deadline and one day. The operator renews long holdings, retries unconfirmed records and withdraws unavailable or damaged inventory. Explicit eviction releases the cache entry even if withdrawal needs a retry. Omitting `--distribution` stops automatic purchasing and publication. Previously signed listings can still circulate until they expire. Use an explicit withdrawal to remove one sooner.
+While distribution is enabled the operator checks inventory and pending publications on each sweep. It pauses for one second between sweeps with tracker contexts and two seconds otherwise. An ordinary per-hash listing expires by the earlier of the automatic holding deadline and one day. The operator renews long holdings, retries unconfirmed records and withdraws unavailable or damaged inventory. Explicit eviction releases the cache entry even if withdrawal needs a retry. Omitting `--distribution` stops automatic purchasing and publication. Previously signed listings can still circulate until they expire. Use an explicit withdrawal to remove one sooner.
 
 To opt in to [grouped discovery](../services/archive.md#grouped-discovery), add `"group_width": 32` or `"group_width": 64` to the policy object. A reader chooses the same width on its supplier pool. Omit this setting to refuse descriptions. Ordinary hash requests still work. The Archive accepts up to 256 descriptions per buyer, eight distinct group IDs per hash and 4,096 descriptions in total per UTC minute within one operator process. The quotas span circuits.
 
-The Archive combines changes in each publication sweep. A grouped acquisition contributes only the verified positions it supplies. A group listing expires within 60 seconds and by the earliest advertised holding. The Archive withdraws empty masks. Buyers reuse a lookup on the same circuit for at most 15 seconds, less for incomplete results and expiring records. When no mask covers an address they can still consult its individual listings. A plain reader needs a known supplier or a per-hash advertisement.
+The Archive combines changes in each publication sweep. A grouped acquisition contributes only the verified positions it supplies. A group listing expires within 60 seconds and by the earliest advertised holding. The Archive withdraws empty masks. Buyers at one Archive reuse a lookup in the same disclosure context for at most 15 seconds, less for incomplete results and expiring records. When no mask covers an address they can still consult its individual listings. A plain reader needs a known supplier or a per-hash advertisement.
 
 ## Trade with independent credits
 
@@ -164,3 +164,39 @@ tn-node --home "$supplier" cache --hash "$hash" --evict
 ```
 
 A per-hash lock coalesces concurrent fills. Each acquisition is limited to one block, with a default limit of 256 KiB. Upstream orders stay under the operator's home. Each downstream buyer makes its own order. The operator and Directory can correlate times, participants and hashes. Listings expire no later than the holding. Eviction withdraws recorded listings and releases opportunistic space. A live retention commitment can keep that hash available. Use the [trading policy](#trade-with-independent-credits) to price automatic resale.
+
+## Run a local tracker
+
+Use a separate home for each [tracker](../services/record-directory.md#local-tracking). Obtain the Archive GUIDs with `tn-node --home "$supplier" service-key archive`. Here X reads and publishes while Y publishes only. Both need network permission to connect to this service.
+
+```sh
+printf '{"readers":["%s"],"publishers":["%s","%s"],"concurrency":8,"retry_seconds":5}\n' "$x" "$x" "$y" > admission.json
+tn-node --home "$tracker" tracker --network "$pin" --policy admission.json
+```
+
+The ready reply gives the tracker GUID. Set `concurrency` from 0 to 128 and `retry_seconds` from 1 to 60. Zero capacity declines all admitted work. An optional `busy_keys` array of scoped hex keys limits the refusal to those keys when other capacity remains. Tracker work has its own circuit limit and no waiting queue. It consumes no IDS worker.
+
+Put the GUID as a quoted JSON string in the private IDS installation, alongside its wallet. For example, run `printf '"%s"\n' "$tracker_guid" > "$operator/ids/tracker.json"`. Removing that file stops hints on fresh reads. A busy tracker can supply a signed notice for `tracker-busy.json` in that directory. A fresh read never waits for tracker traffic.
+
+Give X a distribution policy such as the following. The Archive needs permission to contact each seller as well as the tracker.
+
+```sh
+printf '{"upstreams":[],"trackers":[{"primary":"%s","lookup":true,"publish":true,"lease":60}],"group_width":32,"ttl":3600,"max_block_bytes":262144,"concurrency":4}\n' "$tracker_guid" > distribution.json
+tn-node --home "$supplier" archive --network "$pin" --distribution distribution.json
+```
+
+Configure up to four contexts. Each entry approves lookup, publication or both. Use `lease` between 4 and 60 seconds. The default is 60 seconds. The operator renews when one third of the lease remains plus an offset of up to one eighth, derived from the key and supplier GUID. A short lease speeds up discovery after overload at the [cost of more idle traffic](../experiments/archive-trackers.md#renewal-cost-and-gaps). A verified purchase belongs to at most one context. A different hint on a later hit cannot add a listing. To provision Y's original stock, set `publish` and supply `hashes` as hex strings for the index and any individually advertised blocks. Use `groups` for ordered [Group](../../crates/trust-archive-contracts/src/group.rs) objects of the configured width. Only live, verified retention inventory qualifies. The operator can provision the same retained bytes explicitly in more than one context.
+
+### Choose a fallback
+
+Add a `fallbacks` array of up to three distinct tracker GUID strings to a tracker entry. Each operator explicitly admits callers. Each Archive needs circuit access and the applicable lookup or publication permission at each destination. Distance alone gives no permission.
+
+The Archive tries the preferred tracker first. It orders the fallbacks by XOR distance between the scoped lookup key and SHA-256 of the provider's lowercase hyphenated GUID, breaking ties by GUID. A lookup missing stock can revisit the previous working fallback first. A busy notice or bounded transport failure can advance the search. An admission denial, invalid signature or full key stops that route. A lookup at one destination reads up to four pages of 16 records with a 512 KiB limit on their serialized contents. Each tracker attempt has a three-second IPC deadline. Health probes from an Archive have two seconds. The outer 45-second acquisition deadline also applies. At most 16 distinct sellers enter stock selection. The same operator shares overload state between lookups and publications.
+
+A signed busy reply opens the circuit immediately. Two consecutive transport failures open it for this operator alone. Service-wide overload suppresses every key. A scoped notice applies only to that key. At the retry deadline, one operator probe checks recovery. Further failures increase the wait up to 32 seconds plus jitter, respecting longer signed deadlines. A successful probe gradually restores normal traffic over five seconds. A mirror with an optional `predecessor` GUID can query that provider's health under its own identity while handling local requests. No timer generates idle probes.
+
+The supplier commits each signed attempt before sending it. A lost acknowledgment leaves that revision available for retry. Coverage changes supersede older listings. Only live, verified holdings can renew and each listing ends by its earliest holding deadline. The mirrors start empty. A working supplier can be undiscoverable until it renews. Old tiers empty by expiry as normal service resumes.
+
+### Choose a resource mask
+
+Set the top-level distribution field `"resource": [32, true]` to accept [linked fragments](../services/archive.md#link-a-ciphertext-stream) with 32 presence bits and 32 complete bits. Use 64 for wider masks or false for presence alone. This setting is independent of `group_width`. To provision original data stock, add `segments` in that tracker entry with the same validated fragments used by the reader. Keep the root and all continuation hashes in `hashes`. A buyer and publisher must agree on the layout. The default omits linked descriptions.

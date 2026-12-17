@@ -604,9 +604,17 @@ pub enum Reply {
     Defined,
     Description(Option<Definition>),
     Committed(Exact),
-    Item { metadata: Box<Stored>, data: Data },
+    Item {
+        metadata: Box<Stored>,
+        data: Data,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tracker_v1: Option<Box<crate::directory::TrackerHint>>,
+    },
     Staged,
-    Part { offset: u64, bytes: Vec<u8> },
+    Part {
+        offset: u64,
+        bytes: Vec<u8>,
+    },
     Source(Data),
     Schema(Box<Signed<Schema>>),
     Page(Page),

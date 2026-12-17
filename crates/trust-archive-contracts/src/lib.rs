@@ -2,5 +2,6 @@
 pub mod audit;
 pub mod group;
 pub mod market;
+pub mod resource;
 pub use market::Receipt as Inventory;
 pub mod paid;

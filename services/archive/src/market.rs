@@ -16,7 +16,7 @@ use store::{Aggregate, Stream, install_or_compare};
 /// in that group need only its authenticated digest.
 #[derive(Serialize, Deserialize)]
 enum Membership {
-    First(Group),
+    First(Address, Description),
     Known(Address),
 }
 
@@ -32,6 +32,7 @@ enum Event {
         through: u64,
         automatic: bool,
         group: Option<Membership>,
+        tracker: Option<Id>,
     },
     Evicted(Address),
 }
@@ -54,8 +55,9 @@ impl Agreement {
 struct State {
     cache: BTreeMap<Address, (Block, u64)>,
     automatic: BTreeMap<Address, u64>,
+    trackers: BTreeMap<Address, Id>,
     groups: BTreeMap<Address, Address>,
-    descriptions: BTreeMap<Address, Group>,
+    descriptions: BTreeMap<Address, Description>,
     agreements: BTreeMap<Key, Agreement>,
 }
 impl Aggregate for State {
@@ -67,14 +69,19 @@ impl Aggregate for State {
                 through,
                 automatic,
                 group,
+                tracker,
             } => {
                 if *automatic {
                     self.automatic.insert(block.hash, *through);
+                    self.trackers.remove(&block.hash);
+                    if let Some(id) = tracker {
+                        self.trackers.insert(block.hash, *id);
+                    }
                     if let Some(group) = group {
                         let id = match group {
-                            Membership::First(group) => {
-                                self.descriptions.insert(group.id, group.clone());
-                                group.id
+                            Membership::First(id, group) => {
+                                self.descriptions.insert(*id, group.clone());
+                                *id
                             }
                             Membership::Known(id) => *id,
                         };
@@ -90,6 +97,7 @@ impl Aggregate for State {
             Event::Evicted(hash) => {
                 self.cache.remove(hash);
                 self.automatic.remove(hash);
+                self.trackers.remove(hash);
                 self.groups.remove(hash);
             }
             Event::Accepted { quote, until } => {
@@ -173,9 +181,25 @@ impl Aggregate for Delivery {
     }
 }
 
+/// Only include memberships designated at acquisition.
+pub struct TrackedStock {
+    pub offer: Address,
+    pub retained: BTreeSet<Address>,
+    pub live: BTreeMap<Address, u64>,
+    pub groups: BTreeMap<Address, Group>,
+    pub membership: BTreeMap<Address, Address>,
+    pub segments: BTreeMap<Address, Segment>,
+}
+
 /// The host owns network access and policy. Neither call holds a journal
 /// lock or receives the downstream buyer's identity or order.
 pub trait Sourcing: Sync {
+    fn track(&self, _hint: protocol::directory::TrackerHint) -> Result<()> {
+        anyhow::bail!("tracker disclosure disabled")
+    }
+    fn segment(&self, _customer: Id, _segment: Segment, _now: u64) -> Result<()> {
+        anyhow::bail!("resource descriptions disabled")
+    }
     fn describe(&self, _customer: Id, _group: Group, _now: u64) -> Result<()> {
         anyhow::bail!("group descriptions disabled")
     }
@@ -248,7 +272,10 @@ impl<'a> Market<'a> {
             .automatic
             .into_iter()
             .filter_map(|(hash, end)| {
-                (end > now && !state.groups.contains_key(&hash)).then_some(hash)
+                (end > now
+                    && !state.trackers.contains_key(&hash)
+                    && !state.groups.contains_key(&hash))
+                .then_some(hash)
             })
             .collect())
     }
@@ -268,8 +295,15 @@ impl<'a> Market<'a> {
                 .descriptions
                 .get(id)
                 .context("missing group description")?;
+            let Description::Group(group) = group else {
+                continue;
+            };
             let end = state.automatic[&hash];
-            if group.width == width && end > now && self.check(state.cache[&hash].0).is_ok() {
+            if !state.trackers.contains_key(&hash)
+                && group.width == width
+                && end > now
+                && self.check(state.cache[&hash].0).is_ok()
+            {
                 live.insert(hash, (group.id, end));
                 groups.insert(group.id, group);
             }
@@ -301,11 +335,11 @@ impl<'a> Market<'a> {
                 hash,
                 offer: self.terms(now)?.offer,
             },
-            state
-                .automatic
-                .get(&hash)
-                .copied()
-                .filter(|end| *end > now && !state.groups.contains_key(&hash)),
+            state.automatic.get(&hash).copied().filter(|end| {
+                *end > now
+                    && !state.trackers.contains_key(&hash)
+                    && !state.groups.contains_key(&hash)
+            }),
         ))
     }
     pub(crate) fn with_limit(mut self, limit: u64) -> Self {
@@ -414,7 +448,7 @@ impl<'a> Market<'a> {
     }
     /// Operator inventory is optional and carries no storage promise.
     pub fn cache(&self, hash: Address, bytes: &[u8], through: u64, now: u64) -> Result<()> {
-        self.install(hash, bytes, through, now, false, None)
+        self.install(hash, bytes, through, now, false, None, None)
     }
     pub fn acquired(
         &self,
@@ -428,7 +462,84 @@ impl<'a> Market<'a> {
             g.check()?;
             ensure!(g.hashes.contains(&hash), "block outside group");
         }
-        self.install(hash, bytes, through, now, true, group)
+        self.install(
+            hash,
+            bytes,
+            through,
+            now,
+            true,
+            group.map(Description::Group),
+            None,
+        )
+    }
+
+    /// Only a fill can attach a tracking context. A hit through another
+    /// primary never retags the holding, even when it extends a local read.
+    pub fn acquired_for(
+        &self,
+        hash: Address,
+        bytes: &[u8],
+        through: u64,
+        now: u64,
+        group: Option<Description>,
+        primary: Id,
+    ) -> Result<()> {
+        ensure!(
+            group.as_ref().is_none_or(|g| g.hashes().contains(&hash)),
+            "block outside description"
+        );
+        self.install(hash, bytes, through, now, true, group, Some(primary))
+    }
+
+    /// Read and verify each candidate once against one inventory snapshot.
+    /// Provisioned addresses need a live retention agreement.
+    pub fn tracked_stock(
+        &self,
+        primary: Id,
+        provisioned: &BTreeSet<Address>,
+        now: u64,
+    ) -> Result<TrackedStock> {
+        let state = self.events.state()?;
+        let mut stock = TrackedStock {
+            retained: BTreeSet::new(),
+            offer: self.terms(now)?.offer,
+            live: BTreeMap::new(),
+            groups: BTreeMap::new(),
+            membership: BTreeMap::new(),
+            segments: BTreeMap::new(),
+        };
+        for agreement in state
+            .agreements
+            .values()
+            .filter(|a| a.receipt.is_some() && a.live(now))
+        {
+            let retention = &agreement.quote.body.retention;
+            for block in &retention.blocks {
+                if provisioned.contains(&block.hash) && self.check(*block).is_ok() {
+                    stock.retained.insert(block.hash);
+                    let until = stock.live.entry(block.hash).or_default();
+                    *until = (*until).max(retention.through);
+                }
+            }
+        }
+        for (&hash, &context) in &state.trackers {
+            let end = state.automatic[&hash];
+            if context == primary && end > now && self.check(state.cache[&hash].0).is_ok() {
+                stock.live.insert(hash, end);
+                if let Some(id) = state.groups.get(&hash) {
+                    stock.membership.insert(hash, *id);
+                    match &state.descriptions[id] {
+                        Description::Group(g) => {
+                            stock.groups.entry(*id).or_insert_with(|| g.clone());
+                        }
+                        Description::Resource(s) => {
+                            stock.segments.entry(*id).or_insert_with(|| s.clone());
+                        }
+                    }
+                }
+            }
+        }
+        Ok(stock)
     }
     fn install(
         &self,
@@ -437,7 +548,8 @@ impl<'a> Market<'a> {
         through: u64,
         now: u64,
         automatic: bool,
-        group: Option<Group>,
+        group: Option<Description>,
+        tracker: Option<Id>,
     ) -> Result<()> {
         let block = Block::of(bytes)?;
         ensure!(
@@ -458,13 +570,17 @@ impl<'a> Market<'a> {
                     block,
                     through,
                     automatic,
-                    group: group.map(|g| {
-                        if s.descriptions.contains_key(&g.id) {
-                            Membership::Known(g.id)
-                        } else {
-                            Membership::First(g)
-                        }
-                    }),
+                    tracker,
+                    group: group
+                        .map(|g| -> Result<_> {
+                            let id = g.reference()?;
+                            Ok(if s.descriptions.contains_key(&id) {
+                                Membership::Known(id)
+                            } else {
+                                Membership::First(id, g)
+                            })
+                        })
+                        .transpose()?,
                 }),
                 (),
             ))
@@ -826,6 +942,18 @@ impl<'a> Market<'a> {
     }
     fn execute(&self, actor: Id, request: Request, now: u64) -> Result<Reply> {
         match request {
+            Request::DescribeResourceV1(segment) => {
+                let reference = segment.reference()?;
+                self.sourcing
+                    .context("resource descriptions disabled")?
+                    .segment(actor, segment, now)?;
+                Ok(Reply::Described(reference))
+            }
+            Request::TrackV1(hint) => {
+                let primary = hint.primary;
+                self.sourcing.context("tracking disabled")?.track(*hint)?;
+                Ok(Reply::TrackingV1(primary))
+            }
             Request::Describe(group) => {
                 group.check()?;
                 let id = group.id;

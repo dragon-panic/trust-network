@@ -151,10 +151,15 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
     pub fn inspect(&mut self, item: Item, expected: Option<&str>) -> Result<Stored> {
         Ok(self.item(item, expected)?.0)
     }
-    fn item(&mut self, item: Item, expected: Option<&str>) -> Result<(Stored, Data)> {
+    fn item(
+        &mut self,
+        item: Item,
+        expected: Option<&str>,
+    ) -> Result<(Stored, Data, Option<Box<protocol::directory::TrackerHint>>)> {
         let Reply::Item {
             metadata: stored,
             data,
+            tracker_v1,
         } = (self.call)(Request::Read(item))?
         else {
             anyhow::bail!("expected an item")
@@ -164,7 +169,11 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
             item,
             expected.unwrap_or(&stored.record.body.schema),
         )?;
-        Ok((*stored, data))
+        ensure!(
+            tracker_v1.is_none() || matches!(data, Data::ArchiveLink { .. }),
+            "unexpected tracker on byte stream"
+        );
+        Ok((*stored, data, tracker_v1))
     }
 
     /// Request just the document committed to by this signed item.

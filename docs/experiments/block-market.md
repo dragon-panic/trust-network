@@ -7,6 +7,8 @@ A release build on local Linux pipes reconstructed the same 33,554,432 bytes fro
 "$HOME/.local/bin/tn-ipc-test" experiment experiments/storage/cas-discovery.py
 ```
 
+See [Archive tracking under load](archive-trackers.md) for local trackers, shared lookup costs, coverage masks and gaps during failover.
+
 ## Verified output and costs
 
 | Run | First output (s) | Elapsed (s) | Sampled peak KiB | Upstream blocks | Delivery credits |

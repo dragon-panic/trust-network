@@ -96,3 +96,48 @@ fn python_payment_chain_binds_both_parties_and_every_reference() -> Result<()> {
     assert!(settlement.check(pins, &original).is_err());
     Ok(())
 }
+
+#[test]
+fn scoped_tracker_records_and_notices_match_python() -> Result<()> {
+    use trust_network::{
+        Id,
+        archive::availability_key,
+        directory::{Busy, Record, tracker_key},
+    };
+    let (listing, notice): (Signed<Record>, Signed<Busy>) =
+        serde_json::from_str(include_str!("../../interop/archive_trackers.json"))?;
+    let hash = availability_key(Address::of(b"ciphertext"));
+    let key = tracker_key(notice.issuer.id, hash);
+    let network = listing.body.network;
+    Record::verify(&listing, network, key, listing.issuer, 12)?;
+    assert_eq!(listing.body.id, Id::for_obligation(key));
+    let check = |scope, now| Busy::check(&notice, notice.issuer, network, scope, now);
+    check(Some(key), 12)?;
+    assert!(check(None, 13).is_err());
+    assert!(check(Some(key), 22).is_err());
+    assert!(check(Some(tracker_key(listing.issuer.id, hash)), 13).is_err());
+    assert!(Busy::check(&notice, listing.issuer, network, Some(key), 13).is_err());
+    Ok(())
+}
+
+#[test]
+fn signed_resource_masks_match_independent_range_boundaries() -> Result<()> {
+    use trust_network::{
+        Id,
+        archive::{ResourceMask, resource_key},
+        directory::{Record, tracker_key},
+    };
+    let cases: Vec<Signed<Record>> =
+        serde_json::from_str(include_str!("../../interop/archive_resources.json"))?;
+    let primary: Id = "11111111-1111-1111-1111-111111111111".parse()?;
+    let key = tracker_key(primary, resource_key(Address::of(b"ciphertext root")));
+    for record in cases {
+        Record::verify(&record, record.body.network, key, record.issuer, 11)?;
+        let mask: ResourceMask = serde_json::from_slice(record.body.value.as_ref().unwrap())?;
+        let held = (0..mask.layout.blocks).filter(|i| i % 5 != 2 || *i < 128);
+        let actual = ResourceMask::new(mask.layout, Address::of(b"offer"), held)?.unwrap();
+        assert_eq!(mask, actual);
+        assert_eq!(record.body.value, Some(serde_json::to_vec(&actual)?));
+    }
+    Ok(())
+}

@@ -76,3 +76,70 @@ pub enum Reply {
     Applied(Address),
     Resolved(Page),
 }
+
+/// The same fallback can host independent inventories for two preferred trackers.
+pub fn tracker_key(primary: Id, availability: Address) -> Address {
+    Address::of(
+        &[
+            b"tracker/key/1".as_slice(),
+            primary.to_string().as_bytes(),
+            availability.as_bytes(),
+        ]
+        .concat(),
+    )
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Busy {
+    pub network: Id,
+    /// None applies to the service, Some only to this scoped record key.
+    pub key: Option<Address>,
+    pub issued: u64,
+    pub retry: u64,
+}
+impl Statement for Busy {
+    const SCHEMA: &'static str = "tracker/busy/1";
+}
+impl Busy {
+    pub fn check(
+        signed: &Signed<Self>,
+        issuer: Credential,
+        network: Id,
+        key: Option<Address>,
+        now: u64,
+    ) -> Result<()> {
+        signed.verify(issuer)?;
+        let b = &signed.body;
+        ensure!(
+            b.network == network
+                && (b.key.is_none() || b.key == key)
+                && b.issued <= now
+                && now < b.retry
+                && b.retry - b.issued <= 60,
+            "unrelated or expired tracker notice"
+        );
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TrackerHint {
+    pub primary: Id,
+    pub busy: Option<Signed<Busy>>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum TrackerRequest {
+    Local(Request),
+    Health,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum TrackerReply {
+    Local(Reply),
+    Busy(Signed<Busy>),
+    Healthy,
+    Full,
+}

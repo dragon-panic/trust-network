@@ -1,14 +1,13 @@
 //! Untrusted group descriptions live on one circuit. The per-operator
 //! admission window is independent of circuit count and inventory.
-use crate::distribution::{Buyer, Lead};
 use anyhow::{Result, ensure};
 use crypto::{Address, Id};
-use market::{Group, GroupOffer};
-use protocol::profiles::DIRECTORY;
+use market::{Description, Group};
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Mutex,
-    time::Duration,
+    sync::OnceLock,
 };
 
 #[derive(Default)]
@@ -47,104 +46,29 @@ impl Admissions {
     }
 }
 
-struct Current {
-    group: Group,
-    offers: Vec<GroupOffer>,
-    missed: BTreeSet<Address>,
-    refresh: u64,
+#[derive(Default)]
+pub struct Session {
+    pub primary: OnceLock<Option<Id>>,
+    group: Mutex<Option<Description>>,
+    pub quote: Mutex<Option<(Address, Vec<crate::distribution::Lead>)>>,
 }
 
-#[derive(Default)]
-pub struct Session(Mutex<Option<Current>>);
-
 impl Session {
-    pub fn replace(&self, group: Group) {
-        *self.0.lock().unwrap() = Some(Current {
-            group,
-            offers: vec![],
-            missed: BTreeSet::new(),
-            refresh: 0,
-        });
+    pub fn context(&self) -> Option<Id> {
+        *self.primary.get_or_init(|| None)
+    }
+    pub fn replace(&self, group: Description) {
+        *self.group.lock().unwrap() = Some(group);
+        self.quote.lock().unwrap().take();
     }
 
-    pub fn membership(&self, hash: Address) -> Option<Group> {
-        self.0
+    pub fn membership(&self, hash: Address) -> Option<Description> {
+        self.group
             .lock()
             .unwrap()
             .as_ref()
-            .filter(|c| c.group.hashes.contains(&hash))
-            .map(|c| c.group.clone())
-    }
-
-    /// Do not keep a dishonest mask in front of a working individual listing.
-    pub fn discard_leads(&self, hash: Address) -> bool {
-        let mut current = self.0.lock().unwrap();
-        let Some(c) = current.as_mut() else {
-            return false;
-        };
-        let Some(i) = c.group.hashes.iter().position(|&h| h == hash) else {
-            return false;
-        };
-        c.offers.iter().any(|ad| ad.coverage.includes(i)) && c.missed.insert(hash)
-    }
-
-    // The circuit serves one request at a time. Cache verified responses
-    // only within this description, never past the earliest record expiry.
-    pub fn candidates(&self, buyer: &Buyer<'_>, hash: Address, lookup: &[Id]) -> Vec<Lead> {
-        let mut current = self.0.lock().unwrap();
-        let Some(c) = current.as_mut() else {
-            return vec![];
-        };
-        let Some(pos) = c.group.hashes.iter().position(|&h| h == hash) else {
-            return vec![];
-        };
-        let Ok(now) = types::now() else { return vec![] };
-        if now >= c.refresh {
-            c.offers.clear();
-            c.missed.clear();
-            c.refresh = now + 15;
-            for &id in lookup {
-                let query = || -> Result<_> {
-                    let peer = buyer.network.locate(id, DIRECTORY)?.credential;
-                    let mut client = buyer.network.directory(buyer.owner, peer)?;
-                    market::discover_group(&mut client, &c.group, 2)
-                };
-                if let Ok((offers, complete)) =
-                    transport::pipe::with_timeout(Duration::from_secs(5), query)
-                {
-                    for ad in offers {
-                        if ad.provider != buyer.owner.id() {
-                            c.refresh = c.refresh.min(ad.expires);
-                            c.offers.push(ad);
-                        }
-                    }
-                    if !complete {
-                        c.refresh = c.refresh.min(now + 2);
-                    }
-                } else {
-                    c.refresh = c.refresh.min(now + 2);
-                }
-            }
-        }
-        let Ok(now) = types::now() else { return vec![] };
-        if c.missed.contains(&hash) {
-            return vec![];
-        }
-        let mut leads = Vec::new();
-        for ad in &c.offers {
-            if ad.expires > now && ad.coverage.includes(pos) {
-                let count = ad.coverage.mask.iter().map(|b| b.count_ones()).sum::<u32>();
-                leads.push((
-                    std::cmp::Reverse(count),
-                    Lead {
-                        id: ad.provider,
-                        offer: Some(ad.coverage.offer),
-                    },
-                ));
-            }
-        }
-        leads.sort_by_key(|(n, _)| *n);
-        leads.into_iter().map(|(_, lead)| lead).collect()
+            .filter(|g| g.hashes().contains(&hash))
+            .cloned()
     }
 }
 

@@ -72,7 +72,12 @@ impl<R: Read, W: Write> Channel<R, W> {
     ) -> Result<Self> {
         let opening = Opening::begin(network, actor, service, profile)?;
         send(&mut output, &serde_json::to_vec(&opening.request)?)?;
-        let reply = packet(&mut input)?.context("peer closed during introduction")?;
+        let reply = packet(&mut input)?.ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "peer closed during introduction",
+            )
+        })?;
         let outcome: std::result::Result<Signed<Welcome>, String> = serde_json::from_slice(&reply)?;
         let session = opening.finish(&outcome.map_err(|e| {
             if e.starts_with("service unavailable") {
@@ -93,7 +98,12 @@ impl<R: Read, W: Write> Channel<R, W> {
         request: &I,
     ) -> Result<O> {
         send(&mut self.output, &self.session.request(pattern, request)?)?;
-        let reply = packet(&mut self.input)?.context("peer closed before reply")?;
+        let reply = packet(&mut self.input)?.ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "peer closed before reply",
+            )
+        })?;
         let outcome: std::result::Result<O, String> = self.session.response(pattern, &reply)?;
         outcome.map_err(|e| anyhow!(Refusal(e)))
     }

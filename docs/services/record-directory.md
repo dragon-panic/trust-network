@@ -33,3 +33,11 @@ tn-node --home "$HOME/.tn-records" directory --network "$HOME/.tn/networks/home"
 Review enrollment at the network console. The operator process prints its GUID and credential. Keep stdin open. Use `tn network permit home CALLER_GUID DIRECTORY_GUID` for each caller and approve on the console. Enrollment creates no IDS assignment. Stop with EOF. Restart with the same private home, pin and path to reuse the key and journal. Protect the unencrypted operator key with the same precautions as the network wallet.
 
 For a peered deployment, enroll both homes and restart each with `--peer OTHER_GUID`. Repeat the flag for additional peers. Configure peers mutually and permit the corresponding circuits in each direction. A reader only needs admission to its selected provider. See the [outside client trial](../../features/services/record_directory.feature).
+
+## Local tracking
+
+The separate `tracker/1` profile serves only its own records. Open `authority.tracker(&signer, guid)` to resolve the registration and use the same signed records, pages, replay window and 64 slots per key. The [wire types](../../crates/trust-protocol/src/directory.rs) wrap each request and success in `Local`. The query `Health` returns `Healthy` or a signed overload notice. No operation runs a peer search or writes a replica.
+
+An Archive computes the key with SHA-256 over the concatenation of ASCII `tracker/key/1`, the preferred GUID in lowercase hyphenated ASCII and the 32 raw bytes of the ordinary availability, group or resource key. Use the first 16 digest bytes as the record GUID. A fallback takes that same key. The [independent vectors](../../interop/archive_trackers.py) demonstrate the exact signing order.
+
+A full key returns `Full`. Admission failure returns a refusal. A busy service signs `tracker/busy/1` with the network GUID, optional scoped key, issue time and exclusive retry time. Require the current tracker credential, matching network and scope, and a live interval of at most 60 seconds. A null key covers the whole service. An empty page says nothing about overload. See [operator configuration](../applications/tn-node.md#run-a-local-tracker).

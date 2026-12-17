@@ -9,6 +9,7 @@ mod archive;
 mod archive_distribution;
 mod archive_groups;
 mod archive_resources;
+mod archive_trackers;
 mod archive_trade;
 mod authorization;
 mod block_market;

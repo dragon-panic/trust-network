@@ -42,14 +42,21 @@ fn read(
     reader: &str,
     supplier: Id,
     width: Option<u8>,
-) -> Result<(u64, u64)> {
+) -> Result<(u64, u64, u64)> {
     let mut command = Command::new(program);
+    let tracking = std::env::var_os("TN_TRACKING").is_some();
+    let double = std::env::var("TN_DOUBLE").ok();
     command
         .current_dir(root)
         .env("KERUX_COUNTERS", root.join("readers.traffic"))
+        .env("TN_MEASURE_OPEN", "1")
         .args([
             "network/attachment.json",
-            if width.is_some() {
+            if double.is_some() {
+                "--resource-item"
+            } else if tracking {
+                "--tracked-item"
+            } else if width.is_some() {
                 "--grouped-item"
             } else {
                 "--item"
@@ -57,8 +64,11 @@ fn read(
             reader,
             &resource.address.to_string(),
         ]);
-    if let Some(w) = width {
-        command.arg(w.to_string());
+    if tracking || width.is_some() {
+        command.arg(width.unwrap_or(0).to_string());
+    }
+    if let Some(value) = double {
+        command.arg(value);
     }
     let start = Instant::now();
     let mut process = command
@@ -70,17 +80,24 @@ fn read(
     let mut data = vec![0; resource.sealed.len()];
     let initial = output.read(&mut data)?;
     let first = start.elapsed();
-    if initial > 0 {
-        output.read_exact(&mut data[initial..])?;
-        ensure!(output.read(&mut [0])? == 0, "trailing data");
-    }
+    data.truncate(initial);
+    output.read_to_end(&mut data)?;
     let result = process.wait_with_output()?;
     ensure!(
         result.status.success() && data == resource.sealed && initial > 0,
         "outside reader {reader}: {}",
         String::from_utf8_lossy(&result.stderr)
     );
-    Ok((first.as_micros() as u64, start.elapsed().as_micros() as u64))
+    let opened = std::str::from_utf8(&result.stderr)?
+        .lines()
+        .find_map(|line| line.strip_prefix("opened_us "))
+        .expect("missing IDS measurement")
+        .parse()?;
+    Ok((
+        first.as_micros() as u64,
+        start.elapsed().as_micros() as u64,
+        opened,
+    ))
 }
 
 #[derive(Default)]
@@ -93,6 +110,8 @@ struct Counts {
     records: u64,
     lookups: u64,
     bytes: BTreeMap<String, u64>,
+    by_operator: BTreeMap<String, u64>,
+    peaks: BTreeMap<String, Vec<u64>>,
 }
 fn counts(root: &Path) -> Result<Counts> {
     let mut c = Counts::default();
@@ -106,6 +125,26 @@ fn counts(root: &Path) -> Result<Counts> {
                 continue;
             };
             let Ok(n) = n.parse::<u64>() else { continue };
+            if key.starts_with("peak ") {
+                let name = path.file_stem().unwrap().to_string_lossy();
+                c.peaks.entry(format!("{name} {key}")).or_default().push(n);
+            }
+            if key.starts_with("operator_bytes ")
+                || key.starts_with("tracker_calls ")
+                || key.starts_with("directory_calls ")
+                || key.starts_with("tracker ")
+                || key.starts_with("discovery ")
+                || key.starts_with("stock ")
+                || key.starts_with("sign ")
+            {
+                let name = path.file_stem().unwrap().to_string_lossy();
+                let kind = if key.starts_with("sign ") {
+                    "signatures"
+                } else {
+                    key
+                };
+                *c.by_operator.entry(format!("{name} {kind}")).or_default() += n;
+            }
             if key.starts_with("sign ") {
                 c.signatures += n;
                 if key.contains("directory/record") {
@@ -123,8 +162,8 @@ fn counts(root: &Path) -> Result<Counts> {
                 }
                 "archive description" => c.descriptions += n,
                 "archive refusal" => c.refusals += n,
-                "operator_bytes records" => c.records += n,
-                "directory_calls lookup" => c.lookups += n,
+                "operator_bytes records" | "operator_bytes tracker" => c.records += n,
+                "directory_calls lookup" | "tracker_calls lookup" => c.lookups += n,
                 _ => {}
             }
         }
@@ -302,6 +341,8 @@ impl Trial<'_> {
         first.sort();
         let mut done = results.iter().map(|t| t.1).collect::<Vec<_>>();
         done.sort();
+        let mut opens = results.iter().map(|t| t.2).collect::<Vec<_>>();
+        opens.sort();
         let mut stored = 0;
         if !direct {
             for route in routes {
@@ -321,7 +362,18 @@ impl Trial<'_> {
             }
         }
         let agents = if direct { 0 } else { routes.len() };
-        self.emit(json!({"route":mode,"width":width,"warm":warm,"readers":readers,"archives":agents,
+        let mut operators = after.by_operator;
+        for (k, v) in after.peaks {
+            let start = before.peaks.get(&k).map_or(0, Vec::len);
+            if let Some(&peak) = v[start..].iter().max() {
+                operators.insert(k, peak);
+            }
+        }
+        for (key, n) in &before.by_operator {
+            *operators.entry(key.clone()).or_default() -= n;
+        }
+        operators.retain(|_, v| *v != 0);
+        self.emit(json!({"route":mode,"operators":operators,"p95_open_us":opens[(readers*95).div_ceil(100)-1],"median_open_us":opens[readers/2],"p95_first_us":first[(readers*95).div_ceil(100)-1],"p95_done_us":done[(readers*95).div_ceil(100)-1],"width":width,"warm":warm,"readers":readers,"archives":agents,
             "resource_bytes":self.resource.sealed.len(),"blocks":blocks,
             "origin_bytes":origin,"all_payload_bytes":upstream+deliveries,"wire_bytes":after.wire-before.wire,
             "fills_per_hash":fill_count,"duplicate_purchases":duplicates,
@@ -360,6 +412,12 @@ fn demand(w: &mut World) -> Result<()> {
         .transpose()?
         .filter(|&n| n > 0);
     let long = std::env::var_os("TN_LONG").is_some();
+    let tracking = std::env::var("TN_TRACKING").ok();
+    let double = std::env::var("TN_DOUBLE")
+        .ok()
+        .map(|v| v.parse::<bool>())
+        .transpose()?;
+    let resource_mode = double.map(|d| (width.expect("linked mask width"), d));
     let sizes = if report.is_none() {
         vec![2]
     } else if long {
@@ -457,7 +515,19 @@ fn demand(w: &mut World) -> Result<()> {
     }
     let mut buyers = caches.iter().map(Wallet::id).collect::<Vec<_>>();
     buyers.push(supplier.id());
-    provision_role(ops, "ads", "directory", &ads, &buyers)?;
+    let mirror = Wallet::new()?;
+    if tracking.is_some() {
+        provision_role(ops, "ads", "tracker", &ads, &buyers)?;
+        store::save(
+            &root.join(FIRST).join("tracker.json"),
+            &ads.id().to_string(),
+        )?;
+        if tracking.as_deref() == Some("cascade") {
+            provision_role(ops, "fallback", "tracker", &mirror, &buyers)?;
+        }
+    } else {
+        provision_role(ops, "ads", "directory", &ads, &buyers)?;
+    }
     buyers.extend(&audience);
     buyers.push(ops.mira.id());
     provision_role(ops, "source", "archive", &supplier, &buyers)?;
@@ -468,18 +538,43 @@ fn demand(w: &mut World) -> Result<()> {
         &origin,
         &[ops.mira.id(), supplier.id()],
     )?;
-    let directory = start(ops, "ads", "directory", &[])?;
+    let cascade = tracking.as_deref() == Some("cascade");
+    let mut directory = vec![];
+    if tracking.is_some() {
+        let audience = caches.iter().map(Wallet::id).collect::<Vec<_>>();
+        directory.push(super::archive_trackers::tracker(
+            ops,
+            "ads",
+            if cascade { 0 } else { 32 },
+            &audience,
+            &[supplier.id()],
+        )?);
+        if cascade {
+            directory.push(super::archive_trackers::tracker(
+                ops,
+                "fallback",
+                32,
+                &audience,
+                &[supplier.id()],
+            )?);
+        }
+    } else {
+        directory.push(start(ops, "ads", "directory", &[])?);
+    }
+    let policy = |publish: bool| {
+        let mut p = json!({"upstreams":if publish {vec![origin.id().to_string()]}else{vec![]},
+            "resource":resource_mode,"group_width":width,"ttl":3600,"max_block_bytes":4096,"concurrency":8});
+        if tracking.is_some() {
+            p["trackers"] = json!([{"primary":ads.id().to_string(),"publish":publish,"lookup":!publish,
+                "fallbacks":if cascade {vec![mirror.id().to_string()]}else{vec![]}}]);
+        } else {
+            p[if publish { "publish" } else { "lookup" }] = json!([ads.id().to_string()]);
+        }
+        p
+    };
     let seed = start(ops, "seed", "archive", &[])?;
-    store::save(
-        &root.join("publish"),
-        &json!({"upstreams":[origin.id().to_string()],"publish":[ads.id().to_string()],
-        "group_width":width,"ttl":3600,"max_block_bytes":4096,"concurrency":8}),
-    )?;
-    store::save(
-        &root.join("discover"),
-        &json!({"upstreams":[],"lookup":[ads.id().to_string()],
-        "group_width":width,"ttl":3600,"max_block_bytes":4096,"concurrency":8}),
-    )?;
+    store::save(&root.join("publish"), &policy(true))?;
+    store::save(&root.join("discover"), &policy(false))?;
     let source = start(ops, "source", "archive", &["--distribution", "publish"])?;
     archive::open(&ops.authority, &ops.mira, origin.credential())?.deposit(
         Id::new()?,
@@ -503,33 +598,82 @@ fn demand(w: &mut World) -> Result<()> {
     let before = counts(root)?;
     read(root, &program, &resource, "publisher", supplier.id(), width)?;
     drop(seed);
-    let expected = width.map_or(inventory.len(), |w| {
-        1 + (inventory.len() - 1).div_ceil(w as usize)
-    });
+    let expected = if double.is_some() {
+        2
+    } else {
+        width.map_or(inventory.len(), |w| {
+            1 + (inventory.len() - 1).div_ceil(w as usize)
+        })
+    };
+    // Acknowledging a partial mask doesn't mean the final position is
+    // discoverable yet. Observe the local provider's live values without
+    // adding a test lookup to the workload.
+    let dest = if cascade {
+        "fallback/tracker"
+    } else if tracking.is_some() {
+        "ads/tracker"
+    } else {
+        "ads/directory"
+    };
+    let records = records::Directory::at(&root.join(dest).join("providers"), ops.network.id());
     let started = Instant::now();
     loop {
-        let mut applied = 0;
-        for name in ["listings", "group-listings"] {
+        let mut live = 0;
+        let mut covered = 0;
+        let now = std::time::UNIX_EPOCH.elapsed()?.as_secs();
+        for name in [
+            "listings",
+            "group-listings",
+            &format!("tracking/{}", ads.id()),
+        ] {
             let dir = root.join("source").join(name);
-            if dir.is_dir() {
-                for entry in dir.read_dir()? {
-                    if entry?.path().join("00000000000000000002.json").is_file() {
-                        applied += 1;
+            if !dir.is_dir() {
+                continue;
+            }
+            for entry in dir.read_dir()? {
+                let mut key = entry?.file_name().to_str().unwrap().parse()?;
+                if name == "listings" {
+                    key = archive::availability_key(key);
+                }
+                for r in records.lookup(key, None, now)?.records {
+                    if r.issuer.id != supplier.id() {
+                        continue;
+                    }
+                    live += 1;
+                    let v = r.body.value.unwrap();
+                    if let Ok(mask) = serde_json::from_slice::<archive::ResourceMask>(&v) {
+                        for i in 0..mask.layout.blocks {
+                            let (present, complete) = mask.status(i)?;
+                            covered += usize::from(if mask.layout.double {
+                                complete
+                            } else {
+                                present
+                            });
+                        }
+                    } else if let Ok(mask) = serde_json::from_slice::<archive::Coverage>(&v) {
+                        covered += mask
+                            .mask
+                            .iter()
+                            .map(|b| b.count_ones() as usize)
+                            .sum::<usize>();
+                    } else {
+                        serde_json::from_slice::<archive::Availability>(&v)?;
+                        covered += 1;
                     }
                 }
             }
         }
-        if applied >= expected {
+        if live == expected && covered == inventory.len() {
             break;
         }
         ensure!(
             started.elapsed() < Duration::from_secs(60),
-            "only {applied} of {expected} advertisements"
+            "only {live} of {expected} advertisements for {covered} positions"
         );
         thread::sleep(Duration::from_millis(100));
     }
     let after = counts(root)?;
-    trial.emit(json!({"route":"seed","width":width,"blocks":inventory.len(),"advertisements":after.advertisements-before.advertisements,
+    trial.emit(json!({"route":"seed","live":expected,"width":width,"blocks":inventory.len(),"advertisements":after.advertisements-before.advertisements,
         "advertisement_bytes":after.records-before.records,"signatures":after.signatures-before.signatures,
         "description_bytes":after.descriptions-before.descriptions,"origin_bytes":after.bytes.get("seed"),
         "retained_bytes":inventory.len()*4096,"credits_per_operator":0}))?;
@@ -543,7 +687,7 @@ fn demand(w: &mut World) -> Result<()> {
         )?);
     }
     for &size in &sizes {
-        if width.is_none() {
+        if width.is_none() && tracking.is_none() {
             trial.wave("direct", size, &[upstream], false)?;
         }
         trial.wave("shared", size, &routes[..1], false)?;
@@ -563,7 +707,7 @@ fn demand(w: &mut World) -> Result<()> {
     }
     drop(directory);
     trial.wave("both-offline", 1, &routes[..1], true)?;
-    if report.is_some() {
+    if report.is_some() && tracking.is_none() {
         // The sole advertised seller is back. Restart X with a known fallback
         // and no local bytes to isolate the cost of losing the Directory.
         let _source = start(ops, "source", "archive", &["--distribution", "publish"])?;

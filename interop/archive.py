@@ -117,7 +117,9 @@ def decide(db, actor, request, config, pattern):
     wallet = config["wallet"]
     if op in ("FundedFetch","Settle"):
         raise ValueError("paid delivery disabled")
-    if op == "Describe":
+    if op == "TrackV1":
+        raise ValueError("tracker disclosure disabled")
+    if op in ("Describe", "DescribeResourceV1"):
         raise ValueError("group descriptions disabled")
     if op in ("Have", "StockQuote", "DeliveryQuote", "Fetch"):
         h = octets(p if query else p["quote"]["body"]["block"]["hash"], 32)

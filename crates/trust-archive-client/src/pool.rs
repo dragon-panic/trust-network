@@ -32,7 +32,7 @@ struct Supplier {
 }
 
 struct Hint {
-    group: Group,
+    description: Description,
     sent: bool,
     repeated: BTreeMap<Address, Vec<u8>>,
 }
@@ -46,6 +46,8 @@ pub struct Pool<'a> {
     window: Mutex<BTreeMap<Address, Vec<u8>>>,
     cache: &'a dyn Cache,
     hits: AtomicUsize,
+    tracker: Option<protocol::directory::TrackerHint>,
+    resource: Option<(u8, bool)>,
     width: Option<u8>,
     hint: Mutex<Option<Hint>>,
 }
@@ -85,16 +87,39 @@ impl<'a> Pool<'a> {
             window: Mutex::default(),
             cache,
             hits: AtomicUsize::new(0),
+            tracker: None,
             width: None,
+            resource: None,
             hint: Mutex::default(),
         })
+    }
+
+    /// Use a fresh pool for one authorized item. On a verified cache miss,
+    /// disclose the preferred tracker to the single selected Archive.
+    pub fn tracked(mut self, hint: &protocol::directory::TrackerHint) -> Result<Self> {
+        ensure!(
+            self.suppliers.len() == 1 && self.suppliers[0].connection.get().is_none(),
+            "select one unused Archive circuit"
+        );
+        self.tracker = Some(hint.clone());
+        Ok(self)
+    }
+
+    /// Allow the Archive to link aligned fragments to this ciphertext root.
+    pub fn resource(mut self, width: u8, double: bool) -> Result<Self> {
+        ensure!(
+            self.tracker.is_some() && self.width.is_none() && matches!(width, 32 | 64),
+            "select a tracked Archive and one resource format"
+        );
+        self.resource = Some((width, double));
+        Ok(self)
     }
 
     /// Allow one selected intermediary to learn adjacent data addresses.
     /// The reader never sends the decryption key, root or byte range here.
     pub fn grouped(mut self, width: u8) -> Result<Self> {
         ensure!(
-            matches!(width, 32 | 64) && self.suppliers.len() == 1,
+            matches!(width, 32 | 64) && self.suppliers.len() == 1 && self.resource.is_none(),
             "select one Archive and a group width of 32 or 64"
         );
         self.width = Some(width);
@@ -132,10 +157,16 @@ impl<'a> Pool<'a> {
             let supplier = &self.suppliers[(first + index) % self.suppliers.len()];
             // Resolve only on the first verified miss. A complete warm read
             // never introduces the buyer or any address to an Archive.
-            let result = match supplier
-                .connection
-                .get_or_init(|| (self.open)(supplier.id).map_err(|e| format!("{e:#}")))
-            {
+            let result = match supplier.connection.get_or_init(|| {
+                let (credential, mut link) =
+                    (self.open)(supplier.id).map_err(|e| format!("{e:#}"))?;
+                if let Some(hint) = &self.tracker {
+                    channel(self.actor, credential, link.get_mut().unwrap())
+                        .track(hint)
+                        .map_err(|e| format!("{e:#}"))?;
+                }
+                Ok((credential, link))
+            }) {
                 Ok((credential, link)) => {
                     let mut locked = link.lock().unwrap();
                     let mut client = channel(self.actor, *credential, &mut locked);
@@ -143,11 +174,13 @@ impl<'a> Pool<'a> {
                         let mut hint = self.hint.lock().unwrap();
                         if let Some(h) = hint.as_mut()
                             && !h.sent
-                            && h.group.hashes.contains(&hash)
+                            && h.description.hashes().contains(&hash)
                         {
-                            client
-                                .describe(&h.group)
-                                .with_context(|| format!("describing group for {hash}"))?;
+                            match &h.description {
+                                Description::Group(g) => client.describe(g),
+                                Description::Resource(s) => client.describe_resource(s),
+                            }
+                            .with_context(|| format!("describing addresses for {hash}"))?;
                             h.sent = true;
                         }
                     }
@@ -159,8 +192,8 @@ impl<'a> Pool<'a> {
                 Ok(bytes) => {
                     supplier.bytes.fetch_add(bytes.len(), Ordering::Relaxed);
                     if let Some(h) = self.hint.lock().unwrap().as_mut()
-                        && h.group
-                            .hashes
+                        && h.description
+                            .hashes()
                             .iter()
                             .filter(|&&other| other == hash)
                             .count()
@@ -178,6 +211,44 @@ impl<'a> Pool<'a> {
     }
 }
 impl Blocks for Pool<'_> {
+    fn begin(&self, hint: Option<&protocol::directory::TrackerHint>) -> Result<()> {
+        ensure!(
+            self.tracker.is_none() || self.tracker.as_ref() == hint,
+            "tracker differs from item reply"
+        );
+        Ok(())
+    }
+    fn link_stream(&self) -> bool {
+        self.resource.is_some()
+    }
+    fn segment(
+        &self,
+        service: Id,
+        root: Address,
+        blocks: u64,
+        first: u64,
+        addresses: &[Address],
+    ) -> Result<()> {
+        ensure!(service == self.link, "unapproved Archive link");
+        let (width, double) = self.resource.context("stream linkage disabled")?;
+        let segment = Segment {
+            root,
+            first,
+            layout: Layout {
+                blocks,
+                width,
+                double,
+            },
+            hashes: addresses.to_vec(),
+        };
+        segment.check()?;
+        *self.hint.lock().unwrap() = Some(Hint {
+            description: Description::Resource(segment),
+            sent: false,
+            repeated: BTreeMap::new(),
+        });
+        Ok(())
+    }
     fn group_width(&self) -> Option<u8> {
         self.width
     }
@@ -185,7 +256,7 @@ impl Blocks for Pool<'_> {
         ensure!(service == self.link, "unapproved Archive link");
         let group = Group::new(self.width.context("group disclosure disabled")?, addresses)?;
         *self.hint.lock().unwrap() = Some(Hint {
-            group,
+            description: Description::Group(group),
             sent: false,
             repeated: BTreeMap::new(),
         });

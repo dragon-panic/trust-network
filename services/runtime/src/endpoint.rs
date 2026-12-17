@@ -116,14 +116,28 @@ pub(super) fn limited_resources(
     if let Some(retain) = placement {
         ids = ids.with_placement(retain);
     }
-    ids.handle(actor, request, |lookup| {
+    let mut reply = ids.handle(actor, request, |lookup| {
         if lab.access.is_some() {
             lab.authority()?.private_lookup(provider, lookup)
         } else {
             lab.directory()?
                 .answer_for(&lab.wallet("network")?, provider.credential(), lookup)
         }
-    })
+    })?;
+    // Only an authorized fresh read gets the local delivery policy. An
+    // absent or unreadable hint must leave the item usable on its own.
+    if let protocol::resources::Reply::Item {
+        data: protocol::resources::Data::ArchiveLink { .. },
+        tracker_v1,
+        ..
+    } = &mut reply
+        && let Ok(text) = store::load::<String>(&lab.path.join("tracker.json"))
+        && let Ok(primary) = text.parse()
+    {
+        let busy = store::load(&lab.path.join("tracker-busy.json")).ok();
+        *tracker_v1 = Some(Box::new(protocol::directory::TrackerHint { primary, busy }));
+    }
+    Ok(reply)
 }
 
 pub fn serve_resources(lab: &Network, input: impl Read, output: impl Write) -> Result<()> {

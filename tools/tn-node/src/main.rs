@@ -1,4 +1,6 @@
 //! Foreground local operator. Only public service endpoints are attached.
+mod breaker;
+mod discovery;
 mod distribution;
 mod groups;
 mod listings;
@@ -8,6 +10,7 @@ mod recovery;
 mod requests;
 mod setup;
 mod standalone;
+mod tracker;
 mod trade;
 
 use anyhow::{Context, Result, ensure};
@@ -61,7 +64,7 @@ enum Action {
     },
     /// Create or inspect the public credential before provisioning credit accounts.
     ServiceKey {
-        #[arg(value_parser=["archive","payment","clearer"])]
+        #[arg(value_parser=["archive","payment","clearer","tracker"])]
         role: String,
     },
     /// Operate a closed cooperative credit ledger with a pinned opening allocation.
@@ -116,6 +119,13 @@ enum Action {
         ttl: u64,
         #[arg(long)]
         withdraw: bool,
+    },
+    /// Run a local-only tracker with independent admission and work limits.
+    Tracker {
+        #[arg(long)]
+        network: PathBuf,
+        #[arg(long)]
+        policy: PathBuf,
     },
     /// Run a signed record directory. Omit peers for local storage only.
     Directory {
@@ -547,6 +557,7 @@ fn main() -> Result<()> {
             ttl,
             withdraw,
         } => return standalone::advertise(&home, directory, *hash, *ttl, *withdraw),
+        Action::Tracker { network, policy } => return tracker::run(&home, network, policy),
         Action::Directory { network, peer } => return standalone::directory(&home, network, peer),
         Action::Host { network, supplier } => return provider::run(&home, network, *supplier),
         Action::Import { package } => return provider::import(&home, package, false),
@@ -613,6 +624,7 @@ fn main() -> Result<()> {
         | Action::Archive { .. }
         | Action::Cache { .. }
         | Action::Advertise { .. }
+        | Action::Tracker { .. }
         | Action::Directory { .. }
         | Action::Host { .. } => unreachable!(),
     }

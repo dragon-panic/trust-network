@@ -1,4 +1,5 @@
 //! Acquisition runs as the Archive, outside both market and purchase journal locks.
+use crate::discovery::{self, Discovery};
 use crate::groups::{Admissions, Session};
 use crate::trade::Trade;
 use anyhow::{Context, Result, ensure};
@@ -7,7 +8,7 @@ use client::Authority;
 use crypto::{Address, Id, Signed, Wallet};
 use market::paid::{Account, Claim, Order, Settlement};
 use market::{Block, DeliveryQuote, Dispatch, Supply};
-use protocol::profiles::{ARCHIVE, DIRECTORY};
+use protocol::profiles::ARCHIVE;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::VecDeque,
@@ -23,6 +24,8 @@ use store::{Aggregate, Stream};
 struct Policy {
     upstreams: Vec<String>,
     #[serde(default)]
+    trackers: Vec<discovery::Route>,
+    #[serde(default)]
     lookup: Vec<String>,
     #[serde(default)]
     publish: Vec<String>,
@@ -30,6 +33,8 @@ struct Policy {
     cache_bytes: Option<u64>,
     #[serde(default)]
     group_width: Option<u8>,
+    #[serde(default)]
+    resource: Option<(u8, bool)>,
     #[serde(default)]
     upstream_bytes_per_hour: Option<u64>,
     #[serde(default)]
@@ -44,11 +49,14 @@ pub struct Distribution {
     home: PathBuf,
     upstreams: Vec<Id>,
     lookup: Vec<Id>,
+    pub discovery: Discovery,
+    pub trackers: std::collections::BTreeMap<Id, discovery::Context>,
     pub publish: Vec<Id>,
     pub group_width: Option<u8>,
     admissions: Mutex<Admissions>,
     policy: Policy,
     active: Mutex<usize>,
+    waiting: std::sync::atomic::AtomicUsize,
     upload: Mutex<(u64, u64)>,
     recent: Mutex<VecDeque<(Id, Option<Duration>)>>,
     free: Condvar,
@@ -56,7 +64,13 @@ pub struct Distribution {
 
 impl Distribution {
     pub fn load(home: &Path, file: &Path, owner: Id) -> Result<Self> {
-        let policy: Policy = store::load(file)?;
+        let mut policy: Policy = store::load(file)?;
+        let trackers = discovery::routes(
+            std::mem::take(&mut policy.trackers),
+            owner,
+            policy.group_width,
+            policy.resource,
+        )?;
         let ids = |values: &[String]| -> Result<Vec<Id>> {
             let ids = values
                 .iter()
@@ -72,11 +86,12 @@ impl Distribution {
         let lookup = ids(&policy.lookup)?;
         let publish = ids(&policy.publish)?;
         ensure!(
-            (!upstreams.is_empty() || !lookup.is_empty())
+            (!upstreams.is_empty() || !lookup.is_empty() || !trackers.is_empty())
                 && upstreams.len() <= 8
                 && lookup.len() <= 4
                 && publish.len() <= 4
                 && matches!(policy.group_width, None | Some(32 | 64))
+                && matches!(policy.resource, None | Some((32 | 64, _)))
                 && policy.cache_bytes != Some(0)
                 && policy.upstream_bytes_per_hour != Some(0)
                 && policy
@@ -92,11 +107,14 @@ impl Distribution {
             trade: None,
             upstreams,
             lookup,
+            trackers,
+            discovery: Discovery::default(),
             publish,
             group_width: policy.group_width,
             admissions: Mutex::default(),
             policy,
             active: Mutex::default(),
+            waiting: Default::default(),
             upload: Mutex::default(),
             recent: Mutex::default(),
             free: Condvar::new(),
@@ -123,44 +141,97 @@ impl Distribution {
         Ok(())
     }
 
-    fn leads(&self, buyer: &Buyer<'_>, hash: Address, session: &Session) -> Vec<Lead> {
+    fn select(&self, buyer: &Buyer<'_>, hash: Address, session: &Session) -> Result<Block> {
+        let group = session.membership(hash);
+        let primary = session.context();
         let mut leads = self
             .upstreams
             .iter()
             .copied()
             .map(Lead::known)
             .collect::<Vec<_>>();
-        let grouped = session.candidates(buyer, hash, &self.lookup);
-        let plain = grouped.is_empty();
-        for lead in grouped {
-            if leads.len() == 16 {
-                break;
-            }
-            if !leads.iter().any(|l| l.id == lead.id) {
-                leads.push(lead);
-            }
-        }
-        'directories: for &directory in self.lookup.iter().filter(|_| plain) {
-            let result = transport::pipe::with_timeout(Duration::from_secs(5), || -> Result<_> {
-                let peer = buyer.network.locate(directory, DIRECTORY)?.credential;
-                let mut client = buyer.network.directory(buyer.owner, peer)?;
-                market::discover(&mut client, hash, 2)
-            });
-            if let Ok(found) = result {
-                for ad in found.offers {
-                    if ad.provider != buyer.owner.id() && !leads.iter().any(|l| l.id == ad.provider)
-                    {
-                        leads.push(Lead {
-                            id: ad.provider,
-                            offer: Some(ad.offer),
-                        });
-                        if leads.len() == 16 {
-                            break 'directories;
+        let mut remaining = 16usize;
+        let mut tried = std::collections::BTreeSet::new();
+        let mut checked = Vec::new();
+        let mut refused = None;
+        for hint in [group.as_ref(), None]
+            .into_iter()
+            .skip(usize::from(group.is_none()))
+        {
+            let base = hint.map_or_else(|| market::availability_key(hash), |g| g.key());
+            let directories = if let Some(id) = primary {
+                let route = &self.trackers[&id];
+                if route.lookup {
+                    self.discovery
+                        .order(route, id, protocol::directory::tracker_key(id, base))
+                } else {
+                    vec![]
+                }
+            } else {
+                self.lookup.clone()
+            };
+            for (index, id) in directories
+                .iter()
+                .copied()
+                .map(Some)
+                .chain([None])
+                .enumerate()
+            {
+                if let Some(id) = id {
+                    let ads = match self.discovery.candidates(buyer, primary, id, hash, hint) {
+                        Ok(ads) => ads,
+                        Err(e) if primary.is_some() => {
+                            refused = Some(e);
+                            vec![]
+                        }
+                        Err(_) => continue,
+                    };
+                    checked.push((id, base));
+                    for lead in ads {
+                        if leads.len() < remaining
+                            && !tried.contains(&lead.id)
+                            && !leads.iter().any(|l| l.id == lead.id)
+                        {
+                            leads.push(lead);
                         }
                     }
+                    if primary.is_none() && index + 1 < directories.len() {
+                        continue;
+                    }
+                }
+                if !leads.is_empty() {
+                    self.rank(&mut leads);
+                    if let Ok(q) =
+                        buyer.select(&leads, hash, self.policy.max_block_bytes, self.trade)
+                    {
+                        if let (Some(primary), Some(dest)) = (primary, id) {
+                            self.discovery.remember(primary, base, dest);
+                        }
+                        *session.quote.lock().unwrap() = Some((hash, leads));
+                        return Ok(q.body.block);
+                    }
+                    remaining -= leads.len();
+                    tried.extend(leads.drain(..).map(|l| l.id));
+                }
+                if refused.is_some() || remaining == 0 {
+                    break;
                 }
             }
+            if refused.is_some() || remaining == 0 {
+                break;
+            }
         }
+        // Do not hide a replenished position behind an earlier partial mask.
+        for (id, base) in checked {
+            self.discovery.forget(primary, id, base);
+        }
+        if let Some(err) = refused {
+            return Err(err.context(format!("tracker lookup stopped for {hash}")));
+        }
+        anyhow::bail!("no eligible stock for {hash}")
+    }
+
+    fn rank(&self, leads: &mut [Lead]) {
         // Break price ties by reliable dispatch, then observed delivery time.
         let recent = self.recent.lock().unwrap();
         leads.sort_by_key(|lead| {
@@ -178,7 +249,6 @@ impl Distribution {
             let risk = (failures + 1) * 1000 / (success + failures + 2);
             (risk, total.checked_div(success).unwrap_or(Duration::MAX))
         });
-        leads
     }
 
     fn observe(&self, id: Id, elapsed: Option<Duration>) {
@@ -190,16 +260,25 @@ impl Distribution {
     }
 
     fn limited<T>(&self, work: impl FnOnce() -> Result<T>) -> Result<T> {
+        use std::sync::atomic::Ordering;
+        let guard = self.active.lock().unwrap();
+        let queued = *guard >= self.policy.concurrency;
+        if queued {
+            let n = self.waiting.fetch_add(1, Ordering::Relaxed) + 1;
+            cost::count("peak", "waiting", n as u64);
+        }
         let (mut active, _) = self
             .free
-            .wait_timeout_while(
-                self.active.lock().unwrap(),
-                Duration::from_secs(10),
-                |active| *active >= self.policy.concurrency,
-            )
+            .wait_timeout_while(guard, Duration::from_secs(10), |active| {
+                *active >= self.policy.concurrency
+            })
             .unwrap();
+        if queued {
+            self.waiting.fetch_sub(1, Ordering::Relaxed);
+        }
         ensure!(*active < self.policy.concurrency, "upstream queue timeout");
         *active += 1;
+        cost::count("peak", "active", *active as u64);
         drop(active);
         let result = transport::pipe::with_timeout(Duration::from_secs(45), work);
         *self.active.lock().unwrap() -= 1;
@@ -224,6 +303,48 @@ pub struct Source<'a> {
 }
 
 impl Sourcing for Source<'_> {
+    fn track(&self, hint: protocol::directory::TrackerHint) -> Result<()> {
+        ensure!(
+            self.session
+                .primary
+                .get()
+                .is_none_or(|p| *p == Some(hint.primary)),
+            "tracker already selected"
+        );
+        ensure!(
+            self.distribution.trackers.contains_key(&hint.primary),
+            "tracker not approved"
+        );
+        self.distribution.discovery.breakers.observe(
+            self.buyer.network,
+            self.buyer.owner,
+            &hint,
+        )?;
+        self.session.primary.get_or_init(|| Some(hint.primary));
+        Ok(())
+    }
+
+    fn segment(&self, actor: Id, segment: market::Segment, now: u64) -> Result<()> {
+        let layout = segment.layout;
+        ensure!(
+            self.session.context().is_some()
+                && self.distribution.policy.resource == Some((layout.width, layout.double)),
+            "resource format disabled"
+        );
+        let description = market::Group {
+            id: segment.reference()?,
+            width: 64,
+            hashes: segment.hashes.clone(),
+        };
+        self.distribution
+            .admissions
+            .lock()
+            .unwrap()
+            .accept(actor, &description, now)?;
+        self.session.replace(market::Description::Resource(segment));
+        Ok(())
+    }
+
     fn describe(&self, actor: Id, group: market::Group, now: u64) -> Result<()> {
         ensure!(
             self.distribution.group_width == Some(group.width),
@@ -234,7 +355,7 @@ impl Sourcing for Source<'_> {
             .lock()
             .unwrap()
             .accept(actor, &group, now)?;
-        self.session.replace(group);
+        self.session.replace(market::Description::Group(group));
         Ok(())
     }
 
@@ -274,19 +395,7 @@ impl Sourcing for Source<'_> {
                     return Ok(b);
                 }
             }
-            let query = || {
-                self.buyer.select(
-                    &d.leads(&self.buyer, hash, self.session),
-                    hash,
-                    d.policy.max_block_bytes,
-                    d.trade,
-                )
-            };
-            let quote = match query() {
-                Err(_) if self.session.discard_leads(hash) => query()?,
-                result => result?,
-            };
-            Ok(quote.body.block)
+            d.select(&self.buyer, hash, self.session)
         })
     }
 
@@ -306,22 +415,53 @@ impl Sourcing for Source<'_> {
         d.limited(|| {
             let now = types::now()?;
             ensure!(now < expires, "expired delivery");
+            let cached = self
+                .session
+                .quote
+                .lock()
+                .unwrap()
+                .take()
+                .filter(|(h, leads)| *h == block.hash && leads.iter().all(|l| l.until > now));
+            let leads = if let Some((_, leads)) = cached {
+                leads
+            } else {
+                if !d
+                    .home
+                    .join("upstream")
+                    .join(block.hash.to_string())
+                    .join("verified")
+                    .exists()
+                {
+                    d.select(&self.buyer, block.hash, self.session)?;
+                }
+                self.session
+                    .quote
+                    .lock()
+                    .unwrap()
+                    .take()
+                    .map(|(_, v)| v)
+                    .unwrap_or_default()
+            };
             let data = fill.buy(
                 &self.buyer,
-                &d.leads(&self.buyer, block.hash, self.session),
+                &leads,
                 Some(block),
                 d.policy.max_block_bytes,
                 expires,
                 Some(d),
             )?;
             let now = types::now()?;
-            market.acquired(
-                block.hash,
-                &data,
-                now + d.policy.ttl,
-                now,
-                self.session.membership(block.hash),
-            )?;
+            let group = self.session.membership(block.hash);
+            if let Some(primary) = self.session.context() {
+                market.acquired_for(block.hash, &data, now + d.policy.ttl, now, group, primary)?;
+            } else {
+                let ordinary = match group {
+                    Some(market::Description::Group(g)) => Some(g),
+                    None => None,
+                    _ => anyhow::bail!("missing resource tracker"),
+                };
+                market.acquired(block.hash, &data, now + d.policy.ttl, now, ordinary)?;
+            }
             fill.finish()?;
             types::now()
         })
@@ -332,10 +472,15 @@ impl Sourcing for Source<'_> {
 pub struct Lead {
     pub id: Id,
     pub offer: Option<Address>,
+    pub until: u64,
 }
 impl Lead {
     pub fn known(id: Id) -> Self {
-        Self { id, offer: None }
+        Self {
+            id,
+            offer: None,
+            until: u64::MAX,
+        }
     }
 }
 
@@ -359,9 +504,11 @@ impl Buyer<'_> {
             ensure!(id != self.owner.id(), "cannot buy from self");
             let query = || -> Result<_> {
                 let peer = self.network.locate(id, ARCHIVE)?.credential;
+                cost::count("stock", "queries", 1);
                 market::open(self.network, self.owner, peer)?.stock_quote(hash)
             };
-            if let Ok(q) = transport::pipe::with_timeout(Duration::from_secs(5), query)
+            if lead.until > now
+                && let Ok(q) = transport::pipe::with_timeout(Duration::from_secs(5), query)
                 && lead.offer.is_none_or(|offer| q.body.terms.offer == offer)
                 && q.body.block.bytes <= max
                 && (q.body.terms.price == 0

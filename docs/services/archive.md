@@ -58,7 +58,7 @@ See the [four-party signed vector](../../interop/archive_trade.json) and [genera
 
 ## Wire contract
 
-Use an authenticated [circuit](../architecture/transport.md) with the exact service profile. [Signed examples](../../interop/vectors.json) exercise the typed field order and reference hashes. Queries are `Have(hash)`, `StockQuote(hash)`, `DeliveryQuote(hash)`, `StorageQuote(retention)` and `Status(agreement)`. Commands are `Describe(group)`, `Accept(quote)`, `Put`, `Finish(agreement)`, `Fetch`, `FundedFetch` and `Settle`. See the [request and reply types](../../crates/trust-archive-contracts/src/market.rs) and [independent client](../../interop/control.py).
+Use an authenticated [circuit](../architecture/transport.md) with the exact service profile. [Signed examples](../../interop/vectors.json) exercise the typed field order and reference hashes. Queries are `Have(hash)`, `StockQuote(hash)`, `DeliveryQuote(hash)`, `StorageQuote(retention)` and `Status(agreement)`. Commands are `TrackV1(hint)`, `Describe(group)`, `Accept(quote)`, `Put`, `Finish(agreement)`, `Fetch`, `FundedFetch` and `Settle`. See the [request and reply types](../../crates/trust-archive-contracts/src/market.rs) and [independent client](../../interop/control.py).
 
 `Have` reports verified local holdings. Both quote queries return a signed `archive/delivery-quote/2` containing `block`, `supply` and `terms`, in that order. `StockQuote` permits only `Stock`. If the holding disappears, fetching against that quote fails. `DeliveryQuote` also permits `OnDemand`. X may check suppliers for a price and length, but only a valid first `Fetch` or `FundedFetch` can start a purchase. X requests `StockQuote` upstream, so two Archives looking to each other for the same missing hash stop after one hop.
 
@@ -85,3 +85,23 @@ The [same tests](../../features/services/archive_interop.feature) run against Ru
 ## Cost of a verified pickup
 
 Measure time through decryption and full-file comparison with `python3 interop/experiment.py benchmark --binary target/release/trust-share --runs 3` after a release build. The driver compares reusing a circuit with opening a new one per block. Separate connection overhead from payload bytes when comparing operators.
+
+## Read through a preferred tracker
+
+See [costs and recovery times](../experiments/archive-trackers.md) before choosing the lease and the information to disclose.
+
+An authorized IDS item reply can include `tracker_v1` beside its Archive link. Inspect `reader.tracker()`. To disclose the hosting relationship, create a fresh pool for one selected Archive and call `pool.tracked(hint)?` before copying the item. Add `.grouped(32)?` only if the reader also approves disclosing neighboring ciphertext addresses. A pool without either option discloses only requested hashes.
+
+On the first cache miss, including an encrypted root, the pool sends `TrackV1` with `primary` and an optional signed `busy` notice. The Archive confirms `TrackingV1(primary)` only for a [configured context](../applications/tn-node.md#run-a-local-tracker). A circuit cannot change that selection. The Archive resolves the tracker through the IRS and uses [scoped keys](record-directory.md#local-tracking). Buyers share verified lookups for the same destination and key for up to 15 seconds, bounded by the earliest record expiry. A delivery quote checks actual stock. Only an accepted order can trigger a purchase. The [move scenario](../../features/services/archive_trackers.feature) exercises two independent inventories for identical ciphertext.
+
+## Link a ciphertext stream
+
+A reader can instead call `pool.tracked(hint)?.resource(32, true)?` to let one Archive associate positions across the stream. The first argument is the mask width, 32 or 64. The second selects a second mask for completeness. This reveals the root, block count and the ordered addresses in each touched fragment. It can link two seeks far apart. The ordinary pool keeps this information private.
+
+The [CAS reader](../../crates/trust-cas/src/read.rs) authenticates the index first. Root and continuation pages always use individual hashes. A child with no separate data sends no description. For each touched data fragment, send `DescribeResourceV1` with the ciphertext `root`, `layout` (data `blocks`, `width`, `double`), zero-based `first` position divisible by 64 and the next 64 `hashes` or all remaining hashes. The Archive checks the shape. Its `Described` reply gives the SHA-256 digest of the compact JSON pair `["archive/segment/1", segment]`. A fragment can cross an index page. It conveys no index key. At most four requested blocks enter the transfer window.
+
+Hash ASCII `archive/resource/1` followed by the 32 raw ciphertext root bytes. Use that digest in the [tracker key](record-directory.md#local-tracking). One supplier submits one signed data value per stream and active tracker. The value contains the layout, presence bytes, optional complete bytes and the offer reference in [wire order](../../crates/trust-archive-contracts/src/resource.rs). The tracker receives neither the root nor the address list in that value.
+
+For `N > 0` data blocks, position `i` sets bit `floor(i × min(N, width) / N)` in low-bit-first order. Presence means at least one verified position. Completeness requires every position in that range. A repeated hash can satisfy several known positions. Unknown positions cannot contribute to completeness. Clear unused bits, reject completeness without presence and withdraw an empty mask. The [independent generator](../../interop/archive_resources.py) covers short and uneven layouts.
+
+For example, with 4,096 positions and 64 ranges, positions 0 through 63 share bit 0. Losing position 12 clears the complete bit at the next publication sweep. An earlier listing can remain visible until superseded or expired. The presence bit stays set until the last copy in the range leaves inventory. A buyer can try a complete range first among otherwise equivalent offers. Each supplier still has to quote the exact block in stock.

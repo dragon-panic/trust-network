@@ -3,7 +3,7 @@ use super::{
     personal_network::launch,
     record_directory::{configured_service, service},
 };
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use cucumber::then;
 use std::{
     collections::BTreeMap,
@@ -255,7 +255,7 @@ fn trial(w: &mut World, width: Option<u8>) -> Result<()> {
     drop(origin);
     let before = traffic()?;
     let start = Instant::now();
-    let got = read()?;
+    let got = read().with_context(|| format!("restoring position 3 ({})", ordered[3]))?;
     let elapsed = start.elapsed();
     let resume_bytes = traffic()? - before;
     let description_bytes = group

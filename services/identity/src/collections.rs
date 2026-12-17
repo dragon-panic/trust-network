@@ -462,6 +462,7 @@ impl<'a> Collections<'a> {
                 };
                 Ok(Reply::Item {
                     metadata: Box::new(record.clone()),
+                    tracker_v1: None,
                     data,
                 })
             }

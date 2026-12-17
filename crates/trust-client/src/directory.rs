@@ -2,7 +2,10 @@
 use crate::{Authority, RoutedChannel};
 use anyhow::{Result, ensure};
 use crypto::{Address, Credential, Signed, Signer};
-pub use protocol::directory::{Cursor, MAX_TTL, MAX_VALUE, PAGE, Page, Record};
+pub use protocol::directory::{
+    Busy, Cursor, MAX_TTL, MAX_VALUE, PAGE, Page, Record, TrackerHint, TrackerReply,
+    TrackerRequest, tracker_key,
+};
 use protocol::{
     Pattern,
     directory::{Reply, Request},
@@ -14,9 +17,29 @@ pub struct DirectoryClient<'a> {
     authority: &'a Authority,
     actor: Credential,
     channel: RoutedChannel,
+    tracker: Option<Credential>,
 }
 
+#[derive(Debug)]
+pub struct Overloaded(pub Signed<Busy>);
+impl std::fmt::Display for Overloaded {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "tracker busy until {}", self.0.body.retry)
+    }
+}
+impl std::error::Error for Overloaded {}
+
 impl Authority {
+    pub fn tracker(&self, actor: &impl Signer, id: crypto::Id) -> Result<DirectoryClient<'_>> {
+        let profile = protocol::profiles::TRACKER;
+        let provider = self.locate(id, profile)?.credential;
+        Ok(DirectoryClient {
+            authority: self,
+            actor: actor.credential(),
+            channel: self.channel(actor, provider, profile)?,
+            tracker: Some(provider),
+        })
+    }
     pub fn directory(
         &self,
         actor: &impl Signer,
@@ -26,10 +49,54 @@ impl Authority {
             authority: self,
             actor: actor.credential(),
             channel: self.channel(actor, provider, DIRECTORY)?,
+            tracker: None,
         })
     }
 }
 impl DirectoryClient<'_> {
+    fn exchange(&mut self, pattern: Pattern, request: Request) -> Result<Reply> {
+        if self.tracker.is_none() {
+            return self.channel.call(pattern, &request);
+        }
+        let key = match &request {
+            Request::Lookup { key, .. } => *key,
+            Request::Publish(r) | Request::Withdraw(r) => r.body.key,
+        };
+        match self.tracker_call(pattern, TrackerRequest::Local(request), Some(key))? {
+            TrackerReply::Local(reply) => Ok(reply),
+            TrackerReply::Full => anyhow::bail!("tracker key full"),
+            _ => anyhow::bail!("unexpected tracker reply"),
+        }
+    }
+
+    fn tracker_call(
+        &mut self,
+        pattern: Pattern,
+        request: TrackerRequest,
+        key: Option<Address>,
+    ) -> Result<TrackerReply> {
+        let peer = self
+            .tracker
+            .ok_or_else(|| anyhow::anyhow!("expected a tracker"))?;
+        let reply = self.channel.call(pattern, &request)?;
+        if let TrackerReply::Busy(notice) = reply {
+            Busy::check(&notice, peer, self.authority.issuer.id, key, types::now()?)?;
+            return Err(Overloaded(notice).into());
+        }
+        Ok(reply)
+    }
+
+    pub fn health(&mut self) -> Result<()> {
+        ensure!(
+            matches!(
+                self.tracker_call(Pattern::Query, TrackerRequest::Health, None)?,
+                TrackerReply::Healthy
+            ),
+            "expected health reply"
+        );
+        Ok(())
+    }
+
     pub fn publish(&mut self, record: &Signed<Record>) -> Result<Address> {
         ensure!(record.body.value.is_some(), "missing record value");
         self.submit(record, Request::Publish(record.clone()))
@@ -48,7 +115,7 @@ impl DirectoryClient<'_> {
             self.actor,
             types::now()?,
         )?;
-        let Reply::Applied(digest) = self.channel.call(Pattern::Command, &request)? else {
+        let Reply::Applied(digest) = self.exchange(Pattern::Command, request)? else {
             anyhow::bail!("expected directory decision")
         };
         ensure!(
@@ -61,9 +128,8 @@ impl DirectoryClient<'_> {
     /// Each page is an independent observation. An incomplete page can
     /// contain verified results even when another part of the lookup failed.
     pub fn lookup(&mut self, key: Address, after: Option<Cursor>) -> Result<Page> {
-        let Reply::Resolved(page) = self
-            .channel
-            .call(Pattern::Query, &Request::Lookup { key, after })?
+        let Reply::Resolved(page) =
+            self.exchange(Pattern::Query, Request::Lookup { key, after })?
         else {
             anyhow::bail!("expected directory page")
         };

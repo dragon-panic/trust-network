@@ -116,7 +116,11 @@ fn main() -> Result<()> {
         println!("denied");
         return Ok(());
     }
-    if source == "--item" || source == "--grouped-item" {
+    if source == "--item"
+        || source == "--grouped-item"
+        || source == "--tracked-item"
+        || source == "--resource-item"
+    {
         use trust_network::{
             archive::Pool,
             resources::{Data, address::ResourceAddress},
@@ -126,14 +130,28 @@ fn main() -> Result<()> {
         let address: ResourceAddress = args.next().unwrap().to_string_lossy().parse()?;
         assert_eq!(address.network, Some(network.issuer.id));
         let item = address.link.item();
+        let opening = std::time::Instant::now();
         let mut route = network.open_collection(&actor, item.collection)?;
         let mut client = route.client();
         let mut reader = client.open_item(item, address.link.schema())?;
         assert!(address.link.matches(reader.pin()));
+        if std::env::var_os("TN_MEASURE_OPEN").is_some() {
+            eprintln!("opened_us {}", opening.elapsed().as_micros());
+        }
         match reader.data() {
             Data::ByteStream => reader.copy(&(), std::io::stdout())?,
             Data::ArchiveLink { service, .. } => {
-                let width = if source == "--grouped-item" {
+                let resource = if source == "--resource-item" {
+                    let width = args.next().unwrap().to_string_lossy().parse().unwrap();
+                    let double = args.next().unwrap().to_string_lossy().parse().unwrap();
+                    Some((width, double))
+                } else {
+                    None
+                };
+                let width = if source == "--tracked-item" {
+                    let n: u8 = args.next().unwrap().to_string_lossy().parse().unwrap();
+                    (n != 0).then_some(n)
+                } else if source == "--grouped-item" {
                     Some(args.next().unwrap().to_string_lossy().parse()?)
                 } else {
                     None
@@ -142,7 +160,18 @@ fn main() -> Result<()> {
                     .map(|arg| arg.to_string_lossy().parse())
                     .collect::<Result<Vec<_>>>()?;
                 let pool = Pool::connect(&network, &actor, *service, &suppliers, &())?;
-                let pool = if let Some(width) = width {
+                let pool = if source == "--tracked-item" || resource.is_some() {
+                    pool.tracked(
+                        reader
+                            .tracker()
+                            .expect("missing authenticated tracker hint"),
+                    )?
+                } else {
+                    pool
+                };
+                let pool = if let Some((width, double)) = resource {
+                    pool.resource(width, double)?
+                } else if let Some(width) = width {
                     pool.grouped(width)?
                 } else {
                     pool

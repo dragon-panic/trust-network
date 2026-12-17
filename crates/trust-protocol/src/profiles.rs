@@ -82,6 +82,7 @@ fn reference(kind: &str) -> Resource {
 
 pub const IRS: &str = "identity-directory/1";
 pub const ARCHIVE: &str = "content-archive/3";
+pub const TRACKER: &str = "tracker/1";
 pub const DIRECTORY: &str = "directory/1";
 pub const IDS: &str = "ids/2";
 pub const COLLECTION: &str = "collection/1";
@@ -108,6 +109,15 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
                 query("RetrieveSnapshot", id("RecoveryAgreement")),
                 command("RevokeRecovery", id("RecoveryAgreement")),
                 command("TerminateAgreement", id("RecoveryAgreement")),
+            ],
+        ),
+        profile(
+            TRACKER,
+            vec![
+                command("Publish", reference("DirectoryKey")),
+                query("Lookup", reference("DirectoryKey")),
+                command("Withdraw", reference("DirectoryKey")),
+                query("Health", Service),
             ],
         ),
         profile(
@@ -215,6 +225,8 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
                 query("Status", id("Agreement")),
                 query("Have", reference("Block")),
                 command("Describe", reference("Group")),
+                command("TrackV1", id("Tracker")),
+                command("DescribeResourceV1", reference("ResourceSegment")),
                 Operation {
                     produces: vec!["archive/delivery-quote/2".into()],
                     ..query("StockQuote", reference("Block"))

@@ -19,6 +19,22 @@ pub fn measure(mut source: impl Read) -> Result<Payload> {
 }
 
 pub trait Blocks {
+    fn begin(&self, _hint: Option<&protocol::directory::TrackerHint>) -> Result<()> {
+        Ok(())
+    }
+    fn link_stream(&self) -> bool {
+        false
+    }
+    fn segment(
+        &self,
+        _service: Id,
+        _root: Address,
+        _count: u64,
+        _first: u64,
+        _addresses: &[Address],
+    ) -> Result<()> {
+        anyhow::bail!("linked stream disclosure disabled")
+    }
     /// Readers disclose neighboring hashes only by explicit opt-in.
     fn group_width(&self) -> Option<u8> {
         None
@@ -43,6 +59,7 @@ pub struct Reader<'a, F> {
     metadata: Stored,
     pin: Exact,
     data: Data,
+    tracker: Option<Box<protocol::directory::TrackerHint>>,
     payload: Payload,
     progress: u64,
     verified: bool,
@@ -77,6 +94,10 @@ impl<F: FnMut(Request) -> Result<Reply>> Reader<'_, F> {
     pub fn data(&self) -> &Data {
         &self.data
     }
+    /// Disclosing this hint can identify the host. Never copy it into a transfer.
+    pub fn tracker(&self) -> Option<&protocol::directory::TrackerHint> {
+        self.tracker.as_deref()
+    }
     pub fn payload(&self) -> Payload {
         self.payload
     }
@@ -109,13 +130,25 @@ impl<F: FnMut(Request) -> Result<Reply>> Reader<'_, F> {
         };
         match &self.data {
             Data::ArchiveLink { service, root } => {
+                archive.begin(self.tracker.as_deref())?;
                 let child = layout::Child {
                     share: root.clone(),
                     logical_bytes: self.payload.length,
                 };
                 let fetch = |hash| archive.fetch(*service, hash);
                 let prepare = |batch: &[Address]| archive.prepare(*service, batch);
-                if let Some(width) = archive.group_width() {
+                if archive.link_stream() {
+                    layout::read_child_linked(
+                        &child,
+                        range.clone(),
+                        fetch,
+                        |root, count, first, addresses| {
+                            archive.segment(*service, root, count, first, addresses)
+                        },
+                        prepare,
+                        &mut sink,
+                    )?;
+                } else if let Some(width) = archive.group_width() {
                     layout::read_child_grouped(
                         &child,
                         range.clone(),
@@ -157,7 +190,7 @@ impl<F: FnMut(Request) -> Result<Reply>> Reader<'_, F> {
 
 impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
     pub fn open_item(&mut self, item: Item, schema: &str) -> Result<Reader<'_, F>> {
-        let (metadata, data) = self.item(item, Some(schema))?;
+        let (metadata, data, tracker) = self.item(item, Some(schema))?;
         let body = &metadata.record.body;
         let payload = body.content.payload().context("item has no byte data")?;
         let pin = Record::verify(
@@ -171,6 +204,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
             metadata,
             pin,
             data,
+            tracker,
             payload,
             progress: 0,
             verified: false,

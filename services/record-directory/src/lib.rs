@@ -12,6 +12,14 @@ pub mod routing;
 pub use routing::Provider;
 
 const CAPACITY: usize = 64;
+#[derive(Debug)]
+pub struct Full;
+impl std::fmt::Display for Full {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("directory key full")
+    }
+}
+impl std::error::Error for Full {}
 type Values = BTreeMap<Cursor, Signed<Record>>;
 
 #[derive(Default)]
@@ -64,7 +72,7 @@ impl Directory {
             } else {
                 ensure!(
                     state.0.values().filter(|r| retained(&r.body, now)).count() < CAPACITY,
-                    "directory key full"
+                    Full
                 );
             }
             ensure!(value.expires > now, "expired directory record");

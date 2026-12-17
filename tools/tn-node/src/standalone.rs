@@ -53,9 +53,8 @@ pub fn archive(
             d.trade = trade;
         }
         archive::market::Market::at(&lab.providers, &wallet, capacity).reclaim(types::now()?)?;
-        if let Some(d) = &distribution {
-            let publish = d.publish.clone();
-            let width = d.group_width;
+        let distribution = distribution.map(Arc::new);
+        if let Some(d) = distribution.clone() {
             let network = lab.authority()?.clone();
             let providers = lab.providers.clone();
             let home = home.to_owned();
@@ -67,10 +66,17 @@ pub fn archive(
                     market: archive::Market::at(&providers, &wallet, capacity),
                 };
                 loop {
-                    if let Err(e) = publisher.sweep(&publish, width) {
+                    if let Err(e) = publisher
+                        .sweep(&d.publish, d.group_width)
+                        .and_then(|_| publisher.tracked(&d))
+                    {
                         eprintln!("Archive publication: {e:#}");
                     }
-                    thread::sleep(std::time::Duration::from_secs(2));
+                    thread::sleep(std::time::Duration::from_secs(if d.trackers.is_empty() {
+                        2
+                    } else {
+                        1
+                    }));
                 }
             });
         }
@@ -112,7 +118,12 @@ pub fn archive(
                             file: &file,
                         });
                     }
-                    if cost::clock().is_some() && matches!(&request, market::Request::Describe(_)) {
+                    if cost::clock().is_some()
+                        && matches!(
+                            &request,
+                            market::Request::Describe(_) | market::Request::DescribeResourceV1(_)
+                        )
+                    {
                         cost::count(
                             "archive",
                             "description",
@@ -201,12 +212,12 @@ where
         json!({"status":"ready","service":wallet.credential(),"guid":wallet.id().to_string(),"profile":profile})
     );
     io::stdout().flush()?;
-    let archive = profile == ARCHIVE;
+    let bounded = matches!(profile, ARCHIVE | protocol::profiles::TRACKER);
     thread::spawn(move || {
         loop {
             if let Ok(pipe) = listener.accept() {
                 // Each circuit contributes at most one in-flight request.
-                if archive && Arc::strong_count(&service) > 128 {
+                if bounded && Arc::strong_count(&service) > 128 {
                     continue;
                 }
                 let (lab, service) = (lab.clone(), service.clone());

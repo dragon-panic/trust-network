@@ -390,6 +390,7 @@ dependencies = [
  "trust-crypto",
  "trust-orders",
  "trust-payment-contracts",
+ "trust-protocol",
 ]
 
 [[package]]

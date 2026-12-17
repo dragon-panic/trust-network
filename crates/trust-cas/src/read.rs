@@ -105,10 +105,11 @@ impl Pages {
     }
 }
 
+type Describe<'a> = dyn FnMut(Address, u64, u64, &[Address]) -> Result<()> + 'a;
 type Prefetch<'a> = dyn FnMut(&[Address]) -> Result<()> + 'a;
 struct Reader<'a> {
     prefetch: Option<&'a mut Prefetch<'a>>,
-    group: Option<(u8, &'a mut Prefetch<'a>)>,
+    group: Option<(u8, &'a mut Describe<'a>)>,
     fetch: &'a mut Fetch<'a>,
     out: &'a mut dyn Write,
     stats: ReadStats,
@@ -201,7 +202,7 @@ impl Reader<'_> {
                             pages.check_remaining((count - i - 1) * 32)?;
                         }
                         if let Some((_, describe)) = &mut self.group {
-                            describe(&addresses)?;
+                            describe(share.root, count, base, &addresses)?;
                         }
                         let from = first.max(base);
                         let wanted =
@@ -336,7 +337,28 @@ pub fn read_child_grouped(
         Some(child.logical_bytes),
         &mut fetch,
         Some(&mut prepare),
-        Some((width, &mut describe)),
+        Some((width, &mut |_, _, _, addresses| describe(addresses))),
+        &mut out,
+    )
+}
+
+/// Link each touched fragment to its authenticated ciphertext root.
+/// Counts refer to data positions within one child, excluding index pages.
+pub fn read_child_linked(
+    child: &super::Child,
+    range: Range<u64>,
+    mut fetch: impl FnMut(Address) -> Result<Vec<u8>>,
+    mut describe: impl FnMut(Address, u64, u64, &[Address]) -> Result<()>,
+    mut prepare: impl FnMut(&[Address]) -> Result<()>,
+    mut out: impl Write,
+) -> Result<ReadStats> {
+    read_object(
+        &child.share,
+        Some(range),
+        Some(child.logical_bytes),
+        &mut fetch,
+        Some(&mut prepare),
+        Some((64, &mut describe)),
         &mut out,
     )
 }
@@ -347,7 +369,7 @@ fn read_object<'a>(
     expected: Option<u64>,
     fetch: &'a mut Fetch<'a>,
     prefetch: Option<&'a mut Prefetch<'a>>,
-    group: Option<(u8, &'a mut Prefetch<'a>)>,
+    group: Option<(u8, &'a mut Describe<'a>)>,
     out: &'a mut dyn Write,
 ) -> Result<ReadStats> {
     let mut reader = Reader {
@@ -409,6 +431,24 @@ mod tests {
             share: Share { root, key },
             logical_bytes: length as u64,
         };
+        let mut offsets = vec![];
+        read_child_linked(
+            &child,
+            (123 * capacity) as u64..length as u64,
+            |h| Ok(blobs[&h].clone()),
+            |id, count, first, hashes| {
+                assert_eq!((id, count), (root, 131));
+                assert_eq!(
+                    hashes,
+                    &addresses[first as usize..first as usize + hashes.len()]
+                );
+                offsets.push(first);
+                Ok(())
+            },
+            |_| Ok(()),
+            std::io::sink(),
+        )?;
+        assert_eq!(offsets, [64, 128]);
         for width in [32, 64] {
             let start = 123 * capacity + 11;
             let end = 129 * capacity + 9;

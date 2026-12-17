@@ -83,20 +83,21 @@ pub struct Publisher<'a> {
 enum Subject {
     Hash(Address),
     Group(Address),
+    Tracked(Id, Address),
 }
 
 impl Subject {
     fn key(self) -> Address {
         match self {
             Self::Hash(h) => market::availability_key(h),
-            Self::Group(id) => id,
+            Self::Group(id) | Self::Tracked(_, id) => id,
         }
     }
 
     fn lifetime(self) -> u64 {
         match self {
             Self::Hash(_) => MAX_TTL,
-            Self::Group(_) => 60,
+            Self::Group(_) | Self::Tracked(..) => 60,
         }
     }
 }
@@ -106,14 +107,26 @@ impl Publisher<'_> {
         let (dir, address) = match subject {
             Subject::Hash(hash) => ("listings", hash),
             Subject::Group(id) => ("group-listings", id),
+            Subject::Tracked(primary, key) => {
+                return Stream::new(
+                    self.home
+                        .join("tracking")
+                        .join(primary.to_string())
+                        .join(key.to_string()),
+                );
+            }
         };
         Stream::new(self.home.join(dir).join(address.to_string()))
     }
 
     fn send(&self, subject: Subject, directory: Id, record: &Signed<Record>) -> Result<()> {
         transport::pipe::with_timeout(Duration::from_secs(5), || -> Result<()> {
-            let peer = self.network.locate(directory, DIRECTORY)?.credential;
-            let mut client = self.network.directory(self.owner, peer)?;
+            let mut client = if matches!(subject, Subject::Tracked(..)) {
+                self.network.tracker(self.owner, directory)?
+            } else {
+                let peer = self.network.locate(directory, DIRECTORY)?.credential;
+                self.network.directory(self.owner, peer)?
+            };
             if record.body.value.is_some() {
                 client.publish(record)?;
             } else {
@@ -121,7 +134,10 @@ impl Publisher<'_> {
             }
             Ok(())
         })?;
-        let revision = record.body.revision;
+        self.confirm(subject, directory, record.body.revision)
+    }
+
+    fn confirm(&self, subject: Subject, directory: Id, revision: u64) -> Result<()> {
         self.stream(subject).decide(|s, _| {
             let current = s
                 .latest
@@ -242,7 +258,7 @@ impl Publisher<'_> {
         {
             let _gate = match subject {
                 Subject::Hash(hash) => Some(crate::distribution::Fill::lock(self.home, hash)?),
-                Subject::Group(_) => None,
+                Subject::Group(_) | Subject::Tracked(..) => None,
             };
             let now = types::now()?;
             let state = stream.state()?;
@@ -251,6 +267,7 @@ impl Publisher<'_> {
                     Ok((ad, until)) => (Some(serde_json::to_vec(&ad)?), until),
                     Err(_) => (None, None),
                 },
+                Subject::Tracked(..) => unreachable!(),
                 Subject::Group(_) => match group {
                     Some((coverage, end)) if end > now => {
                         (Some(serde_json::to_vec(&coverage)?), Some(end))
@@ -335,6 +352,488 @@ impl Publisher<'_> {
                 eprintln!("Archive listing {hash}: {err:#}");
             }
         }
+        Ok(())
+    }
+}
+
+use crate::{discovery, distribution::Distribution};
+use protocol::directory::tracker_key;
+
+type Inventory = BTreeMap<Address, (Vec<u8>, u64)>;
+
+impl Publisher<'_> {
+    fn inventory(&self, primary: Id, route: &discovery::Context, now: u64) -> Result<Inventory> {
+        let mut wanted = route.hashes.clone();
+        for segment in &route.segments {
+            wanted.extend(&segment.hashes);
+        }
+        for group in &route.groups {
+            wanted.extend(&group.hashes);
+        }
+        let mut stock = self.market.tracked_stock(primary, &wanted, now)?;
+        for group in &route.groups {
+            stock.groups.insert(group.id, group.clone());
+        }
+        let mut inventory = BTreeMap::new();
+        let mut pinned = BTreeSet::new();
+        for segment in &route.segments {
+            let id = segment.reference()?;
+            pinned.insert(id);
+            stock.segments.insert(id, segment.clone());
+        }
+        let mut streams = BTreeMap::new();
+        for (&id, segment) in &stock.segments {
+            let key = market::resource_key(segment.root);
+            let entry =
+                streams
+                    .entry(key)
+                    .or_insert((segment.layout, BTreeMap::new(), u64::MAX, true));
+            if entry.0 != segment.layout {
+                entry.3 = false;
+                continue;
+            }
+            for (i, &hash) in segment.hashes.iter().enumerate() {
+                if (stock.membership.get(&hash) == Some(&id)
+                    || pinned.contains(&id) && stock.retained.contains(&hash))
+                    && let Some(&deadline) = stock.live.get(&hash)
+                {
+                    let position = segment.first + i as u64;
+                    if entry
+                        .1
+                        .insert(position, hash)
+                        .is_some_and(|old| old != hash)
+                    {
+                        entry.3 = false;
+                    }
+                    entry.2 = entry.2.min(deadline);
+                }
+            }
+        }
+        for (key, (layout, positions, end, consistent)) in streams {
+            if consistent
+                && let Some(mask) =
+                    market::ResourceMask::new(layout, stock.offer, positions.into_keys())?
+            {
+                inventory.insert(tracker_key(primary, key), (serde_json::to_vec(&mask)?, end));
+            }
+        }
+        for (&key, group) in &stock.groups {
+            let mut end = u64::MAX;
+            let mut any = false;
+            let mask = market::Coverage::new(group, stock.offer, |hash| {
+                if (stock.membership.get(&hash) == Some(&key)
+                    || stock.retained.contains(&hash) && route.groups.iter().any(|g| g.id == key))
+                    && let Some(&deadline) = stock.live.get(&hash)
+                {
+                    any = true;
+                    end = end.min(deadline);
+                    return true;
+                }
+                false
+            });
+            if any {
+                inventory.insert(
+                    tracker_key(primary, key),
+                    (serde_json::to_vec(&mask?)?, end),
+                );
+            }
+        }
+        for (hash, end) in stock.live {
+            if !(route.hashes.contains(&hash) && stock.retained.contains(&hash))
+                && (stock.membership.contains_key(&hash) || wanted.contains(&hash))
+            {
+                continue;
+            }
+            let listing = market::Availability {
+                hash,
+                provider: self.owner.id(),
+                offer: stock.offer,
+            };
+            inventory.insert(
+                tracker_key(primary, market::availability_key(hash)),
+                (serde_json::to_vec(&listing)?, end),
+            );
+        }
+        Ok(inventory)
+    }
+
+    pub fn tracked(&self, distribution: &Distribution) -> Result<()> {
+        for (&primary, route) in &distribution.trackers {
+            let mut inventory = if route.publish {
+                self.inventory(primary, route, types::now()?)?
+            } else {
+                Inventory::new()
+            };
+            let mut keys = self.previous(&format!("tracking/{primary}"))?;
+            keys.extend(inventory.keys().copied());
+            for key in keys {
+                if let Err(error) = self.announce(
+                    primary,
+                    key,
+                    route,
+                    inventory.remove(&key),
+                    &distribution.discovery.breakers,
+                    |dest, record| self.send(Subject::Tracked(primary, key), dest, record),
+                ) {
+                    eprintln!("tracker {primary} listing {key}: {error:#}");
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn announce(
+        &self,
+        primary: Id,
+        key: Address,
+        route: &discovery::Context,
+        entry: Option<(Vec<u8>, u64)>,
+        breakers: &crate::breaker::Breakers,
+        mut send: impl FnMut(Id, &Signed<Record>) -> Result<()>,
+    ) -> Result<()> {
+        let subject = Subject::Tracked(primary, key);
+        let stream = self.stream(subject);
+        let state = stream.state()?;
+        let now = types::now()?;
+        let current = entry.filter(|(_, end)| *end > now);
+        let mut remove = Vec::new();
+        let mut pending = Vec::new();
+        let destinations = route.order(primary, key);
+        for (&target, listing) in &state.latest {
+            let r = &listing.record.body;
+            if r.expires <= now {
+                continue;
+            }
+            if let Some(value) = &r.value {
+                // A superseded mask can still be visible at an earlier tier.
+                if !destinations.contains(&target)
+                    || current
+                        .as_ref()
+                        .is_none_or(|(v, end)| v != value || *end < r.expires)
+                {
+                    remove.push(target);
+                }
+            } else if !listing.applied {
+                pending.push((target, listing.record.clone()));
+            }
+        }
+        let refresh = |value: Vec<u8>, until: u64| -> Result<()> {
+            let expires = until.min(now + route.lease);
+            // Spread simultaneous suppliers of the same hot key as well
+            // as the different keys of one supplier.
+            let salt = records::routing::node(self.owner.id());
+            let jitter = u64::from(key.as_bytes()[0] ^ salt.as_bytes()[0]) % (1 + route.lease / 8);
+            // Renew only the most recent successful route. An uncertain commit
+            // has its own destination and must be retried with identical bytes.
+            let mut retry = None;
+            for &dest in &destinations {
+                if let Some(l) = state.latest.get(&dest) {
+                    let r = &l.record.body;
+                    if !remove.contains(&dest)
+                        && r.value.as_ref() == Some(&value)
+                        && r.expires > now
+                        && r.expires <= until
+                    {
+                        if l.applied
+                            && (r.expires == expires || r.expires > now + route.lease / 3 + jitter)
+                        {
+                            return Ok(());
+                        }
+                        if !l.applied
+                            && r.revision == state.revision
+                            && remove.is_empty()
+                            && !state.latest.values().any(|other| {
+                                other.applied && other.record.body.revision == r.revision
+                            })
+                            && r.expires > now + 1
+                        {
+                            retry = Some(l.record.clone());
+                        }
+                    }
+                }
+            }
+            let mut signed = retry;
+            for target in destinations {
+                let accepted =
+                    breakers.attempt(self.network, self.owner, target, Some(key), || {
+                        let record = if let Some(record) = &signed {
+                            // Record the uncertainty before any bytes leave the process.
+                            stream.decide(|s, _| {
+                                ensure!(
+                                    s.revision == record.body.revision,
+                                    "concurrent publication"
+                                );
+                                let known =
+                                    s.latest.get(&target).is_some_and(|l| l.record == *record);
+                                Ok((
+                                    (!known).then(|| Update::Issued {
+                                        record: Box::new(record.clone()),
+                                        targets: vec![target],
+                                        automatic: true,
+                                    }),
+                                    (),
+                                ))
+                            })?;
+                            record
+                        } else {
+                            signed.insert(self.issue(
+                                subject,
+                                &[target],
+                                Some(value.clone()),
+                                expires,
+                                true,
+                            )?)
+                        };
+                        // A superseding revision on this route needs no preceding
+                        // withdrawal. Keep the signed revision even on a lost reply.
+                        remove.retain(|&id| id != target);
+                        pending.retain(|(id, _)| *id != target);
+                        send(target, record)
+                    })?;
+                if accepted.is_some() {
+                    break;
+                }
+            }
+            Ok(())
+        };
+        let result = current.map_or(Ok(()), |(value, until)| refresh(value, until));
+        // Retire changed values that a previous destination might still
+        // serve, including those for which we received no acknowledgment.
+        if !remove.is_empty() {
+            let withdrawal = self.issue(subject, &remove, None, now + 60, true)?;
+            pending.extend(remove.iter().map(|&id| (id, withdrawal.clone())));
+        }
+        for (target, withdrawal) in pending {
+            let _ = breakers.attempt(self.network, self.owner, target, Some(key), || {
+                send(target, &withdrawal)
+            });
+        }
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::breaker::Breakers;
+    use std::io::ErrorKind;
+
+    #[test]
+    fn uncertain_commit_replays_then_eviction_withdraws_both_copies() -> Result<()> {
+        let home = std::env::temp_dir().join(format!("supplier-{}", Id::new()?));
+        let owner = Wallet::new()?;
+        let network = Authority {
+            issuer: Wallet::new()?.credential(),
+            endpoint: home.join("offline"),
+        };
+        let a = Id::new()?;
+        let d = Id::new()?;
+        let route = discovery::Context {
+            lookup: false,
+            publish: true,
+            hashes: BTreeSet::new(),
+            groups: vec![],
+            segments: vec![],
+            fallbacks: vec![d],
+            lease: 60,
+        };
+        let open = || Publisher {
+            home: &home,
+            network: &network,
+            owner: &owner,
+            market: archive::Market::at(&home, &owner, 4096),
+        };
+        let now = types::now()?;
+        let hash = Address::of(b"root");
+        let key = tracker_key(a, market::availability_key(hash));
+        let subject = Subject::Tracked(a, key);
+        open()
+            .market
+            .acquired_for(hash, b"root", now + 600, now, None, a)?;
+        let directory =
+            |id: Id| records::Directory::at(&home.join(id.to_string()), network.issuer.id);
+        let entry = open().inventory(a, &route, now)?.remove(&key).unwrap();
+        let mut attempts = 0;
+        open().announce(
+            a,
+            key,
+            &route,
+            Some(entry.clone()),
+            &Breakers::default(),
+            |dest, record| {
+                directory(dest).apply(owner.credential(), record, types::now()?)?;
+                attempts += 1;
+                Err(std::io::Error::from(ErrorKind::TimedOut).into())
+            },
+        )?;
+        assert_eq!(attempts, 2);
+        let original = directory(a)
+            .lookup(key, None, types::now()?)?
+            .records
+            .remove(0);
+        let reopened = open();
+        let mut destinations = vec![];
+        let mut deliver = |dest, record: &Signed<Record>| {
+            destinations.push(dest);
+            directory(dest).apply(owner.credential(), record, types::now()?)?;
+            if record.body.value.is_some() {
+                assert_eq!(*record, original);
+            }
+            reopened.confirm(subject, dest, record.body.revision)
+        };
+        reopened.announce(
+            a,
+            key,
+            &route,
+            Some(entry.clone()),
+            &Breakers::default(),
+            &mut deliver,
+        )?;
+        reopened.announce(
+            a,
+            key,
+            &route,
+            Some(entry),
+            &Breakers::default(),
+            &mut deliver,
+        )?;
+        reopened.market.evict(hash, now)?;
+        assert!(reopened.inventory(a, &route, now)?.is_empty());
+        reopened.announce(a, key, &route, None, &Breakers::default(), deliver)?;
+        assert_eq!(destinations.len(), 3);
+        assert_eq!(destinations[0], a);
+        for id in [a, d] {
+            assert!(
+                directory(id)
+                    .lookup(key, None, types::now()?)?
+                    .records
+                    .is_empty()
+            );
+            assert!(
+                directory(id)
+                    .apply(owner.credential(), &original, types::now()?)
+                    .is_err()
+            );
+        }
+        fs::remove_dir_all(home)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_refusal_never_widens_publication() -> Result<()> {
+        let home = std::env::temp_dir().join(format!("supplier-{}", Id::new()?));
+        let owner = Wallet::new()?;
+        let network = Authority {
+            issuer: Wallet::new()?.credential(),
+            endpoint: home.join("offline"),
+        };
+        let a = Id::new()?;
+        let route = discovery::Context {
+            lookup: false,
+            publish: true,
+            hashes: BTreeSet::new(),
+            groups: vec![],
+            segments: vec![],
+            fallbacks: vec![Id::new()?],
+            lease: 60,
+        };
+        let p = Publisher {
+            home: &home,
+            network: &network,
+            owner: &owner,
+            market: archive::Market::at(&home, &owner, 4096),
+        };
+        let mut destinations = vec![];
+        let result = p.announce(
+            a,
+            Address::of(b"record"),
+            &route,
+            Some((vec![1], types::now()? + 600)),
+            &Breakers::default(),
+            |dest, _| {
+                destinations.push(dest);
+                Err(transport::Refusal::new("denied".into()).into())
+            },
+        );
+        assert!(result.is_err());
+        assert_eq!(destinations, [a]);
+        fs::remove_dir_all(home)?;
+        Ok(())
+    }
+
+    #[test]
+    fn linked_masks_follow_verified_positions_across_restart_and_corruption() -> Result<()> {
+        let home = std::env::temp_dir().join(format!("mask-{}", Id::new()?));
+        let owner = Wallet::new()?;
+        let network = Authority {
+            issuer: Wallet::new()?.credential(),
+            endpoint: home.join("offline"),
+        };
+        let primary = Id::new()?;
+        let route = discovery::Context {
+            lookup: false,
+            publish: true,
+            hashes: BTreeSet::new(),
+            groups: vec![],
+            segments: vec![],
+            fallbacks: vec![],
+            lease: 60,
+        };
+        let open = || Publisher {
+            home: &home,
+            network: &network,
+            owner: &owner,
+            market: archive::Market::at(&home, &owner, 4096),
+        };
+        let now = types::now()?;
+        let data: Vec<_> = (0..64u8).map(|i| [i]).collect();
+        let layout = market::Layout {
+            blocks: 64,
+            width: 32,
+            double: true,
+        };
+        let segment = market::Segment {
+            root: Address::of(b"index"),
+            layout,
+            first: 0,
+            hashes: data.iter().map(|b| Address::of(b)).collect(),
+        };
+        let key = tracker_key(primary, market::resource_key(segment.root));
+        let install = |i: usize| {
+            open().market.acquired_for(
+                segment.hashes[i],
+                &data[i],
+                now + 60 + i as u64,
+                now,
+                Some(market::Description::Resource(segment.clone())),
+                primary,
+            )
+        };
+        let mask = || -> Result<_> {
+            let (bytes, end) = open()
+                .inventory(primary, &route, now)?
+                .remove(&key)
+                .context("missing mask")?;
+            Ok((serde_json::from_slice::<market::ResourceMask>(&bytes)?, end))
+        };
+        install(0)?;
+        assert_eq!(mask()?.0.status(0)?, (true, false));
+        install(1)?;
+        assert_eq!(mask()?.0.status(0)?, (true, true));
+        assert_eq!(mask()?.1, now + 60);
+        assert!(open().inventory(Id::new()?, &route, now)?.is_empty());
+        assert!(open().market.automatic_candidates(now)?.is_empty());
+        open().market.evict(segment.hashes[0], now)?;
+        assert_eq!(mask()?.0.status(0)?, (true, false));
+        assert_eq!(mask()?.1, now + 61);
+        fs::write(
+            home.join(owner.id().to_string())
+                .join("market/blocks")
+                .join(segment.hashes[1].to_string()),
+            b"corrupt",
+        )?;
+        assert!(open().inventory(primary, &route, now)?.is_empty());
+        fs::remove_dir_all(home)?;
         Ok(())
     }
 }

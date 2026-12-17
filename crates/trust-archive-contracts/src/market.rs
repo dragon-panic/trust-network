@@ -1,6 +1,7 @@
 //! A provider quotes an exact retention inventory or a single block delivery.
 //! Ciphertext addresses are independent of the customer's application.
 pub use crate::group::{Coverage, Group};
+pub use crate::resource::{Layout, ResourceMask, Segment, resource_key};
 use anyhow::{Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement};
 use serde::{Deserialize, Serialize};
@@ -162,6 +163,9 @@ pub enum Request {
     Have(Address),
     /// Replace the previous ordered group hint on this circuit.
     Describe(Group),
+    DescribeResourceV1(Segment),
+    /// Select a preapproved discovery context for this circuit.
+    TrackV1(Box<protocol::directory::TrackerHint>),
     /// Quote only verified inventory. Use for every upstream purchase.
     StockQuote(Address),
     /// May also quote an acquisition under the seller's standing policy.
@@ -189,6 +193,7 @@ pub enum Reply {
     Absent,
     Present(Block),
     Described(Address),
+    TrackingV1(Id),
     DeliveryQuote(Signed<DeliveryQuote>),
     Settled(Box<crate::paid::Settlement>),
     Part {
@@ -196,6 +201,35 @@ pub enum Reply {
         offset: u32,
         bytes: Vec<u8>,
     },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum Description {
+    Group(Group),
+    Resource(Segment),
+}
+impl Description {
+    pub fn hashes(&self) -> &[Address] {
+        match self {
+            Self::Group(g) => &g.hashes,
+            Self::Resource(s) => &s.hashes,
+        }
+    }
+    pub fn reference(&self) -> Result<Address> {
+        match self {
+            Self::Group(g) => {
+                g.check()?;
+                Ok(g.id)
+            }
+            Self::Resource(s) => s.reference(),
+        }
+    }
+    pub fn key(&self) -> Address {
+        match self {
+            Self::Group(g) => g.id,
+            Self::Resource(s) => resource_key(s.root),
+        }
+    }
 }
 
 /// Namespace the lookup separately from both the raw digest and the IRS GUID.

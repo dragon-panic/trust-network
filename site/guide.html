@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local quickstart — Trust Network</title>
+  <meta name="description" content="Change your morning feed, then build a local film society lab on Linux. Share a recording, move a watchlist and connect two independent networks.">
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body id="top" class="guide">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="index.html"><img src="assets/mark.svg" alt="" width="43" height="43">Trust Network</a>
+      <a href="index.html">Home</a>
+    </div>
+  </header>
+  <main id="main" class="wrap">
+    <p class="label">Developer guide</p>
+    <h1>Put on a show.</h1>
+    <p class="lead">Jo’s playlist introduced the River Trio to a film society. Try changing the rule that brought the trio to the top of your feed. Then help the society plan a joint screening with the jazz club.</p>
+    <nav aria-label="Quickstart sections">
+      <a href="#order">Feed order</a>
+      <a href="#setup">Setup</a>
+      <a href="#calculator">First request</a>
+      <a href="#transfer">Share a cut</a>
+      <a href="#watchlist">Move a watchlist</a>
+      <a href="#networks">Two networks</a>
+    </nav>
+    <section id="order">
+      <h2>Change the first pick</h2>
+      <p>The <a href="index.html#readers">morning feed</a> reads the <a href="catalog.js">sample catalog</a> and applies a comparison function in <a href="feed.js">feed.js</a>. All the dates fall in June. Which reference should come first, the newest or the oldest?</p>
+      <p id="order-control" hidden><label for="direction">Order the same three subscriptions</label>
+        <select id="direction" autocomplete="off">
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </select>
+      </p>
+      <pre id="comparator">return works[b].date - works[a].date;</pre>
+      <ol id="ordered" aria-live="polite">
+        <li>Under the Bridge</li><li>The Last Train</li><li>A silent film in search of a band</li><li>Where the rain goes</li>
+      </ol>
+      <p>For oldest first, swap <code>a</code> and <code>b</code> in the subtraction. María’s recommendation of <em>Where the rain goes</em> moves from fourth to first. The works, authors and subscriptions stay put. This page runs both comparisons locally against the same inputs.</p>
+      <p>To try your own rule, save this page as <code>guide.html</code> with <a href="catalog.js" download>catalog.js</a>, <a href="feed.js" download>feed.js</a> and <a href="style.css" download>style.css</a> beside it. Edit <code>newestFirst</code> in your copy of <code>feed.js</code> and reload. The following exercises use a separate Rust lab.</p>
+    </section>
+    <section id="setup">
+      <h2>Build on Linux</h2>
+      <p><a download href="sources/trust-network.tar.gz">Download the lab source</a> · <a href="sources/revision.txt">Source revision</a>. In a fresh directory with the archive, run the following. If you have a checkout, start at its root instead.</p>
+      <pre><code>tar -xzf trust-network.tar.gz
+cd trust-network</code></pre>
+      <p>You’ll need Rust 1.89 or later with Cargo, a linker and the development libraries for libsodium and zlib. For the scenarios below, install the project’s test tools too.</p>
+      <p>On Debian or Ubuntu, install the native dependencies alongside Rust.</p>
+      <pre><code>sudo apt install build-essential libsodium-dev zlib1g-dev python3 coreutils qrencode zbar-tools ffmpeg</code></pre>
+      <p>Fetch the locked dependencies with an Internet connection. After that you can build and run the commands on this page offline. The optional Files installation has additional dependencies.</p>
+      <pre><code>cargo fetch --locked
+cargo fetch --locked --manifest-path tests/architecture/consumer/Cargo.toml
+cargo build --workspace --locked --offline</code></pre>
+    </section>
+    <section id="calculator">
+      <h2>Can everyone fit?</h2>
+      <p>After the first show, the society expects groups of 19 and 23. The room holds 42. Borrow a calculator to add the numbers. The society decides how many people it can admit.</p>
+      <p>Use disposable data. The lab plays several roles on your machine and stores their private wallets in a temporary directory. Keep it private.</p>
+      <pre><code>work=$(mktemp -d)
+target/debug/trust-share init "$work/village" --calculator-only
+seats=42
+total=$(target/debug/trust-share calc "$work/village" 19 23) &amp;&amp;
+  if [ "$total" -le "$seats" ]; then
+    echo "$total people, fits"
+  else
+    echo "$total people, too many"
+  fi</code></pre>
+      <p>Expect <strong>42 people, fits</strong>. Change 23 to 24 and repeat the calculation to get <strong>43 people, too many</strong>. Only make the seating decision after a successful request. No seats have been reserved. The client asks as Mira. The network checks whether she can reach the calculator, then the endpoints open an authenticated, encrypted connection called a circuit. The calculator answers over that circuit.</p>
+      <p>Registration alone doesn’t give everyone the same access. In the project’s architecture test, a registered observer asks for a circuit to the same calculator and gets a refusal.</p>
+      <p>To write the same check in Rust, follow <a href="sources/first-application.txt">Build a screening room client</a> in <code>docs/applications/first-application.md</code>. Try the observer’s wallet. The shared client code handles the connection. Your application owns the seating rule.</p>
+    </section>
+    <section id="transfer">
+      <h2>Share a rough cut</h2>
+      <p>Mira hires an inspector to report the size and digest of a recording. She wants to pay only when her reader confirms a match. Use a small stand-in file and a separate lab with an archive and accounts. Keep the ticket private. It holds the decryption key.</p>
+      <pre><code>bin=target/debug/trust-share
+work=$(mktemp -d)
+"$bin" init "$work/village"
+dd if=/dev/urandom of="$work/cut.bin" bs=1024 count=45 status=none
+"$bin" share "$work/village" "$work/cut.bin" "$work/ticket.json" --to reader
+"$bin" status "$work/village"</code></pre>
+      <p>Look for 120 credits reserved and zero earned. The archive has encrypted pieces. The inspector can read the cut. Now collect it as the reader.</p>
+      <pre><code>"$bin" fetch "$work/village" "$work/ticket.json" "$work/copy.bin" --as reader --receipt "$work/receipt.json"
+cmp "$work/cut.bin" "$work/copy.bin"
+"$bin" status "$work/village"
+"$bin" verify "$work/village/attachment.json" "$work/receipt.json"</code></pre>
+      <p>A silent <code>cmp</code> means the files match. The reader’s signed confirmation lets the inspector collect 90 credits. The remaining 30 return to Mira’s available balance. Repeat the fetch with the same paths to recover the receipt without paying twice.</p>
+      <p>To share a real recording with another persona in the local lab, try <a href="sources/files.txt">Files and Viewer</a> in <code>docs/applications/files.md</code>. That exercise uses zero-price services. Mira chooses whom to share with. Jo decides whether to keep a copy or publish his own link.</p>
+    </section>
+    <section id="watchlist">
+      <h2>Move a watchlist</h2>
+      <p>These scenarios and the next exercise use local Unix sockets. With the project’s <code>tests/sandbox/README.md</code> launcher installed for this checkout, run both files together with the next command and skip the two Cargo test commands.</p>
+      <pre><code>"$HOME/.local/bin/tn-ipc-test" spec features/network/collection_exit.feature features/network/federation.feature</code></pre>
+      <p>Run three scenarios in fresh local installations. In the first, Mira keeps an editor connected while her watchlist moves. Watch for the old host to reject the next edit and the new host to ask for fresh permission.</p>
+      <pre><code>cargo test --locked --offline --test spec -- --input features/network/collection_exit.feature</code></pre>
+      <p>Check for three passing scenarios. The last one restores a backup through revision eight. When the original host returns, revision nine turns out to be a deletion. That’s why the replacement waits before accepting edits.</p>
+    </section>
+    <section id="networks">
+      <h2>Connect two networks</h2>
+      <p>Run the federation scenarios to see one network recognize a single credential from another. The family operator still has to grant access to the supper note.</p>
+      <pre><code>cargo test --locked --offline --test spec -- --input features/network/federation.feature</code></pre>
+      <p>Look for three passing scenarios covering recognition, conflicting records and expiration. The family can recognize the signing key without learning where the home notes live. If the key changes, the home network must offer fresh evidence.</p>
+    </section>
+    <section>
+      <h2>Explore the checkout</h2>
+      <p>Open <code>README.md</code> to create a personal network or transfer a file. For the <a href="index.html#examples">film society experiment</a>, see <code>docs/experiments/kerux-exit.md</code> for the <a href="sources/kerux-exit-measurements.json">recorded measurements</a>, the verifier and <a href="sources/kerux-exit.txt">reproduction instructions</a>. The media format has changed since those runs, so new delivery costs can differ. The full documentation map is in <code>docs/README.md</code>.</p>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="index.html"><img src="assets/mark.svg" alt="" width="36" height="36">Trust Network</a>
+    <a href="trust-internet.html">The Trust Internet</a>
+    <a href="#top">Back to top</a>
+  </footer>
+  <script src="catalog.js"></script>
+  <script src="feed.js"></script>
+  <script>
+    const direction = document.getElementById('direction');
+    function oldestFirst(a, b) {
+      return works[a].date - works[b].date;
+    }
+    function orderPicks() {
+      const compare = direction.value === 'newest' ? newestFirst : oldestFirst;
+      const settings = { sources: ['jazz', 'film', 'garden'], week: 0 };
+      const picks = readFeed(settings, 'morning', new Set(), compare);
+      document.getElementById('comparator').textContent = compare.toString().trim();
+      document.getElementById('ordered').replaceChildren(...picks.map(({ id }) => {
+        const item = document.createElement('li');
+        item.textContent = works[id].title;
+        return item;
+      }));
+    }
+    document.getElementById('order-control').hidden = false;
+    direction.addEventListener('change', orderPicks);
+    orderPicks();
+  </script>
+</body>
+</html>

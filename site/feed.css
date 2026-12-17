@@ -1,0 +1,107 @@
+/* The village and both readers work from assets in this directory. */
+html:not(.interactive) .live, [hidden] { display: none !important }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.hero h1 { font-size: min(6.2vw, 5.7rem) }
+.intro .motto { font-weight: 620; font-size: clamp(1.15rem, 1.75vw, 1.58rem); line-height: 1.3; max-width: 18em; color: var(--green) }
+#readers { border-bottom: 1px solid var(--line) }
+#readers .lead + .lead { margin-top: -1rem }
+.columns article > a { display: inline-block; margin-top: .8rem }
+.columns a { color: var(--green) }
+.show label:has(output) { display: flex; justify-content: space-between; margin-top: .9rem }
+.show input[type=range] { width: 100%; height: 2rem }
+.show small { display: block; margin-top: 1rem }
+
+#reader-demo {
+  margin-top: 3rem;
+  padding: clamp(1rem, 2.7vw, 2.6rem);
+  border: 1px solid #c7d4c6;
+  border-radius: 1.4rem;
+  background: var(--light);
+}
+.reader-head, .toolbar, .item-actions, .filters, .sharing #draft li {
+  display: flex;
+  gap: .55rem 1.2rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.reader-head, .toolbar, .item-actions { justify-content: space-between }
+.reader-head .label { margin: 0; font-size: .78rem }
+#reader-demo button, #reader-demo a { min-height: 2.35rem }
+.text-link { color: var(--green); font-weight: 610; text-decoration: underline; text-underline-offset: .22rem }
+.text-link:hover, #reader-demo a:hover { color: #98431d }
+button:disabled { opacity: .6; cursor: default }
+.desk, .sharing { display: grid; grid-template-columns: minmax(16rem, 30%) minmax(0, 1fr); gap: 4%; margin-top: 1.75rem }
+#reader-demo :is(h3, h4) { font: 600 1.8rem/1.12 var(--serif); margin: 0; letter-spacing: -.035em }
+#reader-demo h4 { font-size: 1.68rem }
+#reader-demo label { display: flex; align-items: center; gap: .7rem; font-weight: 545; padding: .54rem 0; cursor: pointer }
+#reader-demo input[type=checkbox] { accent-color: var(--green); width: 1.12rem; height: 1.12rem; margin: 0; flex: none }
+#sources-list { margin: .9rem 0 }
+.friday { padding: .8rem 0; border-block: 1px solid #c4cfc4 }
+#reader-demo :is(summary, #edition, #rule, .date, details p, .item-actions, .filters) { font-size: .96rem }
+#reader-demo summary { padding-block: .65rem }
+#reader-demo details p { padding: 0 0 .8rem }
+#reader-demo details a { display: inline-block }
+#reader-demo pre { font-size: .84rem; padding: 1rem; margin: .2rem 0 .8rem; max-height: 16rem; overflow: auto }
+#reader-demo .choices { border: 1px solid var(--line) }
+.date { font-weight: 600; color: var(--green) }
+#rule { margin: .85rem 0 .3rem }
+#feed-items { display: grid; gap: .85rem; margin: .7rem 0 1rem }
+#feed-items.sampler { grid-template-columns: repeat(2, minmax(0,1fr)) }
+#feed-items article {
+  padding: clamp(1.1rem, 2vw, 1.8rem);
+  border-radius: .9rem;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  box-shadow: 0 2px 5px #25432c0b;
+}
+#feed-items .category { font-size: .77rem; text-transform: uppercase; font-weight: 680; color: #90421c; letter-spacing: .12em; margin-bottom: .55rem }
+#feed-items strong { font-size: .96rem; color: var(--green); margin-top: .25rem }
+#feed-items p:not(.category) { margin: .75rem 0 1rem }
+#feed-items audio { width: 100%; max-width: 27rem; height: 2.9rem; margin-bottom: .8rem }
+#feed-items details { border-top: 1px solid var(--line); margin-top: auto }
+.item-actions { padding-top: .6rem }
+#collection { display: inline-flex; align-items: center }
+.sharing { grid-template-columns: minmax(0,1fr) minmax(0,1fr); border-top: 1px solid #bbccbc; padding-top: 2rem; scroll-margin-top: 1rem }
+.sharing p, .sharing ol, #preview { margin: .8rem 0 }
+.sharing ol { padding-left: 1.3rem }
+.sharing #draft { padding: 0 }
+.sharing #draft li { border-bottom: 1px solid #c4cfc4; padding: .3rem 0 }
+#draft span { margin-right: auto; font-weight: 550 }
+.sharing input, .sharing textarea { width: 100%; max-width: 100%; font: inherit }
+.sharing input[type=text], .sharing textarea { border: 1px solid #829782; background: var(--paper); color: var(--ink); border-radius: .5rem; padding: .6rem; resize: vertical }
+#post { display: block; margin-top: .8rem; padding: .85rem 1.3rem; white-space: normal }
+.preview { background: var(--paper); border-radius: .9rem; padding: clamp(1rem, 2vw, 1.8rem) }
+.preview label[for=open-file] { display: block !important; margin-top: .7rem }
+#preview p { white-space: pre-line }
+#file-status, #friend-status { color: var(--green); font-weight: 550 }
+@media (max-width: 68rem) {
+  #feed-items.sampler { grid-template-columns: 100% }
+  #feed-items.sampler article { border-left: .3rem solid var(--green) }
+  .desk, .sharing { gap: 1.5rem }
+}
+@media (max-width: 53rem) {
+  .hero h1 { font-size: min(13.7vw,5.4rem) }
+  #reader-demo { margin-inline: -2.8%; padding: 1.2rem }
+  .desk, .sharing { grid-template-columns: minmax(0,1fr) }
+  #reader-demo h4 { font-size: 1.45rem }
+  .sharing .preview, #feed-items article { margin-inline: -.45rem }
+  .editor { left: 86.5% }
+}
+@media (max-width: 25rem) {
+  .place { font-size: .69rem; padding-inline: .45em }
+  .choices button { padding-inline: .55rem }
+}
+#preview li { margin-top: .7rem }
+#preview li :is(small, audio, a), #file-help { display: block; margin-block: .4rem; width: 100% }
+#preview li audio { height: 2.65rem }
+.reader-head a { display: inline-flex; align-items: center; margin-left: auto }
+@media (min-width: 54rem) and (min-height: 48rem) {
+  .subscriptions { position: sticky; top: 1rem; align-self: start }
+  .subscriptions:has(details[open]) { position: static }
+}
+@media (max-width: 53rem) {
+  .reader-head .label { max-width: none; width: 100% }
+  .reader-head a { margin-left: 0 }
+}

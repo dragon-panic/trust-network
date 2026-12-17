@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A more human Internet — Trust Network</title>
+  <meta name="description" content="Build communities, earn a living and support each other. Choose a personal feed and follow one recommendation into a concert that brings two clubs together.">
+  <meta name="theme-color" content="#fbfaf4">
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="preload" href="assets/adwaita.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="feed.css">
+  <script src="catalog.js" defer></script>
+  <script src="feed.js" defer></script>
+  <script src="site.js" defer></script>
+</head>
+<body id="top">
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5Z" fill="currentColor"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
+  </svg>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="43" height="43">Trust Network</a>
+      <nav id="nav" aria-label="Main">
+        <a href="#readers">Your feed</a>
+        <a href="#together">Work together</a>
+        <a href="#how">How it works</a>
+        <a href="#essays">Essays</a>
+        <a href="#examples">Evidence</a>
+      </nav>
+      <a class="button compact" href="trust-internet.html">Read the paper</a>
+      <button class="menu" aria-controls="nav" aria-expanded="false" aria-label="Navigation menu">
+        <svg class="icon" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero" aria-labelledby="title">
+      <div class="wrap">
+        <div class="intro">
+          <h1 id="title">A more human<br><em>Internet.</em></h1>
+          <p class="motto">Build communities. Earn a living. Support each other.</p>
+          <p>A friend introduces you to a musician. You help pay for her next recording. Two clubs get together to bring her to your town.</p>
+          <p>Trust Network explores how communities can work together without handing one company control of what you see, who finds your work or how you get paid.</p>
+          <div class="actions">
+            <a class="button" href="#readers">Build your feed <span aria-hidden="true">↓</span></a>
+            <a class="button outline" href="#how">Explore the vision</a>
+          </div>
+        </div>
+        <figure class="valley">
+          <div class="map" aria-hidden="true">
+            <img class="land" src="assets/valley.webp" width="1536" height="1024" fetchpriority="high" alt="">
+            <svg class="routes" viewBox="0 0 1080 720">
+              <path class="posts" d="M164 223V324M280 384V466M538 168V370M879 389V459M950 265V352"/>
+              <g class="points"><circle cx="164" cy="324" r="6"/><circle cx="280" cy="466" r="6"/><circle cx="538" cy="370" r="6"/><circle cx="879" cy="459" r="6"/><circle cx="950" cy="352" r="6"/></g>
+              <g class="links">
+                <path data-route="advice" d="M164 223Q288 -16 538 168Q330 179 280 384"/>
+                <path data-route="support" d="M280 384Q295 221 164 223M280 384Q330 179 538 168"/>
+                <path data-route="concert" d="M164 223Q459 -64 950 265Q1030 352 879 389M280 384Q580 539 879 389"/>
+              </g>
+            </svg>
+            <span class="place band">River Trio</span><span class="place reader">You</span>
+            <span class="place club">Jo</span><span class="place editor">Jazz club</span>
+            <span class="place hall">Film society</span>
+          </div>
+          <figcaption>
+            <div class="choices" role="group" aria-label="Explore the valley">
+              <button aria-pressed="true" data-view="advice">Discover</button>
+              <button aria-pressed="false" data-view="support">Support</button>
+              <button aria-pressed="false" data-view="concert">Organize</button>
+            </div>
+            <div aria-live="polite">
+              <p data-panel="advice">Jo puts the River Trio on his Friday playlist. That’s how their music reaches you.</p>
+              <p data-panel="support">You can support the musicians and the friend who introduced you to their work.</p>
+              <p data-panel="concert">The jazz club brings the trio. The film society brings the projector. You bring a friend.</p>
+            </div>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="wrap section opening" id="readers">
+      <p class="label">Your morning feed</p>
+      <h2>What if you owned your feed?</h2>
+      <p class="lead">You love Jo’s taste in jazz. His views on city politics can wait. Follow his Friday playlist, add María’s garden notes and decide how your own reader puts them together. An advertiser can buy a billboard on the road into town. Who gets the first spot here is up to you.</p>
+      <p class="lead">This Friday Jo picks a recording by the River Trio. You send it to a friend at the film society. She’s been looking for someone to play live over a silent film. <a href="#together">See how the two clubs put on the show.</a></p>
+      <div id="reader-demo" class="live">
+        <div class="reader-head">
+          <p class="label">Local demo · Fictional feed</p>
+          <a class="text-link" href="#publish">Share or open a list ↓</a>
+          <button class="text-link" id="reset" aria-label="Start over with the original feed and an empty playlist">Start over</button>
+        </div>
+        <div class="desk">
+          <aside class="subscriptions" aria-label="Feed settings">
+            <h3>My subscriptions</h3>
+            <div id="sources-list"></div>
+            <div class="friday">
+              <label><input type="checkbox" id="pin"> Pin the first Friday</label>
+              <button id="week" class="text-link">Next Friday →</button>
+              <p id="edition" aria-live="polite"></p>
+            </div>
+            <details>
+              <summary>Look inside this playlist</summary>
+              <p>Jo shares a small file of references. A link alone can’t unlock a members-only track. His Friday Jazz list points to each weekly file in turn. Like an RSS reader, your app checks that list for new entries.</p>
+              <pre id="inside"></pre>
+              <a href="feed.html">Read the worked example →</a>
+            </details>
+            <details>
+              <summary>A sponsor offers $100</summary>
+              <p id="offer"></p>
+            </details>
+          </aside>
+          <div class="reader-view">
+            <div class="toolbar">
+              <div class="choices" role="group" aria-label="Choose a reader">
+                <button data-reader="morning" aria-pressed="true">Morning</button>
+                <button data-reader="sampler" aria-pressed="false">Sampler</button>
+              </div>
+              <span class="date" id="date"></span>
+            </div>
+            <p id="rule"></p>
+            <div class="filters">
+              <label><input type="checkbox" id="hide-seen"> Hide seen</label>
+              <label><input type="checkbox" id="explore"> One unfamiliar artist</label>
+            </div>
+            <p class="sr-only" role="status" id="count"></p>
+            <div id="feed-items"></div>
+            <a class="text-link" href="#publish" id="collection">Make a playlist ↓</a>
+          </div>
+        </div>
+        <div class="sharing" id="publish">
+          <div>
+            <h3>Pass it on</h3>
+            <p>Add picks from your feed. Arrange them, leave a note and see what a friend gets. Everything stays in this browser unless you save a file.</p>
+            <ol id="draft"></ol>
+            <label for="list-title">Playlist name</label>
+            <input id="list-title" type="text" maxlength="60" value="For movie night">
+            <label for="list-note">A note for your friend</label>
+            <textarea id="list-note" maxlength="240" rows="2" placeholder="Listen for the piano…"></textarea>
+            <button class="button compact" id="post">Publish to a friend’s view</button>
+          </div>
+          <div class="preview">
+            <div class="toolbar"><h3 id="preview-title">Public preview</h3><button id="owner" class="text-link" hidden>Back to draft</button></div>
+            <div id="preview"></div>
+            <label id="follow-label" hidden><input type="checkbox" id="follow"> Follow this series</label>
+            <p role="status" id="friend-status"></p>
+            <small id="inbox" hidden></small>
+            <details>
+              <summary>Public playlist file</summary>
+              <pre id="public-json"></pre>
+              <button class="text-link" id="save-public">Save playlist</button>
+            </details>
+            <details id="personal-file">
+              <summary>Private subscription file</summary>
+              <p>Keep this one for yourself. Both readers can use these settings.</p>
+              <pre id="private-json"></pre>
+              <button class="text-link" id="save-private">Save my subscriptions</button>
+            </details>
+            <label for="open-file">Open a saved file in <span id="reader-name">Morning</span></label>
+            <small id="file-help">Opening a playlist replaces the draft. Opening a subscription file replaces your sources and filters.</small>
+            <input type="file" accept=".json,application/json" id="open-file" aria-describedby="file-help">
+            <p id="file-status" role="status"></p>
+          </div>
+        </div>
+      </div>
+      <noscript><p class="lead">Jo shares a playlist file containing references to recordings. He adds its name to his Friday series. Your local reader follows that series like RSS, combines it with the other lists you chose and sorts the results. <a href="feed.html">See the files and two example feeds.</a></p></noscript>
+    </section>
+
+    <section class="tint" id="payment">
+      <div class="wrap section split">
+        <div class="prose">
+          <p class="label">Earn a living</p>
+          <h2>Who made your morning?</h2>
+          <p>The trio spent a winter rehearsing. Jo spent a lifetime listening to jazz and half an hour writing a note that made you stop and listen. A programmer built the reader you use over breakfast.</p>
+          <p>You might like all three to keep doing it. Suppose you set aside five dollars a month. Your reader could quietly add up your pledges and settle them together. A play costs nothing in this example. You decide who gets paid.</p>
+          <a href="whitepaper.html#calculator">How many listeners would cover the bills? →</a>
+        </div>
+        <div class="sheet ledger">
+          <p class="label">Monthly support · Illustrative US dollars</p>
+          <h3>Divide your $5</h3>
+          <form id="pledges" autocomplete="off">
+            <div class="live">
+              <label><input type="checkbox" value="200" checked> River Trio <strong>$2</strong></label>
+              <label><input type="checkbox" value="100" checked> Jo’s listening notes <strong>$1</strong></label>
+              <label><input type="checkbox" value="200"> Reader developer <strong>$2</strong></label>
+            </div>
+            <div aria-live="polite">
+              <p class="balance">Yours to keep <output id="left">$2.00</output></p>
+              <p id="settled">A $2 pledge leaves the trio $1.95. Jo keeps 95¢ of a dollar.</p>
+            </div>
+          </form>
+          <small>Each pledge costs 5¢ to collect. Changing your feed leaves these choices alone. No money moves on this site.</small>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap section split" id="together">
+      <div class="prose">
+        <p class="label">Work together</p>
+        <h2>One night. Two clubs. A full band.</h2>
+        <p>The film society can get a room with a projector for $60. The jazz club knows the trio, who’ll play for $180. Each club expects fifteen people. At ten dollars a ticket, either club alone would be $90 short.</p>
+        <p>They compare guest lists. Thirty different people want to come. The clubs agree to split the risk and the proceeds equally. That leaves $30 apiece to put toward the next show.</p>
+        <p>Who sets the price? Who takes the loss if it rains? The two clubs settle those questions before they book the room. Each still chooses its own members.</p>
+      </div>
+      <div class="sheet show">
+        <p class="label">Saturday at the village hall</p>
+        <h3>Can we afford the show?</h3>
+        <form class="live" id="tickets" autocomplete="off">
+          <label><input id="jazz" type="checkbox" checked> Jazz club joins</label>
+          <label><input id="film" type="checkbox" checked> Film society joins</label>
+          <label for="crowd">Tickets sold <output for="crowd">30</output></label>
+          <input id="crowd" type="range" min="0" max="42" value="30">
+          <label for="price">Price per ticket <output for="price">$10</output></label>
+          <input id="price" type="range" min="5" max="20" value="10">
+        </form>
+        <div aria-live="polite">
+          <p class="balance" id="margin">Surplus <output>$60</output></p>
+          <p id="settlement">$300 in sales covers $240 in bills. Break-even is 24 tickets.</p>
+        </div>
+        <small>Separate from monthly support. The hall seats 42. This example counts only the room and musicians.</small>
+      </div>
+    </section>
+
+    <section class="tint" id="exit">
+      <div class="wrap section split">
+        <div class="prose">
+          <p class="label">The freedom to leave</p>
+          <h2>The ticket seller raises its fee.</h2>
+          <p>It’s Friday. A dozen people already have tickets. The clubs have found a cheaper seller. How much of their weekend will they spend switching?</p>
+          <p>They booked the trio directly. The film society controls the door. The trio owns its recording and Jo still has his own subscribers. None of those relationships depends on the ticket seller.</p>
+        </div>
+        <div class="sheet">
+          <h3>Change the ticket seller</h3>
+          <label for="move">What will the new seller accept?</label>
+          <select id="move" data-switch>
+            <option value="honor">All 12 signed tickets</option>
+            <option value="refuse">Only its own tickets</option>
+          </select>
+          <div class="answer" aria-live="polite">
+            <p data-panel="honor">The society verifies the old receipts and hands over a final seat count. The new seller can offer up to 30 seats. Nobody has to buy twice.</p>
+            <p data-panel="refuse">The society sets aside the 12 seats and checks those guests in by hand. The replacement handles the other 30. Someone has just volunteered to work the door.</p>
+          </div>
+          <p>Either way, the old seller owes the clubs the proceeds of the first twelve sales under their original terms. A new contract won’t collect an overdue balance.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap section split" id="how">
+      <div class="prose">
+        <p class="label">How it works</p>
+        <h2>Trust someone with what?</h2>
+        <p>You trust Jo to find music. The jazz club trusts him to book a band. The film society knows who he is and still won’t let him issue tickets.</p>
+        <p>Each community can form a <strong>Trust Network</strong>. It decides whose credentials to accept and who may contact its services. A service decides which requests to honor.</p>
+        <p>The <strong>Trust Protocol</strong> gives them common rules for exchanging evidence and requests. The <strong>Trust Internet</strong> grows as these independent networks agree to cooperate.</p>
+        <a href="trust-internet.html">Read The Trust Internet →</a>
+      </div>
+      <div class="sheet permissions">
+        <h3>Jo at the box office</h3>
+        <p>The film society accepts the jazz club’s word about Jo’s signing key. Only the society can put him on its ticket desk.</p>
+        <label><input type="checkbox" id="edit" autocomplete="off"> Let Jo issue tickets</label>
+        <ul aria-live="polite">
+          <li>Signature recognized</li>
+          <li id="access">Ticket request refused</li>
+          <li>Jazz club booking role unchanged</li>
+        </ul>
+        <p>Your subscription is yours. You can drop Jo’s list without costing him a job.</p>
+      </div>
+    </section>
+    <section class="tint" id="essays">
+      <div class="wrap section opening">
+        <p class="label">Essays and ideas</p>
+        <h2>What would you organize?</h2>
+        <p class="lead">A teacher could earn a living leading seminars around public reading lists. Growers in two valleys could pool orders for equipment and keep separate rules for lending it. What could you do with the people you already know?</p>
+        <div class="columns">
+          <article><img src="assets/home.webp" alt=""><h3><a href="trust-internet.html">The Trust Internet</a></h3><p>How independent communities could cooperate, hire specialists and keep the freedom to leave.</p><a href="trust-internet.pdf" download>Download the paper</a></article>
+          <article><img src="assets/records.webp" alt=""><h3><a href="feed.html">What if you owned your feed?</a></h3><p>One shared playlist, two local readers and a record label that would dearly love to pick your first track.</p></article>
+          <article><img src="assets/key.webp" alt=""><h3><a href="whitepaper.html">Who pays for the next page?</a></h3><p>A grower films a hillside after the rain. A neighbor watches eleven seconds and heads outside with a shovel. What was that worth?</p></article>
+        </div>
+      </div>
+    </section>
+    <section class="case" id="examples">
+      <div class="wrap section">
+        <p class="label">Evidence from the local lab</p>
+        <h2>What works today?</h2>
+        <p class="lead">The feed and concert are illustrations. In the Linux lab, <a href="sources/files.txt">Files and Viewer</a> can already share an ordered collection, follow a link for updates or pin one edition. A separate experiment asks what Jo has to buy again when a screening goes wrong.</p>
+        <div class="split">
+          <div class="poster">
+            <img src="assets/screening.webp" alt="The village library and neighboring households that help deliver the film." loading="lazy">
+            <button class="button demo"><svg class="icon" aria-hidden="true"><use href="#play"/></svg>Watch the 30s demo</button>
+          </div>
+          <div>
+            <h3>One membership, two outcomes</h3>
+            <p>The publisher goes offline. Jo loses his first catalog and a household supplying the film. Both trials funded storage. How many suppliers could his player buy from?</p>
+            <div class="choices comparison" role="group" aria-label="Compare delivery routes">
+              <button aria-pressed="false">One route</button>
+              <button aria-pressed="true">Three routes</button>
+            </div>
+            <div aria-live="polite" class="result">
+              <div class="track"><div></div></div>
+              <strong>3,000 of 3,000 frames played</strong>
+              <p>Jo changes credentials. The library lists the same edition. He keeps his membership, buys the missing pieces from two households and pays nothing twice when a reply gets lost.</p>
+            </div>
+            <noscript><p>With one route he keeps membership but runs out of film after 1,050 frames.</p></noscript>
+            <small>Recorded on one Linux machine with simulated links and test credits. <a href="sources/kerux-exit.txt">Read the trial</a> · <a href="sources/kerux-exit-measurements.json">Raw data</a></small>
+          </div>
+        </div>
+        <div class="more">
+          <article><h3>Two different promises</h3><p>The missing household earned 768 credits delivering pieces. Its separate 12-credit storage payment stayed on hold. Yesterday’s delivery couldn’t prove it still kept the film. Jo earned 512 credits serving a second viewer.</p><a href="whitepaper.html#evidence">See the costs of both screenings</a></article>
+          <article><h3>What moved with the watchlist?</h3><p>In a separate trial the address and signed history survived a change of host. Jo needed a fresh grant. Renewing one permission was easy. What would ten thousand cost? In a recovery test a backup missed a deletion. The replacement had to wait for the final history.</p><a href="sources/identity-resources.txt">Read the handoff results</a></article>
+        </div>
+      </div>
+    </section>
+    <section id="faq" class="wrap section split">
+      <div><p class="label">FAQ</p><h2>Common questions</h2></div>
+      <div>
+        <details><summary>Can I earn money this way today?</summary><p>The concert and monthly pledges are examples. The software runs local experiments with test credits. We still need to measure how much time, paperwork and money stand between a first publication and the first payment someone can spend.</p></details>
+        <details><summary>What if Jo loses his signing key?</summary><p>His club can recognize a replacement for the same identity under its recovery rules. In the lab, his recovery signer approves and he proves control of the new key. The club must offer the new credential to the film society, which decides whether to accept it. Restoring a backup alone settles neither decision.</p></details>
+        <details><summary>Can my storage provider read my files?</summary><p>That depends on how you store them. A provider can read an ordinary signed note. Private collections encrypt selected fields, though a host can still see details such as sizes, timing and revision counts.</p></details>
+        <details><summary>What if my provider disappears?</summary><p>A planned move lets the new host check the final record accepted by the old one. A sudden loss is harder. A backup can restore your records but may be missing a later change. Without a verified stopping point, the collection stays closed to new edits.</p></details>
+        <details><summary>Who pays for delivery?</summary><p>In the <a href="#examples">three-route screening</a>, Jo paid 100 test credits for membership and 8,960 for the encrypted pieces he received. Then another viewer bought the opening pieces from Jo’s cache. Jo earned 512 credits for delivering them. The film society sets its own terms. Other groups can share for free.</p></details>
+        <details><summary>Does it need a blockchain or a token?</summary><p>No. Each service keeps its own records and can sign receipts for others to check. Groups can provide services freely or agree on prices. The lab uses test credits to track who earned what.</p></details>
+      </div>
+    </section>
+    <section class="start" id="start">
+      <div class="wrap section">
+        <p class="label">Try the local lab</p>
+        <h2>Build for your community.</h2>
+        <p>Change the order of your morning feed. Then try the film society’s seating rule and see how two independent networks cooperate.</p>
+        <a class="button" href="guide.html">Open the developer guide</a>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="36" height="36">Trust Network</a>
+    <a href="trust-internet.html">The paper</a><a href="#essays">Essays</a><a href="#examples">Evidence</a><a href="#faq">FAQ</a><a href="guide.html">Developer guide</a>
+  </footer>
+  <dialog aria-label="Film society demo" aria-describedby="narration">
+    <div class="movie">
+      <button class="dismiss" aria-label="Close demo"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+      <div class="scene" aria-hidden="true">
+        <img src="assets/screening.webp" alt="">
+        <div class="tag studio">Studio</div><div class="tag library">Library</div><div class="tag jo">Jo</div><div class="tag host">Households</div>
+        <svg viewBox="0 0 600 400"><path d="M108 78Q214 12 330 140"/><path d="M330 140Q157 110 120 239"/><path d="M508 223Q324 325 120 239"/></svg>
+      </div>
+      <div class="story"><h2></h2><p id="narration" aria-live="polite"></p></div>
+      <div class="controls">
+        <button aria-label="Pause demo"><svg class="icon" aria-hidden="true"><use href="#pause"/></svg></button>
+        <input type="range" aria-label="Demo time" min="0" max="30" step=".1" value="0">
+        <span></span>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

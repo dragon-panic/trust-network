@@ -1,0 +1,117 @@
+.paper .compact { display: flex; white-space: nowrap }
+.cover { border-bottom: 1px solid var(--line); overflow: hidden }
+.cover .wrap { position: relative; padding-block: clamp(4rem, 7vw, 7rem) }
+.cover h1 { font-size: clamp(4.5rem, 7.1vw, 7rem) }
+.subtitle { margin-top: 1.8rem; font-size: clamp(1.1rem, 1.45vw, 1.4rem); width: 48%; text-wrap: balance }
+.cover img {
+  position: absolute;
+  width: 58%;
+  right: -6.82%;
+  top: 47%;
+  transform: translateY(-50%);
+  mix-blend-mode: multiply;
+}
+@media (min-width: 93.2rem) {
+  .cover img { mask-image: linear-gradient(to left, transparent, black 10%) }
+}
+.reading { display: grid; grid-template-columns: 16rem minmax(0, 43rem); justify-content: center; gap: 8%; padding-block: 5rem }
+.paper nav { position: sticky; top: 2rem; display: grid; gap: .9rem; background: transparent; padding: 0; box-shadow: none }
+.paper nav .label { margin-bottom: .35rem }
+.paper nav a { border: none; padding: 0; line-height: 1.4 }
+.paper section { scroll-margin-top: 2rem }
+.paper article { font: 1.32rem/1.64 var(--serif) }
+.paper article p { color: #263e34; margin-bottom: 1em }
+.paper .opening { font-size: 1.42em; letter-spacing: -.02em; line-height: 1.35 }
+.paper h2 { font-size: clamp(2.4rem, 4vw, 3.4rem); margin: 1.25em 0 .5em }
+.paper h3 { margin: 1.2em 0 .45em; font-size: 1.45em }
+.model, .paper table, .paper .note, #sources { font: 1rem/1.6 Adwaita, Arial, sans-serif }
+.model { margin: 2rem 0; padding: 2rem; background: var(--light); border-radius: 1rem }
+.model h3 { margin-top: 0; font-size: 1.8rem }
+.model label { display: flex; justify-content: space-between; font-weight: 600 }
+.model output { color: var(--green); font-variant-numeric: tabular-nums }
+.model input { display: block; width: 100%; height: 2rem; accent-color: var(--green); margin: .4rem 0 }
+.model #outcome { font-weight: 600; margin: .5rem 0 0 }
+.adjust:not([hidden]) + figcaption { display: none }
+.adjust button { text-decoration: underline; font-weight: 600; color: var(--green) }
+.model { scroll-margin-top: 1rem }
+.paper table { width: 100%; border-collapse: collapse; margin-top: 2rem; font-variant-numeric: tabular-nums }
+.paper caption { text-align: left; font-weight: 650; font-size: 1.14em; padding-bottom: .8rem }
+.paper th, .paper td { padding: .7em; text-align: right; border-bottom: 1px solid var(--line) }
+.paper thead { background: var(--light) }
+.paper th:first-child { text-align: left }
+.paper .note { font-size: .92rem; margin: 1em 0 2em }
+#sources { margin-top: 3rem; border-top: 1px solid var(--line) }
+#sources h2 { font-size: 2rem }
+#sources ul { padding: 0; list-style: none }
+#sources li { margin-block: .4rem }
+.paper footer { border-top: 1px solid var(--line) }
+@media (max-width: 59rem) {
+  .reading { display: block; max-width: 43rem; padding-top: 2.5rem }
+  .paper nav { position: static; display: flex; gap: .6rem 1.25rem; flex-wrap: wrap; margin-bottom: 2.5rem; padding-bottom: 2rem; border-bottom: 1px solid var(--line) }
+  .paper nav a { text-decoration: underline }
+  .paper nav .label { width: 100% }
+  .cover h1 { font-size: 7.7vw }
+}
+@media (max-width: 43rem) {
+  .cover .wrap { padding: 3rem 0 0; text-align: center }
+  .cover h1 { font-size: min(14.25vw, 5.5rem) }
+  .subtitle { margin: 1rem auto 0; width: 95%; max-width: 21rem }
+  .cover img { position: static; transform: none; width: 100%; margin-top: -2% }
+  .paper article { font-size: 1.19rem; line-height: 1.58 }
+  .paper .opening { font-size: 1.3em }
+  .model { padding: 1.25rem }
+  .paper table { font-size: .9rem; line-height: 1.35 }
+  .paper th, .paper td { padding: .65em .38em }
+}
+@media (max-width: 23rem) {
+  .paper .compact { font-size: .8rem; padding-inline: .68rem }
+}
+@page {
+  size: A4;
+  margin: 22mm 23mm 20mm;
+  @top-left { content: "TRUST NETWORK"; color: #155940; font: 600 9pt Adwaita, sans-serif; letter-spacing: .12em }
+  @top-right { content: "PUBLISHING AND PAYMENT"; color: #155940; font: 500 9pt Adwaita, sans-serif; letter-spacing: .08em }
+  @bottom-right { content: counter(page); font: 10pt Adwaita, sans-serif }
+}
+@page vision {
+  @top-right { content: "THE TRUST INTERNET"; color: #155940; font: 500 9pt Adwaita, sans-serif; letter-spacing: .08em }
+}
+@media print {
+  .flagship { page: vision }
+
+  :root { background: white; print-color-adjust: exact }
+  .paper header, .paper footer, .paper aside, .skip, .online, .adjust, .cover .label { display: none }
+  .paper .wrap { width: auto; max-width: none; padding: 0 }
+  .cover { margin-bottom: 6mm }
+  .cover .wrap { text-align: left; padding: 5mm 0 8mm }
+  .cover h1 { font-size: 38pt }
+  .cover img { content: url(assets/home.webp); width: 38mm; height: auto; position: absolute; right: 6mm; top: 47%; transform: translateY(-50%); mix-blend-mode: normal; mask-image: none }
+  .subtitle { font-size: 11pt; margin: 4mm 0 0; width: 50% }
+  .reading { display: block }
+  .paper article { font-size: 12pt; line-height: 1.36 }
+  .paper article p { margin-bottom: .8em }
+  .paper .opening { font-size: 16pt }
+  .paper section:not(#scale, #sources) { break-before: page }
+  .paper h2 { margin: 0 0 5mm; font-size: 26pt }
+  .paper h3 { margin: 5mm 0 2mm; font-size: 16pt }
+  .model, .paper table, .paper .note { font-size: 10pt; line-height: 1.4 }
+  .model { padding: 4mm 5mm; margin: 4mm 0 }
+  .model h3 { margin-top: 0 }
+  .model figcaption, .adjust:not([hidden]) + figcaption { display: block; margin: 0; max-width: none; min-height: auto; font-size: inherit }
+  #sources { font-size: 9pt; line-height: 1.4; margin-top: 6mm; padding-top: 4mm }
+  #sources h2 { font-size: 16pt; margin: 0 0 2mm }
+  #sources ul { margin: 0 }
+  #sources li { margin: 1mm 0 }
+  #sources a { text-decoration: none }
+  #sources code { font-size: 9pt }
+}
+.feed-essay .cover h1 { font-size: min(6.2vw, 6.1rem) }
+.feed-essay table { margin-bottom: 1.4rem }
+@media (max-width: 43rem) {
+  .feed-essay .cover h1 { font-size: min(12vw, 5rem) }
+}
+@media print {
+  .feed-essay .cover h1 { font-size: 32pt }
+  .feed-essay section { break-before: auto !important }
+  .feed-essay h2 { break-after: avoid }
+}

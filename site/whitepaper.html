@@ -51,17 +51,41 @@
 
         <section id="publication">
           <h2>One video, seven years</h2>
-          <p>Consider how the grower’s business could work on this web. She wants anyone to see the video. She also sells a field notebook with a season’s measurements, failed attempts and corrections. A school can show the film for free. A grower planning a similar job has a reason to buy the notebook.</p>
+          <p>The grower gives the film away. She sells a field notebook with a season’s measurements, failed attempts and corrections. A school can show the film for free. The farmer across the road buys the notebook.</p>
           <h3>One reader is enough</h3>
-          <p>Her publishing tool breaks the video into pieces and makes a list of their digital fingerprints. She signs a statement tying that list to her name, the work and this edition. She pays a host to keep a complete copy and serve it. The first viewer can watch even if nobody else has heard of her.</p>
-          <p>Now two questions have different answers. Who issued this edition? Check the grower’s signature against the key her network recognizes. Who can send the next piece? Any reachable supplier with matching data and acceptable terms. A viewer can verify a saved edition offline. Finding out whether she has since corrected it requires a current source.</p>
+          <p>Her tool breaks the film into pieces and lists their digital fingerprints. She signs the list and pays a host to keep a complete copy. The first viewer can watch even if nobody else has heard of her.</p>
+          <p>Who issued this edition? Check the signature against the key her network recognizes. Who can send the next piece? Any supplier with matching data and acceptable terms. A viewer can verify a saved edition offline. Finding a later correction takes a current source.</p>
           <h3>The reader who finds the next reader</h3>
-          <p>The grower sends her video to the garden club after a storm washes out the road. María edits the club’s hillside directory. She tries the method in clay soil, pins the edition she reviewed and marks the useful part at 2:14. A teacher can put that entry on a course list. A reader can follow María directly or replace her branch with a list for sandy soil.</p>
-          <p>María knows which hillside the grower filmed. A global count of views has no entry for that fact. Her judgment may be worth paying for. Three directories repeating her recommendation still represent one judgment, so a reader should be able to trace all three back to her.</p>
-          <p>The neighbor opens the link in his reading tool. It checks the pieces locally. He adds a photograph and a comment. Until he chooses a name to sign with and approves publication, the draft stays on his device. His first published field note points back to the grower’s edition. He never has to upload her film.</p>
-          <h3>A rush, then seven quiet years</h3>
-          <p>After a storm, neighbors watch at once. Some offer the pieces they already have. A local operator might keep a copy because that costs less than repeatedly fetching it over a distant link. The grower saves bandwidth only when those copies are available while someone wants them. Phones that disconnect at the credits leave her with the bill for the next rush.</p>
-          <p>Seven years later, a new neighbor follows the teacher’s link. Everyone has cleared their cache. Someone had to keep paying for a copy through seven years of silence. Delivery buys a piece today. Retention buys the chance to ask for it next winter. The grower, a library or a group of readers could fund that promise and periodically check that the host still has the data.</p>
+          <p>María edits the garden club’s hillside directory. She tries the method in clay soil, pins the edition she reviewed and marks the useful part at 2:14. A teacher puts her note on a course list. Another reader prefers a list for sandy soil.</p>
+          <p>María knows which hillside the grower filmed. A global count of views has no entry for that fact. Three clubs quoting her still offer one judgment. A reader should be able to trace it back to her.</p>
+          <p>The neighbor adds a photograph and a comment. His draft stays on his device until he chooses a name and signs. His first field note points back to the grower’s edition. He never has to upload her film.</p>
+          <h3 id="rush">A rush, then seven quiet years</h3>
+          <p>After a storm, a hundred neighbors want the film. In a lab trial 100 readers checked a home journal and a recording. Asking directly cost 200 public observations each at the network and storage authorities. A hundred empty Directories cost just as many. One shared Directory needed two. Checking home again needed none. After expiry, one Directory needed one refresh and two needed two.</p>
+          <div class="online">
+            <p>The network’s identity service (IRS) confirms where to look. The publisher’s storage service (IDS) confirms the released edition. A Directory can pass along both signed answers. Each reader checks the signatures and the age of the evidence. Only the authorities can sign fresh answers.</p>
+            <form id="discovery" class="model" hidden>
+              <h3>Who gets asked?</h3>
+              <label for="readers">Readers <output for="readers"></output></label>
+              <input id="readers" type="range" min="1" max="100" value="100">
+              <label for="mirrors">Independent Directories <output for="mirrors"></output></label>
+              <input id="mirrors" type="range" min="1" max="100" value="1">
+              <table aria-live="polite">
+                <caption>Public observations at each authority</caption>
+                <thead><tr><th scope="col">Visit</th><th scope="col">Direct</th><th scope="col">Via Directory</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">First visit</th><td></td><td></td></tr>
+                  <tr><th scope="row">Repeat</th><td></td><td></td></tr>
+                  <tr><th scope="row">After expiry</th><td></td><td></td></tr>
+                </tbody>
+              </table>
+              <p>A count of 2 means two at the IRS and two at the IDS. The first visit checks two items. Both repeats check home alone.</p>
+              <p>Estimates assume every Directory has readers. Multiply items needing fresh answers by Directories in use, or by readers for direct checks.</p>
+            </form>
+            <p>In the expiry trial the readers waited five seconds and asked for evidence at most four seconds old. Admission has a separate clock. The network can authorize public lookups on an established Directory circuit for up to a minute. A revocation can take that long to reach those readers. A new circuit needs fresh admission.</p>
+            <p class="note"><a href="sources/publication-trials.txt">Reader trials</a> · <a href="sources/load.json">First visits and repeats</a> · <a href="sources/expiry.json">After expiry</a> · <a href="guide.html#friday">Publish a journal</a></p>
+          </div>
+          <p>These counts cover discovery on established connections. A hundred reader processes ran on one Linux machine. Delivering even a 1,000-byte test recording through the shared setup moved about 2.24 MB at the Archive and 657 kB at the network authority.</p>
+          <p>Seven years later a new neighbor follows the teacher’s link. Everyone has cleared their cache. Who paid to keep a copy through seven years of silence? Delivery buys a piece today. Retention buys the chance to ask for it next winter. The grower, a library or a group of readers could pay a host and periodically check that the film is still there.</p>
         </section>
 
         <section id="payment">
@@ -134,6 +158,7 @@
           <ul>
             <li>Design and economics · <a href="sources/trust-internet-design.txt"><code>docs/trust-internet-design.md</code></a></li>
             <li>Publishing model · <a href="sources/trust-internet-publishing.txt"><code>docs/trust-internet-publishing.md</code></a></li>
+            <li>Reader trials · <a href="sources/publication-trials.txt"><code>docs/experiments/publications.md</code></a></li>
             <li>Screening method · <a href="sources/kerux-exit.txt"><code>docs/experiments/kerux-exit.md</code></a></li>
             <li>Recorded runs · <a href="sources/kerux-exit-measurements.json"><code>experiments/kerux/kerux-exit-measurements.json</code></a></li>
             <li>Provider changes · <a href="sources/identity-resources.txt"><code>docs/experiments/identity-resources.md</code></a></li>
@@ -145,6 +170,36 @@
   </main>
   <footer class="wrap"><a class="brand" href="index.html"><img src="assets/mark.svg" alt="" width="36" height="36">Trust Network</a><a href="trust-internet.html">The Trust Internet</a><a href="index.html#essays">Essays</a><a href="#top">Back to top</a></footer>
   <script>
+    const discovery = document.getElementById('discovery');
+    function observations() {
+      const { readers, mirrors } = discovery.elements;
+      const n = readers.valueAsNumber;
+      mirrors.max = n;
+      const d = mirrors.valueAsNumber;
+      for (const field of [readers, mirrors]) {
+        field.labels[0].querySelector('output').value = field.value;
+      }
+      // load.json covers direct, shared and one Directory per reader.
+      // expiry.json also includes the initial reads for the two-Directory trial.
+      const load = [1, 10, 100].includes(n);
+      const expiry = n === 100 && d <= 2;
+      const mirrored = (load && (d === 1 || d === n)) || expiry;
+      const cases = [
+        [2 * n, load], [2 * d, mirrored],
+        [n, load], [0, mirrored],
+        [n, false], [d, expiry]
+      ];
+      discovery.querySelectorAll('td').forEach((cell, index) => {
+        const [value, measured] = cases[index];
+        const label = document.createElement('small');
+        label.textContent = measured ? 'Measured' : 'Estimate';
+        cell.replaceChildren(String(value), label);
+      });
+    }
+    discovery.addEventListener('input', observations);
+    observations();
+    discovery.hidden = false;
+
     const form = document.querySelector('.adjust');
     const count = n => n.toLocaleString('en-US');
     const money = cents => (cents / 100).toLocaleString('en-US', {

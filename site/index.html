@@ -101,6 +101,14 @@
               <button id="week" class="text-link">Next Friday →</button>
               <p id="edition" aria-live="polite"></p>
             </div>
+            <details id="changes">
+              <summary>Change the cut or host</summary>
+              <p id="changes-status" role="status"></p>
+              <button class="text-link" id="correct">Issue a corrected cut</button>
+              <button class="text-link" id="withdraw">Withdraw Jo’s pick</button>
+              <button class="text-link" id="move-jo">Move Friday Jazz</button>
+              <p>Try next Friday after the move. Your pledges and club memberships stay put.</p>
+            </details>
             <details>
               <summary>Look inside this playlist</summary>
               <p>Jo shares a small file of references. A link alone can’t unlock a members-only track. His Friday Jazz list points to each weekly file in turn. Like an RSS reader, your app checks that list for new entries.</p>
@@ -132,21 +140,32 @@
         </div>
         <div class="sharing" id="publish">
           <div>
-            <h3>Pass it on</h3>
-            <p>Add picks from your feed. Arrange them, leave a note and see what a friend gets. Everything stays in this browser unless you save a file.</p>
+            <h3>Your first publication</h3>
+            <p>Add the trio and the film society’s request above. Leave a note about the chase scene. Share it, then let your friend follow you. Everything stays here unless you save a file.</p>
             <ol id="draft"></ol>
             <label for="list-title">Playlist name</label>
             <input id="list-title" type="text" maxlength="60" value="For movie night">
             <label for="list-note">A note for your friend</label>
             <textarea id="list-note" maxlength="240" rows="2" placeholder="Listen for the piano…"></textarea>
-            <button class="button compact" id="post">Publish to a friend’s view</button>
+            <button class="button compact" id="post">Share the first list</button>
+            <div id="publisher" hidden>
+              <p id="publication-status" role="status"></p>
+              <button class="text-link" id="move-list">Move to the library</button>
+              <button class="text-link" id="announce">Announce Saturday’s pick</button>
+              <details><summary>Your announcement feed</summary><pre id="journal"></pre></details>
+              <a href="guide.html#friday">Sign a real journal in the lab →</a>
+            </div>
           </div>
           <div class="preview">
             <div class="toolbar"><h3 id="preview-title">Public preview</h3><button id="owner" class="text-link" hidden>Back to draft</button></div>
             <div id="preview"></div>
-            <label id="follow-label" hidden><input type="checkbox" id="follow"> Follow this series</label>
-            <p role="status" id="friend-status"></p>
-            <small id="inbox" hidden></small>
+            <div id="friend" hidden>
+              <label><input type="checkbox" id="follow"> Follow this series</label>
+              <button class="button compact" id="check">Check for updates</button>
+              <p role="status" id="friend-status"></p>
+              <label><input type="checkbox" id="original"> Open the first edition by its pin</label>
+              <details><summary>Friend’s last check</summary><pre id="checkpoint"></pre></details>
+            </div>
             <details>
               <summary>Public playlist file</summary>
               <pre id="public-json"></pre>
@@ -154,7 +173,7 @@
             </details>
             <details id="personal-file">
               <summary>Private subscription file</summary>
-              <p>Keep this one for yourself. Both readers can use these settings.</p>
+              <p>Both readers can use these settings. This file is plain text. Anyone with a copy can see whom you follow.</p>
               <pre id="private-json"></pre>
               <button class="text-link" id="save-private">Save my subscriptions</button>
             </details>
@@ -165,7 +184,7 @@
           </div>
         </div>
       </div>
-      <noscript><p class="lead">Jo shares a playlist file containing references to recordings. He adds its name to his Friday series. Your local reader follows that series like RSS, combines it with the other lists you chose and sorts the results. <a href="feed.html">See the files and two example feeds.</a></p></noscript>
+      <noscript><p class="lead">Jo reviewed the first cut. The trio correct the recording and Jo drops it from his list. You still hear from the trio if you follow them directly.</p><h3>Your first publication</h3><p class="lead">You share a playlist with a friend. She follows your series and keeps a pin to the first edition. On Friday you fix a typo and move to the library. She keeps the same address. On Saturday she checks twice. One new pick, then silence. <a href="feed.html">See the files and two example feeds.</a></p></noscript>
     </section>
 
     <section class="tint" id="payment">
@@ -284,7 +303,8 @@
       <div class="wrap section">
         <p class="label">Evidence from the local lab</p>
         <h2>What works today?</h2>
-        <p class="lead">The feed and concert are illustrations. In the Linux lab, <a href="sources/files.txt">Files and Viewer</a> can already share an ordered collection, follow a link for updates or pin one edition. A separate experiment asks what Jo has to buy again when a screening goes wrong.</p>
+        <p class="lead">The concert and browser readers are fictional. In the Linux lab you can <a href="guide.html#friday">sign a journal and follow it privately</a>. An independent reader followed the publisher across a <a href="guide.html#watchlist">change of storage provider</a> at the same address.</p>
+        <p class="lead">A hundred readers looked up a journal and a recording. The network and the storage provider each answered 200 direct requests. With a shared Directory, each answered two requests and none on the immediate repeat. Delivering the recording still took work. <a href="whitepaper.html#rush">Try a different crowd →</a></p>
         <div class="split">
           <div class="poster">
             <img src="assets/screening.webp" alt="The village library and neighboring households that help deliver the film." loading="lazy">
@@ -315,6 +335,7 @@
     <section id="faq" class="wrap section split">
       <div><p class="label">FAQ</p><h2>Common questions</h2></div>
       <div>
+        <details><summary>Does Jo know I follow him?</summary><p>Saving an offline follow puts an address in your private collection. Jo gets no subscriber registration. Check directly later and his storage provider can see your request. A shared Directory sees which reader asked for which item. When it needs a fresh answer, the provider sees the Directory asking. Keep your subscriptions private. Even this demo’s downloaded settings are readable plain text.</p><a href="guide.html#friday">Try an offline follow</a></details>
         <details><summary>Can I earn money this way today?</summary><p>The concert and monthly pledges are examples. The software runs local experiments with test credits. We still need to measure how much time, paperwork and money stand between a first publication and the first payment someone can spend.</p></details>
         <details><summary>What if Jo loses his signing key?</summary><p>His club can recognize a replacement for the same identity under its recovery rules. In the lab, his recovery signer approves and he proves control of the new key. The club must offer the new credential to the film society, which decides whether to accept it. Restoring a backup alone settles neither decision.</p></details>
         <details><summary>Can my storage provider read my files?</summary><p>That depends on how you store them. A provider can read an ordinary signed note. Private collections encrypt selected fields, though a host can still see details such as sizes, timing and revision counts.</p></details>

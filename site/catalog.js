@@ -3,11 +3,12 @@
 const works = {
   bridge: {
     title: 'Under the Bridge', creator: 'River Trio', type: 'Jazz', date: 12,
-    note: '“Wait for the piano to answer the bass. Imagine this under the chase scene.” — Jo',
-    audio: 'assets/bridge.mp3',
-    paths: ['Jo heard the trio rehearse and wrote the Friday note.',
-      'The jazz club and the film society both quoted Jo. Two links, one review.',
-      'A separate opinion from Ana at the hall — “I’d use the quieter passage over the closing credits.”']
+    note: 'Original cut · Listen for the piano answering the bass.',
+    audio: 'assets/bridge.mp3'
+  },
+  bridge2: {
+    title: 'Under the Bridge · corrected cut', creator: 'River Trio', type: 'Jazz', date: 12,
+    note: 'The trio fixed a clipped bass note. Only the original excerpt is available here.'
   },
   train: {
     title: 'The Last Train', creator: 'Lena Vale', type: 'Jazz', date: 11,
@@ -46,6 +47,7 @@ const works = {
 
 const playlists = {
   friday1: ['bridge', 'train'],
+  studio: ['bridge'],
   friday2: ['night', 'window'],
   screenings: ['hall'],
   hillsides: ['rain'],
@@ -55,9 +57,29 @@ const playlists = {
 
 // A subscription follows a series of playlists. A pin chooses an exact list.
 const series = {
-  jazz: { name: 'Jo · Friday Jazz', editions: ['friday1', 'friday2'] },
-  film: { name: 'Film society · Screenings', editions: ['screenings'] },
-  garden: { name: 'María · Garden notes', editions: ['hillsides'] },
-  city: { name: 'Jo · City politics', editions: ['letters'] },
-  label: { name: 'Brass Press · Releases', editions: ['releases'] }
+  jazz: { name: 'Jo · Friday Jazz', address: 'jo/jazz' },
+  trio: { name: 'River Trio · Studio', playlist: 'studio' },
+  film: { name: 'Film society · Screenings', playlist: 'screenings' },
+  garden: { name: 'María · Garden notes', playlist: 'hillsides' },
+  city: { name: 'Jo · City politics', playlist: 'letters' },
+  label: { name: 'Brass Press · Releases', playlist: 'releases' }
 };
+
+// The two clubs quote one review. Ana reviewed the same exact cut separately.
+const reviews = {
+  jo: { cut: 'bridge', text: '“Wait for the piano to answer the bass. Imagine this under the chase scene.” — Jo' },
+  ana: { cut: 'bridge', text: '“I’d use the quieter passage over the closing credits.” — Ana' }
+};
+
+function fridayJazz(settings, story) {
+  const entries = [{ id: 'june-12', address: 'jo/friday1' }];
+  if (settings.week) entries.push({ id: 'june-19', address: 'jo/friday2' });
+  const first = settings.pin || !settings.week;
+  const { address } = first ? entries[0] : entries[1];
+  const removed = first && story.withdrawn && !settings.pin;
+  return {
+    feed: { address: series.jazz.address, revision: entries.length, entries },
+    playlist: { address, revision: removed ? 2 : 1,
+      items: removed ? ['train'] : playlists[first ? 'friday1' : 'friday2'] }
+  };
+}

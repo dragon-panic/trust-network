@@ -3,12 +3,14 @@ function newestFirst(a, b) {
   return works[b].date - works[a].date;
 }
 
-function readFeed(settings, reader, seen, compare = newestFirst) {
+function readFeed(settings, reader, seen, compare = newestFirst, story = {}) {
   const picks = new Map();
   for (const key of settings.sources) {
     const source = series[key];
-    const edition = source.editions[settings.pin ? 0 : settings.week] ?? source.editions[0];
-    for (const id of playlists[edition]) {
+    const items = key === 'jazz' ? fridayJazz(settings, story).playlist.items : playlists[source.playlist];
+    for (const item of items) {
+      const pinned = key === 'jazz' && settings.pin;
+      const id = item === 'bridge' && story.corrected && !pinned ? 'bridge2' : item;
       if (settings.hide && seen.has(id)) continue;
       if (!picks.has(id)) picks.set(id, []);
       picks.get(id).push(source.name);
@@ -31,7 +33,10 @@ function parseExample(text) {
   const shape = (obj, keys) => obj && typeof obj === 'object' &&
     Object.keys(obj).length === keys.length && keys.every(key => Object.hasOwn(obj, key));
   const unique = values => new Set(values).size === values.length;
-  if (value?.kind === 'playlist' && shape(value, ['kind', 'title', 'note', 'items']) &&
+  const fields = ['kind', 'title', 'note', 'items'];
+  const edition = shape(value, [...fields, 'address', 'revision']) &&
+    value.address === 'you/movie-night' && Number.isSafeInteger(value.revision) && value.revision > 0;
+  if (value?.kind === 'playlist' && (edition || shape(value, fields)) &&
       typeof value.title === 'string' && value.title.trim() && value.title.length <= 60 &&
       typeof value.note === 'string' && value.note.length <= 240 &&
       Array.isArray(value.items) && value.items.length && value.items.every(item =>
@@ -70,10 +75,15 @@ function setupFeed() {
   let reader = 'morning';
   const seen = new Set();
   let draft = [];
-  let published;
-  let inboxRevision = 0;
-  let friend = false;
-  let revision = 0;
+  const start = () => ({
+    jo: { host: 'Club', corrected: false, withdrawn: false },
+    author: { host: 'Club', editions: [], entries: [] },
+    friend: { host: 'Club', checked: null, seen: new Set(), message: '' }
+  });
+  let { jo, author, friend } = start();
+  let visiting = false;
+  const latest = () => author.editions.at(-1);
+  const move = publication => { publication.host = 'Library'; };
 
   for (const [key, source] of Object.entries(series)) {
     const label = element('label');
@@ -104,6 +114,22 @@ function setupFeed() {
     };
   }
 
+  get('correct').onclick = () => {
+    jo.corrected = true;
+    renderFeed();
+    get('changes').querySelector('summary').focus();
+  };
+  get('withdraw').onclick = () => {
+    jo.withdrawn = true;
+    renderFeed();
+    get('week').focus();
+  };
+  get('move-jo').onclick = () => {
+    move(jo);
+    renderFeed();
+    get('week').focus();
+  };
+
   function appendMedia(container, work) {
     if (work.audio) {
       const player = element('audio');
@@ -129,14 +155,20 @@ function setupFeed() {
     get('explore').checked = settings.explore;
     get('week').textContent = settings.week ? '← First Friday' : 'Next Friday →';
     get('date').textContent = settings.week ? 'Friday · 19 June' : 'Friday · 12 June';
-    const edition = settings.week && !settings.pin ? 'friday2' : 'friday1';
+    const { feed: journal, playlist: selection } = fridayJazz(settings, jo);
     get('edition').textContent = settings.sources.includes('jazz')
-      ? (settings.pin ? 'Pinned' : 'Following') + ' · ' + (edition === 'friday1' ? '12 June' : '19 June')
+      ? (settings.pin ? 'Pinned' : 'Following') + ' · ' + (selection.address === 'jo/friday1' ? '12 June' : '19 June') + ' · ' + jo.host
       : 'Friday Jazz is off.';
-    get('inside').textContent = json({
-      'Friday Jazz': series.jazz.editions.slice(0, settings.week + 1),
-      [edition]: playlists[edition]
-    });
+    get('inside').textContent = json({ host: jo.host, feed: journal, playlist: selection,
+      recording: { address: 'trio/bridge', current: jo.corrected ? 'bridge2' : 'bridge' },
+      reviewed: { jo: reviews.jo.cut, ana: reviews.ana.cut } });
+    get('correct').disabled = jo.corrected;
+    get('withdraw').disabled = jo.withdrawn;
+    get('move-jo').disabled = jo.host === 'Library';
+    get('changes-status').textContent = journal.address + ' · ' + jo.host + '. ' +
+      (jo.corrected ? 'Corrected cut. No extra Friday entry. ' : 'Original cut. ') +
+      (jo.withdrawn ? 'Jo dropped the track from June 12. A pin keeps his original list.' :
+        'Follow the trio directly, then let Jo drop the track from June 12.');
     for (const button of document.querySelectorAll('[data-reader]')) {
       button.setAttribute('aria-pressed', button.dataset.reader === reader);
     }
@@ -146,7 +178,7 @@ function setupFeed() {
       ? 'One pick per list, in subscription order. Same sources, pins, history and draft.'
       : 'Newest first across all your lists. Switching readers keeps your sources, pins, history and draft.';
     get('private-json').textContent = json(settings);
-    const items = readFeed(settings, reader, seen);
+    const items = readFeed(settings, reader, seen, newestFirst, jo);
     const feed = get('feed-items');
     feed.classList.toggle('sampler', sampler);
     feed.replaceChildren();
@@ -162,20 +194,46 @@ function setupFeed() {
       card.dataset.id = id;
       const type = element('p', work.type + ' · ' + work.date + ' June');
       type.className = 'category';
+      const bridge = id === 'bridge' || id === 'bridge2';
+      const viaJo = reasons.includes(series.jazz.name);
       card.append(type, element('h4', work.title), element('strong', work.creator),
         element('p', work.note));
+      if (bridge && viaJo) card.append(element('p', reviews.jo.text + ' · original cut'));
       appendMedia(card, work);
       const why = element('details');
       why.append(element('summary', 'Why here? · ' + reasons.join(' and ')));
       const rule = id === 'newVoice' ? 'You reserved room for an unfamiliar artist.'
         : sampler ? 'First eligible work on this list.' : 'Sorted by release date.';
-      why.append(element('p', [rule, ...(work.paths || [])].join(' ')));
+      why.append(element('p', rule));
+      if (bridge) {
+        if (viaJo) why.append(element('p', 'The jazz club and film society both quote Jo. Two links, one review.'));
+        why.append(element('p', 'Ana reviewed the original independently. ' + reviews.ana.text));
+        if (id === 'bridge2') {
+          const pin = element('details');
+          pin.append(element('summary', 'Open original · ' + reviews.ana.cut), element('p', works.bridge.note));
+          appendMedia(pin, works.bridge);
+          why.append(pin);
+        }
+        const label = settings.sources.includes('trio') ? 'Unfollow River Trio' : 'Follow River Trio directly';
+        const follow = action(label, label, () => {
+          const input = get('sources-list').querySelector('[value=trio]');
+          input.click();
+          const summary = feed.querySelector('[data-id="' + id + '"] summary');
+          if (summary) summary.parentElement.open = true;
+          (summary || input).focus();
+        });
+        const changes = action('Change the cut or host', 'Change the cut or host', () => {
+          get('changes').open = true;
+          get('changes').querySelector('summary').focus();
+        });
+        why.append(follow, changes);
+      }
       const controls = element('div');
       controls.className = 'item-actions';
       const add = action('', 'Add ' + work.title, () => {
         if (draft.includes(id)) draft.splice(draft.indexOf(id), 1);
         else draft.push(id);
-        friend = false;
+        visiting = false;
         renderDraft();
       });
       add.dataset.pick = id;
@@ -208,28 +266,49 @@ function setupFeed() {
     get('collection').textContent = draft.length ? 'Edit playlist (' + draft.length + ') ↓' : 'Make a playlist ↓';
   }
 
-  function playlist() {
-    return {
-      kind: 'playlist', title: get('list-title').value.trim() || 'Untitled',
+  function draftEdition() {
+    const candidate = {
+      kind: 'playlist', address: 'you/movie-night', revision: author.editions.length + 1,
+      title: get('list-title').value.trim() || 'Untitled',
       note: get('list-note').value,
       items: draft.map(id => ({ id, title: works[id].title, creator: works[id].creator }))
     };
+    const last = latest();
+    if (last && last.title === candidate.title && last.note === candidate.note &&
+        last.items.length === draft.length && last.items.every((item, i) => item.id === draft[i])) return last;
+    return candidate;
+  }
+
+  function displayedList() {
+    if (!visiting) return draftEdition();
+    return get('original').checked ? author.editions[0] : friend.checked;
   }
 
   function preview() {
-    const list = friend ? published : playlist();
-    get('owner').hidden = !friend;
-    get('personal-file').hidden = friend;
-    get('follow-label').hidden = !friend;
-    get('preview-title').textContent = friend ? 'Friend’s view · Edition ' + revision : 'Public preview';
+    const list = displayedList();
+    get('owner').hidden = !latest();
+    get('owner').textContent = visiting ? 'Back to draft' : 'Friend’s view';
+    get('personal-file').hidden = visiting;
+    get('friend').hidden = !visiting;
+    get('publisher').hidden = !latest();
+    const edition = get('original').checked ? 'Pinned edition ' : 'Edition ';
+    get('preview-title').textContent = visiting ? 'Friend’s view · ' + edition + list.revision : 'Public preview';
     get('public-json').textContent = json(list);
     get('save-public').disabled = !list.items.length;
-    get('post').disabled = !draft.length;
-    get('inbox').hidden = !inboxRevision;
-    get('inbox').textContent = 'Last edition received by subscription · ' + inboxRevision;
-    get('friend-status').textContent = friend
-      ? get('follow').checked ? 'Following. The next published edition will appear here.' :
-        'Shared directly. Follow this list to receive future editions.' : '';
+    get('post').textContent = latest() ? 'Publish revision' : 'Share the first list';
+    get('post').disabled = !draft.length || draftEdition() === latest();
+    if (latest()) {
+      get('journal').textContent = json({ address: 'you/home', revision: author.entries.length, entries: author.entries });
+      get('move-list').disabled = author.host === 'Library';
+      get('announce').disabled = author.entries.length > 1;
+      get('publication-status').textContent = 'you/movie-night · Edition ' + latest().revision +
+        ' · ' + author.host + '. ' + (author.entries.length > 1 ? 'Saturday’s pick is out.' :
+          'Edits leave Friday’s announcement alone. On Saturday, announce the list again with a new listening tip.');
+      get('check').disabled = !get('follow').checked;
+      get('friend-status').textContent = friend.host + ' · ' + friend.message;
+      get('checkpoint').textContent = json({ address: 'you/home', host: friend.host,
+        playlist: friend.checked.address, revision: friend.checked.revision, seen: [...friend.seen] });
+    }
     const box = get('preview');
     box.replaceChildren();
     if (!list.items.length) {
@@ -257,13 +336,13 @@ function setupFeed() {
       if (index) row.append(action('↑', 'Move up ' + title, () => {
         draft.splice(index, 1);
         draft.splice(index - 1, 0, id);
-        friend = false;
+        visiting = false;
         renderDraft();
         get('draft').children[index - 1].querySelector('button').focus();
       }));
       row.append(action('Remove', 'Remove ' + title, () => {
         draft.splice(index, 1);
-        friend = false;
+        visiting = false;
         renderDraft();
         get('list-title').focus({ preventScroll: true });
       }));
@@ -274,25 +353,57 @@ function setupFeed() {
   }
 
   for (const input of [get('list-title'), get('list-note')]) {
-    input.oninput = () => { friend = false; preview(); };
+    input.oninput = () => { visiting = false; preview(); };
+  }
+  function visit() {
+    visiting = true;
+    preview();
+    (get('follow').checked ? get('check') : get('follow')).focus();
   }
   get('post').onclick = () => {
-    published = playlist();
-    revision++;
-    friend = true;
-    const following = get('follow').checked;
-    if (following) inboxRevision = revision;
-    preview();
-    if (following) get('friend-status').textContent = 'Following · edition ' + inboxRevision + ' arrived automatically.';
-    get('owner').focus();
+    author.editions.push(draftEdition());
+    if (author.editions.length === 1) {
+      author.entries.push({ id: 'friday', address: latest().address, title: latest().title });
+      friend.checked = latest();
+      friend.seen.add('friday');
+      friend.message = 'Shared directly. Follow the series to check for changes.';
+    }
+    visit();
   };
   get('owner').onclick = () => {
-    friend = false;
+    if (!visiting) return visit();
+    visiting = false;
     preview();
-    get('post').focus();
+    get('list-note').focus();
   };
   get('follow').onchange = () => {
-    if (get('follow').checked) inboxRevision = revision;
+    friend.message = get('follow').checked ? 'Following you/home. Check when you like.' : 'Following paused.';
+    preview();
+  };
+  get('move-list').onclick = () => {
+    move(author);
+    visit();
+  };
+  get('announce').onclick = () => {
+    author.entries.push({ id: 'saturday', address: latest().address, title: 'Try this list over the closing credits.' });
+    visit();
+  };
+  get('original').onchange = preview;
+  get('check').onclick = () => {
+    const alerts = author.entries.filter(entry => !friend.seen.has(entry.id));
+    for (const entry of alerts) friend.seen.add(entry.id);
+    const changes = [];
+    if (friend.host !== author.host) changes.push('New host, same follow.');
+    const previous = friend.checked;
+    if (previous.title !== latest().title) changes.push('New title.');
+    if (previous.note !== latest().note) changes.push('Note revised.');
+    if (previous.items.map(item => item.id).join() !== latest().items.map(item => item.id).join()) {
+      changes.push('The picks or their order changed.');
+    }
+    changes.push(alerts.length ? '1 new announcement · ' + alerts[0].title : '0 new announcements.');
+    friend.message = 'Last check · ' + changes.join(' ');
+    friend.checked = latest();
+    friend.host = author.host;
     preview();
   };
 
@@ -303,7 +414,7 @@ function setupFeed() {
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   }
-  get('save-public').onclick = () => save('playlist', friend ? published : playlist());
+  get('save-public').onclick = () => save('playlist', displayedList());
   get('save-private').onclick = () => save('private-subscriptions', settings);
   get('open-file').onchange = async event => {
     const input = event.target;
@@ -320,9 +431,10 @@ function setupFeed() {
         draft = value.items.map(item => item.id);
         get('list-title').value = value.title;
         get('list-note').value = value.note;
-        friend = false;
+        visiting = false;
         renderDraft();
-        get('file-status').textContent = 'Opened the playlist in order. Your subscriptions are unchanged.';
+        get('file-status').textContent = (value.revision ? 'Opened edition ' + value.revision : 'Opened the playlist') +
+          ' as a draft. Your subscriptions are unchanged.';
       }
     } catch {
       get('file-status').textContent = 'Could not open this sample file. Your feed and playlist are unchanged.';
@@ -334,11 +446,14 @@ function setupFeed() {
     reader = 'morning';
     seen.clear();
     draft = [];
-    revision = 0;
-    inboxRevision = 0;
-    published = undefined;
-    friend = false;
+    ({ jo, author, friend } = start());
+    get('original').checked = false;
+    visiting = false;
     get('follow').checked = false;
+    get('checkpoint').textContent = '';
+    get('journal').textContent = '';
+    get('friend-status').textContent = '';
+    get('publication-status').textContent = '';
     get('list-title').value = 'For movie night';
     get('list-note').value = '';
     get('file-status').textContent = '';

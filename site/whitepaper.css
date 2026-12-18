@@ -115,3 +115,7 @@
   .feed-essay section { break-before: auto !important }
   .feed-essay h2 { break-after: avoid }
 }
+#rush { scroll-margin-top: 1rem }
+#discovery td { color: var(--green); font-size: 1.24em; font-weight: 650 }
+#discovery small { display: block; font-size: .72em; font-weight: 500 }
+#discovery p { margin: 1rem 0 0 }

@@ -23,7 +23,8 @@
     <nav aria-label="Quickstart sections">
       <a href="#order">Feed order</a>
       <a href="#setup">Setup</a>
-      <a href="#calculator">First request</a>
+      <a href="#friday">Publish a list</a>
+      <a href="#calculator">Seating</a>
       <a href="#transfer">Share a cut</a>
       <a href="#watchlist">Move a watchlist</a>
       <a href="#networks">Two networks</a>
@@ -56,6 +57,104 @@ cd trust-network</code></pre>
       <pre><code>cargo fetch --locked
 cargo fetch --locked --manifest-path tests/architecture/consumer/Cargo.toml
 cargo build --workspace --locked --offline</code></pre>
+    </section>
+    <section id="friday">
+      <h2>Publish a Friday list</h2>
+      <p>Here you’ll sign a journal, release it to a second persona and check what arrives. The <a href="index.html#publish">browser playlist</a> uses fictional files. This exercise uses <a href="sources/publication-proofs.txt">signed records</a> on a disposable personal network. Use invented details. Anyone who can read the release can see the names, links and comments.</p>
+      <h3>Three terminals, one home</h3>
+      <p>Open three Bash terminals at the built source root. In the first, make a private directory and print its path.</p>
+      <pre><code>export TN_HOME=$(mktemp -d)/client
+echo "$TN_HOME"</code></pre>
+      <p>Set <code>export TN_HOME='…'</code> in the other two terminals, replacing the dots with that same absolute path. In <strong>all three</strong> run</p>
+      <pre><code>export PATH="$PWD/target/debug:$PATH"</code></pre>
+      <p>In terminal one, choose a test passphrase, start the node and wait for <code>ready</code>.</p>
+      <pre><code>tn init --network home
+tn start</code></pre>
+      <p>In terminal two, unlock the signing agent with that passphrase. Leave both consoles running.</p>
+      <pre><code>tn-agent serve</code></pre>
+      <p>Use terminal three for the rest. Run commands in order. Check the network and storage IDs against the ones printed at initialization. Watch the other terminals and type <code>yes</code> for the expected enrollment, placement and signing requests.</p>
+      <pre><code>tn status
+tn persona create personal
+tn -o json network enroll personal --network home &gt; "$TN_HOME/author.json"
+tn context use personal@home
+tn persona create jo
+tn network enroll jo --network home
+tn collection create tn-publications --schema tn/publication/1
+address=$(tn publication home)</code></pre>
+      <h3>Sign the first edition</h3>
+      <p>Use a note as a stand-in for the playlist. Its stable link can appear in the journal. Releasing the journal gives Jo no permission to read the note.</p>
+      <pre><code>tn collection create notes --schema personal/note/1
+tn collections
+key=$(printf Friday | sha256sum | cut -d' ' -f1)
+printf 'River Trio, then the film society' &gt; "$TN_HOME/list"
+tn put "notes/$key" "$TN_HOME/list" --schema personal/note/1 --expected 0
+link=$(tn address "notes/$key")
+journal="$TN_HOME/journal.json"
+cat &gt; "$journal" &lt;&lt;EOF
+{"title":"Movie night","form":"feed","entries":[
+ {"id":"friday","title":"Listen for the bass",
+  "references":[{"name":"list","address":"$link"}]}]}
+EOF</code></pre>
+      <p>These shell functions keep the next two edits short. <code>field</code> reads a named value from a JSON reply. <code>preview</code> takes the revision you expect to replace. Start at zero for an empty address.</p>
+      <pre><code>field() {
+  python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"
+}
+preview() {
+  tn -o json publication edit home "$journal" --expected "$1" &gt; "$TN_HOME/edit.json" &amp;&amp;
+    cat "$TN_HOME/edit.json"
+}
+sign() {
+  approval=$(field approve &lt; "$TN_HOME/edit.json") &amp;&amp;
+    tn -o json publication edit home "$journal" --expected "$1" --approve "$approval" &gt; "$TN_HOME/signed.json" &amp;&amp;
+    exact=$(field exact &lt; "$TN_HOME/signed.json") &amp;&amp; echo "$exact"
+}
+preview 0</code></pre>
+      <p>Check the address, title, entry ID and target before each signature. <code>sign</code> takes the <code>approve</code> digest from that preview and prints the signed edition’s <code>exact</code> link. The public selection is still empty.</p>
+      <pre><code>sign 0
+tn -o json publication disclose "$address" &gt; "$TN_HOME/placement.json"
+cat "$TN_HOME/placement.json"</code></pre>
+      <p>Check the provider and connection address. This second digest approves making that placement public for the assignment. You cannot recall a disclosed location. Release only the edition you just signed.</p>
+      <pre><code>disclosure=$(field approve &lt; "$TN_HOME/placement.json")
+tn publication disclose "$address" --approve "$disclosure"
+tn publication release "$exact" --expected 0</code></pre>
+      <h3>Read as Jo</h3>
+      <p>Give Jo the author’s <code>subject</code> from enrollment. He can derive home and save the follow without asking the author. Sync saves his private collection. The public check tells the provider which publication he wants.</p>
+      <pre><code>jo() { tn --context jo@home -o json "$@"; }
+subject=$(field subject &lt; "$TN_HOME/author.json")
+home=$(tn --context jo@home publication home "$subject")
+test "$home" = "$address" &amp;&amp; echo "Same address"
+jo private create reading --cache
+jo publication follow reading "$home" --offline &gt; "$TN_HOME/follow.json"
+follow=$(field item &lt; "$TN_HOME/follow.json")
+jo private sync reading
+check() { jo publication refresh reading "$follow" --public; }
+check</code></pre>
+      <p>The follow reply’s <code>item</code> is the item key in Jo’s private collection. Look for <code>new_entries</code> containing <code>friday</code>. Keep using this same follow.</p>
+      <h3>One correction, one announcement</h3>
+      <p>Fix the listening tip. Inspect the preview before signing. The edit counts signed revisions. The release counts public decisions. Both advance together here because we release each edition once.</p>
+      <pre><code>sed -i 's/Listen for the bass/Listen for the piano/' "$journal"
+preview 1</code></pre>
+      <pre><code>sign 1
+tn publication release "$exact" --expected 1
+check</code></pre>
+      <p>Expect a changed edition and an empty <code>new_entries</code>. On Saturday invite Jo to hear the same list against the closing credits. Give that invitation its own ID.</p>
+      <pre><code>python3 - "$journal" &lt;&lt;'PY'
+import json, pathlib, sys
+path = pathlib.Path(sys.argv[1])
+doc = json.loads(path.read_text())
+doc["entries"].append(dict(doc["entries"][0], id="saturday",
+                           title="Try the closing credits"))
+path.write_text(json.dumps(doc))
+PY
+preview 2</code></pre>
+      <pre><code>sign 2
+tn publication release "$exact" --expected 2
+check
+check</code></pre>
+      <p>Expect <code>["saturday"]</code>, then <code>[]</code>. The reader remembers announcement IDs independently of listening history. Shut down both consoles.</p>
+      <pre><code>tn stop
+tn agent lock</code></pre>
+      <p>See <a href="sources/publication-guide.txt">Publish and follow field notes</a> for exact reviews and Directory reads. The <a href="whitepaper.html#rush">reader trials</a> measure what happens when a hundred visitors check together.</p>
     </section>
     <section id="calculator">
       <h2>Can everyone fit?</h2>
@@ -93,8 +192,13 @@ cmp "$work/cut.bin" "$work/copy.bin"
     </section>
     <section id="watchlist">
       <h2>Move a watchlist</h2>
-      <p>These scenarios and the next exercise use local Unix sockets. With the project’s <code>tests/sandbox/README.md</code> launcher installed for this checkout, run both files together with the next command and skip the two Cargo test commands.</p>
-      <pre><code>"$HOME/.local/bin/tn-ipc-test" spec features/network/collection_exit.feature features/network/federation.feature</code></pre>
+      <p>Start with the signed journal, a public release, a provider move and a Directory outage. The independent SDK reader keeps the original review across the move. Then try the watchlist and federation. These tests use Unix sockets. If the offline launcher is installed for this checkout (see <code>tests/sandbox/README.md</code>), run all five features together and skip the Cargo test commands below.</p>
+      <pre><code>"$HOME/.local/bin/tn-ipc-test" spec features/applications/publications.feature features/network/public_placement.feature features/services/public_mirrors.feature features/network/collection_exit.feature features/network/federation.feature</code></pre>
+      <p>Otherwise, from the extracted lab run</p>
+      <pre><code>for feature in features/applications/publications.feature features/network/public_placement.feature features/services/public_mirrors.feature
+do
+  cargo test --locked --offline --test spec -- --input "$feature" || break
+done</code></pre>
       <p>Run three scenarios in fresh local installations. In the first, Mira keeps an editor connected while her watchlist moves. Watch for the old host to reject the next edit and the new host to ask for fresh permission.</p>
       <pre><code>cargo test --locked --offline --test spec -- --input features/network/collection_exit.feature</code></pre>
       <p>Check for three passing scenarios. The last one restores a backup through revision eight. When the original host returns, revision nine turns out to be a deletion. That’s why the replacement waits before accepting edits.</p>

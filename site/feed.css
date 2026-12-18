@@ -105,3 +105,11 @@ button:disabled { opacity: .6; cursor: default }
   .reader-head .label { max-width: none; width: 100% }
   .reader-head a { margin-left: 0 }
 }
+#changes button, #publisher button { display: block; text-align: left }
+#changes button:last-of-type, #publisher details { margin-bottom: .9rem }
+#publisher, #friend { border-top: 1px solid var(--line); margin-top: 1rem }
+#reader-demo :is(.sharing, #feed-items, .subscriptions) { overflow-wrap: anywhere }
+#reader-demo #check { white-space: normal; padding: .7rem 1rem }
+#reader-demo #changes-status { padding-bottom: .4rem }
+#feed-items details button { display: block }
+#feed-items details details { margin-bottom: .6rem }

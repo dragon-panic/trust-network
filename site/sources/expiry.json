@@ -1,0 +1,286 @@
+[
+  {
+    "attach": {
+      "directory_calls.public": 406,
+      "operator_bytes.network": 701108,
+      "signatures": 1515
+    },
+    "attach_us": [
+      196971,
+      208993,
+      234486
+    ],
+    "circuits": {
+      "alerts": 0,
+      "cost": {
+        "directory_calls.admit": 200,
+        "directory_calls.public": 200,
+        "operator_bytes.archive": 190835,
+        "operator_bytes.network": 826573,
+        "operator_bytes.records": 190435,
+        "signatures": 1000
+      },
+      "us": [
+        1357395,
+        1426364,
+        1443712
+      ],
+      "wall_us": 1446033
+    },
+    "cold": {
+      "alerts": 100,
+      "cost": {
+        "directory_calls.admit": 4,
+        "directory_calls.observation": 2,
+        "directory_calls.private": 2,
+        "ids_calls.observation": 2,
+        "mirror.hit": 198,
+        "mirror.origin_refresh": 2,
+        "operator_bytes.ids": 21274,
+        "operator_bytes.network": 18195,
+        "operator_bytes.records": 1627140,
+        "signatures": 20
+      },
+      "us": [
+        1188444,
+        1263625,
+        1275503
+      ],
+      "wall_us": 1276536
+    },
+    "expiry": {
+      "alerts": 0,
+      "cost": {
+        "directory_calls.admit": 2,
+        "directory_calls.observation": 1,
+        "directory_calls.private": 1,
+        "ids_calls.observation": 1,
+        "mirror.hit": 99,
+        "mirror.origin_refresh": 1,
+        "operator_bytes.ids": 11156,
+        "operator_bytes.network": 9048,
+        "operator_bytes.records": 865820,
+        "signatures": 10
+      },
+      "us": [
+        591262,
+        671557,
+        687534
+      ],
+      "wall_us": 690428
+    },
+    "mirrors": 1,
+    "mode": "shared",
+    "offline": {
+      "alerts": 0,
+      "cost": {
+        "mirror.hit": 100,
+        "operator_bytes.records": 866420
+      },
+      "us": [
+        337039,
+        393854,
+        401228
+      ],
+      "wall_us": 402486
+    },
+    "payload": {
+      "alerts": 0,
+      "cost": {
+        "archive.payload": 414000,
+        "directory_calls.admit": 400,
+        "operator_bytes.archive": 2240910,
+        "operator_bytes.network": 657601,
+        "signatures": 800
+      },
+      "us": [
+        2027889,
+        2124247,
+        2147493
+      ],
+      "wall_us": 2156162
+    },
+    "payload_bytes": 1000,
+    "publish": {
+      "archive.payload": 4140,
+      "directory_calls.admit": 21,
+      "directory_calls.observation": 2,
+      "directory_calls.private": 8,
+      "directory_calls.public": 6,
+      "operator_bytes.archive": 48028,
+      "operator_bytes.ids": 35562,
+      "operator_bytes.network": 80400,
+      "signatures": 90
+    },
+    "readers": 100,
+    "stock": 4140,
+    "unchanged": {
+      "alerts": 0,
+      "cost": {
+        "mirror.hit": 100,
+        "operator_bytes.records": 866020
+      },
+      "us": [
+        331418,
+        393429,
+        399125
+      ],
+      "wall_us": 399816
+    },
+    "warm": {
+      "alerts": 0,
+      "cost": {
+        "mirror.hit": 100,
+        "operator_bytes.records": 868320
+      },
+      "us": [
+        325353,
+        394772,
+        406032
+      ],
+      "wall_us": 407751
+    }
+  },
+  {
+    "attach": {
+      "directory_calls.public": 412,
+      "operator_bytes.network": 716620,
+      "signatures": 1530
+    },
+    "attach_us": [
+      230956,
+      387735,
+      448976
+    ],
+    "circuits": {
+      "alerts": 0,
+      "cost": {
+        "directory_calls.admit": 200,
+        "directory_calls.public": 200,
+        "operator_bytes.archive": 190069,
+        "operator_bytes.network": 824628,
+        "operator_bytes.records": 188409,
+        "signatures": 1000
+      },
+      "us": [
+        1482256,
+        1595788,
+        1607162
+      ],
+      "wall_us": 1610248
+    },
+    "cold": {
+      "alerts": 100,
+      "cost": {
+        "directory_calls.admit": 8,
+        "directory_calls.observation": 4,
+        "directory_calls.private": 4,
+        "ids_calls.observation": 4,
+        "mirror.hit": 196,
+        "mirror.origin_refresh": 4,
+        "operator_bytes.ids": 42395,
+        "operator_bytes.network": 36311,
+        "operator_bytes.records": 1618564,
+        "signatures": 40
+      },
+      "us": [
+        1429641,
+        1786264,
+        1794146
+      ],
+      "wall_us": 1796617
+    },
+    "expiry": {
+      "alerts": 0,
+      "cost": {
+        "directory_calls.admit": 4,
+        "directory_calls.observation": 2,
+        "directory_calls.private": 2,
+        "ids_calls.observation": 2,
+        "mirror.hit": 98,
+        "mirror.origin_refresh": 2,
+        "operator_bytes.ids": 22259,
+        "operator_bytes.network": 18122,
+        "operator_bytes.records": 863932,
+        "signatures": 20
+      },
+      "us": [
+        670096,
+        734353,
+        747086
+      ],
+      "wall_us": 748569
+    },
+    "mirrors": 2,
+    "mode": "pair",
+    "offline": {
+      "alerts": 0,
+      "cost": {
+        "mirror.hit": 100,
+        "operator_bytes.records": 864532
+      },
+      "us": [
+        356621,
+        423413,
+        430561
+      ],
+      "wall_us": 431139
+    },
+    "payload": {
+      "alerts": 0,
+      "cost": {
+        "archive.payload": 414000,
+        "directory_calls.admit": 400,
+        "operator_bytes.archive": 2241040,
+        "operator_bytes.network": 658332,
+        "signatures": 800
+      },
+      "us": [
+        2365767,
+        2494267,
+        2513577
+      ],
+      "wall_us": 2555543
+    },
+    "payload_bytes": 1000,
+    "publish": {
+      "archive.payload": 4140,
+      "directory_calls.admit": 21,
+      "directory_calls.observation": 2,
+      "directory_calls.private": 8,
+      "directory_calls.public": 6,
+      "operator_bytes.archive": 48086,
+      "operator_bytes.ids": 35460,
+      "operator_bytes.network": 80559,
+      "signatures": 90
+    },
+    "readers": 100,
+    "stock": 4140,
+    "unchanged": {
+      "alerts": 0,
+      "cost": {
+        "mirror.hit": 100,
+        "operator_bytes.records": 864132
+      },
+      "us": [
+        376480,
+        423495,
+        426940
+      ],
+      "wall_us": 428563
+    },
+    "warm": {
+      "alerts": 0,
+      "cost": {
+        "mirror.hit": 100,
+        "operator_bytes.records": 864282
+      },
+      "us": [
+        407597,
+        471034,
+        487746
+      ],
+      "wall_us": 488636
+    }
+  }
+]

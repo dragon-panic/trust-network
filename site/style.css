@@ -136,7 +136,7 @@ details:first-child { border-top: 1px solid #c4cfc4 }
 summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.3rem; font-weight: 585; font-size: 1.17rem; line-height: 1.4; cursor: pointer; list-style: none; letter-spacing: -.016em }
 summary::-webkit-details-marker { display: none }
 summary::after { content: '+'; font-weight: 350; font-size: 1.6rem; line-height: 1; color: var(--green) }
-details[open] summary::after { content: '−' }
+details[open] > summary::after { content: '−' }
 summary:hover { color: #287552 }
 details p { padding: 0 1rem 1.6rem 0 }
 .case { background: var(--paper); border-bottom: 1px solid var(--line) }

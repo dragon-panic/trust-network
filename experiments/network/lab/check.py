@@ -1,7 +1,77 @@
-"""Check a completed tn-net-test probe transcript independently, without sockets."""
+"""Check lab reports and compare the four signed note trials without opening sockets."""
 import argparse
 import json
+from pathlib import Path
+import re
 import sys
+
+
+# This table is independent of the scripts driving the two installations.
+EXPECTED = (
+    ("enrolled", dict(grant="active", circuits="neither"),
+     dict(offer="verified", resolve="verified", read="directory")),
+    ("directory", dict(circuits="directory", lookup="allowed"), dict(read="storage")),
+    ("storage", dict(circuits="storage"), dict(read="directory")),
+    ("lookup", dict(circuits="both", lookup="private"), dict(read="private")),
+    ("granted", dict(lookup="allowed"),
+     dict(read="verified", revision=1, signature="verified", receipt="verified",
+          content="verified", monday="item", listing="refused")),
+    ("withdrawn", dict(withdraw="confirmed", owner="verified"), dict(live="item", fresh="item")),
+    ("restart", dict(restart="verified", grant="active"),
+     dict(enrollment="recovered", attachment="verified", fresh="item", monday="item", range="verified")),
+)
+BOUNDARY = dict(callback="refused", write="refused", administration="refused")
+
+
+def verify_note(rows, network):
+    common = []
+    for row, (stage, owner, reader) in zip(rows, EXPECTED, strict=True):
+        extra = BOUNDARY if network and stage == "granted" else {}
+        if set(row) != {"stage", "owner", "reader"} or row["stage"] != stage:
+            raise ValueError(f"expected stage {stage}")
+        for role, expected in (("reader", reader | extra), ("owner", owner)):
+            for pair, (operation, result) in zip(row[role], expected.items(), strict=True):
+                if pair != [operation, result] or type(pair[1]) is not type(result):
+                    raise ValueError(f"unexpected {role} {operation} at {stage}")
+                if operation not in extra:
+                    common.append((stage, role, *pair))
+    return common
+
+
+def validate_digests(digests):
+    required = {"tn", "tn-node", "tn-agent", "note-reader", "manifest", "script"}
+    if not isinstance(digests, dict) or set(digests) != required or not all(
+            isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) for value in digests.values()):
+        raise ValueError("expected four executable hashes, script and manifest")
+
+
+def compare(directory):
+    def report(name):
+        path = directory / name
+        if Path(str(path) + ".exit").read_text().strip() != "0":
+            raise ValueError(f"{name} launcher failed")
+        return path.read_text().splitlines()
+
+    lines = report("fifo.log")
+    probe = "Verified private FIFO and Unix socket peer. IPv4/IPv6 TCP and UDP denied."
+    if lines.count(probe) != 1:
+        raise ValueError("missing IPC isolation probe")
+    local, = [json.loads(line.removeprefix("tn-note ")) for line in lines if line.startswith("tn-note ")]
+    if local["fifo"] is not True or set(local) != {"fifo", "trace", "digests", "elapsed_ms"}:
+        raise ValueError("missing live FIFO exchange")
+    elapsed = {"fifo": local["elapsed_ms"]}
+    if type(elapsed["fifo"]) is not int or elapsed["fifo"] <= 0:
+        raise ValueError("invalid FIFO workload duration")
+    digests = local["digests"]
+    validate_digests(digests)
+    build = digests["manifest"][:16]
+    if lines.count("Acceptance build " + build) != 1:
+        raise ValueError("different IPC build")
+    reference = verify_note(local["trace"], network=False)
+    for medium in ("veth", "tun", "tap"):
+        lines = report("note-" + medium + ".jsonl")
+        verify(lines, medium, note=True, comparison=(digests, reference), elapsed=elapsed)
+    return build, elapsed
 
 
 def topology(medium):
@@ -13,7 +83,8 @@ def topology(medium):
     return media
 
 
-def verify(lines, medium, quic=False, note=False, relay=False, screen=None, race=False, capacity=False):
+def verify(lines, medium, quic=False, note=False, relay=False, screen=None, race=False, capacity=False,
+           *, comparison=None, elapsed=None):
     media = topology(medium)
     machines = {
         "laptop": {"roof0": "10.77.1.1", "alt0": "10.77.3.1"},
@@ -41,7 +112,7 @@ def verify(lines, medium, quic=False, note=False, relay=False, screen=None, race
         if record["event"] != kind or any(
                 record[key] != value or type(record[key]) != type(value)
                 for key, value in expected.items()):
-            raise ValueError(f"expected {kind} {expected}, got {record}")
+            raise ValueError(f"expected {kind} {expected}")
         if type(record["ms"]) is not int or record["ms"] < last_time:
             raise ValueError("invalid clock")
         last_time = record["ms"]
@@ -63,8 +134,13 @@ def verify(lines, medium, quic=False, note=False, relay=False, screen=None, race
                 raise ValueError("loss probe never left the sender socket")
 
     def stages():
-        for stage in ("enrolled", "directory", "storage", "lookup", "granted", "withdrawn", "restart"):
-            read("checked", stage=stage)
+        rows = []
+        for stage, _, _ in EXPECTED:
+            row = read("checked", stage=stage)
+            rows.append({k: v for k, v in row.items() if k not in ("event", "ms")})
+        trace = verify_note(rows, network=True)
+        if comparison and trace != comparison[1]:
+            raise ValueError(f"{medium} diverged from FIFO")
 
     def result_note():
         read("note", friday=True, monday=False, callback=False, after_withdrawal=False,
@@ -84,10 +160,14 @@ def verify(lines, medium, quic=False, note=False, relay=False, screen=None, race
         read("mtu", link="C", bytes=1280)
         pair("C")
         read("mtu", link="C", bytes=1500)
-        read("ready", media=[medium], direct=True)
+        ready = read("ready", media=[medium], direct=True)["ms"]
         ports = {"port": 44443}
         if note:
             ports = {"ports": [44443, 44444]}
+            digests = read("artifacts")["digests"]
+            validate_digests(digests)
+            if comparison and digests != comparison[0]:
+                raise ValueError(f"{medium} used different programs, manifest or script")
             stages()
         elif "duplicate 100%" not in read("shape", link="C", sender="laptop")["state"]:
             raise ValueError("missing transport duplicates")
@@ -98,6 +178,10 @@ def verify(lines, medium, quic=False, note=False, relay=False, screen=None, race
                     raise ValueError("missing QUIC traffic")
         if note:
             result_note()
+            if elapsed is not None:
+                if last_time <= ready:
+                    raise ValueError("missing note workload duration")
+                elapsed[medium] = last_time - ready
         else:
             result = read("calculator", answer=42, executions=1, saturated_at=8)
             for key in ("hop_us", "service_us", "query_us"):
@@ -275,12 +359,22 @@ if __name__ == "__main__":
     mode.add_argument("--screen-exit", action="store_const", dest="screen", const="relay")
     mode.add_argument("--race", action="store_true")
     mode.add_argument("--capacity", action="store_true")
-    parser.add_argument("medium")
+    mode.add_argument("--compare", metavar="DIRECTORY", type=Path,
+                      help="compare FIFO and three direct note reports and their exit statuses")
+    parser.add_argument("medium", nargs="?")
     args = parser.parse_args()
+    if bool(args.compare) == bool(args.medium):
+        parser.error("choose a medium or --compare DIRECTORY")
     try:
+        if args.compare:
+            build, elapsed = compare(args.compare)
+            print(f"Verified FIFO, veth, TUN and TAP on acceptance build {build}")
+            for path, ms in elapsed.items():
+                print(f"{path:>4}  {ms / 1000:.3f} s")
+            sys.exit(0)
         count, delivered = verify(sys.stdin, args.medium, args.quic, args.note, args.relay,
                                   args.screen, args.race, args.capacity)
-    except (TypeError, KeyError, ValueError) as error:
+    except (OSError, TypeError, KeyError, ValueError) as error:
         sys.exit(f"invalid probe transcript: {error}")
     print(f"{args.medium}: {delivered} delivered, {count - delivered} blocked as expected")
     if args.quic:

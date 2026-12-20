@@ -81,20 +81,30 @@ Each run performs the direct probes first. The supervisor then duplicates every 
 
 ## Read a note
 
-Build the operator, client, signing agent and the SDK process that keeps a circuit open. Use the [installed launcher](#install) for every run.
+Install the reviewed [network](#install) and [IPC](../sandbox/README.md#install-a-trusted-copy) launchers. Both use files from `target/debug/acceptance/` for this case. The [builder](../sandbox/build_spec.py) publishes one set. Run the following from the checkout in a host terminal.
 
 ```sh
-set -eu
-cargo build --offline --locked -p tn -p tn-node -p tn-agent
-cargo build --offline --locked -p trust-tests --example note-reader
-out=$(mktemp -d)
-for medium in veth tun tap; do
-    "$HOME/.local/bin/tn-net-test" note "$medium" > "$out/$medium.jsonl"
-    python3 experiments/network/lab/check.py --note "$medium" < "$out/$medium.jsonl"
-done
+python3 -B tests/sandbox/build_spec.py
+tests/netlab/run.sh --notes
 ```
 
-The launcher pins the four executable files and [guest script](../../experiments/network/lab/note.py) by descriptor. Only the confined guests run checkout code. Successful runs end with a `note` event and status zero. See the [permission checks and recorded results](../../docs/experiments/virtual-links.md#read-one-signed-note).
+The [runner](run.sh) prints a private output directory, runs the [device feature](../../features/network/devices.feature) and direct note workloads, saves each launcher's stdout and exit status, then compares the four reports. Check the saved example offline with this command. To check a fresh run, pass the printed directory after `--compare`.
+
+```sh
+python3 -B experiments/network/lab/check.py --compare experiments/network/lab
+```
+
+The comparison prints elapsed seconds for each workload. FIFO starts before hashing the shared programs and launching the two roles, and ends when both exit. The network measurement runs from `ready` through the final `note` event, including guest verification. Both measurements include fresh installations and the service restart. They exclude launcher setup, isolation and wiring probes, and unrelated Cucumber scenarios. Durations can differ across successful runs.
+
+The checker expects `fifo.log`, `note-veth.jsonl`, `note-tun.jsonl`, `note-tap.jsonl` and their adjacent `.exit` files. Each exit file must contain zero. The checker requires the IPC isolation probe and live FIFO pair, each requested virtual device and bidirectional workload traffic, matching SHA-256 digests for the four programs, manifest and [script](../../experiments/network/lab/note.py), and the complete [permission sequence](../../docs/experiments/virtual-links.md#read-one-signed-note). Keep stderr separate. Only the confined guests run the workload. Each network guest verifies its four read-only executable mounts against the pinned manifest.
+
+For a single path use the installed launcher directly. Changing a medium invokes no Cargo commands. Run the separate live control in the IPC sandbox to see a second success rejected when the owner skips withdrawal. This control builds from source.
+
+```sh
+"$HOME/.local/bin/tn-ipc-test" spec features/network/devices.feature
+"$HOME/.local/bin/tn-net-test" note veth
+"$HOME/.local/bin/tn-ipc-test" experiment experiments/network/lab/note_fifo.py
+```
 
 ## Isolation
 
@@ -106,7 +116,7 @@ For `quic`, the launcher opens only `target/debug/examples/direct-link` in the c
 
 ## Test the live relay
 
-Use the same build as [the direct reader](#read-a-note) and add the relay executable. Run
+The three-machine workload and console use ordinary debug builds with the relay executable. Run
 
 ```sh
 set -eu
@@ -123,9 +133,12 @@ The [three-machine trial](../../docs/experiments/virtual-links.md#carry-the-note
 
 ## Screen a film and account for the trip
 
-Install FFmpeg under `/usr` with the libaom AV1 encoder, libopus, AV1 and Opus decoders and the lavfi test sources. Run the [full matrix](run.sh) in a host terminal with the installed launcher. It builds the fixed workloads, gives each invocation a fresh topology and checks the resulting report offline. It prints a new output directory. Give it one medium or a triple to narrow the run.
+Install FFmpeg under `/usr` with the libaom AV1 encoder, libopus, AV1 and Opus decoders and the lavfi test sources. Run the [full matrix](run.sh) in a host terminal with the installed launcher. Build the workloads once. The runner gives each invocation a fresh topology and checks the resulting report offline. With no arguments it also compares the four note reports. It prints a new output directory. Give it one medium or a triple to narrow the run.
 
 ```sh
+python3 -B tests/sandbox/build_spec.py
+cargo build --offline --locked -p tn -p tn-agent -p tn-node
+cargo build --offline --locked -p trust-tests --example direct-link --example note-reader --example live-relay --example workshop-screen
 tests/netlab/run.sh
 tests/netlab/run.sh mixed
 tests/netlab/run.sh tap,tun,veth

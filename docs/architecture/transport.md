@@ -51,6 +51,8 @@ A client writes a random 36-byte rendezvous ID to the listener and waits for a o
 
 The local agent and operator console remain local. The default installation uses no Internet connection, IP listener, DNS, VPN or mesh adapter. The [operator examples](../applications/kerux-operators.md#wire-examples-for-the-operator-profile) and [executable cases](../../features/network/devices.feature) use independent processes.
 
+See the [inventory of local calls and listeners](../../tests/architecture/README.md#local-connections) for local setup, subprocess bridges and recovery. The [transport comparison](../../tests/netlab/README.md#read-a-note) exercises public resolution, private lookup, item reads, withdrawal and a selected byte range under the same service rules. A circuit refusal, an item refusal and an interrupted route are separate outcomes.
+
 ## Protected direct link
 
 The [direct trial](../experiments/virtual-links.md#resolve-a-service-and-call-it-across-link-c) uses the [QUIC adapter](../../crates/trust-transport/src/link/mod.rs). The ordinary local startup path never calls `Port::bind`. The Linux adapter requires distinct private IPv4 literals, nonzero UDP ports and a local interface whose primary IPv4 address matches the local pin. It binds that interface and address, checks the peer socket address and disables migration. Each neighbor supplies a separate self-signed transport certificate. Only the configured peer certificate is trusted.

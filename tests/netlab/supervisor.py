@@ -101,7 +101,7 @@ class Machine:
             elif mode in ("relay", "console"):
                 files = [*note_files, "/work/live-relay"]
             else:
-                files = {"quic": ["/trial"], "note": note_files}.get(mode, [])
+                files = {"quic": ["/trial"], "note": [*note_files, "/work/manifest.json"]}.get(mode, [])
             mounts = [arg for fd, path in enumerate(files, 4)
                       for arg in ("--ro-bind-fd", str(fd), path)]
             try:
@@ -316,11 +316,43 @@ def finished(direct, before, ports):
         event("traffic", machine=end.machine.name, device=end.dev, address=end.ip, **fields, **delta)
 
 
+def artifacts(machine):
+    record = output(machine)
+    require(set(record) == {"manifest", "script", "tn", "tn-agent", "tn-node", "note-reader"}
+            and all(type(value) is str and len(value) == 64
+                    and not set(value) - set("0123456789abcdef") for value in record.values()),
+            "invalid artifact digests")
+    return record
+
+
+def observations(machine, stage):
+    # Never log arbitrary guest messages, credentials or application data.
+    operations = {"offer", "grant", "circuits", "lookup", "read", "revision", "signature",
+                  "receipt", "content", "monday", "listing", "withdraw", "owner", "live",
+                  "fresh", "restart", "enrollment", "resolve", "range", "callback", "write",
+                  "administration", "attachment", "storage", "directory"}
+    results = {"verified", "allowed", "refused", "directory", "storage", "private", "item",
+               "both", "neither", "confirmed", "active", "recovered", "unavailable"}
+    record = output(machine)
+    require(set(record) == {"stage", "checks"} and record["stage"] == stage, "unexpected note stage")
+    checks = record["checks"]
+    require(type(checks) is list and 1 <= len(checks) <= 16, "invalid observation count")
+    for key, value in checks:
+        require(key in operations and (value in results or
+                (key == "revision" and type(value) is int and 0 < value < 1000000)),
+                "invalid note observation")
+    return checks
+
+
 def note(direct, laptop, host, relay=None, links=None):
     if relay:
         relay.worker.stdin.write(b"trial\n")
     for machine in (laptop, host):
         machine.worker.stdin.write(b"trial\n")
+    if not relay:
+        digests = artifacts(host)
+        require(artifacts(laptop) == digests, "guest builds differ")
+        event("artifacts", digests=digests)
     peer = output(laptop)
     require(set(peer) == {"addresses", "certificate"}, "expected reader contact")
     if relay:
@@ -335,7 +367,7 @@ def note(direct, laptop, host, relay=None, links=None):
     else:
         deliver(host, peer)
     setup = output(host)
-    require(set(setup) == {"invitation", "fingerprint", "friday", "monday", "digest"},
+    require(set(setup) == {"invitation", "fingerprint", "friday", "monday", "digest", "sample", "range_digest"},
             "expected public invitation and resource addresses")
     measured = [end for link in links.values() for end in link.ends] if relay else direct.ends
     before = [end.stats()["stats64"] for end in measured]
@@ -343,14 +375,16 @@ def note(direct, laptop, host, relay=None, links=None):
     actor = output(laptop)
     require(set(actor) == {"reader"} and type(actor["reader"]) is str, "expected reader GUID")
     deliver(host, actor)
+    observed = {}
     for stage in ("enrolled", "directory", "storage", "lookup", "granted", "withdrawn", "restart"):
-        require(output(host) == stage, "host did not reach " + stage)
+        owner = observations(host, stage)
         if stage == "granted" and mode == "console":
             terminals(links, laptop, host)
         deliver(laptop, stage)
-        require(output(laptop) == stage, "reader did not verify " + stage)
+        reader = observations(laptop, stage)
+        observed[stage] = dict(reader)
         deliver(host, stage)
-        event("checked", stage=stage)
+        event("checked", stage=stage, owner=owner, reader=reader)
     if relay:
         for machine in (host, laptop):
             require(machine.worker.wait(timeout=5) == 0, "note guest failed")
@@ -371,8 +405,12 @@ def note(direct, laptop, host, relay=None, links=None):
         event("transit", **usage)
     else:
         finished(direct, before, [44443, 44444])
-    event("note", friday=True, monday=False, callback=False, after_withdrawal=False,
-          after_restart=False, receipt_recovered=True)
+    granted = observed["granted"]
+    event("note", friday=granted["read"] == "verified", monday=granted["monday"] == "allowed",
+          callback=granted["callback"] == "allowed",
+          after_withdrawal=observed["withdrawn"]["live"] == "allowed",
+          after_restart=observed["restart"]["fresh"] == "allowed",
+          receipt_recovered=observed["restart"]["enrollment"] == "recovered")
 
 
 def terminals(links, laptop, host):

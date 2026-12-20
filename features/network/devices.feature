@@ -27,12 +27,12 @@ Feature: Access to other networks uses independently verified attachments
     And an expired or withdrawn offer cannot enroll another participant
 
   Scenario: A grant for one note ends at the next request
-    Given Mira initializes home without an external operator
-    When she starts the node before unlocking the agent and enrolls personal
-    And she creates notes and signs the Friday note
-    And another installation joins home with an independent reader
-    Then an item grant still needs admission and private lookup and excludes another note
-    And withdrawal stops reads on the open circuit and leaves the owner working
+    Mira grants Friday to the winner of a one-use enrollment offer.
+    The reader still needs two circuit permissions and a private lookup.
+    Once Friday verifies, Monday and the collection list stay private.
+    Withdrawal must stop the next read while Mira keeps her copy.
+    The reader reconnects after restart and verifies a separate range.
+    Then two installations verify Friday and enforce withdrawal on the same FIFO circuit
 
   Scenario: The signed note survives a verified change of provider
     Given Mira initializes home without an external operator

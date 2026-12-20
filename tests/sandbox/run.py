@@ -161,7 +161,7 @@ def main():
 
 
 def check_programs(directory):
-    files = [*PROGRAMS, "outside-client", "spec"]
+    files = [*PROGRAMS, "outside-client", "note-reader", "spec"]
     for name in [*files, "manifest.json"]:
         path = directory / name
         if not path.is_mount() or not os.statvfs(path).f_flag & os.ST_RDONLY:

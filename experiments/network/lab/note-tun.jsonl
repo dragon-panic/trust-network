@@ -1,25 +1,26 @@
-{"event": "topology", "ms": 3, "requested": "tun"}
-{"event": "connected", "ms": 14, "link": "C", "medium": "tun", "devices": ["alt0", "alt0"]}
-{"event": "confined", "ms": 39, "machine": "laptop", "interfaces": {"alt0": "10.77.3.1"}}
-{"event": "confined", "ms": 63, "machine": "host", "interfaces": {"alt0": "10.77.3.2"}}
-{"event": "udp", "ms": 70, "link": "C", "sender": "laptop", "number": 1, "sent": true, "received": true, "tx_bytes": 36, "rx_bytes": 36}
-{"event": "udp", "ms": 75, "link": "C", "sender": "host", "number": 2, "sent": true, "received": true, "tx_bytes": 36, "rx_bytes": 36}
-{"event": "link", "ms": 75, "link": "C", "up": false}
-{"event": "udp", "ms": 232, "link": "C", "sender": "laptop", "number": 3, "sent": true, "received": false, "tx_bytes": 36, "rx_bytes": 0}
-{"event": "udp", "ms": 389, "link": "C", "sender": "host", "number": 4, "sent": true, "received": false, "tx_bytes": 36, "rx_bytes": 0}
-{"event": "link", "ms": 389, "link": "C", "up": true}
-{"event": "mtu", "ms": 394, "link": "C", "bytes": 1280}
-{"event": "udp", "ms": 399, "link": "C", "sender": "laptop", "number": 5, "sent": true, "received": true, "tx_bytes": 36, "rx_bytes": 36}
-{"event": "udp", "ms": 404, "link": "C", "sender": "host", "number": 6, "sent": true, "received": true, "tx_bytes": 36, "rx_bytes": 36}
-{"event": "mtu", "ms": 407, "link": "C", "bytes": 1500}
-{"event": "ready", "ms": 407, "media": ["tun"], "direct": true}
-{"event": "checked", "ms": 6227, "stage": "enrolled"}
-{"event": "checked", "ms": 7286, "stage": "directory"}
-{"event": "checked", "ms": 7809, "stage": "storage"}
-{"event": "checked", "ms": 8429, "stage": "lookup"}
-{"event": "checked", "ms": 11271, "stage": "granted"}
-{"event": "checked", "ms": 12700, "stage": "withdrawn"}
-{"event": "checked", "ms": 15283, "stage": "restart"}
-{"event": "traffic", "ms": 15332, "machine": "laptop", "device": "alt0", "address": "10.77.3.1", "ports": [44443, 44444], "rx_packets": 433, "rx_bytes": 173337, "tx_packets": 513, "tx_bytes": 222520}
-{"event": "traffic", "ms": 15334, "machine": "host", "device": "alt0", "address": "10.77.3.2", "ports": [44443, 44444], "rx_packets": 513, "rx_bytes": 222520, "tx_packets": 433, "tx_bytes": 173337}
-{"event": "note", "ms": 15334, "friday": true, "monday": false, "callback": false, "after_withdrawal": false, "after_restart": false, "receipt_recovered": true}
+{"event": "topology", "ms": 1, "requested": "tun"}
+{"event": "connected", "ms": 8, "link": "C", "medium": "tun", "devices": ["alt0", "alt0"]}
+{"event": "confined", "ms": 27, "machine": "laptop", "interfaces": {"alt0": "10.77.3.1"}}
+{"event": "confined", "ms": 43, "machine": "host", "interfaces": {"alt0": "10.77.3.2"}}
+{"event": "udp", "ms": 48, "link": "C", "sender": "laptop", "number": 1, "sent": true, "received": true, "tx_bytes": 36, "rx_bytes": 36}
+{"event": "udp", "ms": 53, "link": "C", "sender": "host", "number": 2, "sent": true, "received": true, "tx_bytes": 36, "rx_bytes": 36}
+{"event": "link", "ms": 53, "link": "C", "up": false}
+{"event": "udp", "ms": 208, "link": "C", "sender": "laptop", "number": 3, "sent": true, "received": false, "tx_bytes": 36, "rx_bytes": 0}
+{"event": "udp", "ms": 365, "link": "C", "sender": "host", "number": 4, "sent": true, "received": false, "tx_bytes": 36, "rx_bytes": 0}
+{"event": "link", "ms": 366, "link": "C", "up": true}
+{"event": "mtu", "ms": 372, "link": "C", "bytes": 1280}
+{"event": "udp", "ms": 376, "link": "C", "sender": "laptop", "number": 5, "sent": true, "received": true, "tx_bytes": 36, "rx_bytes": 36}
+{"event": "udp", "ms": 381, "link": "C", "sender": "host", "number": 6, "sent": true, "received": true, "tx_bytes": 36, "rx_bytes": 36}
+{"event": "mtu", "ms": 385, "link": "C", "bytes": 1500}
+{"event": "ready", "ms": 385, "media": ["tun"], "direct": true}
+{"event": "artifacts", "ms": 434, "digests": {"tn": "b0584187117aa49d77c2d85f0aadda8b8904d8a004789154d5a3307794edc026", "tn-agent": "cd34c4f2039bd68d73f614aff12e1a8314e64fa4c9f404c92091c9490262410f", "tn-node": "0a197f0fde1b4065f05a9dde1782405ca70169ae07b5c94decd92811074d3a62", "note-reader": "a1e339aefcc50e31dc15ee6cb6cebce9f9013b0f82ac57a0f2f331001e3aa4ad", "manifest": "e7557f65d1d15bffdc1015397ecb3455b7d713424fcf2581980499db30b078b5", "script": "3a4f9a2e8b038d02aa6bb5a0b334c6e2291a8930c909926845b1b7131de309b8"}}
+{"event": "checked", "ms": 2355, "stage": "enrolled", "owner": [["grant", "active"], ["circuits", "neither"]], "reader": [["offer", "verified"], ["resolve", "verified"], ["read", "directory"]]}
+{"event": "checked", "ms": 2915, "stage": "directory", "owner": [["circuits", "directory"], ["lookup", "allowed"]], "reader": [["read", "storage"]]}
+{"event": "checked", "ms": 3479, "stage": "storage", "owner": [["circuits", "storage"]], "reader": [["read", "directory"]]}
+{"event": "checked", "ms": 4040, "stage": "lookup", "owner": [["circuits", "both"], ["lookup", "private"]], "reader": [["read", "private"]]}
+{"event": "checked", "ms": 4926, "stage": "granted", "owner": [["lookup", "allowed"]], "reader": [["read", "verified"], ["revision", 1], ["signature", "verified"], ["receipt", "verified"], ["content", "verified"], ["monday", "item"], ["listing", "refused"], ["callback", "refused"], ["write", "refused"], ["administration", "refused"]]}
+{"event": "checked", "ms": 5431, "stage": "withdrawn", "owner": [["withdraw", "confirmed"], ["owner", "verified"]], "reader": [["live", "item"], ["fresh", "item"]]}
+{"event": "checked", "ms": 6717, "stage": "restart", "owner": [["restart", "verified"], ["grant", "active"]], "reader": [["enrollment", "recovered"], ["attachment", "verified"], ["fresh", "item"], ["monday", "item"], ["range", "verified"]]}
+{"event": "traffic", "ms": 6741, "machine": "laptop", "device": "alt0", "address": "10.77.3.1", "ports": [44443, 44444], "rx_packets": 990, "rx_bytes": 721866, "tx_packets": 745, "tx_bytes": 290456}
+{"event": "traffic", "ms": 6742, "machine": "host", "device": "alt0", "address": "10.77.3.2", "ports": [44443, 44444], "rx_packets": 745, "rx_bytes": 290456, "tx_packets": 990, "tx_bytes": 721866}
+{"event": "note", "ms": 6742, "friday": true, "monday": false, "callback": false, "after_withdrawal": false, "after_restart": false, "receipt_recovered": true}

@@ -72,7 +72,7 @@ Two independent applications compete for a one-use offer. Check that restart ret
 
 The [participant journey](../features/applications/tn.feature) starts with a verified home note, reads an independently granted family note and returns home during a family outage. The device scenarios also keep an IDS circuit open across withdrawal and compare the signed evidence after a handoff and restart.
 
-Expect six device scenarios and 29 steps. A routed client refuses a local pipe in a remote advertisement and changes contacts without changing the signed placement. The reader and persona selection cases in [private collections](../features/applications/private_collections.feature) use public invitations before applying any separate grants or packages.
+Expect six device scenarios and 24 steps. The [shared note trial](netlab/README.md#read-a-note) resolves the winning signer, checks a typed refusal on the open handle and verifies a selected byte range after restart. A routed client refuses a local pipe in a remote advertisement and changes contacts without changing the signed placement. The reader and persona selection cases in [private collections](../features/applications/private_collections.feature) use public invitations before applying any separate grants or packages.
 
 Run `~/.local/bin/tn-ipc-test experiment experiments/network/personal.py` to verify the phone's one-use enrollment, one authorized note, subsequent refusal and the unchanged owner signature.
 
@@ -90,7 +90,7 @@ cargo test --offline --locked -p trust-tests --test identity_resources
 python3 -B experiments/network/lab/test_lab.py
 ```
 
-The Rust tests run the independent Python encoders and compare their output with the checked-in [link frames](../interop/link.json), [signed attachment](../interop/attachment.json), [routes and locators](../interop/identity_resources.json) and [transit records](../interop/transit.json). The Python lab tests replay the recorded transcripts and reject changed bills, missing completions and premature fallback traffic.
+The Rust tests run the independent Python encoders and compare their output with the checked-in [link frames](../interop/link.json), [signed attachment](../interop/attachment.json), [routes and locators](../interop/identity_resources.json) and [transit records](../interop/transit.json). The Python lab tests replay the recorded transcripts and reject changed bills, missing completions, premature fallback traffic, mixed builds, reordered permissions and disconnections reported as refusals.
 
 ## Recovery
 

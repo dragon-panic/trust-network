@@ -352,152 +352,19 @@ fn closed(w: &mut World) -> Result<()> {
     Ok(())
 }
 
-use trust_network::{
-    Address, Wallet,
-    resources::{Item, Stored},
-};
-#[derive(Default)]
-pub(super) struct Case {
-    agent: Option<super::tn::Agent>,
-    reader: Option<Wallet>,
-    grant: String,
-    item: Option<Item>,
-    route: Option<trust_network::routing::RoutedCollection>,
-}
-
-#[when("another installation joins home with an independent reader")]
-fn device(w: &mut World) -> Result<()> {
-    restart(w)?;
-    let root = &w.temp.0;
-    let phone = root.join("phone");
-    fs::DirBuilder::new().mode(0o700).create(&phone)?;
-    w.devices.agent = Some(start(&phone)?);
-    let invite = tn(
-        root,
-        &["network", "invite", "home", "--once", "--out", "invite"],
-    )?;
-    tn(
-        &phone,
-        &[
-            "network",
-            "join",
-            "../invite",
-            "--name",
-            "home",
-            "--fingerprint",
-            invite["fingerprint"].as_str().unwrap(),
-        ],
-    )?;
-    let reader = Wallet::new()?;
-    fs::write(phone.join("fixture"), serde_json::to_vec(&reader)?)?;
-    tn(&phone, &["identity", "import", "reader", "fixture"])?;
-    tn(
-        &phone,
-        &[
-            "network",
-            "enroll",
-            "reader",
-            "--network",
-            "home",
-            "--offer",
-            invite["offer"].as_str().unwrap(),
-        ],
-    )?;
-    tn(&phone, &["persona", "use", "reader", "--network", "home"])?;
-    w.devices.reader = Some(reader);
-    Ok(())
-}
-fn path(item: Item) -> String {
-    format!(
-        "{}/{}/{}",
-        item.collection.subject, item.collection.collection, item.key
-    )
-}
-#[then("an item grant still needs admission and private lookup and excludes another note")]
-fn item_access(w: &mut World) -> Result<()> {
-    let root = &w.temp.0;
-    let phone = root.join("phone");
-    let address = format!("notes/{}", Address::of(b"Friday"));
-    let value = tn(root, &["describe", "item", &address])?;
-    let item = serde_json::from_value::<Stored>(value["evidence"].clone())?
-        .record
-        .body
-        .item;
-    let other = item.collection.item(Address::of(b"Monday"));
-    tn(
-        root,
-        &[
-            "put",
-            &path(other),
-            "friday.txt",
-            "--schema",
-            "personal/note/1",
-            "--expected",
-            "0",
-        ],
-    )?;
-    let reader = w.devices.reader.as_ref().unwrap();
-    let id = reader.id().to_string();
-    let grant = tn(
-        root,
-        &["access", "grant", &address, &id, "--through", "2100000000"],
-    )?;
-    w.devices.grant = grant["grant"].as_str().unwrap().into();
-    let get = ["get", &path(item)];
-    denied(&phone, &get)?;
-    let network: Authority =
-        serde_json::from_slice(&fs::read(phone.join("client/networks/home"))?)?;
-    let host = tn(root, &["status"])?["storage"]
-        .as_str()
-        .unwrap()
-        .to_string();
-    for service in [network.issuer.id.to_string(), host.clone()] {
-        tn(root, &["network", "permit", "home", &id, &service])?;
-        denied(&phone, &get)?;
-    }
-    tn(root, &["access", "lookup", "notes", &id, "--allow"])?;
-    assert_eq!(tn(&phone, &get)?["value"], "Meet at the orchard");
-    denied(&phone, &["get", &path(other)])?;
-    denied(
-        &phone,
-        &[
-            "ls",
-            &format!("{}/{}", item.collection.subject, item.collection.collection),
-        ],
-    )?;
-    tn(root, &["network", "permit", "home", &id, &host, "--deny"])?;
-    denied(&phone, &get)?;
-    tn(root, &["network", "permit", "home", &id, &host])?;
-    let mut route = network.open_collection(reader, item.collection)?;
-    route.client().read(item, "personal/note/1")?;
-    w.devices.route = Some(route);
-    w.devices.item = Some(item);
-    Ok(())
-}
-
-#[then("withdrawal stops reads on the open circuit and leaves the owner working")]
-fn withdraw(w: &mut World) -> Result<()> {
-    let root = &w.temp.0;
-    let item = w.devices.item.unwrap();
-    let current = tn(root, &["access", "list"])?;
-    assert_eq!(current[0]["withdrawn"], false);
-    tn(root, &["access", "withdraw", &w.devices.grant])?;
-    let current = tn(root, &["access", "list"])?;
-    assert_eq!(current[0]["withdrawn"], true);
-    let error = w
-        .devices
-        .route
-        .as_mut()
-        .unwrap()
-        .client()
-        .read(item, "personal/note/1")
-        .unwrap_err();
-    ensure!(error.is::<trust_network::Refusal>(), "{error:#}");
-    denied(&root.join("phone"), &["get", &path(item)])?;
-    assert_eq!(
-        tn(root, &["get", &path(item)])?["value"],
-        "Meet at the orchard"
-    );
+#[then("two installations verify Friday and enforce withdrawal on the same FIFO circuit")]
+fn shared_reader(_: &mut World) -> Result<()> {
+    let reader = if std::env::var_os("TN_TEST_BIN").is_some() {
+        super::binary("note-reader")
+    } else {
+        super::binary("examples/note-reader")
+    };
+    let result = std::process::Command::new("python3")
+        .args(["-B", "experiments/network/lab/note_fifo.py"])
+        .arg(super::programs())
+        .arg(reader)
+        .status()?;
+    ensure!(result.success(), "signed note trial failed");
     Ok(())
 }
 

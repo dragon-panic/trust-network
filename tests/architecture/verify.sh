@@ -3,6 +3,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 python3 tests/architecture/check.py
+python3 -B tests/architecture/test_connections.py
 for package in trust-network trust-identity trust-record-directory trust-payment trust-archive trust-archive-client trust-local-storage trust-custody trust-swarm trust-calculator trust-share kerux tn tn-agent tn-node trust-recovery; do
     cargo build --locked --offline -p "$package"
 done

@@ -10,7 +10,7 @@ The signing agent binds a Unix socket and checks the peer's UID, PID and executa
 python3 -B tests/sandbox/build_spec.py
 ```
 
-The builder prints an ID for the nine programs in `target/debug/acceptance/`. Each `spec` command prints the ID it verified. It uses those programs directly, without launching Cargo or mounting its registry. Choose a tier or pass repository-relative feature paths.
+The builder prints an ID for the ten programs in `target/debug/acceptance/`. Each `spec` command prints the ID it verified. It uses those programs directly, without launching Cargo or mounting its registry. Choose a tier or pass repository-relative feature paths.
 
 | Command after `tn-ipc-test` | What runs |
 | --- | --- |
@@ -38,6 +38,8 @@ The [media steps](../acceptance/media.rs) encode each film once per process, on 
 **Rebuild after editing Rust, manifests, lockfiles or embedded data.** Each explicit build replaces the whole set. A run checks that the files belong together. It cannot tell whether your source has changed. You can change feature files, runtime scripts, wallets, policy and other scenario inputs while keeping the same programs. The [design decision](../../docs/decisions/0054-offline-acceptance-programs.md) describes how the launcher pins them.
 
 The builder uses a development profile with debug assertions, disables incremental compilation and debug symbols, and sets optimization level 2 for the existing `curve25519-dalek` and `ed25519-dalek` dependencies. The source verification command `workspace` applies the two dependency optimizations and disables incremental output in its private Cargo home. It still builds from source and runs unit, integration, acceptance and documentation tests. Use `workspace --standard` for the unmodified Cargo test profile. Neither option changes the host profiles or registry.
+
+The [device feature](../../features/network/devices.feature) runs the [signed note case](../../experiments/network/lab/note_fifo.py) with separate local homes. The extra executable, `note-reader`, keeps the same storage circuit open while the operator withdraws access. The focused run prints a `tn-note` record after both roles succeed. To compare it with QUIC, follow the [four-path trial](../netlab/README.md#read-a-note). Neither offline tier selection nor changing the virtual device requires rebuilding.
 
 ## Other checks
 
@@ -71,7 +73,7 @@ The optional `--baseline` check requires every recorded scenario, including repe
 | Measurement | Scope |
 | --- | --- |
 | Total | Elapsed guest time, including the isolation probe. Launcher startup and teardown fall outside it. |
-| Artifacts | Check read-only mounts, verify all nine executable digests and record the build ID for `spec`. |
+| Artifacts | Check read-only mounts, verify all ten executable digests and record the build ID for `spec`. |
 | Snapshot and build | Copy sources for `workspace`. Compile test targets with `--no-run` in timed source checks. |
 | Tests | Run the prebuilt harness or Cargo tests, including nested work. |
 | Executables | Time inside Cargo tests preparing application binaries and the outside client. |
@@ -101,5 +103,5 @@ When using Codex with restricted networking, give recurring approval only to the
 ## What a test can reach
 
 - The launcher starts a fresh network and PID namespace, clears the environment, closes extra descriptors and disconnects stdin. A [seccomp filter](https://man7.org/linux/man-pages/man3/seccomp_rule_add.3.html) permits only Unix socket creation and blocks io_uring. Even loopback TCP and UDP are unavailable.
-- The source trees, manifests and `/usr` are read-only. The `spec` command gets only the nine selected host executables and their manifest from `target/`. Other checks receive the read-only Cargo registry. The host home, Git metadata, agent settings, host `/tmp` and runtime directory are absent. Keep private files and live host sockets out of mounted trees. Read-only mounts can still expose existing contents.
+- The source trees, manifests and `/usr` are read-only. The `spec` command gets only the ten selected host executables and their manifest from `target/`. Other checks receive the read-only Cargo registry. The host home, Git metadata, agent settings, host `/tmp` and runtime directory are absent. Keep private files and live host sockets out of mounted trees. Read-only mounts can still expose existing contents.
 - The test workspace is `/work`. A private tmpfs at `/work/target` holds temporary files, homes and sockets. Both `TMPDIR` and the guest `/tmp` point into that tree. The tests use real processes, executable files and `/proc` inside this namespace. They cannot contact another installation through the host's abstract socket namespace.

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from connections import check_connections
 
 ROOT = Path(__file__).resolve().parents[2]
 CONSUMER = Path(__file__).parent.resolve() / "consumer"
@@ -37,7 +38,7 @@ def check():
         "tools": {"crates", "services", "capabilities", "applications", "tools", "sdk"},
         "tests": {"crates", "services", "capabilities", "applications", "tools", "sdk", "tests"},
     }
-    failures = []
+    failures = check_connections(ROOT)
     names = {p["name"] for p in local.values()}
     required = {"trust-cas", "trust-archive-client", "trust-local-storage", "trust-custody", "tn-app",
                 "trust-network", "trust-payment", "trust-identity", "trust-directory", "trust-record-directory",

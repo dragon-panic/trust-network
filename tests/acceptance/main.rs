@@ -93,7 +93,6 @@ struct World {
     personal: personal_network::Case,
     family: Option<(personal_network::Node, tn::Agent)>,
     passwords: passwords::Case,
-    devices: devices::Case,
     transit: Option<Box<transit::Trial>>,
     private: private_collections::Case,
     transfers: selective_transfer::Case,
@@ -214,6 +213,23 @@ fn prepare_for_cargo_test() {
     assert!(
         build.status().unwrap().success(),
         "building test executables"
+    );
+    let mut reader = cargo();
+    reader.args([
+        "build",
+        "--offline",
+        "--locked",
+        "-p",
+        "trust-tests",
+        "--example",
+        "note-reader",
+    ]);
+    if !cfg!(debug_assertions) {
+        reader.arg("--release");
+    }
+    assert!(
+        reader.status().unwrap().success(),
+        "building the note reader"
     );
     let mut client = cargo();
     client

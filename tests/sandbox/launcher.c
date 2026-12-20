@@ -81,7 +81,7 @@ static char *source(const char *path, int directory) {
 // symlinks even in intermediate components of the host target path.
 static const char *programs[] = {
     "spec", "kerux", "trust-share", "tn", "tn-app", "tn-agent", "tn-node",
-    "tn-recovery", "outside-client", "manifest.json"
+    "tn-recovery", "outside-client", "note-reader", "manifest.json"
 };
 
 static void bind_programs(char **args, size_t *n) {

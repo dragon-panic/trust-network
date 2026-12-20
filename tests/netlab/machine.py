@@ -57,7 +57,7 @@ def verify():
     local.bind("/tmp/local.sock")
     local.listen()
     for path in ("/trial", "/work/tn", "/work/tn-node", "/work/tn-agent",
-                 "/work/note-reader", "/work/note.py", "/work/live-relay",
+                 "/work/note-reader", "/work/note.py", "/work/manifest.json", "/work/live-relay",
                  "/work/screen", "/work/fixture.py"):
         if os.path.exists(path) and not os.statvfs(path).f_flag & os.ST_RDONLY:
             raise RuntimeError("writable workload " + path)

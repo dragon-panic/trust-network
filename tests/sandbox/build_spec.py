@@ -24,6 +24,8 @@ def compile_programs(target):
     bins = [flag for name in PROGRAMS for flag in ("--bin", name)]
     subprocess.run(["cargo", "build", *common, "--target-dir", target,
                     "--features", "tn-app/files", *bins], check=True)
+    subprocess.run(["cargo", "build", *common, "--target-dir", target,
+                    "-p", "trust-tests", "--example", "note-reader"], check=True)
     output = subprocess.check_output([
         "cargo", "test", *common, "--target-dir", target, "-p", "trust-tests",
         "--test", "spec", "--no-run", "--message-format=json-render-diagnostics",
@@ -35,6 +37,7 @@ def compile_programs(target):
     subprocess.run(["cargo", "build", *common, "--target-dir", target,
                     "--manifest-path", "tests/architecture/consumer/Cargo.toml"], check=True)
     return {**{name: target / "ipc" / name for name in PROGRAMS}, "spec": spec,
+            "note-reader": target / "ipc/examples/note-reader",
             "outside-client": target / "ipc/outside-client"}
 
 

@@ -92,14 +92,20 @@ int main(int argc, char **argv) {
                || !strcmp(argv[1], "screen-exit") || !strcmp(argv[1], "capacity") || !strcmp(argv[1], "race")) {
         workload(4, ROOT "/target/debug/examples/workshop-screen", S_IXUSR);
         workload(5, ROOT "/experiments/kerux/kerux_webm.py", S_IRUSR);
-    } else if (!strcmp(argv[1], "note") || !strcmp(argv[1], "relay") || !strcmp(argv[1], "console")) {
+    } else if (!strcmp(argv[1], "note")) {
+        workload(4, ROOT "/target/debug/acceptance/tn", S_IXUSR);
+        workload(5, ROOT "/target/debug/acceptance/tn-node", S_IXUSR);
+        workload(6, ROOT "/target/debug/acceptance/tn-agent", S_IXUSR);
+        workload(7, ROOT "/target/debug/acceptance/note-reader", S_IXUSR);
+        workload(8, ROOT "/experiments/network/lab/note.py", S_IRUSR);
+        workload(9, ROOT "/target/debug/acceptance/manifest.json", S_IRUSR);
+    } else if (!strcmp(argv[1], "relay") || !strcmp(argv[1], "console")) {
         workload(4, ROOT "/target/debug/tn", S_IXUSR);
         workload(5, ROOT "/target/debug/tn-node", S_IXUSR);
         workload(6, ROOT "/target/debug/tn-agent", S_IXUSR);
         workload(7, ROOT "/target/debug/examples/note-reader", S_IXUSR);
         workload(8, ROOT "/experiments/network/lab/note.py", S_IRUSR);
-        if (strcmp(argv[1], "note"))
-            workload(9, ROOT "/target/debug/examples/live-relay", S_IXUSR);
+        workload(9, ROOT "/target/debug/examples/live-relay", S_IXUSR);
     }
     char *args[] = {
         "/usr/bin/unshare", "--user", "--map-root-user", "--net", "--pid",

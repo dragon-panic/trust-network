@@ -14,6 +14,8 @@ Only pursue a shared clock if a failure depends on events across process boundar
 
 ## Run independent source and network verification on a lab host
 
+Run the [four-path comparison](../tests/netlab/README.md#read-a-note) on both launchers using the same binaries and service checks. The [transport independence plan](transport-independence.md#verification-record) records the first verified run.
+
 The [measurements](../docs/experiments/offline-tests.md) separate the seconds spent testing a finished build from the minutes spent checking all sources and real timers. Multiple compiler jobs also slow local feedback.
 
 1. Give a dedicated unprivileged Linux account a clean checkout and the two locked Cargo dependency sets. Install the reviewed [IPC](../tests/sandbox/README.md) and [network](../tests/netlab/README.md) launchers for that path. Use a disposable work directory per revision. Build acceptance programs once per revision and report their manifest ID alongside the revision.

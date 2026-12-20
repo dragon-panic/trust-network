@@ -21,6 +21,29 @@ After the other test jobs finished, five development runs took 1.929, 1.939, 1.9
 
 Independent workspace verification built fresh programs from the checkout. It ran all 274 scenarios and 999 steps, spending 593.866 seconds in acceptance tests. Cargo reported 118 other passing tests. The existing opt-in Merkle disk and timing experiment remained ignored.
 
+## Shared reader build
+
+On 20 December 2026 the [acceptance builder](../../tests/sandbox/build_spec.py) produced `e7557f65d1d15bff` in 69.260 seconds alongside source and network checks. Its ten executables and manifest occupy 169,021,440 allocated bytes under `target/debug/acceptance/` (`du -sB1`), an increase of 9,650,176 bytes over `5de43c9ccc491a05`. A separate baseline rebuild took 42.316 seconds, with the device feature passing in approximately 4.2 seconds including launcher overhead. The loads differed. The [four-path check](../../tests/netlab/README.md#read-a-note) uses the same prebuilt reader and a fresh installation on each path. Real IP trials run separately from development and integration.
+
+Each [timed tier](../../tests/sandbox/README.md#measure-a-run) ran once with four workers. Development and integration ran separately from the virtual links. The system run overlapped network trials. The full six-scenario device feature took 4.741 seconds including launcher overhead, of which the [FIFO workload](virtual-links.md#measurements) took 1.323 seconds.
+
+| Selection | Features | Scenarios | Steps | Guest wall time |
+| --- | ---: | ---: | ---: | ---: |
+| [Development](../../experiments/sandbox/development-transport.txt) | 18 | 67 | 244 | 1.860 s |
+| [Integration](../../experiments/sandbox/integration-transport.txt) | 33 | 162 | 630 | 18.231 s |
+| [System](../../experiments/sandbox/system-transport.txt) | 59 | 274 | 994 | 141.683 s |
+
+All three runs retained every baseline scenario. The [device feature](../../features/network/devices.feature) delegates six steps to one shared trial in integration and system. To check scenario retention, select `development`, `integration` or `system` in this command.
+
+```sh
+tier=system
+python3 -B tests/sandbox/timings.py --baseline "experiments/sandbox/$tier.txt" "experiments/sandbox/$tier-transport.txt"
+```
+
+The independent workspace run took 681.699 seconds, including 575.394 seconds in acceptance. All 274 scenarios and 994 steps passed across 59 features. Cargo reported 118 other passing tests and one ignored experiment. The shared note scenario took 5.006 seconds in this source build, including both the ordinary withdrawal and the omitted-withdrawal control. The prebuilt feature runs the ordinary case once.
+
+A separate `tn-ipc-test --timings experiment experiments/network/lab/note_fifo.py` run with ordinary debug builds took 10.011 seconds for the positive FIFO trial alone. The control then left the grant active and the checker rejected the successful second read on the original circuit. The full command, including compilation, took 56.738 seconds. Use the [four-path runner](../../tests/netlab/README.md#read-a-note) for comparable times with the shared programs.
+
 ## Controlled tracker time
 
 The [fixture](../../tests/acceptance/archive_trackers/clock.rs) uses stable participant IDs and fresh keys. The IDs determine which fallback is nearer for both records and when each renewal becomes due. The fixture advances every second of the [supplier loop](../../tools/tn-node/src/listings.rs). The transport applies the records to distinct directories, verifies signed overload notices and can lose an acknowledgment after a durable write. Every run starts with a new supplier journal.

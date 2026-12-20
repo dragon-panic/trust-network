@@ -83,29 +83,46 @@ python3 experiments/network/lab/check.py --quic tun < experiments/network/lab/qu
 
 ## Read one signed note
 
-Run the [two-machine note trial](../../tests/netlab/README.md#read-a-note). Each guest has a fresh home and vault. The host starts an IRS and an independent IDS. The supervisor transfers the public peer settings, signed invitation, expected fingerprint, two addresses, a comparison digest and the approved reader's public GUID. It models the independent fingerprint check with a known value. In person, [compare the fingerprint separately](../applications/invitations.md#verify-and-attach-on-the-laptop). All enrollment, discovery, item data and signed receipts travel on C.
+Run the [four-path comparison](../../tests/netlab/README.md#read-a-note). The [offline driver](../../experiments/network/lab/note_fifo.py) launches the same two roles in separate private directories on one account. The reader joins with the local invitation. While the storage circuit is open the driver checks the reader's two FIFO descriptors. The sandbox also verifies Unix peer identity and denies IP sockets.
+
+On QUIC the supervisor prepares two machines. Each guest has a fresh home and vault. The host starts an IRS and an independent IDS. The supervisor transfers the public peer settings, signed invitation, expected fingerprint, three item addresses, two comparison digests and the approved reader's public GUID. It models the independent fingerprint check with a known value. In person, [compare the fingerprint separately](../applications/invitations.md#verify-and-attach-on-the-laptop). All enrollment, discovery, item data and signed receipts travel on C.
 
 The [guest program](../../experiments/network/lab/note.py) checks a wrong fingerprint before creating a pin. The laptop temporarily occupies its own IDS port. The attachment challenge succeeds, delivery shows as pending, and releasing the port lets the client continue with the same saved attachment. Two new personas then race for the same offer on separate circuits over one QUIC connection. Exactly one wins. The other receives an explicit refusal. The winner recovers the same decision through `tn network enroll`. The host checks separate circuit, lookup and grant decisions.
 
 | Stage | Reader observation |
 | --- | --- |
-| enrolled | No circuit permission |
+| enrolled | The winner resolves to the original credential. The item grant alone leaves the directory circuit closed. |
 | directory | Directory admission, lookup and item grant present, IDS circuit refused |
 | storage | IDS admission, lookup and grant present, directory circuit refused |
 | lookup | Both circuits and grant present, private assignment withheld |
-| granted | Friday verified against the original signed record and IDS receipt, Monday denied |
+| granted | Friday matches the exact revision, signature, content and IDS receipt. Monday and a collection listing remain private. |
 | withdrawn | Friday refused on the open circuit and on a fresh request |
-| restart | After both agents and the host services restart, the enrollment receipt matches and both notes remain inaccessible |
+| restart | After both agents and the host services restart, the enrollment receipt matches and both notes remain inaccessible. A separate grant permits a selected range. |
 
-The [SDK reader](../../experiments/network/lab/reader.rs) also tries the provider-only admission callback with a valid introduction and requires an explicit refusal. It holds its original IDS circuit across the owner's withdrawal. The owner checks that the note and original evidence remain available locally.
+On the LAN the [SDK reader](../../experiments/network/lab/reader.rs) rejects operator administration and a storage write. It also tries the provider-only admission callback with a valid introduction and requires an explicit refusal. It holds its original IDS circuit across the owner's withdrawal. The owner checks that the note and original evidence remain available locally.
 
-| Recorded run | Laptop TX bytes | Laptop RX bytes | Total time including setup |
+The owner publishes a separate streamed item and sends its pinned address and a SHA-256 digest of bytes 131000 through 131199. The reader fetches the two IDS frames that straddle the 128 KiB boundary and checks those 200 bytes. The SDK reserves its whole-payload verification flag for a complete read.
+
+The [checker](../../experiments/network/lab/check.py) requires each ordered observation before comparing common results. Fresh keys, record identifiers and envelope signatures stay inside the trial. Only operation results, the revision number, executable and script hashes and path measurements enter the comparison. A timeout or a vanished provider cannot satisfy an item refusal. The live FIFO control deliberately leaves Friday accessible. The checker rejected the second successful read on 20 December 2026.
+
+### Measurements
+
+On 20 December 2026 all four installations passed the ordered checks on [acceptance build](offline-tests.md#shared-reader-build) `e7557f65d1d15bff`. The four executable hashes, full manifest digest and role script digest matched. The [runner](../../tests/netlab/README.md#read-a-note) measures fresh installations through restart, excluding the IPC probe, other device scenarios and network wiring. Laptop byte counters exclude the UDP probes.
+
+| Saved report | Workload | Laptop TX bytes | Laptop RX bytes |
 | --- | ---: | ---: | ---: |
-| [veth](../../experiments/network/lab/note-veth.jsonl) | 227,079 | 178,285 | 15.418 s |
-| [TUN](../../experiments/network/lab/note-tun.jsonl) | 222,520 | 173,337 | 15.334 s |
-| [TAP](../../experiments/network/lab/note-tap.jsonl) | 228,605 | 179,072 | 15.457 s |
+| [FIFO](../../experiments/network/lab/fifo.log) | 1.323 s | — | — |
+| [veth](../../experiments/network/lab/note-veth.jsonl) | 6.386 s | 298,018 | 718,028 |
+| [TUN](../../experiments/network/lab/note-tun.jsonl) | 6.357 s | 290,456 | 721,866 |
+| [TAP](../../experiments/network/lab/note-tap.jsonl) | 6.422 s | 301,243 | 734,820 |
 
-These interface counters start just before invitation delivery and exclude UDP probes. Each row is one run with debug builds and disposable credentials on one Linux host. Check a saved report offline with `python3 experiments/network/lab/check.py --note veth < experiments/network/lab/note-veth.jsonl`.
+Replay the saved evidence and launcher exits from the repository root without building or opening sockets.
+
+```sh
+python3 -B experiments/network/lab/check.py --compare experiments/network/lab
+```
+
+Including network setup, the final note events arrived at 6.779, 6.742 and 6.818 seconds on veth, TUN and TAP. Separate debug builds took 12.720, 12.712 and 12.731 seconds respectively in the baseline. The build profile and operations both changed, including the addition of the streamed item. These times cannot isolate the cost of a transport.
 
 ## Carry the note through the relay
 
@@ -119,10 +136,10 @@ The relay sees the neighbors, labels, stream sequence, length, timing and opaque
 
 | Recorded run | Bootstrap bytes | Reader to host bytes | Host to reader bytes | C packets |
 | --- | ---: | ---: | ---: | ---: |
-| [veth](../../experiments/network/lab/relay-veth.jsonl) | 37,320 | 85,036 | 87,734 | 0 |
-| [TUN](../../experiments/network/lab/relay-tun.jsonl) | 37,387 | 84,852 | 87,934 | 0 |
-| [TAP](../../experiments/network/lab/relay-tap.jsonl) | 37,442 | 85,368 | 87,796 | 0 |
-| [Mixed](../../experiments/network/lab/relay-mixed.jsonl) | 37,254 | 84,708 | 87,761 | 0 |
+| [veth](../../experiments/network/lab/relay-veth.jsonl) | 37,438 | 112,025 | 587,443 | 0 |
+| [TUN](../../experiments/network/lab/relay-tun.jsonl) | 37,474 | 113,172 | 587,403 | 0 |
+| [TAP](../../experiments/network/lab/relay-tap.jsonl) | 37,448 | 111,945 | 587,501 | 0 |
+| [Mixed](../../experiments/network/lab/relay-mixed.jsonl) | 37,645 | 113,028 | 587,832 | 0 |
 
 Each row counts accepted link payload, including the TLS sessions. The separate interface counters in the reports include QUIC headers, handshakes and retransmissions. The experiment records no monetary charges.
 

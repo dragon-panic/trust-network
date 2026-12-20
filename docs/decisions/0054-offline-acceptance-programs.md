@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-19.
 
+[ADR 0056](0056-transport-comparison.md) adds the SDK reader and shares the participating programs with the direct network trial.
+
 The [offline launcher](../../tests/sandbox/README.md) discards participant homes, sockets and test writes after each run. Discarding all Cargo output with them made two different scenario selections pay for much of the same compilation. Mounting a writable host target tree would let test code change programs later executed outside the sandbox.
 
 ## Decisions

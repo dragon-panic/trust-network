@@ -52,6 +52,8 @@ The software is pre-release. Use disposable data. [Storage and protocol formats 
 
 ## Try it yourself
 
+[Explore the proposed desktop](site/desktop/index.html) in a browser. Play the trio, compare two personas at the club, then try sharing the bridge picture with Jo. The [design companion](docs/trust-network-desktop.md) explains how places, personas and applications fit together. This prototype runs offline with sample data. For the Rust implementation, choose an exercise below.
+
 - **Run a personal network.** [Invite Jo to a screening](GETTING_STARTED.md). Sign a note, publish a link and see what Jo can read before and after you grant access.
 - **Hire a service.** [Share a rough cut](applications/trust-share/README.md#run-a-transfer), verify the inspection fee and repeat pickup. Then [change archive hosts](applications/trust-share/README.md#change-archive-hosts) and keep the same ticket.
 - **Play a film.** [Ask Kerux for the third second](applications/kerux/README.md#stream-a-kerux-film) or [share a personal recording](docs/applications/files.md) with Files and Viewer.

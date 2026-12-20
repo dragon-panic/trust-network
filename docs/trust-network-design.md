@@ -14,6 +14,8 @@ The architecture separates identity from credentials, authority from connectivit
 
 The objective is to minimize the total cost of justified trust and cooperation, including the cost of being wrong, while preserving autonomy, competition, continuity and meaningful exit.
 
+That includes the freedom to replace the software through which I participate. The [personal desktop proposal](trust-network-desktop.md#choose-your-own-home) applies the same sandbox rules to a reference desktop and its competitors. I can choose an application to handle a kind of work without granting it permanent access to the work itself. A [common application interface](trust-network-desktop.md#choose-your-own-host) would let me change the host that runs those applications as well.
+
 ## 1. Institutional and economic architecture
 
 ### Design principles

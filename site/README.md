@@ -1,8 +1,18 @@
 # Trust Network website
 
-Open [index.html](index.html) locally or serve this directory as a static document root. Ship the HTML, stylesheets, scripts, PDFs, `assets/` and `sources/` together. No build, server code, external fonts or analytics are needed. The story, evidence, essays and guide remain readable offline without JavaScript. The first Cargo dependency fetch for the lab needs a connection.
+Open [index.html](index.html) locally or serve this directory as a static document root. Ship the HTML, stylesheets, scripts, PDFs, `assets/`, `desktop/` and `sources/` together. No build, server code, external fonts or analytics are needed. The story, evidence, essays and guide remain readable offline without JavaScript. The first Cargo dependency fetch for the lab needs a connection.
 
 The valley follows a recommendation from a jazz listener into a joint screening. The feed, concert and personal budget illustrate the [network design](../docs/trust-network-design.md) and [publishing proposal](../docs/trust-network-publishing.md). They use fictional people and prices. The page neither publishes to a network nor handles money. The [reader trials](../docs/experiments/publications.md), [recorded screening](../docs/experiments/kerux-exit.md) and [watchlist move](../docs/experiments/identity-resources.md) show what the Linux lab actually exercised.
+
+## Desktop prototype
+
+Open [desktop/index.html](desktop/index.html) with JavaScript enabled. Keep the sibling `assets/` directory in place. No server or installation is needed. The desktop uses the same valley illustrations and audio as the story, with its own [record sleeve](desktop/bridge.svg) and [icons](desktop/art.js). The [desktop proposal](../docs/trust-network-desktop.md) explains the decisions behind the [walkthroughs](../plans/desktop.md).
+
+Choose **Personal** or a network in the sidebar. **Networks** lists connections and invitations. The sections below reflect the active place. Open an application in the main view, then use Back or pick another section. The button beside Trust Network collapses the sidebar to icons. On a phone, open it with the menu at the top left.
+
+Choose the name at the top right to change personas for this place. Under **Prototype guide**, jump to an exercise or save your place and return later in this tab. Reload to discard the sample data. No keys, live services or payments are involved.
+
+The fixtures and interactions are in [desktop.js](desktop/desktop.js). Try [two identities](desktop/index.html?try=identities), [a transfer](desktop/index.html?try=services) or [Jo’s access](desktop/index.html?try=sharing) from a fresh tab. Review the same question in the design companion when changing an interaction.
 
 ## Local readers
 
@@ -20,7 +30,7 @@ The valley, budget, ticket sales and recorded comparison are handled by [site.js
 
 ## Lab download and sources
 
-Run `python3 site/package.py` from the repository root to refresh the [lab archive](sources/trust-network.tar.gz), [revision](sources/revision.txt) and linked source files. The script takes the Rust workspaces, root guides, documentation, supporting plans, tests and experiments from the same committed Git revision. It excludes the website and its plans, working changes, build output and Git metadata. Review the contents before publishing. The text files are verbatim Markdown for offline reading.
+Run `python3 site/package.py` from the repository root to refresh the [lab archive](sources/trust-network.tar.gz), [revision](sources/revision.txt) and linked source files. The script takes the Rust workspaces, root guides, documentation, supporting plans, tests and experiments from the same committed Git revision. It includes the desktop prototype and local assets referenced by the design companion. It excludes the rest of the website, working changes, build output and Git metadata. Review the contents before publishing. The text files are verbatim Markdown for offline reading.
 
 The [operator walkthrough](sources/getting-started.txt) and [contributor guide](sources/contributing.txt) match the files at the archive root. The three publications documents ship as [participant guide](sources/publication-guide.txt), [proof specification](sources/publication-proofs.txt) and [reader trials](sources/publication-trials.txt). Check that every citation matches its mapped archive member and that the Git archive comment matches the revision file. The [discovery example](whitepaper.html#rush) counts public observations separately at each authority. Check the measured cells against [load.json](sources/load.json) and [expiry.json](sources/expiry.json), including the initial and repeat results for two Directories. The papers list the corresponding paths within the archive.
 
@@ -32,7 +42,7 @@ For a release, unpack the archive into an empty directory. Follow [the Linux gui
 
 ## Check the site
 
-Open the five pages with just this directory available. Check phone and desktop widths, keyboard focus and Escape on the menu and dialog, reduced motion, links, offline audio, and reading the story and papers without scripts.
+Open the five main pages and the desktop with just this directory available. Check phone and desktop widths, keyboard focus and Escape on the menu and dialog, reduced motion, links, offline audio, and reading the story and papers without scripts.
 
 1. Switch the map between discovery, support and organizing. Check each caption against the named parties. Follow only Jo’s jazz list. City politics stays out. Inspect the recording’s recommendation path and the sponsor’s offer. Neither adds paid placements.
 2. On June 12, switch from Morning to Sampler. The default four items become three. Pin the first Friday, advance a week and unpin. Expect the trio’s second recording. Try hiding seen items and adding an unfamiliar artist.

@@ -10,6 +10,7 @@ Start with [The Trust Internet](trust-network-design.md) for the institutions, p
 
 | Question | Read |
 | --- | --- |
+| How would I use these services together? | [A desktop of your own](trust-network-desktop.md) · [Offline prototype](../site/desktop/index.html) |
 | What can I keep when I change applications or providers? | [A network of your own](trust-network-relationships.md) |
 | Can a small audience support a publisher? | [Publishing on the Trust Network](trust-network-publishing.md) |
 | Who chooses the rules, negotiates the deal and does the work? | [Communities, markets and services](trust-network-communities.md) |

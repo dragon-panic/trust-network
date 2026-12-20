@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+  <title>Under the Bridge · River Trio</title>
+  <defs>
+    <pattern id="ripples" width="122" height="28" patternUnits="userSpaceOnUse">
+      <path d="M-3 4h52m10 0h11m9 0h43M35 15h50m13 0h8M8 23h25" stroke="#ecad56" stroke-width="3"/>
+    </pattern>
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency=".58" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <clipPath id="water"><path d="M280 401q180 28 48 59t-60 55l140 85h192V401Z"/></clipPath>
+  </defs>
+  <path fill="#ed663e" d="M0 0h600v600H0z"/>
+  <circle cx="410" cy="289" r="126" fill="#ffd377"/>
+  <path d="m0 234 75 23 18-4 139 64 93-27 27 5 137-48 43 12 68-22v250H0" fill="#b23924"/>
+  <path d="m0 265 38-6 177 50 84 36 100-16 124-44 77 1v178H0" fill="#20514c"/>
+  <path d="m0 390 600 9v201H0Z" fill="#e2a547"/>
+  <path fill="#1c716b" d="M0 402h310q242 42 38 70t64 54l188 74H0"/>
+  <path fill="url(#ripples)" d="M0 405h600v195H0"/>
+  <path d="M0 400h600v200H0" clip-path="url(#water)" fill="url(#ripples)"/>
+  <path fill="#102e32" fill-rule="evenodd" d="M0 270q314 98 600-70v231l-64 13q-8-137-84-116-57 14-60 80l-39-2q-14-81-94-58-28 8-30 51l-40 9c-3-61-140-75-145 11L0 438Z"/>
+  <path d="M0 259q314 98 600-70" stroke="#102e32" stroke-width="5" fill="none"/>
+  <path d="M0 283q306 97 600-69" stroke="#ffba57" stroke-width="4" fill="none"/>
+  <path d="M0 516q98-34 125-24l80 10q-146 9-118 23t171 16q59 4 185 59H0M600 438l-98 8-36 22 67-2-31 13-76 14 61 14 113 8" fill="#112d30"/>
+  <g fill="#ffebba" font-family="Georgia,serif" font-weight="bold">
+    <text x="31" y="108" font-size="102" letter-spacing="-6">River Trio</text>
+    <text x="40" y="152" font-family="sans-serif" font-size="19" letter-spacing="6">UNDER THE BRIDGE</text>
+    <g fill="none" stroke="#ffebba" stroke-width="3">
+      <circle cx="537" cy="65" r="24"/><circle cx="537" cy="65" r="15"/><circle cx="537" cy="65" r="5"/>
+    </g>
+  </g>
+  <path filter="url(#grain)" opacity=".26" d="M0 0h600v600H0z" style="mix-blend-mode:overlay"/>
+</svg>

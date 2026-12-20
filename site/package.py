@@ -11,6 +11,8 @@ paths = [
     "AGENTS.md", "MILESTONES.md", "applications",
     "capabilities", "crates", "docs", "experiments", "features", "interop",
     "services", "src", "tests", "tools",
+    # The desktop companion links directly to the offline exercise.
+    "plans/desktop.md", "site/desktop", "site/assets",
     # Follow the plan references in the research, decision and trial documents.
     "plans/archive-distribution.md", "plans/file-sharing.md", "plans/ids-archive.md",
     "plans/local-applications.md", "plans/merkle-archives.md", "plans/sandbox-storage.md",

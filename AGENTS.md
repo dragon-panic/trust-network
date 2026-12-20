@@ -1,7 +1,7 @@
 # Trust Network
 
 ## Know the theory
-Ground with docs/trust-internet-design.md and docs/trust-internet-publishing.md
+Ground with docs/trust-network-*.md
 
 ## Keep main current and self-contained
 
@@ -23,6 +23,30 @@ Write an ADR when a change establishes or revises a lasting constraint, such as 
 - State the status and date. Describe the problem, the decision, why it was chosen, and the consequences. Link to relevant code or tests where useful.
 - Mark open proposals as proposed. When a decision replaces an accepted ADR, write a new record and link the two. Preserve the earlier rationale.
 
-## Offline IPC tests
+## Running tests
 
-When the [offline IPC launcher](tests/sandbox/README.md) is installed for this checkout, run socket-dependent checks through the absolute path to `~/.local/bin/tn-ipc-test`. Use `spec` with repository-relative feature paths, `architecture`, `experiment` with unattended Python scripts, or `workspace`. The installed launcher runs outside the parent socket filter and starts a dedicated sandbox with IP sockets disabled. Keep reusable approval scoped to that installed binary. Do not fall back to unrestricted execution when a check fails.
+From the repository root, start with the smallest check that exercises the change. Run focused Rust tests that need no sockets with `cargo test --locked --offline` and the relevant package and target filters.
+
+For socket-dependent checks, use the launchers installed for this checkout. Invoke each by its expanded absolute path outside the parent socket filter. Scope reusable approval to that installed binary. Do not fall back to unrestricted execution if a check fails.
+
+### Offline acceptance
+
+The [IPC launcher](tests/sandbox/README.md) allows Unix sockets and blocks IP traffic. Each `spec` run verifies the executables against their manifest. It cannot detect source edits.
+
+- Run `python3 -B tests/sandbox/build_spec.py` once if the programs are missing or after changing Rust (including test steps), manifests, lockfiles or embedded data.
+- Reuse the same programs when changing feature files, runtime scripts, configuration or test inputs.
+
+Each tier includes the smaller tiers and runs up to four features in parallel. Plain `spec` runs every feature in one process.
+
+| Arguments after `~/.local/bin/tn-ipc-test` | When to use them |
+| --- | --- |
+| `spec features/services/tracker_time.feature` | Check a specific behavior. Pass one or more repository-relative feature paths, especially for new features. |
+| `spec --development` | Default feedback while editing. Includes tracker recovery with synthetic time. |
+| `spec --integration` | Check interactions across processes, restarts, permissions and expiry. |
+| `spec --system` | Run every offline feature, including real-time tracker recovery, media and large transfers. |
+
+Use `architecture` for dependency and agent checks, `experiment` with repository-relative paths to unattended Python scripts, and `workspace` for a fresh source build with all Cargo tests and doctests. These commands build independently of `spec`. To [measure a run](tests/sandbox/README.md#measure-a-run), put `--timings` before the suite, as in `--timings spec --integration`.
+
+### Virtual network tests
+
+Use the separate [network lab](tests/netlab/README.md) for UDP and QUIC. Run `~/.local/bin/tn-net-test probe mixed` to check TAP, veth and TUN wiring. For protocol changes, build and run the relevant lab workload too. The probe only tests the links.

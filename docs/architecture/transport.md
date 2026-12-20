@@ -1,6 +1,6 @@
 # Reach a directory or a service
 
-Start with a trusted network credential. An [attachment](../trust-internet-design.md#attachment-and-bootstrap) tells the client where to send a fresh directory question. A service can have a different route. Both use the [same method selection rules](../../crates/trust-transport/src/routes.rs).
+Start with a trusted network credential. An [attachment](../trust-network-design.md#attachment-and-bootstrap) tells the client where to send a fresh directory question. A service can have a different route. Both use the [same method selection rules](../../crates/trust-transport/src/routes.rs).
 
 ```json
 {"method":"local-fifo/1","endpoint":"/home/mira/tn/operator/directory"}

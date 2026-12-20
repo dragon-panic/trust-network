@@ -1,6 +1,6 @@
 # Publish once, follow from any reader
 
-**Retired · 17 December 2026** · [Publishing vision](../docs/trust-internet-publishing.md) · [Trust Internet design](../docs/trust-internet-design.md) · [Publication model](../docs/decisions/0046-publications.md) · [Public mirrors](../docs/decisions/0047-public-mirrors.md)
+**Retired · 17 December 2026** · [Publishing vision](../docs/trust-network-publishing.md) · [Trust Internet design](../docs/trust-network-design.md) · [Publication model](../docs/decisions/0046-publications.md) · [Public mirrors](../docs/decisions/0047-public-mirrors.md)
 
 ## Implementation and verification
 

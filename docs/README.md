@@ -2,7 +2,7 @@
 
 [Start a personal network](../README.md#start-a-personal-network), [run its services](applications/tn-node.md) and [use your first persona](applications/tn.md). The note and its receipt survive a restart with no Internet connection.
 
-[The Trust Internet](trust-internet-design.md) describes the design, the economics of cooperation between independent providers and the questions still open. To run the Rust implementation, start with [Build and test](../README.md#build-and-test-on-linux) or [transfer a file](../README.md#run-a-transfer).
+[The Trust Internet](trust-network-design.md) describes the design, the economics of cooperation between independent providers and the questions still open. To run the Rust implementation, start with [Build and test](../README.md#build-and-test-on-linux) or [transfer a file](../README.md#run-a-transfer).
 
 ## Documentation map
 

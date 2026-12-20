@@ -1,6 +1,6 @@
 # Reach a Trust Network from another machine
 
-**Retired · 19 December 2026** · [Connectivity](../docs/architecture/transport.md) · [Resources and allocations](../docs/services/runtime.md) · [Trust Internet design](../docs/trust-internet-design.md)
+**Retired · 19 December 2026** · [Connectivity](../docs/architecture/transport.md) · [Resources and allocations](../docs/services/runtime.md) · [Trust Internet design](../docs/trust-network-design.md)
 
 ## Implementation and verification
 

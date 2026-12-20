@@ -6,7 +6,7 @@ tags: [trust-network, federation, governance, markets, infrastructure, transacti
 
 # Communities, markets and services
 
-*Companion to [The Trust Internet](trust-internet-design.md), [Publishing on the Trust Network](trust-network-publishing.md) and [A network of your own](trust-network-relationships.md).*
+*Companion to [The Trust Internet](trust-network-design.md), [Publishing on the Trust Network](trust-network-publishing.md) and [A network of your own](trust-network-relationships.md).*
 
 The grower’s four-minute video about managing water on a hillside has become popular in Oaxaca. Every Thursday evening a class at a neighborhood workshop watches it. Every Thursday evening the workshop pays to bring the same hillside across the mountains.
 

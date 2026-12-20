@@ -4,7 +4,7 @@ Jo requests a block of a film. The host sends it, but the connection drops befor
 
 A **service profile** tells independent clients and providers what an operation means, what changes when it succeeds and how to tell what happened. The [Archive service](../services/archive.md) records the dispatch before sending bytes. Retrying the same order and quote recovers that evidence. The [payment service](../../services/payment) returns the original receipt when it receives the same posting instruction twice. A client needs to know which retry rule applies before it sends the first request.
 
-The Trust Protocol gives profiles a common way to name permissions and scopes. Each profile specifies the behavior of its own operations. The [infrastructure profiles](../trust-internet-design.md#infrastructure-service-profiles) cover identity resolution, identity data and circuits. Applications choose the additional services they use.
+The Trust Protocol gives profiles a common way to name permissions and scopes. Each profile specifies the behavior of its own operations. The [infrastructure profiles](../trust-network-design.md#infrastructure-service-profiles) cover identity resolution, identity data and circuits. Applications choose the additional services they use.
 
 ## Identify the service and the agreement
 

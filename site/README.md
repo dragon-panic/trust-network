@@ -2,7 +2,7 @@
 
 Open [index.html](index.html) locally or serve this directory as a static document root. Ship the HTML, stylesheets, scripts, PDFs, `assets/` and `sources/` together. No build, server code, external fonts or analytics are needed. The story, evidence, essays and guide remain readable offline without JavaScript. The first Cargo dependency fetch for the lab needs a connection.
 
-The valley follows a recommendation from a jazz listener into a joint screening. The feed, concert and personal budget illustrate the [network design](../docs/trust-internet-design.md) and [publishing proposal](../docs/trust-internet-publishing.md). They use fictional people and prices. The page neither publishes to a network nor handles money. The [reader trials](../docs/experiments/publications.md), [recorded screening](../docs/experiments/kerux-exit.md) and [watchlist move](../docs/experiments/identity-resources.md) show what the Linux lab actually exercised.
+The valley follows a recommendation from a jazz listener into a joint screening. The feed, concert and personal budget illustrate the [network design](../docs/trust-network-design.md) and [publishing proposal](../docs/trust-network-publishing.md). They use fictional people and prices. The page neither publishes to a network nor handles money. The [reader trials](../docs/experiments/publications.md), [recorded screening](../docs/experiments/kerux-exit.md) and [watchlist move](../docs/experiments/identity-resources.md) show what the Linux lab actually exercised.
 
 ## Local readers
 

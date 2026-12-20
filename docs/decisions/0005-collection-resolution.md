@@ -12,14 +12,14 @@ The original [Identity Resolution Service (IRS)](../../services/directory/src/li
 
 ### Have the IRS answer both questions
 
-Replace the single-provider binding with one logical record per subject in the network. The IRS owns the decision to recognize a public signing key. It also records the IDS assignments for the subject's collections. The [reference implementation](../trust-internet-design.md#identity-authority-and-continuity) implements this division of responsibility.
+Replace the single-provider binding with one logical record per subject in the network. The IRS owns the decision to recognize a public signing key. It also records the IDS assignments for the subject's collections. The [reference implementation](../trust-network-design.md#identity-authority-and-continuity) implements this division of responsibility.
 
 | Query | Signed IRS answer |
 | --- | --- |
 | `Resolve(subject)` | Network, subject, current public signing credential and credential revision |
 | `ResolveCollection(subject, collection)` | The same credential information plus the requested collection ID, IDS locator and assignment revision from the same snapshot |
 
-Use the network authority selected at [attachment](../trust-internet-design.md#attachment-and-bootstrap) to verify the answer. For a fresh lookup bind the reply to the caller's request, as the [directory client](../../crates/trust-client/src/lib.rs) does. A caller verifying a signature needs no access to the subject's collection map. A caller opening a calendar needs only that calendar's assignment. Neither operation requires the IRS to hold Mira's private key.
+Use the network authority selected at [attachment](../trust-network-design.md#attachment-and-bootstrap) to verify the answer. For a fresh lookup bind the reply to the caller's request, as the [directory client](../../crates/trust-client/src/lib.rs) does. A caller verifying a signature needs no access to the subject's collection map. A caller opening a calendar needs only that calendar's assignment. Neither operation requires the IRS to hold Mira's private key.
 
 Advance the revisions independently. Moving a calendar leaves Mira's signing key unchanged. Rotating her key changes the answer for every collection without rewriting the assignments. Replace `irs/binding/1` and its readers together under the [pre-release decision](0006-pre-release-compatibility.md). The IRS is the sole source of current key recognition in the network. If it cannot answer, a key supplied by a storage provider cannot authorize a new write or introduction.
 
@@ -49,7 +49,7 @@ A schema describes a value. A bounded context defines whose decisions give that 
 
 The studio serves Mira's [signed calendar records](0004-profile-resources.md#verify-the-identitys-signature-on-every-resource). A reader verifies Mira's signature independently of the studio. The collection ID can be opaque. Protect the lookup itself because the provider's identity can reveal a relationship.
 
-Mira proposes a provider under the [network's reassignment rules](../trust-internet-design.md#identity-authority-and-continuity). The directory recognizes and signs the assignment. This names the provider for the collection. It grants no access to the data and obliges no provider to store it without agreement.
+Mira proposes a provider under the [network's reassignment rules](../trust-network-design.md#identity-authority-and-continuity). The directory recognizes and signs the assignment. This names the provider for the collection. It grants no access to the data and obliges no provider to store it without agreement.
 
 Require an explicit assignment for each hosted collection. Reject an unknown assignment. Conflicting recognized locators stop only the affected collection lookup. Conflicting recognized signing keys prevent fresh authentication of the subject across collections until the network resolves the conflict. An outage or conflict must never redirect a write to another provider.
 

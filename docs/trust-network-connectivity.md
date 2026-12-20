@@ -7,7 +7,7 @@ tags: [trust-network, connectivity, infrastructure, transport, federation, resou
 
 # Connectivity in the Trust Network
 
-*An architecture proposal to accompany [The Trust Internet](trust-internet-design.md) and [Communities, markets and services](trust-network-communities.md).*
+*An architecture proposal to accompany [The Trust Internet](trust-network-design.md) and [Communities, markets and services](trust-network-communities.md).*
 
 The workshop in Oaxaca has a new laptop and a class starting in ten minutes. The laptop can hear the neighborhood relay. The teacher has an invitation from the workshop. The relay operator has agreed to carry a little traffic for anyone who wants to attach. Can the class watch the grower’s video? Who pays to bring it across the rooftops?
 

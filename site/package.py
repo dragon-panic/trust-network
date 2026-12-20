@@ -12,8 +12,8 @@ paths = [
     "services", "src", "tests", "tools",
 ]
 citations = {
-    "trust-internet-design.txt": "docs/trust-internet-design.md",
-    "trust-internet-publishing.txt": "docs/trust-internet-publishing.md",
+    "trust-internet-design.txt": "docs/trust-network-design.md",
+    "trust-internet-publishing.txt": "docs/trust-network-publishing.md",
     "kerux-exit.txt": "docs/experiments/kerux-exit.md",
     "kerux-exit-measurements.json": "experiments/kerux/kerux-exit-measurements.json",
     "identity-resources.txt": "docs/experiments/identity-resources.md",

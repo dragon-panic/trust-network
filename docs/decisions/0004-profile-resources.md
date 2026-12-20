@@ -12,7 +12,7 @@ The original [Identity Data Service (IDS)](../../services/identity/src/lib.rs) a
 
 ### Use one IDS interface across providers
 
-Give each identity a place for typed resources through the [IDS interface](../trust-internet-design.md#infrastructure-service-profiles). This works for a person, a service or a cooperative. A service could keep several profile advertisements alongside its route. A cooperative could keep a calendar. Each application can work with the collections its caller is authorized to use.
+Give each identity a place for typed resources through the [IDS interface](../trust-network-design.md#infrastructure-service-profiles). This works for a person, a service or a cooperative. A service could keep several profile advertisements alongside its route. A cooperative could keep a calendar. Each application can work with the collections its caller is authorized to use.
 
 Define common storage operations directly in the IDS profile. [Pre-release changes](0006-pre-release-compatibility.md) can replace the current `ids/1` contract in one step. Each provider decides which collections it will host and how much storage it will offer.
 
@@ -20,9 +20,9 @@ A single provider can serve every collection. The [IRS profile](0005-collection-
 
 ### Separate what an operation concerns from what it exchanges
 
-A **resource** is what a service operation concerns. Within a [network's recognition context](../trust-internet-design.md#identity-scope-federation-and-conflict), the service GUID, canonical profile name and exact [scope](../../crates/trust-protocol/src/authorization.rs) identify a permission target. A calculator can have service scope without storing anything. A collection GUID can name a target without registering the collection as an identity.
+A **resource** is what a service operation concerns. Within a [network's recognition context](../trust-network-design.md#identity-scope-federation-and-conflict), the service GUID, canonical profile name and exact [scope](../../crates/trust-protocol/src/authorization.rs) identify a permission target. A calculator can have service scope without storing anything. A collection GUID can name a target without registering the collection as an identity.
 
-An **IDS record** is a claim signed by the identity under which the resource is stored. This uses the [existing claim model](../trust-internet-design.md#minimal-ontology). A record can hold an application value, an original signed claim or a typed reference.
+An **IDS record** is a claim signed by the identity under which the resource is stored. This uses the [existing claim model](../trust-network-design.md#minimal-ontology). A record can hold an application value, an original signed claim or a typed reference.
 
 | Property | Rule |
 | --- | --- |
@@ -35,7 +35,7 @@ An **IDS record** is a claim signed by the identity under which the resource is 
 
 For the resource profile, use a [signed statement](../../crates/trust-crypto/src/lib.rs) whose issuer identifies the owning identity. Bind the collection, record key, schema, revision and value or exact value digest in the signed body. Represent removal with a signed revision. Keep the host out of the statement so the same record can move between providers.
 
-The IDS checks the signature at admission. Readers independently verify every record they use, including those obtained through queries and subscriptions. Check the requested identity and address against the signed statement and use a credential recognized under the network's [continuity rules](../trust-internet-design.md#identity-authority-and-continuity). A change notification can prompt a fetch. A valid old signature alone cannot establish which revision is current.
+The IDS checks the signature at admission. Readers independently verify every record they use, including those obtained through queries and subscriptions. Check the requested identity and address against the signed statement and use a credential recognized under the network's [continuity rules](../trust-network-design.md#identity-authority-and-continuity). A change notification can prompt a fetch. A valid old signature alone cannot establish which revision is current.
 
 If Mira saves an archive receipt, she signs the record containing or referencing the archive's original signed receipt. Mira's signature establishes which receipt she filed. The archive's signature establishes what it agreed to retain.
 

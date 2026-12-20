@@ -1,6 +1,6 @@
 # Trust Network
 
-Trust Network is a Rust reference implementation of [the Trust Internet](docs/trust-internet-design.md). The goal is to make it affordable for people and small organizations to build distributed applications from services they can choose, combine and replace.
+Trust Network is a Rust reference implementation of [the Trust Internet](docs/trust-network-design.md). The goal is to make it affordable for people and small organizations to build distributed applications from services they can choose, combine and replace.
 
 [Save, play and share personal files](docs/applications/files.md) with the signed Files and Viewer packages. The [unattended trial](experiments/local-applications/files.py) runs the complete workflow with local IPC and virtual media devices.
 
@@ -129,7 +129,7 @@ A **trust network** is a group of participants who agree on whose credentials th
 2. **Open a circuit.** The network checks whether the caller may reach the service. The two endpoints establish an authenticated, encrypted conversation called a *circuit*. For example, a reader who knows a ciphertext hash can request a quote. The Archive checks the block order and the IDS controls disclosure of private descriptions.
 3. **Exchange evidence.** Each provider makes its own decisions and signs records that others can check. A clearinghouse can establish that a worker earned 90 credits. Only the custodian holding the funds can pay them. If a reply disappears, the caller can retry the same payment instruction without paying twice.
 
-The [economic model](docs/trust-internet-design.md#the-economics-of-infrastructure-and-cooperation) looks at the costs of coordinating independent providers. The [protocol overview](docs/trust-internet-design.md#2-protocol-architecture) describes identity, claims and circuits. The [service profile guide](docs/protocols/service-profiles.md) explains how providers describe their operations, permissions and guarantees.
+The [economic model](docs/trust-network-design.md#the-economics-of-infrastructure-and-cooperation) looks at the costs of coordinating independent providers. The [protocol overview](docs/trust-network-design.md#2-protocol-architecture) describes identity, claims and circuits. The [service profile guide](docs/protocols/service-profiles.md) explains how providers describe their operations, permissions and guarantees.
 
 ## Build and test on Linux
 

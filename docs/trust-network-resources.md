@@ -7,7 +7,7 @@ tags: [trust-network, infrastructure, resources, resource-pools, allocations, ov
 
 # Resources and allocations in the Trust Network
 
-*An architecture proposal to accompany [The Trust Internet](trust-internet-design.md), [Communities, markets and services](trust-network-communities.md) and [Connectivity in the Trust Network](trust-network-connectivity.md).*
+*An architecture proposal to accompany [The Trust Internet](trust-network-design.md), [Communities, markets and services](trust-network-communities.md) and [Connectivity in the Trust Network](trust-network-connectivity.md).*
 
 On Thursday evening the teacher in Oaxaca presses play. The grower gets as far as pointing to the ditch he dug across the hillside. Then he stands there with his finger out.
 

@@ -2,7 +2,7 @@
 
 This workspace depends only on `trust-network`. Its [program](src/main.rs) accepts a trusted public attachment, a signer (a lab wallet path or `--agent SOCKET`) and a command that connects to a calculator. It asks for 19 + 23 through an authenticated query circuit. It never imports a provider, test helper or provisioning package.
 
-After [setup](../../../README.md#build-and-test-on-linux), run from the repository root. This starts a calculator subprocess for one call and prints `42`.
+After [setup](../../../GETTING_STARTED.md#build-on-linux), run from the repository root. This starts a calculator subprocess for one call and prints `42`.
 
 ```sh
 cargo build --locked -p trust-cli -p trust-calculator

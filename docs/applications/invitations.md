@@ -20,7 +20,7 @@ Send only `peer.json` to the operator over a trusted channel. It contains both s
 
 ### Prepare the host
 
-Use the [operator instructions](tn-node.md#serve-one-reader-on-a-private-lan) to install the approved neighbor settings, export `contact.json` and start the node. To create Friday's note, continue the [personal network example](../../README.md#start-a-personal-network) from the second terminal, starting with `tn-agent serve`. In the third terminal, stop after the first `tn get` and keep both consoles running. Save the value of `$key` for the grant.
+Use the [operator instructions](tn-node.md#serve-one-reader-on-a-private-lan) to install the approved neighbor settings, export `contact.json` and start the node. Set the host's `TN_HOME` and `PATH` in each terminal. Resume the [personal network example](../../GETTING_STARTED.md#start-a-personal-network) at terminal 2 with `tn-agent serve`. In the third terminal, stop after the first `tn get` and keep both consoles running. Save the value of `$key` for the grant.
 
 In the client terminal on the host, with the same `TN_HOME`, run
 
@@ -110,7 +110,7 @@ The [public client](../../crates/trust-client/src/invitation.rs) verifies `tn/en
 
 ## Share Friday's note with a separate reader
 
-The reader sends its public GUID. The owner and operator compare it with the intended participant. For the [orchard example](../../README.md#start-a-personal-network), replace `FRIDAY_KEY` with the hex digest in `$key`. Use the network and storage GUIDs from `tn whoami` and `tn status` for a locally assigned note. For another IDS check the current assignment first. The owner can request each decision separately. A restricted enrollment starts without circuit admission.
+The reader sends its public GUID. The owner and operator compare it with the intended participant. For the [orchard example](../../GETTING_STARTED.md#start-a-personal-network), replace `FRIDAY_KEY` with the hex digest in `$key`. Use the network and storage GUIDs from `tn whoami` and `tn status` for a locally assigned note. For another IDS check the current assignment first. The owner can request each decision separately. A restricted enrollment starts without circuit admission.
 
 ```sh
 tn network permit home READER NETWORK_GUID

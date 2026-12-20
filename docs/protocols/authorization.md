@@ -2,7 +2,7 @@
 
 Mira wants Jo to publish an edition she signed and follow subsequent releases. She also gives him a separate right to look up the current edition. When Jo leaves the editing team, Mira withdraws the first grant. His next subscription request fails on the same circuit. He can still look up the edition.
 
-[Run that scenario](../../features/services/authorization.feature) and the [SDK contract tests](../../tests/integration/authorization.rs) from the repository root after [setup](../../README.md#build-and-test-on-linux).
+[Run that scenario](../../features/services/authorization.feature) and the [SDK contract tests](../../tests/integration/authorization.rs) from the repository root after [setup](../../GETTING_STARTED.md#build-on-linux).
 
 ```sh
 cargo test --locked --test authorization

@@ -66,7 +66,7 @@ Use the [independent operator fixture](../tests/acceptance/resource_operators.rs
 
 For each stage add executable cases under [features](../features/) and assertions in [tests](../tests/). Build `tn` from the acceptance harness. Check signed examples against [independent implementations](../interop/identity_resources.py). Update the application README, root quickstart, SDK examples and affected service and protocol guides using the [documentation map](../docs/README.md).
 
-Run the documented walkthrough from an empty client directory with independent providers. Confirm a newcomer can complete discovery, inspect records, follow links, watch changes and run an authorized action using only the published instructions. Run the [workspace checks](../docs/architecture/workspace.md) from the repository root after [setup](../README.md#build-and-test-on-linux).
+Run the documented walkthrough from an empty client directory with independent providers. Confirm a newcomer can complete discovery, inspect records, follow links, watch changes and run an authorized action using only the published instructions. Run the [workspace checks](../docs/architecture/workspace.md) from the repository root after [setup](../GETTING_STARTED.md#build-on-linux).
 
 ```sh
 cargo build --workspace --locked --offline

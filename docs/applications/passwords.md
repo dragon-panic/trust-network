@@ -1,6 +1,6 @@
 # Use a password vault
 
-Mira wants a password stored only on her own installation. Start with [personal@home](../../README.md#start-a-personal-network), the local network and an unlocked [signing agent](signing-agent.md). Try a disposable entry in this reference implementation. A trusted account, OS, executable and terminal are essential. Never use a terminal that is recording its session.
+Mira wants a password stored only on her own installation. Start with [personal@home](../../GETTING_STARTED.md#start-a-personal-network), the local network and an unlocked [signing agent](signing-agent.md). Try a disposable entry in this reference implementation. A trusted account, OS, executable and terminal are essential. Never use a terminal that is recording its session.
 
 ## Create and unlock
 

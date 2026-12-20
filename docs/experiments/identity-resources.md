@@ -43,7 +43,7 @@ These results inform [the resource contract](../decisions/0004-profile-resources
 
 ## Repeat the comparison
 
-Start at the repository root after [setup](../../README.md#build-and-test-on-linux). Use a new report path. The [feature](../../experiments/identity/collection-cost.feature) runs one scenario with three steps. The [summary script](../../experiments/identity/summarize.py) uses the recorded trials when called without an argument.
+Start at the repository root after [setup](../../GETTING_STARTED.md#build-on-linux). Use a new report path. The [feature](../../experiments/identity/collection-cost.feature) runs one scenario with three steps. The [summary script](../../experiments/identity/summarize.py) uses the recorded trials when called without an argument.
 
 ```sh
 work=$(mktemp -d)

@@ -1,6 +1,6 @@
 # Operate a recovery provider
 
-Give a friend a separate private home on a Linux host. Run one of the following commands from the workspace after the [Linux build](../../README.md#build-and-test-on-linux). Each starts an independent network with a single [recovery endpoint](../protocols/recovery.md). Each writes its public attachment as one line, then stays in the foreground.
+Give a friend a separate private home on a Linux host. Run one of the following commands from the workspace after the [Linux build](../../GETTING_STARTED.md#build-on-linux). Each starts an independent network with a single [recovery endpoint](../protocols/recovery.md). Each writes its public attachment as one line, then stays in the foreground.
 
 ```sh
 umask 077

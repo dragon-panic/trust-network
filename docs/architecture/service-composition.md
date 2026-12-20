@@ -6,7 +6,7 @@ The missing fact is whether the reader received the file the runner inspected. T
 
 ## Run the example
 
-After [building the workspace](../../README.md#build-and-test-on-linux), follow [Run a transfer](../../README.md#run-a-transfer) to inspect the balances before and after pickup. To exercise the same handoffs and the cases below, run this from the repository root.
+After [building the workspace](../../GETTING_STARTED.md#build-on-linux), follow [Run a transfer](../../applications/trust-share/README.md#run-a-transfer) to inspect the balances before and after pickup. To exercise the same handoffs and the cases below, run this from the repository root.
 
 ```sh
 cargo test --locked --test spec -- --name 'Publish today and collect|The Friday editor|Eligible work and matching pickup|Redelivery cannot post'
@@ -65,7 +65,7 @@ Mira publishes cut 8. The named reader can still collect the inspection of cut 7
 
 ## What survives a change of provider?
 
-An [archive replacement](../../README.md#change-archive-hosts) can verify the encrypted inventory, choose a retention term and issue a new receipt. The reader keeps the same private ticket. The reader chooses whether to accept the new host’s delivery terms.
+An [archive replacement](../../applications/trust-share/README.md#change-archive-hosts) can verify the encrypted inventory, choose a retention term and issue a new receipt. The reader keeps the same private ticket. The reader chooses whether to accept the new host’s delivery terms.
 
 A replacement custodian cannot spend a reservation held by the original one. Even a different clearinghouse that produces a correctly formatted instruction cannot charge it. The funding terms select the parties for this particular obligation. Mira can choose different providers for her next order while keeping the signed records needed to review the first one.
 

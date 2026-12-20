@@ -1,6 +1,6 @@
 # Use tn as a participant
 
-[Start locally](../../README.md#start-a-personal-network) to create `personal@home` and verify a signed note. Run `tn init --network home` once, then keep the [operator](tn-node.md) and signing agent in separate terminals. Use `tn network enroll personal --network home` for operator approval. After selecting the persona, `tn collection create notes --schema personal/note/1` requests placement and defines the collection. Run `tn collections` to refresh names.
+[Start locally](../../GETTING_STARTED.md#start-a-personal-network) to create `personal@home` and verify a signed note. Run `tn init --network home` once, then keep the [operator](tn-node.md) and signing agent in separate terminals. Use `tn network enroll personal --network home` for operator approval. After selecting the persona, `tn collection create notes --schema personal/note/1` requests placement and defines the collection. Run `tn collections` to refresh names.
 
 Use the [publication guide](publications.md) to introduce a work, release a public selection and follow other people’s journals privately.
 
@@ -16,7 +16,7 @@ Use `tn -o json status` for scripts and `tn -o json identity show NAME` for a co
 
 ## Remember services and applications
 
-Continue from [Mira's note](../../README.md#start-a-personal-network) with both consoles running. To choose the local IDS, [save it as desk](../../README.md#remember-your-storage-service). For any other provider, use `tn service add NAME GUID --profile PROFILE` with the specific service and versioned profile you intend to trust. The client verifies the signed [IRS registration](../services/directory.md#look-up-a-key-or-a-route) and saves the credential and profile. Add `--pin-descriptor` to also verify and save the digest of a detailed service statement in a public IDS collection. Refreshing that pin needs both services. An ordinary refresh verifies the current registration even when the provider is offline.
+Continue from [Mira's note](../../GETTING_STARTED.md#start-a-personal-network) with both consoles running. To choose the local IDS, [save it as desk](../../GETTING_STARTED.md#remember-your-storage-service). For any other provider, use `tn service add NAME GUID --profile PROFILE` with the specific service and versioned profile you intend to trust. The client verifies the signed [IRS registration](../services/directory.md#look-up-a-key-or-a-route) and saves the credential and profile. Add `--pin-descriptor` to also verify and save the digest of a detailed service statement in a public IDS collection. Refreshing that pin needs both services. An ordinary refresh verifies the current registration even when the provider is offline.
 
 ```sh
 tn service list
@@ -50,7 +50,7 @@ A bookmark or group can identify another participant. Review it before sharing. 
 
 For another Linux machine, follow the [private LAN invitation](invitations.md#join-over-a-private-lan). The laptop needs only `tn` and `tn-agent`. Keep `tn init` and `tn start` on the host.
 
-Follow the [Linux setup](../../README.md#build-and-test-on-linux). Run these examples from the repository root. In the first terminal, initialize the [signing agent](signing-agent.md) once in a new private directory. Use `serve` alone on subsequent starts.
+Follow the [Linux setup](../../GETTING_STARTED.md#build-on-linux). Run these examples from the repository root. In the first terminal, initialize the [signing agent](signing-agent.md) once in a new private directory. Use `serve` alone on subsequent starts.
 
 ```sh
 cargo build --locked --offline -p tn -p tn-agent
@@ -230,7 +230,7 @@ A rating is the signer's independent statement. To assert a relationship between
 
 The [walkthrough](../../experiments/identity/tn.py) creates a network, two separate IDS processes and an archive with its own attachment. It files a signed inventory, switches to an empty client directory and imports only Mira's wallet and network attachment. Mira rediscovers her receipts and reports, starts a watch and selects an inventory. An auditor uses a separate wallet and block orders. Mira files its signed report and links it to the exact inventory. The launcher builds two copies of the outside SDK client offline. A calendar uses Mira's identity and a publisher selects Nightingale's rotated key. Each signs for its own provider and receives a refusal for a different target. Nightingale declines and then signs a rating that links to Mira's exact report. The browser starts back in Mira's context. The launcher discards all temporary identities on exit.
 
-Run from the repository root after [setup](../../README.md#build-and-test-on-linux).
+Run from the repository root after [setup](../../GETTING_STARTED.md#build-on-linux).
 
 ```sh
 cargo build --locked --offline -p tn -p tn-agent -p kerux -p trust-cli
@@ -310,7 +310,7 @@ tn persona send REQUEST "$TN_HOME/parcel" --fingerprint REQUEST_DIGEST
 The source agent presents a private chooser. Type comma-separated names, or press Enter to leave that choice empty. Check each prompt.
 
 1. Select `personal`. For a second exercise select `personal,nightingale` and review each separately.
-2. Choose each software key by name. For the [first note](../../README.md#start-a-personal-network) use `initial` if that is still the recognized key. A copied key can sign wherever it is recognized, including networks omitted from this exchange. Every attached network is listed for review. Rotate at every affected network to retire a lost copy. Use [reader pairing](private-collections.md#pair-a-reader-for-one-collection-key) for individual revocation.
+2. Choose each software key by name. For the [first note](../../GETTING_STARTED.md#start-a-personal-network) use `initial` if that is still the recognized key. A copied key can sign wherever it is recognized, including networks omitted from this exchange. Every attached network is listed for review. Rotate at every affected network to retire a lost copy. Use [reader pairing](private-collections.md#pair-a-reader-for-one-collection-key) for individual revocation.
 3. Choose contexts, such as `home`. Each destination needs its own matching network pin. For each context choose categories such as `services,apps`, then any specific collection keys, such as `orchard/1`. An empty answer copies none. Current collection versions are offered individually. A version opens **all** its records, including historical ones. Split or withhold a collection if that would include excluded information.
 4. Read the exact choices before approving. References to excluded local subjects in collection defaults, groups and bookmarks are omitted. Inspect free text and aliases for other associations. Approve release only to the matching recipient.
 

@@ -2,7 +2,7 @@
 
 Checked addition, the smallest authorized service example.
 
-After [setup](../../README.md#build-and-test-on-linux), run from the repository root. The lab creates a fresh home and asks for 19 + 23 as Mira. Expect `42`.
+After [setup](../../GETTING_STARTED.md#build-on-linux), run from the repository root. The lab creates a fresh home and asks for 19 + 23 as Mira. Expect `42`.
 
 ```sh
 cargo build --locked -p trust-cli -p trust-calculator

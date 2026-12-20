@@ -8,7 +8,7 @@ An exact `Descriptor` question names a subject and versioned profile at its publ
 
 ## Save and reopen a film
 
-Follow [Linux setup](../../README.md#build-and-test-on-linux) and run from the repository root. The lab assigns Mira's watchlist to the local IDS. Each command opens a fresh session. Keep the temporary directory private.
+Follow [Linux setup](../../GETTING_STARTED.md#build-on-linux) and run from the repository root. The lab assigns Mira's watchlist to the local IDS. Each command opens a fresh session. Keep the temporary directory private.
 
 ```sh
 cargo build --locked --offline -p kerux -p trust-cli
@@ -26,7 +26,7 @@ key=$("$k" watchlist "$v" save "$work/edition" --note 'Friday')
 "$k" watchlist "$v" list
 ```
 
-The first read shows revision 1 and Friday. The schema query shows the same key at revision 2 and Sunday. Removal signs revision 3. The final list is empty. The archive still holds the film under its own agreement. [Playing the film](../../README.md#stream-a-kerux-film) requires separate authority.
+The first read shows revision 1 and Friday. The schema query shows the same key at revision 2 and Sunday. Removal signs revision 3. The final list is empty. The archive still holds the film under its own agreement. [Playing the film](../../applications/kerux/README.md#stream-a-kerux-film) requires separate authority.
 
 ## What is signed
 
@@ -90,7 +90,7 @@ Each snapshot has its own cutoff. No transaction spans the hosts. See the [route
 
 ## Move a collection and reopen it
 
-Run this example from the repository root after [setup](../../README.md#build-and-test-on-linux). It creates a network and two IDS processes with separate homes. The [three scenarios](../../features/network/collection_exit.feature) run 19 steps. The first keeps a writer connected during a move and then rotates Mira’s key. The second moves only a photo recipe. The third restores a stale backup and reconciles it when the original host returns.
+Run this example from the repository root after [setup](../../GETTING_STARTED.md#build-on-linux). It creates a network and two IDS processes with separate homes. The [three scenarios](../../features/network/collection_exit.feature) run 19 steps. The first keeps a writer connected during a move and then rotates Mira’s key. The second moves only a photo recipe. The third restores a stale backup and reconciles it when the original host returns.
 
 ```sh
 cargo test --locked --offline --test spec -- --input features/network/collection_exit.feature

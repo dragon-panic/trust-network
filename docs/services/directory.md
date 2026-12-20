@@ -4,7 +4,7 @@ Mira can replace a lost signing key while her storage host is offline. The netwo
 
 ## Reproduce enrollment, rotation and recovery
 
-Start at the repository root after [setup](../../README.md#build-and-test-on-linux). Each scenario provisions its own wallets and streams.
+Start at the repository root after [setup](../../GETTING_STARTED.md#build-on-linux). Each scenario provisions its own wallets and streams.
 
 ```sh
 cargo test --locked --offline --test spec -- --input features/network/key_recognition.feature

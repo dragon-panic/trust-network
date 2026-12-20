@@ -58,7 +58,7 @@ cargo run --release --locked --offline --example screening_cost
 python3 experiments/network/season.py --seed 2718
 ```
 
-Run the following after the [file transfer](../../README.md#run-a-transfer) in the same shell, using the same wallet folder and ticket. A fresh client needs the signed listing, its membership, its own wallet and the public attachment. The publishing-side ticket stays with Mira.
+Run the following after the [file transfer](../../applications/trust-share/README.md#run-a-transfer) in the same shell, using the same wallet folder and ticket. A fresh client needs the signed listing, its membership, its own wallet and the public attachment. The publishing-side ticket stays with Mira.
 
 ```sh
 "$bin" member-pass "$work/village" "$work/ticket.json" "$work/release" "$work/member-pass"

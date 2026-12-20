@@ -1,6 +1,6 @@
 # Cross-package tests
 
-Start with the [workspace prerequisites and dependency fetch](../README.md#build-and-test-on-linux). From the repository root, `cargo test --workspace --locked` runs unit tests, integration tests, dependency checks, acceptance scenarios and Rust documentation tests.
+Start with the [workspace prerequisites and dependency fetch](../CONTRIBUTING.md#prepare-the-workspace). From the repository root, `cargo test --workspace --locked` runs unit tests, integration tests, dependency checks, acceptance scenarios and Rust documentation tests.
 
 To run the agent and participant tests with TCP and UDP disabled, use the [offline IPC launcher](sandbox/README.md). Run `~/.local/bin/tn-ipc-test probe` to check the boundary or `~/.local/bin/tn-ipc-test` for the architecture checks and 16 participant and persona scenarios.
 
@@ -33,6 +33,10 @@ The [persona feature](../features/applications/personas.feature) runs eight scen
 [Delegated access](../features/services/resource_access.feature) exercises the [separate client](architecture/consumer), a subscription on an open circuit, restart and refusal of a delegate-only signature. The [integration tests](integration/identity_resources.rs) check snapshot pagination, scoped cursors and expiry.
 
 The [authorization scenario](../features/services/authorization.feature) distinguishes filing a withdrawal in an IDS from delivering it to Collection. The [paid delegation scenario](../features/applications/kerux_operators.feature) checks five independent receipts, a household outage and a second grant for the same film. [Run with process isolation](../docs/applications/kerux-operators.md).
+
+## Write a scenario
+
+Try [auditing a file before pickup](../CONTRIBUTING.md#make-a-small-change) with existing steps. To select a case by title, run `cargo test --locked --offline --test spec -- --name 'Friday editor'` for [a changed edition](../features/services/production.feature) or use `--name 'Reserving the last credits'` for [competing requests](../features/services/accounts.feature). Add lasting examples to the appropriate feature under [features](../features). Rebuild the launcher programs if you change step definitions.
 
 ## Reproduce the signed resource examples
 

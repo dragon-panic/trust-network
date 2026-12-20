@@ -41,7 +41,7 @@ For a [private calendar](../services/directory.md#route-two-private-calendars), 
 
 ## Build and verify
 
-Follow the [Linux setup and dependency fetch](../../README.md#build-and-test-on-linux) first. Run from the repository root with rustfmt and Clippy installed.
+Follow the [Linux setup and dependency fetch](../../GETTING_STARTED.md#build-on-linux) first. Run from the repository root with rustfmt and Clippy installed.
 
 ```sh
 cargo doc --workspace --no-deps --locked --offline

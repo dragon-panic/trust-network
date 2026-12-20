@@ -1,8 +1,20 @@
 # Trust Network documentation
 
-[Start a personal network](../README.md#start-a-personal-network), [run its services](applications/tn-node.md) and [use your first persona](applications/tn.md). The note and its receipt survive a restart with no Internet connection.
+[Project overview](../README.md) · [Run your own network](../GETTING_STARTED.md) · [Build a standalone application](applications/first-application.md) · [Contribute to the implementation](../CONTRIBUTING.md)
 
-[The Trust Internet](trust-network-design.md) describes the design, the economics of cooperation between independent providers and the questions still open. To run the Rust implementation, start with [Build and test](../README.md#build-and-test-on-linux) or [transfer a file](../README.md#run-a-transfer).
+To try one thing, [publish a Friday invitation](../GETTING_STARTED.md#publish-a-friday-invitation) after saving your first note, [transfer a file](../applications/trust-share/README.md#run-a-transfer) in a disposable lab or [run a scenario](../CONTRIBUTING.md#make-a-small-change) with existing steps.
+
+## Read the design
+
+Start with [The Trust Internet](trust-network-design.md) for the institutions, protocol and economic questions. The companion essays follow those questions from a person's relationships to the infrastructure a community hires.
+
+| Question | Read |
+| --- | --- |
+| What can I keep when I change applications or providers? | [A network of your own](trust-network-relationships.md) |
+| Can a small audience support a publisher? | [Publishing on the Trust Network](trust-network-publishing.md) |
+| Who chooses the rules, negotiates the deal and does the work? | [Communities, markets and services](trust-network-communities.md) |
+| How could several operators carry one conversation? | [Connectivity proposal](trust-network-connectivity.md) and [current transport](architecture/transport.md) |
+| Who bears the cost when five groups need the same link? | [Resources and allocations proposal](trust-network-resources.md) and [virtual link trials](experiments/virtual-links.md) |
 
 ## Documentation map
 
@@ -29,6 +41,8 @@ The [experiment guide](../experiments/README.md) explains how to reproduce the t
 - **Applications**  [Publication and discovery](decisions/0046-publications.md), [Kerux WebM editions](decisions/0029-kerux-webm.md), [local application authority](decisions/0030-local-application-authority.md), [IDS shares and the Archive block market](decisions/0031-stream-shares.md), [large IDS resources](decisions/0032-ids-stream-references.md), [sandbox storage](decisions/0034-sandbox-storage.md), [private files and publications](decisions/0036-local-file-resources.md), [custody signing](decisions/0037-custody-signing.md), [operator payload recovery](decisions/0038-operator-payload-recovery.md)
 
 ## Where to put a document
+
+Keep the project invitation in the root README, the participant and operator walkthrough in `GETTING_STARTED.md` and shared development practices in `CONTRIBUTING.md`. Put application developer tutorials in `docs/applications/`.
 
 Choose the directory by the question the reader brings. For example, the protocol defines how to describe a permission. The Archive guide explains why a verified block delivery can earn a fee. The file inspection walkthrough shows how the archive, runner and payment provider work together.
 

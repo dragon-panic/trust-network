@@ -6,7 +6,7 @@ Use disposable credentials for the [loss drill](recovery-drill.md). This impleme
 
 ## Choose what survives
 
-Start with the [local note](../../README.md#start-a-personal-network). Verify that `tn whoami` reports `personal@home`. Check `tn key list personal`, `tn private list`, `tn vault list` and `tn access list`. Resolve pending edits and outstanding withdrawals first. Check the operator credentials with `tn status`. Record the original absolute home location. Schedule a quiet interval for backup.
+Start with the [local note](../../GETTING_STARTED.md#start-a-personal-network). Verify that `tn whoami` reports `personal@home`. Check `tn key list personal`, `tn private list`, `tn vault list` and `tn access list`. Resolve pending edits and outstanding withdrawals first. Check the operator credentials with `tn status`. Record the original absolute home location. Schedule a quiet interval for backup.
 
 | Choice at setup | Consequence of leaving it out |
 | --- | --- |
@@ -108,7 +108,7 @@ tn whoami
 tn --context personal@family whoami
 ```
 
-If family still recognizes the recovered credential, check a family item with `tn --context personal@family get ADDRESS`. It requires current introduction, private lookup and service permissions. Ask the peer to replace any obsolete [federation](federation.md) evidence. Use new keys for a compromised persona and the peer's own replacement procedure. Follow the [local note commands](../../README.md#start-a-personal-network) starting at collection creation. Keep earlier histories isolated. Set up and test a new kit.
+If family still recognizes the recovered credential, check a family item with `tn --context personal@family get ADDRESS`. It requires current introduction, private lookup and service permissions. Ask the peer to replace any obsolete [federation](federation.md) evidence. Use new keys for a compromised persona and the peer's own replacement procedure. Follow the [local note commands](../../GETTING_STARTED.md#start-a-personal-network) starting at collection creation. Keep earlier histories isolated. Set up and test a new kit.
 
 ## Planned retirement and continuity
 

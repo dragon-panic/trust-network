@@ -1,6 +1,6 @@
 # Operate a personal Trust Network
 
-Follow the [local quickstart](../../README.md#start-a-personal-network) to run a network and save Mira's note. For a smaller build after [setup](../../README.md#build-and-test-on-linux), run `cargo build --locked --offline -p tn -p tn-agent -p tn-node`. Keep those three executables together in a trusted directory. The client starts siblings by absolute path. Use one Linux account you control and a short, private, stable home on encrypted storage. The longest control socket path, including `/operator/directory/apply`, must fit in 107 bytes.
+Follow the [local quickstart](../../GETTING_STARTED.md#start-a-personal-network) to run a network and save Mira's note. For a smaller build after [setup](../../GETTING_STARTED.md#build-on-linux), run `cargo build --locked --offline -p tn -p tn-agent -p tn-node`. Keep those three executables together in a trusted directory. The client starts siblings by absolute path. Use one Linux account you control and a short, private, stable home on encrypted storage. The longest control socket path, including `/operator/directory/apply`, must fit in 107 bytes.
 
 ## Who decides
 

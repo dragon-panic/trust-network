@@ -1,6 +1,6 @@
 # tn
 
-[Start a personal network](../../README.md#start-a-personal-network) and save a note offline. Build the [operator](../../tools/tn-node) alongside the client and agent. Use `tn init --network home` once and `tn start` each time you want to run the services.
+[Start a personal network](../../GETTING_STARTED.md#start-a-personal-network) and save a note offline. Build the [operator](../../tools/tn-node) alongside the client and agent. Use `tn init --network home` once and `tn start` each time you want to run the services.
 
 [Read IDs and fingerprints](../../docs/applications/tn.md#read-ids-and-fingerprints) in text mode. Use `tn -o json identity show NAME` to export the full public credential. Keep the [display helpers](src/display.rs) separate from the signed encoding. Format typed IDs with their UUID display and public keys with the full SHA-256 fingerprint under the corresponding ID. Keep application data intact.
 

@@ -1,6 +1,6 @@
 # Keep selected records private
 
-Start with [personal@home](../../README.md#start-a-personal-network) and the service preference named `desk`. An ordinary note is visible to the operator. Mira wants the IDS to verify revisions without reading her working preferences. Use the same agent, node and selected context. Approve the random collection identifier at the operator console. Check the agent prompts for creating the collection key, sealing the value and signing the record.
+Start with [personal@home](../../GETTING_STARTED.md#start-a-personal-network) and [save the provider as `desk`](../../GETTING_STARTED.md#remember-your-storage-service). An ordinary note is visible to the operator. Mira wants the IDS to verify revisions without reading her working preferences. Use the same agent, node and selected context. Approve the random collection identifier at the operator console. Check the agent prompts for creating the collection key, sealing the value and signing the record.
 
 ```sh
 tn private create orchard --cache

@@ -79,10 +79,10 @@ Also check lock and idle expiry, changed program paths, a restored vault, stale 
 
 ## 6. Documentation and completion
 
-- [x] Update the [root quickstart](../README.md), [tn README](../applications/tn/README.md), [agent README](../tools/tn-agent/README.md), [participant guide](../docs/applications/tn.md), [agent guide](../docs/applications/signing-agent.md), SDK rustdoc and [outside client example](../tests/architecture/consumer/README.md). Include the CLI above, a complete policy, first use, two pen names, refusal, switching, unbinding, backup and the limits of privacy. Keep command help and JSON examples consistent.
+- [x] Update the [root quickstart](../GETTING_STARTED.md), [tn README](../applications/tn/README.md), [agent README](../tools/tn-agent/README.md), [participant guide](../docs/applications/tn.md), [agent guide](../docs/applications/signing-agent.md), SDK rustdoc and [outside client example](../tests/architecture/consumer/README.md). Include the CLI above, a complete policy, first use, two pen names, refusal, switching, unbinding, backup and the limits of privacy. Keep command help and JSON examples consistent.
 - [x] Update the [design](../docs/trust-network-design.md), [workspace guide](../docs/architecture/workspace.md), [tests guide](../tests/README.md) and [architecture checks guide](../tests/architecture/README.md) where the local boundary and test instructions change. Keep the local agent contract distinct from network specifications. Document any storage transition in a dedicated migration document.
 - [x] Extend the [walkthrough](../experiments/identity/tn.py) or add a companion with two applications, two personas, a denied operation and a deliberate disclosure. Keep the existing two-provider browser demonstration usable. Run the guides with empty private homes and disposable keys. Verify examples and links against the final tree.
-- [x] Run from the repository root after [Linux setup](../README.md#build-and-test-on-linux). Check that the focused run discovers the new scenarios and has no skipped steps. Add the companion command if applicable.
+- [x] Run from the repository root after [Linux setup](../GETTING_STARTED.md#build-on-linux). Check that the focused run discovers the new scenarios and has no skipped steps. Add the companion command if applicable.
 
 ```sh
 cargo build --workspace --locked --offline

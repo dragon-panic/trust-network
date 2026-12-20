@@ -85,7 +85,7 @@ Use `python3 -B tests/sandbox/test_tools.py` for the [publication, selection and
 
 ## Install a trusted copy
 
-Follow the [Linux setup](../../README.md#build-and-test-on-linux), including fetching both Cargo workspaces. Use Linux with openat2, unprivileged user namespaces, a merged `/usr`, system Rust, Cargo, Python 3.11 or later and native build tools under `/usr`, a C compiler, libseccomp headers and [Bubblewrap](https://github.com/containers/bubblewrap) with `--ro-bind-fd` and `--disable-userns`. Tested with Bubblewrap 0.13.1. The sandbox does not mount a personal rustup installation.
+Follow the [Linux setup](../../GETTING_STARTED.md#build-on-linux), including fetching both Cargo workspaces. Use Linux with openat2, unprivileged user namespaces, a merged `/usr`, system Rust, Cargo, Python 3.11 or later and native build tools under `/usr`, a C compiler, libseccomp headers and [Bubblewrap](https://github.com/containers/bubblewrap) with `--ro-bind-fd` and `--disable-userns`. Tested with Bubblewrap 0.13.1. The sandbox does not mount a personal rustup installation.
 
 Review [the launcher](launcher.c) and [build command](build.sh). From the repository root, install once as your own user. Keep the destination outside directories writable by the coding agent.
 

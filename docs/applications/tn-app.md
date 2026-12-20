@@ -6,7 +6,7 @@ The optional [Files and Viewer installation](files.md) uses a separate resource 
 
 ## Take a seat
 
-From the repository root, with [Rust and cached dependencies](../../README.md#build-and-test-on-linux), build the binary once. Try it from an empty directory.
+From the repository root, with [Rust and cached dependencies](../../GETTING_STARTED.md#build-on-linux), build the binary once. Try it from an empty directory.
 
 ```sh
 cargo build --locked --offline -p tn-app
@@ -73,7 +73,7 @@ The [renderers](../../applications/tn-app/src/render.rs) escape controls and non
 
 ## Run the trusted Wasm fixture
 
-The optional worker embeds a fixed Wasm component. Build it beside the host in a directory you control. Use the [workspace setup](../../README.md#build-and-test-on-linux) first. The standalone worker has its own lockfile. Fetch its dependencies once with network access.
+The optional worker embeds a fixed Wasm component. Build it beside the host in a directory you control. Use the [workspace setup](../../GETTING_STARTED.md#build-on-linux) first. The standalone worker has its own lockfile. Fetch its dependencies once with network access.
 
 ```sh
 cargo fetch --locked --manifest-path experiments/local-applications/Cargo.toml
@@ -139,7 +139,7 @@ The operator supplies up to nine regular files in display order and their exact 
 
 ## Play cached Kerux films offline
 
-Use a Linux desktop with real audio and video devices. Cache the [main workspace](../../README.md#build-and-test-on-linux), [component](#run-the-trusted-wasm-fixture) and [media](../../experiments/local-applications/media/README.md) dependencies first. The [build script](../../experiments/local-applications/build-player.sh) assembles the desktop programs above and adds an installed source and the lab commands. From the repository root run
+Use a Linux desktop with real audio and video devices. Cache the [main workspace](../../GETTING_STARTED.md#build-on-linux), [component](#run-the-trusted-wasm-fixture) and [media](../../experiments/local-applications/media/README.md) dependencies first. The [build script](../../experiments/local-applications/build-player.sh) assembles the desktop programs above and adds an installed source and the lab commands. From the repository root run
 
 ```sh
 trial=experiments/local-applications

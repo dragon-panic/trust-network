@@ -2,7 +2,48 @@
 
 The file-sharing application publishes an encrypted file for a named reader, arranges an inspection and collects signed evidence of delivery and payment. This package builds the library. Build the [command-line wrapper](../../tools/trust-cli) with `cargo build --locked -p trust-cli`.
 
-Start with the [transfer walkthrough](../../README.md#run-a-transfer). The local examples below use `bin` and `work` from that walkthrough.
+Run from the repository root after the [Linux build](../../GETTING_STARTED.md#build-on-linux). Use disposable data and keep the temporary directory private. The lab stores several participants’ wallets together and pays in test credits.
+
+## Run a transfer
+
+Mira publishes a file for a named reader and hires an inspection service called the *runner* to report its size and digest. The inspector can read the file. The archive holds encrypted blocks. The private ticket contains the decryption key. The reader checks the file against the runner’s signed result before acknowledging pickup.
+
+```sh
+bin=target/debug/trust-share
+work=$(mktemp -d)
+
+"$bin" init "$work/village"
+dd if=/dev/urandom of="$work/cut.bin" bs=1024 count=45 status=none
+"$bin" share "$work/village" "$work/cut.bin" "$work/ticket.json" --to reader
+"$bin" status "$work/village"
+
+"$bin" fetch "$work/village" "$work/ticket.json" "$work/copy.bin" \
+  --as reader --receipt "$work/receipt.json"
+cmp "$work/cut.bin" "$work/copy.bin"
+"$bin" status "$work/village"
+"$bin" verify "$work/village/attachment.json" "$work/receipt.json"
+```
+
+The offer reserves enough for at least 60 KiB of inspection. The first `status` shows 120 credits reserved and a runner balance of zero. After pickup, `cmp` succeeds silently. At two credits per started KiB, the 45 KiB inspection earns 90 credits. The second `status` shows one job and no outstanding reservation. `verify` checks the payment and the release of the remaining 30 credits using just the public attachment and receipt.
+
+Repeat the `fetch` command with the same paths to recover the receipt without a second payment. The `share` command accepts files up to 16 MiB. For larger files, try [indexed storage](../../docs/architecture/cas-swarm-walkthrough.md).
+
+Keep `bin` and `work` for the [audit](#audit-a-block). Use a separate shell for the next experiment.
+
+## Change archive hosts
+
+The reader keeps the same ticket when the encrypted file moves to another archive. The second host signs its own retention receipt. This experiment takes the first host offline and recovers the file from a Python/SQLite host by purchasing its blocks directly.
+
+```sh
+cargo build --release --locked --offline
+work=$(mktemp -d)
+python3 interop/experiment.py setup --directory "$work"
+python3 interop/experiment.py migrate --directory "$work"
+cmp "$work/source" "$work/restored"
+target/release/trust-share verify "$work/village/attachment.json" "$work/posting"
+```
+
+The [Archive service guide](../../docs/services/archive.md) includes the wire format, signed examples and conformance tests for both implementations.
 
 ## Publish and retry
 
@@ -25,7 +66,7 @@ Mira signs the sample address, observed digest, byte count and deadline outcome.
 
 Mira keeps the decryption key. Her `prepare-audit` command verifies the ticket and writes just the archive's signed inventory to a file and to her IDS. It grants the auditor a read on that item. The command prints the digest of the signed inventory. Repeating the same preparation recovers the same item permission.
 
-Run from the repository root after [setup](../../README.md#build-and-test-on-linux). Each `sample` invocation receives a trusted public attachment, the auditor's own wallet, a count, a deadline and one source. The command after `--` runs on the provider side. In the lab both sides share a machine.
+Run from the repository root after [setup](../../GETTING_STARTED.md#build-on-linux). Each `sample` invocation receives a trusted public attachment, the auditor's own wallet, a count, a deadline and one source. The command after `--` runs on the provider side. In the lab both sides share a machine.
 
 ```sh
 cargo build --locked --offline -p trust-cli
@@ -67,7 +108,7 @@ trust-share receive attachment.json reader-wallet.json ticket.json copy.bin \
 
 Keep the ticket private. It contains the decryption key. The authorized inspection worker also receives the share. The archive serves ciphertext by address. The reader checks the file against the signed inspection result, writes the destination and acknowledges pickup. A matching destination can be reused on retry. Different contents cause a conflict.
 
-The receipt contains identifiers, terms, usage, a plaintext digest and signed observations. Run `trust-share verify attachment.json receipt.json` to check it offline. To retrieve the same file from a replacement host, configure a [replica route](src/replica.rs) with `--archive-route`. The [host change example](../../README.md#change-archive-hosts) exercises that path.
+The receipt contains identifiers, terms, usage, a plaintext digest and signed observations. Run `trust-share verify attachment.json receipt.json` to check it offline. To retrieve the same file from a replacement host, configure a [replica route](src/replica.rs) with `--archive-route`. The [host change example](#change-archive-hosts) exercises that path.
 
 ## Check the application
 

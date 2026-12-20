@@ -68,7 +68,7 @@ Run `python3 -B experiments/network/lab/test_lab.py` offline to check example gu
 
 ## Run the signed calculator
 
-Build the [workload](../../experiments/network/lab/direct.rs) in this checkout with the [workspace prerequisites](../../README.md#build-and-test-on-linux). Keep Cargo's default target directory. After installation run
+Build the [workload](../../experiments/network/lab/direct.rs) in this checkout with the [workspace prerequisites](../../GETTING_STARTED.md#build-on-linux). Keep Cargo's default target directory. After installation run
 
 ```sh
 cargo build -p trust-tests --example direct-link --locked --offline

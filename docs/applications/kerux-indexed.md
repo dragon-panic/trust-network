@@ -8,7 +8,7 @@ For a terminal catalog and a separate player window, try the [offline screening]
 
 ## Publish, seek and resume
 
-Run from the repository root after [setup](../../README.md#build-and-test-on-linux). The subshell keeps the working directory unchanged for the next example.
+Run from the repository root after [setup](../../GETTING_STARTED.md#build-on-linux). The subshell keeps the working directory unchanged for the next example.
 
 ```sh
 set -eu
@@ -68,7 +68,7 @@ Run the [paid media scenarios](../../features/applications/paid_media.feature) f
 cargo test --locked --offline --test spec -- --input features/applications/paid_media.feature
 ```
 
-For a hands-on run, start in the repository root after [setup](../../README.md#build-and-test-on-linux). Use one shell for the following blocks. The [four-second fixture](../../tests/acceptance/media/purchase.rs) fits in three data blocks and an index. Each household below stores the index and skips a different data block. Keep the working directory private. It contains wallets, keys and the publisher’s draft.
+For a hands-on run, start in the repository root after [setup](../../GETTING_STARTED.md#build-on-linux). Use one shell for the following blocks. The [four-second fixture](../../tests/acceptance/media/purchase.rs) fits in three data blocks and an index. Each household below stores the index and skips a different data block. Keep the working directory private. It contains wallets, keys and the publisher’s draft.
 
 ```sh
 set -eu

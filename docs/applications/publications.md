@@ -1,6 +1,6 @@
 # Publish and follow field notes
 
-Start with a [personal network](../../README.md#start-a-personal-network), the selected persona and both consoles running. The editor writes a signed IDS item. A reader needs permission to resolve its collection and read that item. A separate [item grant](private-collections.md) can let someone open a recording without giving them your journal. A journal can describe a notebook the visitor cannot open.
+Start with a [personal network](../../GETTING_STARTED.md#start-a-personal-network), the selected persona and both consoles running. The editor writes a signed IDS item. A reader needs permission to resolve its collection and read that item. A separate [item grant](private-collections.md) can let someone open a recording without giving them your journal. A journal can describe a notebook the visitor cannot open.
 
 ## Prepare home
 

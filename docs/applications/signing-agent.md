@@ -4,7 +4,7 @@ On Linux, [tn](tn.md) and other [SDK clients](../../src/agent.rs) can ask an age
 
 ## Start and stop
 
-Follow the [Linux setup](../../README.md#build-and-test-on-linux). In one terminal, from the repository root, run the following. Use a fresh private directory for this example.
+Follow the [Linux setup](../../GETTING_STARTED.md#build-on-linux). In one terminal, from the repository root, run the following. Use a fresh private directory for this example.
 
 ```sh
 cargo build --locked --offline -p tn -p tn-agent -p trust-cli

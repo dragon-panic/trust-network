@@ -7,11 +7,18 @@ site = Path(__file__).resolve().parent
 downloads = site / "sources"
 downloads.mkdir(exist_ok=True)
 paths = [
-    "Cargo.toml", "Cargo.lock", "README.md", "MILESTONES.md", "applications",
+    "Cargo.toml", "Cargo.lock", "README.md", "GETTING_STARTED.md", "CONTRIBUTING.md",
+    "MILESTONES.md", "applications",
     "capabilities", "crates", "docs", "experiments", "features", "interop",
     "services", "src", "tests", "tools",
+    # Follow the plan references in the research, decision and trial documents.
+    "plans/archive-distribution.md", "plans/file-sharing.md", "plans/ids-archive.md",
+    "plans/local-applications.md", "plans/merkle-archives.md", "plans/sandbox-storage.md",
+    "plans/test-suite.md", "plans/transport-independence.md",
 ]
 citations = {
+    "getting-started.txt": "GETTING_STARTED.md",
+    "contributing.txt": "CONTRIBUTING.md",
     "trust-internet-design.txt": "docs/trust-network-design.md",
     "trust-internet-publishing.txt": "docs/trust-network-publishing.md",
     "kerux-exit.txt": "docs/experiments/kerux-exit.md",

@@ -116,7 +116,7 @@ An `archive/inventory/1` receipt binds the quote reference, inventory and total 
 
 ## Independent custody
 
-A second operator can retain the same ciphertext under its own terms. Verify both hosts independently. Neither needs to know the original application ticket. The [file exit walkthrough](../../README.md#change-archive-hosts) takes the first host offline and reconstructs the file from the second with the original key.
+A second operator can retain the same ciphertext under its own terms. Verify both hosts independently. Neither needs to know the original application ticket. The [file exit walkthrough](../../applications/trust-share/README.md#change-archive-hosts) takes the first host offline and reconstructs the file from the second with the original key.
 
 ## Run the conformance kit
 

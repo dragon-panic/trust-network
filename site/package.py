@@ -8,7 +8,7 @@ downloads = site / "sources"
 downloads.mkdir(exist_ok=True)
 paths = [
     "Cargo.toml", "Cargo.lock", "README.md", "GETTING_STARTED.md", "CONTRIBUTING.md",
-    "MILESTONES.md", "applications",
+    "AGENTS.md", "MILESTONES.md", "applications",
     "capabilities", "crates", "docs", "experiments", "features", "interop",
     "services", "src", "tests", "tools",
     # Follow the plan references in the research, decision and trial documents.

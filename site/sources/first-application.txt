@@ -2,39 +2,35 @@
 
 A film society has a room with 42 seats. Two groups want to attend. The network’s calculator adds the group sizes. Your application decides whether the total fits. This is a query about capacity. It reserves no seats.
 
-The example adds a Rust binary and two acceptance scenarios to your checkout. Start at the repository root after [setup](../../README.md#build-and-test-on-linux). Use a fresh application name if `applications/seating` already exists. For a client in a separate repository, see the [standalone Cargo workspace](../../tests/architecture/consumer).
+You can build the client in its own directory with one dependency, the [public Rust SDK](../../src/lib.rs). The lab provides a calculator, two callers and disposable wallets. Your application needs no provider code and can keep its own release schedule. Work from the Trust Network source root in one Bash session after [Linux setup](../../GETTING_STARTED.md#build-on-linux).
 
-## Create the package
+## Create a standalone client
 
-The [workspace manifest](../../Cargo.toml) includes `applications/*`. Create `applications/seating/src` and put this in `applications/seating/Cargo.toml`.
+Use a private temporary directory for this exercise. In your own project, keep the manifest, source and generated lockfile together. The path below points at this local checkout. Choose a compatible SDK revision deliberately when upgrading because [formats can change](../decisions/0006-pre-release-compatibility.md).
 
-```toml
+```sh
+cargo build --locked --offline -p trust-calculator -p trust-cli
+work=$(mktemp -d)
+app="$work/seating"
+mkdir -p "$app/src"
+cat > "$app/Cargo.toml" <<EOF
+[workspace]
+
 [package]
 name = "trust-seating"
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
 
 [dependencies]
-trust-network = { path = "../.." }
-```
-
-Add `applications/seating/README.md`. The [architecture check](../../tests/architecture/check.py) expects each package to have a guide. A short one will do.
-
-```md
-# trust-seating
-
-Ask the calculator for the total size of two groups and report whether
-they fit in a 42-seat room. This query makes no reservation.
-
-Build from the workspace root with `cargo build -p trust-seating`.
-Run `target/debug/trust-seating ATTACHMENT WALLET GROUP_A GROUP_B COMMAND [ARG ...]`.
-The command connects to the calculator over standard input and output.
+trust-network = { path = "$PWD" }
+EOF
+echo "$app/src/main.rs"
 ```
 
 ## Call the calculator
 
-Save this as `applications/seating/src/main.rs`. The [SDK](../../src/lib.rs) reads the public attachment and the caller’s private wallet. The attachment supplies the network ID and the credential the client expects the calculator to prove. The remaining arguments start a process that carries the conversation.
+Save this at the path printed above. The [SDK](../../src/lib.rs) reads the public attachment and the caller’s private wallet. The attachment supplies the network ID and the credential the client expects the calculator to prove. The remaining arguments start a process that carries the conversation.
 
 ```rust
 use std::{env, fs};
@@ -74,106 +70,42 @@ The [calculator handler](../../applications/calculator/src/lib.rs) accepts a pai
 
 ## Try the boundary
 
-Build once without `--locked` so Cargo records the new package in `Cargo.lock`. The lab provisions a calculator and two callers. Only Mira has permission to use it.
+Let Cargo create the client’s lockfile on the first build. The server command after the group sizes carries the conversation over standard input and output. Keep the temporary wallets private.
 
 ```sh
-cargo build -p trust-seating -p trust-calculator -p trust-cli
-work=$(mktemp -d)
+cargo build --offline --manifest-path "$app/Cargo.toml" --target-dir "$app/target"
+cargo tree --locked --offline --manifest-path "$app/Cargo.toml" --depth 1
 home="$work/village"
 target/debug/trust-share init "$home" --calculator-only
-target/debug/trust-seating "$home/attachment.json" "$home/wallets/mira.json" \
-  19 23 target/debug/trust-calculator "$home"
-target/debug/trust-seating "$home/attachment.json" "$home/wallets/mira.json" \
-  19 24 target/debug/trust-calculator "$home"
-```
-
-Expect `42 people, fits` and `43 people, too many`. Substitute `observer.json` for `mira.json` to see a circuit refusal. The final `"$home"` is an argument to the calculator server. The client reads only the attachment and the selected wallet from that installation.
-
-## Give the application a scenario
-
-Create `features/applications/seating.feature`. The first step already exists in [network.rs](../../tests/acceptance/network.rs). It provisions a fresh calculator village for each scenario.
-
-```gherkin
-Feature: Check attendance before booking a room
-
-  Scenario: The last seat is available
-    Given a village with a client and a calculator
-    When Mira checks groups of 19 and 23 for the screening
-    Then the seating client reports "42 people, fits"
-
-  Scenario: One person would have to stand
-    Given a village with a client and a calculator
-    When Mira checks groups of 19 and 24 for the screening
-    Then the seating client reports "43 people, too many"
-```
-
-In [tests/acceptance/main.rs](../../tests/acceptance/main.rs), add `mod seating;` beside the other modules and `seating: Option<String>,` inside `World`. The harness builds the programs used by its steps. Update the comment about building both programs to include the calculator and seating client. Add these entries to the existing `build.args` array after `"trust-share",` so the test works from a clean checkout.
-
-```rust
-"--bin",
-"trust-calculator",
-"--bin",
-"trust-seating",
-```
-
-Save the new step definitions in `tests/acceptance/seating.rs`. They run the same binary as the shell example and retain the answer only for this scenario.
-
-```rust
-use super::{World, binary};
-use anyhow::{Result, ensure};
-use cucumber::{then, when};
-use std::process::Command;
-
-#[when(expr = "Mira checks groups of {int} and {int} for the screening")]
-fn check(w: &mut World, a: u32, b: u32) -> Result<()> {
-    let home = w.temp.0.join("village");
-    let output = Command::new(binary("trust-seating"))
-        .arg(home.join("attachment.json"))
-        .arg(home.join("wallets/mira.json"))
-        .args([a.to_string(), b.to_string()])
-        .arg(binary("trust-calculator"))
-        .arg(home)
-        .output()?;
-    ensure!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    w.seating = Some(String::from_utf8(output.stdout)?.trim().to_owned());
-    Ok(())
+check_seating() {
+    "$app/target/debug/trust-seating" "$home/attachment.json" "$home/wallets/$1.json" \
+        19 "$2" target/debug/trust-calculator "$home"
 }
-
-#[then(expr = "the seating client reports {string}")]
-fn report(w: &mut World, expected: String) {
-    assert_eq!(w.seating.as_deref(), Some(expected.as_str()));
-}
+check_seating mira 23
+check_seating mira 24
 ```
 
-Run the two scenarios, inspect the client’s direct dependencies and check the workspace boundaries.
+Expect one direct dependency, `trust-network`, then `42 people, fits` and `43 people, too many`. Now run `check_seating observer 23`. Expect a circuit refusal. Both callers are registered. Only Mira may reach the calculator. Try changing the room capacity in your client and rebuilding it. Neither the service nor the network needs to know how many chairs the society owns.
 
-```sh
-cargo test --locked --test spec -- --input features/applications/seating.feature
-cargo tree --locked -p trust-seating --depth 1
-python3 tests/architecture/check.py
-```
+## Use a participant's identity
 
-Expect two scenarios and six passing steps. The only package directly below `trust-seating` in the tree should be `trust-network`. The [test harness](../../tests) also discovers this file in the default suite. Keep the package, guide, lockfile, feature and step definitions together.
+The direct wallet belongs to this lab. For a participant application, [configure an agent policy](signing-agent.md#specify-applications-and-targets) for the executable and its intended providers. Use the [outside client](../../tests/architecture/consumer/README.md) to see how `Agent::persona` supplies a signing handle. For a routed service use `Authority::channel` with the trusted network attachment. The [SDK examples](../../src/lib.rs) show how to resolve a collection and handle unavailable providers. Generate local API documentation with `cargo doc --locked --offline -p trust-network --no-deps` and open `target/doc/trust_network/index.html`.
 
-If the society starts taking bookings, two callers could both see the last seat. The service responsible for the room would need to check availability and record a reservation in one decision. The [last-credit scenario](../../features/services/accounts.feature) exercises that same problem for a payment custodian. See the [workspace guide](../architecture/workspace.md) for where to put a provider and its signed records.
+For a reader, start with [signed publications](publications.md#implement-a-reader) and the [public reader API](../../src/publications/reader.rs). To add your program to this repository, see the [workspace exercise](#add-the-client-to-the-workspace) and [contributor guide](../../CONTRIBUTING.md).
 
 ## Open one film in another application
 
 Mira wants a second player to open one film. Each lab participant has a wallet. Kerux runs with Mira's wallet, the player with its own. The [outside client](../../tests/architecture/consumer/src/main.rs) builds in a separate workspace with just the SDK. It gets the selected edition key from Mira. It knows the watchlist name and accepted edition schemas.
 
-From the repository root, start a fresh lab and publish the short fixture. The share expires in an hour. Keep the signed grant reference so Mira can withdraw it sooner.
+Install the [media dependencies](../../CONTRIBUTING.md#prepare-the-workspace). From the repository root, start a fresh lab and publish the short fixture. The share expires in an hour. Keep the signed grant reference so Mira can withdraw it sooner.
 
 ```sh
 cargo build --locked --offline -p kerux -p trust-cli
-cargo build --locked --offline --manifest-path tests/architecture/consumer/Cargo.toml --target-dir target/sdk-consumer
+cargo build --locked --offline --manifest-path tests/architecture/consumer/Cargo.toml --target-dir target
 work=$(mktemp -d)
 v="$work/village"
 k=target/debug/kerux
-player=target/sdk-consumer/debug/outside-client
+player=target/debug/outside-client
 target/debug/trust-share init "$v"
 sh experiments/kerux/kerux-fixture.sh "$work/source"
 "$k" publish "$v" "$work/source/film.m3u8" 'Night screening' "$work/edition"
@@ -229,3 +161,107 @@ Process each page before following its continuation. Commit each batch with its 
 ```sh
 cargo test --locked --offline --test spec -- --input features/services/resource_access.feature
 ```
+
+## Add the client to the workspace
+
+Optional contributor exercise. Use a scratch checkout with no existing `applications/seating` package. Copy the client source above into `applications/seating/src/main.rs`. Use the package manifest below so Cargo can inherit the workspace settings.
+
+The [workspace manifest](../../Cargo.toml) includes `applications/*`. Create `applications/seating/src` and put this in `applications/seating/Cargo.toml`.
+
+```toml
+[package]
+name = "trust-seating"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+trust-network = { path = "../.." }
+```
+
+Add `applications/seating/README.md`. The [architecture check](../../tests/architecture/check.py) expects each package to have a guide. A short one will do.
+
+```md
+# trust-seating
+
+Ask the calculator for the total size of two groups and report whether
+they fit in a 42-seat room. This query makes no reservation.
+
+Build from the workspace root with `cargo build -p trust-seating`.
+Run `target/debug/trust-seating ATTACHMENT WALLET GROUP_A GROUP_B COMMAND [ARG ...]`.
+The command connects to the calculator over standard input and output.
+```
+
+Run `cargo build --offline -p trust-seating` once so Cargo updates the root lockfile. Repeat the [boundary checks](#try-the-boundary) with `target/debug/trust-seating` as the client.
+
+### Give the application a scenario
+
+Create `features/applications/seating.feature`. The first step already exists in [network.rs](../../tests/acceptance/network.rs). It provisions a fresh calculator village for each scenario.
+
+```gherkin
+Feature: Check attendance before booking a room
+
+  Scenario: The last seat is available
+    Given a village with a client and a calculator
+    When Mira checks groups of 19 and 23 for the screening
+    Then the seating client reports "42 people, fits"
+
+  Scenario: One person would have to stand
+    Given a village with a client and a calculator
+    When Mira checks groups of 19 and 24 for the screening
+    Then the seating client reports "43 people, too many"
+```
+
+In [tests/acceptance/main.rs](../../tests/acceptance/main.rs), add `mod seating;` beside the other modules and `seating: Option<String>,` inside `World`. The harness builds the programs used by its steps. Add these entries to the existing `build.args` array after `"trust-share",` so the test works from a clean checkout.
+
+```rust
+"--bin",
+"trust-calculator",
+"--bin",
+"trust-seating",
+```
+
+Save the new step definitions in `tests/acceptance/seating.rs`. They run the same binary as the shell example and retain the answer only for this scenario.
+
+```rust
+use super::{World, binary};
+use anyhow::{Result, ensure};
+use cucumber::{then, when};
+use std::process::Command;
+
+#[when(expr = "Mira checks groups of {int} and {int} for the screening")]
+fn check(w: &mut World, a: u32, b: u32) -> Result<()> {
+    let home = w.temp.0.join("village");
+    let output = Command::new(binary("trust-seating"))
+        .arg(home.join("attachment.json"))
+        .arg(home.join("wallets/mira.json"))
+        .args([a.to_string(), b.to_string()])
+        .arg(binary("trust-calculator"))
+        .arg(home)
+        .output()?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    w.seating = Some(String::from_utf8(output.stdout)?.trim().to_owned());
+    Ok(())
+}
+
+#[then(expr = "the seating client reports {string}")]
+fn report(w: &mut World, expected: String) {
+    assert_eq!(w.seating.as_deref(), Some(expected.as_str()));
+}
+```
+
+Run these two subprocess scenarios with the direct Cargo harness in your scratch checkout. Its preparation step builds the additional binaries. The [offline launcher](../../tests/sandbox/README.md) mounts a fixed set of programs for `spec` that excludes the calculator and seating executables. Before contributing scenarios that require additional binaries, account for that [executable list](../../tests/sandbox/launcher.c), the [builder](../../tests/sandbox/build_spec.py) and both test paths.
+
+```sh
+cargo test --offline --locked --test spec -- --input features/applications/seating.feature
+cargo tree --offline --locked -p trust-seating --depth 1
+python3 tests/architecture/check.py
+```
+
+Expect two scenarios and six passing steps. The only package directly below `trust-seating` in the tree should be `trust-network`. The [test harness](../../tests) also discovers this file in the default suite. Keep the package, guide, lockfile, feature and step definitions together.
+
+If the society starts taking bookings, two callers could both see the last seat. The service responsible for the room would need to check availability and record a reservation in one decision. The [last-credit scenario](../../features/services/accounts.feature) exercises that same problem for a payment custodian. See the [workspace guide](../architecture/workspace.md) for where to put a provider and its signed records.

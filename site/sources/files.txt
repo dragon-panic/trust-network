@@ -6,7 +6,7 @@ This walkthrough uses Linux, one trusted account, local IPC, signed example pack
 
 ## Install and open the consoles
 
-Follow [Linux setup](../../README.md#build-and-test-on-linux) and [media dependencies](tn-app.md#play-a-trusted-local-film). Cache the separate Cargo workspaces and build the sibling programs once from the repository root.
+Follow [Linux setup](../../GETTING_STARTED.md#build-on-linux) and [media dependencies](tn-app.md#play-a-trusted-local-film). Cache the separate Cargo workspaces and build the sibling programs once from the repository root.
 
 ```sh
 cargo fetch --locked

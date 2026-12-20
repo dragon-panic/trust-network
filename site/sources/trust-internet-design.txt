@@ -1,6 +1,6 @@
 # The Trust Internet
 
-This document describes the design and its open questions. For the Rust implementation, start with the [build and transfer walkthrough](../README.md) and [workspace boundaries](architecture/workspace.md). The [service profile guide](protocols/service-profiles.md) describes what callers and providers agree on. [Service composition](architecture/service-composition.md) follows a file inspection from Mira’s order to the runner’s payment.
+This document describes the design and its open questions. For the Rust implementation, start with the [Linux build](../GETTING_STARTED.md#build-on-linux), [file transfer](../applications/trust-share/README.md#run-a-transfer) and [workspace boundaries](architecture/workspace.md). The [service profile guide](protocols/service-profiles.md) describes what callers and providers agree on. [Service composition](architecture/service-composition.md) follows a file inspection from Mira’s order to the runner’s payment.
 
 [Documentation map](README.md) · [Architecture decisions](decisions/) · [Experiment guide](../experiments) · [Verified milestones](../MILESTONES.md)
 

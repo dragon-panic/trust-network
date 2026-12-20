@@ -48,6 +48,7 @@
     <section id="setup">
       <h2>Build on Linux</h2>
       <p><a download href="sources/trust-network.tar.gz">Download the lab source</a> · <a href="sources/revision.txt">Source revision</a>. In a fresh directory with the archive, run the following. If you have a checkout, start at its root instead.</p>
+      <p>Choose a fresh home for each walkthrough. To run your own network and share a single note with Jo, use <a href="sources/getting-started.txt">Getting started</a> in the download. To change the implementation, see <a href="sources/contributing.txt">Contributing</a>.</p>
       <pre><code>tar -xzf trust-network.tar.gz
 cd trust-network</code></pre>
       <p>You’ll need Rust 1.89 or later with Cargo, a linker and the development libraries for libsodium and zlib. For the scenarios below, install the project’s test tools too.</p>
@@ -171,7 +172,7 @@ total=$(target/debug/trust-share calc "$work/village" 19 23) &amp;&amp;
   fi</code></pre>
       <p>Expect <strong>42 people, fits</strong>. Change 23 to 24 and repeat the calculation to get <strong>43 people, too many</strong>. Only make the seating decision after a successful request. No seats have been reserved. The client asks as Mira. The network checks whether she can reach the calculator, then the endpoints open an authenticated, encrypted connection called a circuit. The calculator answers over that circuit.</p>
       <p>Registration alone doesn’t give everyone the same access. In the project’s architecture test, a registered observer asks for a circuit to the same calculator and gets a refusal.</p>
-      <p>To write the same check in Rust, follow <a href="sources/first-application.txt">Build a screening room client</a> in <code>docs/applications/first-application.md</code>. Try the observer’s wallet. The shared client code handles the connection. Your application owns the seating rule.</p>
+      <p>To build a standalone Rust client with the SDK as its only direct dependency, follow <a href="sources/first-application.txt">Build a screening room client</a> in <code>docs/applications/first-application.md</code>. Try the observer’s wallet. The shared client code handles the connection. Your application owns the seating rule.</p>
     </section>
     <section id="transfer">
       <h2>Share a rough cut</h2>
@@ -192,7 +193,7 @@ cmp "$work/cut.bin" "$work/copy.bin"
     </section>
     <section id="watchlist">
       <h2>Move a watchlist</h2>
-      <p>Start with the signed journal, a public release, a provider move and a Directory outage. The independent SDK reader keeps the original review across the move. Then try the watchlist and federation. These tests use Unix sockets. If the offline launcher is installed for this checkout (see <code>tests/sandbox/README.md</code>), run all five features together and skip the Cargo test commands below.</p>
+      <p>Start with the signed journal, a public release, a provider move and a Directory outage. The independent SDK reader keeps the original review across the move. Then try the watchlist and federation. These tests use Unix sockets. If the offline launcher is installed for this checkout, prepare its programs as described in <code>tests/sandbox/README.md</code>. Then run all five features together and skip the Cargo test commands below.</p>
       <pre><code>"$HOME/.local/bin/tn-ipc-test" spec features/applications/publications.feature features/network/public_placement.feature features/services/public_mirrors.feature features/network/collection_exit.feature features/network/federation.feature</code></pre>
       <p>Otherwise, from the extracted lab run</p>
       <pre><code>for feature in features/applications/publications.feature features/network/public_placement.feature features/services/public_mirrors.feature
@@ -211,7 +212,7 @@ done</code></pre>
     </section>
     <section>
       <h2>Explore the checkout</h2>
-      <p>Open <code>README.md</code> to create a personal network or transfer a file. For the <a href="index.html#examples">film society experiment</a>, see <code>docs/experiments/kerux-exit.md</code> for the <a href="sources/kerux-exit-measurements.json">recorded measurements</a>, the verifier and <a href="sources/kerux-exit.txt">reproduction instructions</a>. The media format has changed since those runs, so new delivery costs can differ. The full documentation map is in <code>docs/README.md</code>.</p>
+      <p>Start with <code>README.md</code> for the project, <code>GETTING_STARTED.md</code> for the operator walkthrough or <code>applications/trust-share/README.md</code> to repeat a transfer. See <code>CONTRIBUTING.md</code> to write a scenario and run the tests. For the <a href="index.html#examples">film society experiment</a>, see <code>docs/experiments/kerux-exit.md</code> for the <a href="sources/kerux-exit-measurements.json">recorded measurements</a>, the verifier and <a href="sources/kerux-exit.txt">reproduction instructions</a>. The media format has changed since those runs, so new delivery costs can differ. The full documentation map is in <code>docs/README.md</code>.</p>
     </section>
   </main>
   <footer class="wrap">

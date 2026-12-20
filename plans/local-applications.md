@@ -4,7 +4,7 @@
 
 ## Resume here
 
-**Steps 1–5 are complete.** This plan is retired as an active task list and retained for reproducibility and a clean-context handoff. [Later experiments](#later-experiments) are demand-driven. The [verification commands](#verification-and-handoff) cover the native workspace and both standalone trials.
+**Steps 1–5 are complete.** This retired plan preserves the local trial and its results. The [Merkle archive plan](merkle-archives.md#7-publish-and-share-a-signed-application) includes all twelve follow-up tasks, the provider replacement trials and the independent review before third-party execution. The [verification commands](#verification-and-handoff) cover the native workspace and both standalone trials.
 
 **Start with the [cached screening](../docs/applications/tn-app.md#play-cached-kerux-films-offline).** The [desktop build](../experiments/local-applications/build-player.sh) is separate from the [default simulation](../docs/applications/tn-app.md#take-a-seat). Use a fresh private directory for the lab. To reproduce the full demo without a window, run the [combined offline checks](../experiments/local-applications/README.md#check-the-offline-screening). See [step 5](#5-run-the-kerux-application-through-the-generic-host) for evidence and [ADR 0030](../docs/decisions/0030-local-application-authority.md) for the roles.
 
@@ -12,7 +12,7 @@ The next useful evaluation is a human screening with real speakers and a display
 
 Reproduce the [component trial](../docs/applications/tn-app.md#run-the-trusted-wasm-fixture) and [restricted worker checks](../experiments/local-applications/README.md#test-a-restricted-worker). The [component workspace](../experiments/local-applications/Cargo.toml), [media workspace](../experiments/local-applications/media/Cargo.toml) and main workspace have separate lockfiles. Use the installed offline launcher for socket tests. Native Rust is enough to use the included fixtures. On this checkout the official floor toolchain with the Wasm target was staged under the ignored `target/tn-rust-1.89/toolchain/bin`. If still present, prepend its absolute path to PATH for reproducibility tests outside the launcher. The [build instructions](../experiments/local-applications/README.md#rebuild-the-guest) also work on a fresh machine.
 
-Use the existing checkout. Run `git status --short` and preserve work in progress, including untracked files. Read [AGENTS.md](../AGENTS.md), the [documentation map](../docs/README.md), and ADRs [0001](../docs/decisions/0001-workspace.md), [0006](../docs/decisions/0006-pre-release-compatibility.md), [0008](../docs/decisions/0008-participant-client.md), [0012](../docs/decisions/0012-action-execution.md) and [0029](../docs/decisions/0029-kerux-webm.md). This plan contains the implementation sequence. The research is optional background.
+Use the existing checkout. Run `git status --short` and preserve work in progress, including untracked files. Read [AGENTS.md](../AGENTS.md), the [documentation map](../docs/README.md), and ADRs [0001](../docs/decisions/0001-workspace.md), [0006](../docs/decisions/0006-pre-release-compatibility.md), [0008](../docs/decisions/0008-participant-client.md), [0012](../docs/decisions/0012-action-execution.md) and [0029](../docs/decisions/0029-kerux-webm.md). This plan records the original implementation sequence. The research is optional background.
 
 | Status at handoff | Where to look |
 | --- | --- |
@@ -250,7 +250,7 @@ See the [comparison](../docs/experiments/local-applications.md) and [recorded re
 - [x] Begin with trial ceilings of 1 MiB for app state, 64 KiB for view text and 128 controls. Bound the total encoded reply separately. Cap guest linear memory at 16 MiB for the sample. Calibrate instruction limits against the measured guest and set independent deadlines for compilation and calls. Document limits and refusal behavior. These are host budgets, unrelated to IDS storage limits.
 - [x] Exercise interruption before and after view validation. Verify that a restart drops stale sessions and cannot replay an activation. Keep error reporting local, bounded and free of user content.
 - [x] Review the effective OS, runtime and UI boundaries before enabling untrusted packages. If the review or required isolation fails, keep the prototype restricted to developer fixtures.
-- [x] Test a signed local release against an independently pinned publisher credential. Show an unknown publisher as unverified and leave the release unopened. Keep the signed fixture independent of the network publishing workflow in [the sharing experiment](#publish-and-share-without-a-developer-operated-application-server).
+- [x] Test a signed local release against an independently pinned publisher credential. Show an unknown publisher as unverified and leave the release unopened. Keep the signed fixture independent of the network publishing workflow in [the sharing experiment](merkle-archives.md#7-publish-and-share-a-signed-application).
 
 ### 4. Isolate media decoding and present a local stream
 
@@ -281,40 +281,20 @@ See the [comparison](../docs/experiments/local-applications.md) and [recorded re
 
 An earlier workspace snapshot run alongside several builds reported two failing scenarios, including a timed retention audit. A focused `/home/dragon/.local/bin/tn-ipc-test spec features/services/cas_swarm.feature` rerun passed all 12 scenarios and 47 steps. The complete final rerun passed with no change to those tests. Avoid overlapping heavy builds with timed checks when reproducing the results.
 
-**First usable player.** Jo opens the signed app with the agent locked, chooses a film, watches it offline, pauses, seeks and exits. Neither guest receives media bytes, local paths or provider credentials. The runner contains no Kerux branches. Leave remote delivery, payments and publication of app bundles for later work.
+**First usable player.** Jo opens the signed app with the agent locked, chooses a film, watches it offline, pauses, seeks and exits. Neither guest receives media bytes, local paths or provider credentials. The runner contains no Kerux branches.
 
 ## Later experiments
 
-The [sandbox storage plan](sandbox-storage.md) follows this trial. It covers private workspaces and independent access to service resources in Files and a player. The host handles caching and synchronization.
+[Sandbox storage](sandbox-storage.md) and [Files and Viewer](file-sharing.md#verification) demonstrated private workspaces and independent access to authorized service resources. Track the remaining work in one place in the Merkle archive plan.
 
-**Deferred by design.** Open boxes below describe optional experiments. Start a separate plan if someone needs a second handler, remote operation or distribution path. Keep browser integration, persistence and additional control types out until an application needs them. Revisit a public ABI only after another developer builds an app and a second host runs the same component. Do not claim portability from the two-app test. The private package, runtime, decoder and presenter are replaceable trials. No engine, media stack or support window is committed for production.
+| Follow-up | Acceptance test |
+| --- | --- |
+| [Publish and share a signed application](merkle-archives.md#7-publish-and-share-a-signed-application) | Publish from a fresh account, receive a contribution and distribute a pinned release and an update independently of support payments. |
+| [Discover and switch editors](merkle-archives.md#8-discover-and-switch-editors-through-knowledge-gardens) | Find editors through signed directories and keep editable work when switching. Give the composer only the approved rendition. |
+| [Publish prices and request live stock](merkle-archives.md#9-publish-prices-and-reserve-live-calls-for-stock-and-orders) | Estimate offline from a signed catalog and reconcile an interrupted order without a second charge. |
+| [Measure the cost of exit](merkle-archives.md#10-measure-the-cost-of-exit) | Replace six participants independently and reach existing followers after an IDS move in a 1,000-user simulation. |
 
-### Bring mobile-style intents to the action menu
-
-- [ ] Use the existing [schema matcher](../crates/trust-protocol/src/profiles.rs) and [action menu](../applications/tn/src/actions.rs). Preserve [discovery without execution](../docs/decisions/0012-action-execution.md). Keep application declarations separate from signed service profiles. Match a recognized profile definition, permission and required schemas to a local handler. A match supplies no authority.
-- [ ] Add a runner-owned picker in both directions. Start from a service resource and choose a handler, or let an app ask for one compatible resource. The handler opens it independently. Private sandbox files are ineligible. Support cancellation, a remembered handler preference and fresh item selection. Always support a standalone app with no selected item.
-- [ ] Implement two independent handlers for the existing [photography action](../docs/protocols/service-profiles.md#offer-actions-locally). One takes a manual rectangle. The other proposes a centered square. Start with dimensions and a tiny host-rendered grayscale preview. No full graphics toolkit is needed to decide whether the returned crop is valid.
-- [ ] For this operation, the host can supply dimensions and the prior recipe alone. Keep the exact source revision in the host. Accept only a bounded rectangle inside the image, attach it to the reviewed revision and offer to save a new linked recipe. Use the [existing example](../applications/trust-share/src/photo.rs) for behavior, without importing its fixture wallet into a guest. A later app that needs pixels can request a read-only, short-lived selected-item handle.
-- [ ] Test a composer requesting one image. Select a private IDS original, apply either recipe, then approve saving a flattened rendition as a separate private IDS item. The composer requests only that accepted rendition through the IDS. Do not include the original, source links or private metadata. Expire handles on close, persona change or release switch. A recipient can retain bytes already delivered.
-
-**Decision.** The composer and renderer stay unchanged when the editor changes. Listing handlers discloses no photo data. A new source revision cannot silently replace the reviewed input. Existing [resource scenarios](../features/applications/resource_actions.feature) continue to pass. Expand the common interface only where two implementations need the same behavior.
-
-### Add one optional remote operation
-
-Use the [estimator example](../docs/research/README.md#how-to-build-an-app) as an independent consumer when adding field editing. It can compute an estimate offline and ask a supplier for one price.
-
-- [ ] Introduce a typed request for live stock and explicit denied, unavailable, pending, failed and completed outcomes. The host selects a permitted provider. Show the exact part number, recipient, price and spending ceiling outside the guest view. A periodic common price table should remain usable locally without disclosing individual projects.
-- [ ] Bind approval to the exact request, session, provider, persona and operation. Save the operation reference before dispatch. Follow [each service's retry rules](../docs/protocols/service-profiles.md). Restart, redraw and replay must never commit a second purchase. If a reply is lost and no status operation exists, show uncertainty and stop.
-- [ ] Keep [agent custody](../docs/decisions/0013-participant-signing-agent.md), [persona selection](../docs/decisions/0014-personas.md), [item access](../docs/decisions/0025-item-readers.md) and [service enforcement](../docs/decisions/0003-authorization-intent.md) separate. Use the normal trusted authorization flow for any signed write. Keep the app out of credential selection. Start with a simulated supplier and test credits. Count a real provider adapter as separate work.
-
-**Decision.** Declining the lookup leaves the estimate usable. The app sees only the agreed result. An offline or interrupted purchase can be reconciled without relying on guest state. Measure whether the additional remote feature actually saves more time than it costs.
-
-### Publish and share without a developer-operated application server
-
-- [ ] Give the developer one sample project, a local preview mode, package inspector and reproducible release instructions. Verify that a second developer can build another app using the kit alone. Preview and production must agree on the interface and effective permissions.
-- [ ] Bind the publisher, app name, exact artifact digest and length, interface version, state format, actions and requested capabilities in signed release metadata. Support a direct file and a signed IDS resource. Separate the [current inline implementation bound](../docs/services/identity.md#open-a-collection) from resource size. Do not make larger packages depend on one storage provider.
-- [ ] Rehearse [sharing an exact release](../docs/research/experiments.md#share-a-release-from-a-personal-network), offline reopening and optional peer retention. Record missing transport and large-object support independently. The [current local attachment](../docs/architecture/transport.md) cannot serve an arbitrary remote user. Do not count a shared filesystem as successful Internet distribution.
-- [ ] Keep follow, voluntary support and paid service calls independent. A copy must run without payment credentials or a license check. Cancel a contribution, change suppliers and install the same public update on two installations. Never expose supporter status to guest code.
+The [safety criteria](#safety-criteria-before-running-third-party-bundles) still apply. The package, runtime, decoder and presenter remain replaceable trials.
 
 ## Verification and handoff
 
@@ -346,9 +326,5 @@ Check the reported scenario count. Confirm the documented invocation of each int
 ```sh
 /home/dragon/.local/bin/tn-ipc-test spec features/applications/indexed_media.feature features/applications/media.feature features/applications/paid_media.feature features/applications/kerux_operators.feature
 ```
-
-At handoff, update the resume section and check off only verified work. State the first remaining task and distinguish a simulated result, a trusted fixture and a tested isolation guarantee.
-
-For each milestone, publish the working commands and limits in an application guide, measurements with reproducible fixtures under [experiments](../docs/experiments/) and any lasting decisions under [ADRs](../docs/decisions/). Leave the normal client usable without an installed runner. Retire this plan when its remaining decisions have been resolved.
 
 **Defer** a web engine, a new general-purpose layout language, unrestricted background tasks, automatic code execution on receipt, universal remote invocation, a mandatory store and any new base protocol requirement. The first question is whether a small application can do useful work under a tight, intelligible grant of authority.

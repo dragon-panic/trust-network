@@ -121,7 +121,7 @@ fn display_network(w: &mut World) -> Result<()> {
         assert!(
             output.contains("home") && output.contains("Network ID") && output.contains("IDS ID")
         );
-        assert!(output.contains(authority.endpoint.to_str().unwrap()));
+        assert!(output.contains(&authority.endpoint.locator()?));
         check_pin(&output, authority.issuer);
         check_pin(&output, ids);
     }

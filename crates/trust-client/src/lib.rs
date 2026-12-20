@@ -1,4 +1,5 @@
 //! Resolve public endpoints and verify challenge-bound decisions.
+pub mod direct;
 pub mod directory;
 pub mod federation;
 pub mod invitation;
@@ -14,12 +15,11 @@ use protocol::{
     resolution::{ChangeProof, KeyChange, Lookup, Resolution, ServiceMethod, ServiceRegistration},
 };
 pub use resources::{ResourceClient, resource_channel};
+use routes::{LocalRoute, Policy, Routes};
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-};
+use std::{collections::BTreeMap, path::Path, sync::Arc};
 pub use transport::endpoint::{ConnectionMethod, RoutedChannel, Stream};
+pub use transport::routes::{self, Delivery};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Attachment {
     pub profile: String,
@@ -49,7 +49,16 @@ pub const PROFILE: &str = "kerux/operators/1";
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Authority {
     pub issuer: Credential,
-    pub endpoint: PathBuf,
+    #[serde(with = "transport::endpoint::stored")]
+    pub endpoint: ConnectionMethod,
+    #[serde(skip)]
+    via: Option<Arc<Routes>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    local_routes: Vec<LocalRoute>,
+    #[serde(skip)]
+    assigned_provider: bool,
+    #[serde(skip)]
+    delivery: Delivery,
 }
 
 #[derive(Deserialize)]
@@ -63,21 +72,18 @@ impl Access {
             .next()
             .context("network not accepted at this endpoint")?;
         ensure!(
-            matches.all(|a| a.issuer == first.issuer && a.endpoint == first.endpoint),
+            matches.all(|a| a.same_pin(first)),
             "conflicting network pins"
         );
         Ok(first)
     }
 }
 
-pub fn connect(path: &Path) -> Result<Stream> {
-    ConnectionMethod::from_path(path)?.connect()
-}
-
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Record {
     pub credential: Credential,
-    pub endpoint: PathBuf,
+    #[serde(with = "transport::endpoint::stored")]
+    pub endpoint: ConnectionMethod,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -118,15 +124,85 @@ impl Statement for Answer {
 }
 
 impl Authority {
+    pub fn local(issuer: Credential, path: &Path) -> Result<Self> {
+        Self::bootstrap(issuer, &ConnectionMethod::from_path(path)?)
+    }
+
     /// The caller obtains this expected credential independently of the endpoint.
     pub fn bootstrap(issuer: Credential, method: &ConnectionMethod) -> Result<Self> {
-        Ok(Self {
+        let endpoint =
+            Policy::Local(&[]).select(issuer, protocol::profiles::IRS, [method.clone()])?;
+        Ok(Self::pinned(issuer, endpoint))
+    }
+
+    fn pinned(issuer: Credential, endpoint: ConnectionMethod) -> Self {
+        Self {
             issuer,
-            endpoint: method.local_path()?,
+            endpoint,
+            via: None,
+            local_routes: vec![],
+            assigned_provider: false,
+            delivery: Delivery::default(),
+        }
+    }
+
+    pub fn same_pin(&self, other: &Self) -> bool {
+        self.issuer == other.issuer
+            && self.endpoint == other.endpoint
+            && self.local_routes == other.local_routes
+    }
+
+    /// Apply tighter requirements to this handle and its service and collection calls.
+    pub fn with_delivery(&self, requested: Delivery) -> Self {
+        Self {
+            delivery: self.delivery.narrow(requested),
+            ..self.clone()
+        }
+    }
+
+    pub fn delivery(&self) -> Delivery {
+        self.delivery
+    }
+
+    fn policy(&self) -> Result<Policy<'_>> {
+        match &self.via {
+            Some(routes) => Ok(Policy::Routed(routes)),
+            None if self.endpoint.method == transport::pipe::METHOD || self.assigned_provider => {
+                Ok(Policy::Local(&self.local_routes))
+            }
+            None => anyhow::bail!("missing local route policy"),
+        }
+    }
+
+    fn open(&self) -> Result<Stream> {
+        let profile = if self.assigned_provider {
+            protocol::profiles::IDS
+        } else {
+            protocol::profiles::IRS
+        };
+        self.policy()?
+            .open(self.issuer, profile, &self.endpoint, self.delivery)
+    }
+
+    fn assigned(&self, locator: &protocol::resolution::Locator) -> Result<Self> {
+        let endpoint = self.policy()?.select(
+            locator.ids,
+            protocol::profiles::IDS,
+            [ConnectionMethod::decode(&locator.access_point)?],
+        )?;
+        Ok(Self {
+            issuer: locator.ids,
+            endpoint,
+            delivery: self.delivery,
+            via: self.via.clone(),
+            assigned_provider: true,
+            local_routes: self.local_routes.clone(),
         })
     }
+
     pub fn connection_method(&self) -> Result<ConnectionMethod> {
-        ConnectionMethod::from_path(&self.endpoint)
+        self.endpoint.validate()?;
+        Ok(self.endpoint.clone())
     }
 
     /// Read and cross-check the network pin in an independent operator attachment.
@@ -140,7 +216,8 @@ impl Authority {
             authority.issuer == expected,
             "network differs from attachment"
         );
-        Self::bootstrap(expected, &authority.connection_method()?)
+        authority.endpoint.local_path()?;
+        Ok(authority.clone())
     }
 
     /// Resolve the service and open a circuit only if its credential matches the pin.
@@ -155,15 +232,10 @@ impl Authority {
             record.credential == service,
             "service differs from attachment"
         );
-        let stream = connect(&record.endpoint)?;
-        transport::Channel::connect(
-            stream.try_clone()?,
-            stream,
-            self.issuer.id,
-            actor,
-            service,
-            profile,
-        )
+        let stream = self
+            .policy()?
+            .open(service, profile, &record.endpoint, self.delivery)?;
+        stream.channel(self.issuer.id, actor, service, profile)
     }
 
     pub fn ask(&self, decision: Decision) -> Result<Reply> {
@@ -172,7 +244,7 @@ impl Authority {
             decision,
         };
         let bytes = serde_json::to_vec(&request)?;
-        let mut stream = connect(&self.endpoint)?;
+        let mut stream = self.open()?;
         transport::send(&mut stream, &bytes)?;
         let msg = transport::packet(&mut stream)?.context("directory unavailable")?;
         let reply: std::result::Result<Signed<Answer>, String> = serde_json::from_slice(&msg)?;
@@ -244,15 +316,9 @@ impl Authority {
         actor: &impl crypto::Signer,
         request: &Lookup,
     ) -> Result<Signed<Resolution>> {
-        let stream = connect(&self.endpoint)?;
-        let mut channel = transport::Channel::connect(
-            stream.try_clone()?,
-            stream,
-            self.issuer.id,
-            actor,
-            self.issuer,
-            protocol::profiles::IRS,
-        )?;
+        let stream = self.open()?;
+        let mut channel =
+            stream.channel(self.issuer.id, actor, self.issuer, protocol::profiles::IRS)?;
         let answer = channel.call(protocol::Pattern::Query, request)?;
         request.verify(&answer, self.issuer)?;
         Ok(answer)
@@ -268,10 +334,7 @@ impl Authority {
         let locator = assignment.locator;
         Ok((
             resolution.credential,
-            Authority::bootstrap(
-                locator.ids,
-                &ConnectionMethod::decode(&locator.access_point)?,
-            )?,
+            self.assigned(&locator)?,
             assignment.revision,
         ))
     }
@@ -319,17 +382,14 @@ impl Authority {
             .iter()
             .find(|s| s.body.profile == profile)
             .context("service profile unavailable")?;
-        let method = route
-            .body
-            .methods
-            .iter()
-            .find(|m| m.method == transport::pipe::METHOD)
-            .context("unsupported connection method")?;
-        let endpoint = ConnectionMethod {
-            method: method.method.clone(),
-            endpoint: method.endpoint.clone(),
-        }
-        .local_path()?;
+        let endpoint = self.policy()?.select(
+            answer.credential,
+            profile,
+            route.body.methods.iter().map(|m| ConnectionMethod {
+                method: m.method.clone(),
+                endpoint: m.endpoint.clone(),
+            }),
+        )?;
         Ok(Record {
             credential: answer.credential,
             endpoint,
@@ -423,18 +483,76 @@ impl Authority {
             subject: actor.id(),
             after,
         };
-        let stream = connect(&self.endpoint)?;
-        let mut channel = transport::Channel::connect(
-            stream.try_clone()?,
-            stream,
-            self.issuer.id,
-            actor,
-            self.issuer,
-            protocol::profiles::IRS,
-        )?;
+        let stream = self.open()?;
+        let mut channel =
+            stream.channel(self.issuer.id, actor, self.issuer, protocol::profiles::IRS)?;
         let page = channel.call(protocol::Pattern::Query, &request)?;
         request.verify(&page, self.issuer, actor.credential())?;
         Ok(page)
     }
 }
 pub use resources::data;
+
+/// Install an operator-supplied route table for one network. An attachment
+/// alone grants no authority over local files or link contacts.
+pub fn routed(
+    issuer: Credential,
+    method: &ConnectionMethod,
+    routes: Arc<Routes>,
+) -> Result<Authority> {
+    ensure!(issuer == routes.network, "wrong network route table");
+    let endpoint =
+        Policy::Routed(&routes).select(issuer, protocol::profiles::IRS, [method.clone()])?;
+    Ok(Authority {
+        issuer,
+        endpoint,
+        via: Some(routes),
+        assigned_provider: false,
+        local_routes: vec![],
+        delivery: Delivery::default(),
+    })
+}
+
+/// Only a trusted local installation can install path mappings. They never
+/// come from the invitation, a service registration or a signed locator.
+pub fn install_local(authority: &mut Authority, mapping: LocalRoute) -> Result<()> {
+    authority.endpoint.local_path()?;
+    mapping.contact.local_path()?;
+    ensure!(
+        protocol::resources::versioned(&mapping.target.profile),
+        "invalid local service profile"
+    );
+    ensure!(
+        local_contact(authority, mapping.target.service, &mapping.target.profile)?.is_none(),
+        "duplicate local route"
+    );
+    authority.local_routes.push(mapping);
+    Ok(())
+}
+
+pub fn local_contact<'a>(
+    authority: &'a Authority,
+    service: Credential,
+    profile: &str,
+) -> Result<Option<&'a LocalRoute>> {
+    authority.endpoint.local_path()?;
+    LocalRoute::find(&authority.local_routes, service, profile)
+}
+
+pub fn installed_provider(
+    authority: &Authority,
+    service: Credential,
+    path: &Path,
+) -> Result<Authority> {
+    if let Some(local) = local_contact(authority, service, protocol::profiles::IDS)? {
+        ensure!(
+            local.contact.local_path()? == path,
+            "wrong local provider path"
+        );
+        return authority.assigned(&protocol::resolution::Locator {
+            ids: service,
+            access_point: ConnectionMethod::routed(local.target.destination).locator()?,
+        });
+    }
+    Authority::local(service, path)
+}

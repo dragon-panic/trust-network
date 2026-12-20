@@ -1,10 +1,13 @@
 //! Public attachment data with an independently compared fingerprint.
-use super::{Authority, ConnectionMethod};
+use super::{Authority, ConnectionMethod, direct};
 use anyhow::{Result, ensure};
 use crypto::{Address, Credential, Id};
 use serde::{Deserialize, Serialize};
 
 pub const FORMAT: &str = "tn/invitation/1";
+const DIRECT: &str = "tn/invitation/2";
+const DIRECT_PREFIX: &str = "tn:join:2:";
+pub const MAX_INPUT: usize = 128 * 1024;
 const PREFIX: &str = "tn:join:1:";
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -21,31 +24,55 @@ pub struct Invitation {
     pub bootstrap: ConnectionMethod,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enrollment: Option<Reference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact: Option<Signed<direct::Published>>,
 }
 impl Invitation {
     pub fn new(authority: &Authority) -> Result<Self> {
+        authority.endpoint.local_path()?;
         Ok(Self {
             format: FORMAT.into(),
             issuer: authority.issuer,
             bootstrap: authority.connection_method()?,
             enrollment: None,
+            contact: None,
         })
     }
+    pub fn direct(authority: &Authority, contact: Signed<direct::Published>) -> Result<Self> {
+        direct::Published::check(&contact, authority.issuer, types::now()?)?;
+        Ok(Self {
+            format: DIRECT.into(),
+            issuer: authority.issuer,
+            bootstrap: ConnectionMethod::routed(contact.body.directory.binding.body.destination),
+            contact: Some(contact),
+            enrollment: None,
+        })
+    }
+
     pub fn fingerprint(&self) -> Result<Address> {
         Ok(Address::of(&serde_json::to_vec(self)?))
     }
     pub fn link(&self) -> Result<String> {
         use std::fmt::Write;
-        let mut output = String::from(PREFIX);
+        let mut output = String::from(if self.contact.is_some() {
+            DIRECT_PREFIX
+        } else {
+            PREFIX
+        });
         for byte in serde_json::to_vec(self)? {
             write!(output, "{byte:02x}")?;
         }
         Ok(output)
     }
     pub fn parse(input: &str) -> Result<Self> {
-        ensure!(input.len() <= 16384, "oversize invitation");
+        ensure!(input.len() <= MAX_INPUT, "oversize invitation");
         let text = input.trim();
-        let value: Self = if let Some(hex) = text.strip_prefix(PREFIX) {
+        let prefix = if text.starts_with(DIRECT_PREFIX) {
+            DIRECT_PREFIX
+        } else {
+            PREFIX
+        };
+        let value: Self = if let Some(hex) = text.strip_prefix(prefix) {
             ensure!(
                 hex.len() % 2 == 0 && hex.bytes().all(|c| c.is_ascii_hexdigit()),
                 "invalid invitation link"
@@ -58,16 +85,54 @@ impl Invitation {
         } else {
             serde_json::from_str(text)?
         };
-        ensure!(value.format == FORMAT, "unsupported invitation format");
+        value.check_format()?;
+        if text.starts_with("tn:join:") {
+            ensure!(
+                (prefix == DIRECT_PREFIX) == value.contact.is_some(),
+                "wrong invitation link version"
+            );
+        }
+        ensure!(
+            value.contact.is_some() || input.len() <= 16384,
+            "oversize invitation"
+        );
         Ok(value)
     }
-    /// Call only after the participant compares the expected digest independently.
-    pub fn verify(&self, expected: Address) -> Result<Authority> {
+    fn check_format(&self) -> Result<()> {
         ensure!(
-            self.format == FORMAT && self.fingerprint()? == expected,
+            self.format
+                == if self.contact.is_some() {
+                    DIRECT
+                } else {
+                    FORMAT
+                },
+            "unsupported invitation format"
+        );
+        Ok(())
+    }
+
+    /// Check identity and contact offline, before opening a socket or replacing a pin.
+    pub fn pin(&self, expected: Address) -> Result<Authority> {
+        self.check_format()?;
+        ensure!(
+            self.fingerprint()? == expected,
             "invitation fingerprint mismatch"
         );
-        let authority = Authority::bootstrap(self.issuer, &self.bootstrap)?;
+        if let Some(contact) = &self.contact {
+            direct::Published::check(contact, self.issuer, types::now()?)?;
+            ensure!(
+                self.bootstrap.destination()? == contact.body.directory.binding.body.destination,
+                "different bootstrap service"
+            );
+            Ok(Authority::pinned(self.issuer, self.bootstrap.clone()))
+        } else {
+            Authority::bootstrap(self.issuer, &self.bootstrap)
+        }
+    }
+
+    pub fn verify(&self, expected: Address) -> Result<Authority> {
+        let authority = self.pin(expected)?;
+        ensure!(self.contact.is_none(), "use a configured reader link");
         ensure!(
             authority.resolve(self.issuer.id)?.credential == self.issuer,
             "unconfirmed network pin"
@@ -126,7 +191,26 @@ fn decision(
     id: Id,
     status: Status,
 ) -> Result<Signed<Offer>> {
-    let receipt: Signed<Offer> = local_operator::request(network, request)?;
+    let receipt: Signed<Offer> = if network.via.is_some() {
+        let Request::Redeem(claim) = request else {
+            anyhow::bail!("offer administration requires a local operator")
+        };
+        let stream = network.policy()?.open(
+            network.issuer,
+            direct::PROFILE,
+            &network.endpoint,
+            network.delivery(),
+        )?;
+        let mut channel = stream.channel(
+            network.issuer.id,
+            &crypto::Wallet::new()?,
+            network.issuer,
+            direct::PROFILE,
+        )?;
+        channel.call(protocol::Pattern::Command, &direct::Request::Redeem(claim))?
+    } else {
+        local_operator::request(network, request)?
+    };
     receipt.verify(network.issuer)?;
     ensure!(
         receipt.body.reference.id == id && receipt.body.status == status,

@@ -301,8 +301,8 @@ pub fn service(home: &Home, ctx: Option<&Pin>, action: Service) -> Result<Respon
                     true,
                 )?;
                 let route = check?;
-                summary.field("Endpoint", route.endpoint.display());
-                view["endpoint"] = json!(route.endpoint);
+                summary.field("Endpoint", route.endpoint.locator()?);
+                view["endpoint"] = json!(route.endpoint.locator()?);
                 view["status"] = json!("verified");
             }
             summary.field("Status", if refresh { "verified" } else { "unchecked" });

@@ -212,11 +212,12 @@ impl Provider {
         Ok(Reply::Applied(digest))
     }
 
-    pub fn serve(&self, lab: &Network, pipe: endpoint::pipe::Pipe) -> Result<()> {
+    pub fn serve(&self, lab: &Network, stream: endpoint::Stream) -> Result<()> {
+        let (input, output) = stream.split();
         endpoint::serve(
             lab,
-            cost::Traffic("records", pipe.try_clone()?),
-            cost::Traffic("records", pipe),
+            cost::Traffic("records", input),
+            cost::Traffic("records", output),
             &[("directory", DIRECTORY)],
             |_, owner, caller, request| {
                 let actor = |pattern| caller.for_service(owner.credential(), pattern);

@@ -6,6 +6,7 @@ Build the player and the lab CLI from the repository root with `cargo build --lo
 
 - [Archive playback](../../docs/applications/kerux-streaming.md) uses a bounded edition, a pass and a metered archive. [Recovery](../../docs/applications/kerux-hardening.md) distinguishes flushed output from paid delivery.
 - [Indexed playback](../../docs/applications/kerux-indexed.md) reads from a local cache or buys blocks from households. Keep the viewer’s session directory to resume.
+- [Network screening](../../docs/applications/kerux-indexed.md#use-an-authorized-network-source) uses a verified membership, an operator-supplied Archive circuit and the same output checkpoints as local playback.
 - [Offline screening](../../docs/applications/tn-app.md#play-cached-kerux-films-offline) uses the [cache-only source](examples/tn-source.rs) with a signed developer app and a restricted decoder.
 - [Independent operators](../../docs/applications/kerux-operators.md) run their own homes and choose which credentials and grants they accept.
 

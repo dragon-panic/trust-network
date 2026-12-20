@@ -1,10 +1,59 @@
 # Invite a participant
 
-Use an existing [local operator](tn-node.md) or an independently operated network. Start the original node and leave it running. This exercise uses separate homes on the same Linux host. Only exchange the invitation. Keep the operator and agent directories private.
+Use an existing [local operator](tn-node.md) or an independently operated network. Choose a private LAN for separate machines or [local IPC](#publish-and-check) for separate homes on one Linux host. Keep the operator and agent directories private.
+
+## Join over a private LAN
+
+Use two Linux installations with different private IPv4 addresses on the same isolated LAN. The following example uses link C in the [virtual lab](../../tests/netlab/README.md#read-a-note). Replace each address and interface name with the actual primary address and device on that machine. Both machines need accurate time. Keep UDP ports 44443 and 44444 available on both sides. Keep the operator and reader in separate private homes with the binaries on `PATH`.
+
+### Prepare the laptop
+
+Choose a local alias, here `family`. In a fresh home run
+
+```sh
+export TN_HOME="$HOME/.tn-reader"
+tn -o json network prepare family --device alt0 \
+    --directory 10.77.3.1:44443 --storage 10.77.3.1:44444 > peer.json
+```
+
+Send only `peer.json` to the operator over a trusted channel. It contains both socket addresses and one public neighbor certificate. The matching private key stays under `$TN_HOME/links/family`. Repeating this command with the same settings reuses that key. Another network needs its own alias, key and free local ports. Preparation, inspection and attachment work before starting an agent.
+
+### Prepare the host
+
+Use the [operator instructions](tn-node.md#serve-one-reader-on-a-private-lan) to install the approved neighbor settings, export `contact.json` and start the node. To create Friday's note, continue the [personal network example](../../README.md#start-a-personal-network) from the second terminal, starting with `tn-agent serve`. In the third terminal, stop after the first `tn get` and keep both consoles running. Save the value of `$key` for the grant.
+
+In the client terminal on the host, with the same `TN_HOME`, run
+
+```sh
+tn network invite home --contact contact.json --once --out family.json
+```
+
+The operator approves publishing the offer. Omit `--once` for attachment alone. Send `family.json` to the laptop. Compare the printed fingerprint independently. Keep both operator wallets, the transport key files and the agent home on the host.
+
+### Verify and attach on the laptop
+
+```sh
+tn network join family.json --inspect
+tn network join family.json --name family --fingerprint DIGEST
+tn network list
+```
+
+Check the proposed network key, service GUIDs, addresses and expiry. The verified challenge installs a time-limited reader claim. If the IDS is unavailable the client reports **attached, delivery pending**. Restore the approved link and retry the intended operation. The client uses its saved claim to set up delivery again. Run one client at a time per pair of fixed ports. Use a new invitation and `--replace-endpoint` to approve a new signed contact after expiry or relocation.
+
+To enroll, initialize a vault once with `tn-agent init` and run `tn-agent serve` in a separate trusted terminal with the same `TN_HOME`. Use the offer GUID from inspection. The operator serves as recovery signer. Approve registration and the claim on the laptop, then check that exact credential on the host console.
+
+```sh
+tn persona create jo
+tn network enroll jo --network family --offer OFFER_ID
+tn persona use jo --network family
+tn whoami
+```
+
+If approval takes longer than the reply window, the decision may already have taken effect. Retry the same offer and key to recover the receipt. Send Jo's public GUID to the owner. After [the four separate decisions](#share-fridays-note-with-a-separate-reader), run `tn get ADDRESS` with the original address the owner supplied. The laptop has no operator privileges. Its local agent signs introductions and its SDK checks the record signature and IDS acceptance.
 
 ## Publish and check
 
-On the inviting installation run one of these commands. Choose a new filename in a directory accessible to the intended recipient.
+On the inviting installation run one of these commands. Start the local node and choose a new filename in a directory accessible to the intended recipient.
 
 ```sh
 tn network invite home --out home.json
@@ -34,6 +83,8 @@ Enrollment is a separate [operator decision](tn.md#attach-and-register). On your
 
 The text file is UTF-8 JSON. In field order the compact serialization of [Invitation](../../crates/trust-client/src/invitation.rs) has `format` equal to `tn/invitation/1`, `issuer` containing `id` and `key` byte arrays, `bootstrap` containing `method` and `endpoint`, and optional `enrollment`. The fingerprint is the address of these canonical bytes. A link uses the prefix `tn:join:1:` followed by the lowercase hexadecimal bytes. A QR code encodes that same link. An issuer pin is checked independently of every route and assignment.
 
+The LAN version uses `tn/invitation/2` and `tn:join:2:`. The final field `contact` contains the public signed bindings. The bootstrap method names the routed directory. Use a file or pasted link for this larger invitation. Version 1 inputs are limited to 16 KiB and version 2 to 128 KiB. The [Python example](../../interop/attachment.py) and SDK check the same canonical bytes, fingerprints and access signatures.
+
 ## Offer one enrollment
 
 An operator can consider one signed application through an expiring reference. The offer contains no bearer secret. The operator has to confirm the applicant's GUID, credential fingerprint and transaction on the trusted local console. On the inviting installation run the following.
@@ -59,7 +110,7 @@ The [public client](../../crates/trust-client/src/invitation.rs) verifies `tn/en
 
 ## Share Friday's note with a separate reader
 
-The reader sends its public GUID. The owner and operator compare it with the intended participant. Use the network and storage GUIDs from `tn whoami` and `tn status` for a locally assigned note. For another IDS check the current assignment first. The owner can request each decision separately. A restricted enrollment starts without circuit admission.
+The reader sends its public GUID. The owner and operator compare it with the intended participant. For the [orchard example](../../README.md#start-a-personal-network), replace `FRIDAY_KEY` with the hex digest in `$key`. Use the network and storage GUIDs from `tn whoami` and `tn status` for a locally assigned note. For another IDS check the current assignment first. The owner can request each decision separately. A restricted enrollment starts without circuit admission.
 
 ```sh
 tn network permit home READER NETWORK_GUID

@@ -1,5 +1,7 @@
 //! Foreground local operator. Only public service endpoints are attached.
 mod breaker;
+mod direct;
+mod direct_attach;
 mod discovery;
 mod distribution;
 mod groups;
@@ -158,9 +160,22 @@ enum Action {
         package: PathBuf,
     },
     Init {
+        /// Provision a fresh IDS with an opaque destination and a private local contact.
+        #[arg(long)]
+        routed: bool,
         alias: String,
     },
+    /// Sign the public direct contact for a stopped, routed installation.
+    Contacts {
+        #[arg(long)]
+        link_policy: PathBuf,
+        #[arg(long, default_value_t = 3600)]
+        seconds: u64,
+    },
     Start {
+        /// Expose the directory and IDS read interfaces to the configured neighbor.
+        #[arg(long)]
+        link_policy: Option<PathBuf>,
         /// Run a private zero-price Archive for streamed IDS submissions.
         #[arg(long, conflicts_with = "supplier")]
         archive: bool,
@@ -180,6 +195,8 @@ enum Action {
     Stop,
     #[command(hide = true)]
     Ids {
+        #[arg(long)]
+        link_policy: Option<PathBuf>,
         #[arg(long)]
         supplier: Option<crypto::Id>,
         revision_limit: u16,
@@ -236,7 +253,13 @@ fn host(
     Ok(())
 }
 
-fn ids(home: &Path, pins: &Pins, limit: u16, supplier: Option<crypto::Id>) -> Result<()> {
+fn ids(
+    home: &Path,
+    pins: &Pins,
+    limit: u16,
+    supplier: Option<crypto::Id>,
+    link_policy: Option<&Path>,
+) -> Result<()> {
     let _guard = fs::File::open(home)?;
     _guard.try_lock()?;
     ensure!(
@@ -245,7 +268,15 @@ fn ids(home: &Path, pins: &Pins, limit: u16, supplier: Option<crypto::Id>) -> Re
         "retired or staged operator"
     );
     let (lab, wallet) = pins.service(home, "ids")?;
-    serve_ids(lab, wallet, &pins.network, pins.provider(), limit, supplier)
+    serve_ids(
+        lab,
+        wallet,
+        &pins.network,
+        pins.provider()?,
+        limit,
+        supplier,
+        link_policy,
+    )
 }
 
 fn serve_ids(
@@ -255,9 +286,10 @@ fn serve_ids(
     provider: client::Authority,
     limit: u16,
     supplier: Option<crypto::Id>,
+    link_policy: Option<&Path>,
 ) -> Result<()> {
     let (lab, wallet) = (Arc::new(lab), Arc::new(wallet));
-    let endpoint = provider.endpoint.clone();
+    let endpoint = lab.path.with_file_name("data");
     host(
         lab.clone(),
         wallet.clone(),
@@ -272,7 +304,12 @@ fn serve_ids(
         .iter()
         .any(|s| s.body.profile == "ids/2")
     {
-        directory_host::advertise(network, &wallet, "ids/2", &endpoint)?;
+        let proof = network.service_change(
+            wallet.as_ref(),
+            protocol::profiles::IDS,
+            vec![provider.connection_method()?],
+        )?;
+        network.register_service(&proof)?;
     }
     let data = identity::IdentityData::at(&lab.providers, provider.issuer);
     if data.find(provider.issuer.id, "ids/2")?.is_none() {
@@ -289,6 +326,10 @@ fn serve_ids(
         )?;
     }
     check(network, &provider)?;
+    if let Some(policy) = link_policy {
+        provider.endpoint.destination()?;
+        direct::listen(policy, lab.clone(), wallet.clone(), "ids", limit, None)?;
+    }
     println!(
         "{}",
         json!({"status":"ready","storage":provider.issuer.id.to_string()})
@@ -300,7 +341,7 @@ fn serve_ids(
 }
 
 fn health(pins: &Pins) -> Result<()> {
-    check(&pins.network, &pins.provider())
+    check(&pins.network, &pins.provider()?)
 }
 fn check(network: &client::Authority, provider: &client::Authority) -> Result<()> {
     ensure!(
@@ -348,9 +389,9 @@ fn start(
     pins: &Pins,
     console_stdin: bool,
     limit: u16,
-    archive: bool,
+    options: (bool, bool),
     mut supplier: Option<crypto::Id>,
-    records: bool,
+    link_policy: Option<&Path>,
 ) -> Result<()> {
     let _guard = setup::lock(home)?;
     ensure!(
@@ -364,10 +405,23 @@ fn start(
         lab.clone(),
         admin.clone(),
         "network",
-        &pins.network.endpoint,
+        pins.network.endpoint.local_path()?,
         limit,
         None,
     )?;
+    let (archive, records) = options;
+    let (submit, incoming) = std::sync::mpsc::sync_channel(2);
+    if let Some(policy) = link_policy {
+        pins.provider()?.endpoint.destination()?;
+        direct::listen(
+            policy,
+            lab.clone(),
+            admin.clone(),
+            "network",
+            limit,
+            Some(submit),
+        )?;
+    }
     let mut children = vec![];
     let mut services = vec![];
     let mut status = json!({"status":"ready"});
@@ -399,6 +453,11 @@ fn start(
             .arg("ids")
             .arg(limit.to_string())
             .args(
+                link_policy
+                    .into_iter()
+                    .flat_map(|p| [std::ffi::OsStr::new("--link-policy"), p.as_os_str()]),
+            )
+            .args(
                 supplier
                     .into_iter()
                     .flat_map(|id| ["--supplier".to_string(), id.to_string()]),
@@ -413,7 +472,7 @@ fn start(
         serde_json::from_str::<Value>(&ready)?["status"] == "ready",
         "IDS startup failed"
     );
-    let apply = listen(&pins.network.endpoint.join("apply"))?;
+    let apply = listen(&pins.network.endpoint.local_path()?.join("apply"))?;
     let shutdown = listen(&home.join("stop"))?;
     let mut console = if console_stdin {
         fs::File::from(rustix::io::dup(io::stdin())?)
@@ -437,6 +496,13 @@ fn start(
                 control.write_all(b"ok")?;
                 return Ok(());
             }
+        }
+        if let Ok(application) = incoming.try_recv()
+            && std::time::Instant::now() < application.deadline
+        {
+            let result = requests::redeem(&mut console, pins, &lab, &admin, application.claim)
+                .map_err(|e| e.to_string());
+            let _ = application.reply.send(result);
         }
         if let Some(mut stream) = accept(&apply)? {
             let result = requests::handle(&mut stream, &mut console, pins, &lab, &admin, &services)
@@ -573,14 +639,25 @@ fn main() -> Result<()> {
         Action::CloseLookup { package } => return provider::import(&home, package, true),
         _ => {}
     }
-    if let Action::Init { alias } = cli.action {
-        println!("{}", json!(setup::init(&home, &alias)?));
+    if let Action::Init { alias, routed } = cli.action {
+        println!("{}", json!(setup::init(&home, &alias, routed)?));
         return Ok(());
     }
     let pins = Pins::open(&home)?;
     let stop = home.join("stop");
     match cli.action {
+        Action::Contacts {
+            link_policy,
+            seconds,
+        } => {
+            println!(
+                "{}",
+                serde_json::to_string(&direct::publish(&home, &pins, &link_policy, seconds)?)?
+            );
+            Ok(())
+        }
         Action::Start {
+            link_policy,
             archive,
             supplier,
             records,
@@ -591,14 +668,21 @@ fn main() -> Result<()> {
             &pins,
             console_stdin,
             revision_limit,
-            archive,
+            (archive, records),
             supplier,
-            records,
+            link_policy.as_deref(),
         ),
         Action::Ids {
             revision_limit,
             supplier,
-        } => ids(&home, &pins, revision_limit, supplier),
+            link_policy,
+        } => ids(
+            &home,
+            &pins,
+            revision_limit,
+            supplier,
+            link_policy.as_deref(),
+        ),
         Action::Status => {
             let status = if setup::lock(&home).is_ok() {
                 "stopped"

@@ -1,5 +1,11 @@
 # Reference implementation goal
 
+## Private links and live transit
+
+The [isolated lab](tests/netlab/README.md) ran on one Linux host with veth, TUN, TAP and mixed links. A laptop [joined, enrolled and read Friday's signed note](docs/experiments/virtual-links.md#read-one-signed-note) directly and through a relay. Monday stayed private. Withdrawal stopped Friday's next read on the open circuit and survived restart.
+
+In [twelve screenings](docs/experiments/virtual-links.md#change-carriers-during-playback), cutting either primary link or withdrawing the relay interrupted an Archive dispatch. Every run recovered the same order over the independent link and reproduced the uninterrupted video and audio. The [two-laptop race](docs/experiments/virtual-links.md#race-two-laptops) issued one commitment for the last five cents. The [five-workshop trial](docs/experiments/virtual-links.md#measure-the-shared-line) measured the effect of local playback priority and a drop from 100 to 40 Mbps on a shared line.
+
 ## Personal file sharing
 
 The [signed Files trial](experiments/local-applications/files_trial.py) saved a private recording, played it in a separate Viewer process and recovered a share index on another installation using the network pin and encrypted vault. Jo downloaded a single member and shared it independently. Rotation stopped the previous reader from opening the updated publication. Removing a download left the publication in place. The [walkthrough](docs/applications/files.md) covers both consoles and applications.

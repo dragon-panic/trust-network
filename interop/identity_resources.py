@@ -56,10 +56,11 @@ def vectors(proof):
     filing = record(archive["inventory_reference"], "archive/inventory/1", 1, value(receipt))
     proof_key = digest(proof)
 
+    route = {"method": "tn-route/1", "endpoint": "016639c7-e80b-4c39-b135-a68029375a10"}
     registration = sign(mira, "irs/service-registration/1", {
         "network": network["id"], "subject": subject, "credential_revision": 2,
         "profile": "printer/proofs/1", "methods": [
-            {"method": "local-fifo/1", "endpoint": "/run/printer"}], "revision": 3})
+            {"method": "local-fifo/1", "endpoint": "/run/printer"}, route], "revision": 3})
 
     def answer(nonce, assignment):
         lookup = {"nonce": [nonce] * 16, "subject": subject,
@@ -97,7 +98,7 @@ def vectors(proof):
         "filing": filing, "filing_reference": digest(compact(filing)),
         "network": identity(network), "key_answer": answer(5, None),
         "collection_answer": answer(6, {"collection": collection, "locator": {
-            "ids": archive["host"], "access_point": "local"}, "revision": 7}),
+            "ids": archive["host"], "access_point": compact(route).decode()}, "revision": 7}),
     }
 
 

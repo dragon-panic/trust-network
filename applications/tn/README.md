@@ -6,6 +6,8 @@
 
 For an existing network, use the [participant client](../../docs/applications/tn.md) with a [signing agent](../../docs/applications/signing-agent.md) and a trusted network attachment. From the workspace root, run `cargo build --locked -p tn -p tn-agent` and `target/debug/tn --help`. The client depends only on the public SDK within the workspace.
 
+Use a [verified LAN invitation](../../docs/applications/invitations.md#join-over-a-private-lan) to attach a separate reader without creating a network.
+
 Run the [participant scenarios](../../features/applications/tn.feature) from the workspace root.
 
 ```sh

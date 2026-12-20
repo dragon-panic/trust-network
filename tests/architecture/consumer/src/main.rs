@@ -309,7 +309,33 @@ fn main() -> Result<()> {
     }
     if source == "--personal" {
         let network = Authority::from_attachment(&attachment)?;
-        let network = Authority::bootstrap(network.issuer, &network.connection_method()?)?;
+        let bootstrap = Authority::bootstrap(network.issuer, &network.connection_method()?)?;
+        assert_eq!(
+            bootstrap.resolve(network.issuer.id)?.credential,
+            network.issuer
+        );
+        use std::time::{Duration, Instant};
+        use trust_network::Delivery;
+        let expired = network.with_delivery(Delivery {
+            deadline: Some(Instant::now()),
+            max_nanocents: u64::MAX,
+            ..Delivery::default()
+        });
+        assert_eq!(expired.delivery().max_nanocents, 0);
+        let deadline = Some(Instant::now() + Duration::from_secs(30));
+        let limits = Delivery {
+            deadline,
+            ..Delivery::default()
+        };
+        let error = expired
+            .with_delivery(limits)
+            .resolve(network.issuer.id)
+            .unwrap_err();
+        assert_eq!(
+            error.downcast::<std::io::Error>()?.kind(),
+            std::io::ErrorKind::TimedOut
+        );
+        let network = network.with_delivery(limits);
         let ids = pins.role("ids")?;
         let owner = args
             .next()

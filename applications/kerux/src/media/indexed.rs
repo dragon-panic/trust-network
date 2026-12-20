@@ -1,5 +1,6 @@
 //! A publisher-signed segment map over a Kerux CAS v1 indexed object.
 //! The signed bytes contain neither the private share nor a provider route.
+pub mod network;
 use super::{MAX_SEGMENTS, playlist, prepared, progress, save};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};

@@ -4,6 +4,8 @@ Start with the [workspace prerequisites and dependency fetch](../README.md#build
 
 To run the agent and participant tests with TCP and UDP disabled, use the [offline IPC launcher](sandbox/README.md). Run `~/.local/bin/tn-ipc-test probe` to check the boundary or `~/.local/bin/tn-ipc-test` for the architecture checks and 16 participant and persona scenarios.
 
+For UDP probes, signed reads, QUIC relays, workshop screenings, shared budgets and contention across disposable Linux network namespaces, use the separate [virtual network lab](netlab/README.md).
+
 The [acceptance harness](acceptance/main.rs) builds `trust-share`, `kerux`, `tn`, `tn-node`, `tn-agent` and `tn-recovery` offline, switches to the repository root and discovers [features](../features) recursively. A scenario gets its own temporary directory. Participant scenarios need Linux Unix sockets and access to peer executable metadata in `/proc`. Run `tests/architecture/verify.sh` for the [agent custody and policy checks](architecture/agent.py). Missing step definitions fail the run. To run a package’s linked scenario file, pass its repository-relative path after `--input`.
 
 ```sh
@@ -68,11 +70,25 @@ Two independent applications compete for a one-use offer. Check that restart ret
 
 The [participant journey](../features/applications/tn.feature) starts with a verified home note, reads an independently granted family note and returns home during a family outage. The device scenarios also keep an IDS circuit open across withdrawal and compare the signed evidence after a handoff and restart.
 
-Expect five device scenarios and 25 steps. The reader and persona selection cases in [private collections](../features/applications/private_collections.feature) use public invitations before applying any separate grants or packages.
+Expect six device scenarios and 29 steps. A routed client refuses a local pipe in a remote advertisement and changes contacts without changing the signed placement. The reader and persona selection cases in [private collections](../features/applications/private_collections.feature) use public invitations before applying any separate grants or packages.
 
 Run `~/.local/bin/tn-ipc-test experiment experiments/network/personal.py` to verify the phone's one-use enrollment, one authorized note, subsequent refusal and the unchanged owner signature.
 
 Run `~/.local/bin/tn-ipc-test spec features/network/federation.feature` for the [one-way exchange](acceptance/federation.rs). The three cases cover the disclosed fields, third-party refusal, independent circuit and item grants, rotation, retry, disputes, expiry and withdrawal. The [personal journey](../experiments/network/personal.py) uses the installed CLI from separate homes.
+
+## Live transit and wire formats
+
+Use the [offline IPC launcher](sandbox/README.md) for the six [transit scenarios](../features/network/transit.feature) and their 20 steps. They cover reservation races, withdrawal receipts, provider restart, separated allowances, new bindings and subscription independence. The [workshop reports](../docs/experiments/virtual-links.md) include the corresponding network trials.
+
+```sh
+~/.local/bin/tn-ipc-test spec features/network/transit.feature
+cargo test --offline --locked -p trust-runtime --lib transit
+cargo test --offline --locked -p trust-transport --lib link::
+cargo test --offline --locked -p trust-tests --test identity_resources
+python3 -B experiments/network/lab/test_lab.py
+```
+
+The Rust tests run the independent Python encoders and compare their output with the checked-in [link frames](../interop/link.json), [signed attachment](../interop/attachment.json), [routes and locators](../interop/identity_resources.json) and [transit records](../interop/transit.json). The Python lab tests replay the recorded transcripts and reject changed bills, missing completions and premature fallback traffic.
 
 ## Recovery
 

@@ -58,11 +58,12 @@ impl Listing {
         Ok(listing)
     }
 }
-pub(super) fn serve(lab: &Network, stream: Pipe) -> Result<()> {
+pub(super) fn serve(lab: &Network, stream: Stream) -> Result<()> {
+    let (input, output) = stream.split();
     runtime::endpoint::serve(
         lab,
-        stream.try_clone()?,
-        stream,
+        input,
+        output,
         &[("catalog", "kerux/catalog/1")],
         |_, service, caller, Query::IndexedEditionV1(reference)| {
             caller.for_service(service.credential(), Pattern::Query)?;

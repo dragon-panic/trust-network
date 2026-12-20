@@ -488,11 +488,11 @@ fn trial(w: &mut World, trial: Trial) -> Result<()> {
         let requests = |name: &str| -> Result<_> {
             let mut counters = BTreeMap::new();
             for line in fs::read_to_string(root.join(format!("{name}.traffic")))?.lines() {
-                if let Some((kind, amount)) = line.rsplit_once(' ') {
-                    if kind.starts_with("tracker_calls ") || kind.starts_with("tracker ") {
-                        *counters.entry(kind.to_owned()).or_insert(0usize) +=
-                            amount.parse::<usize>()?;
-                    }
+                if let Some((kind, amount)) = line.rsplit_once(' ')
+                    && (kind.starts_with("tracker_calls ") || kind.starts_with("tracker "))
+                {
+                    *counters.entry(kind.to_owned()).or_insert(0usize) +=
+                        amount.parse::<usize>()?;
                 }
             }
             Ok(counters)

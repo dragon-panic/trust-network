@@ -816,11 +816,7 @@ fn relocate(
     let route = service.verify(&s.network)?;
     let destination = Locator {
         ids: route.credential,
-        access_point: route
-            .endpoint
-            .to_str()
-            .context("invalid provider route")?
-            .into(),
+        access_point: route.endpoint.locator()?,
     };
     let mut source = s.network.open_collection(&s.signer, c)?;
     let assignment = source

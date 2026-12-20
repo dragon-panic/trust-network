@@ -228,10 +228,7 @@ impl Discovery {
                 fetch,
             )?
         } else {
-            Some(transport::pipe::with_timeout(
-                Duration::from_secs(5),
-                fetch,
-            )?)
+            Some(transport::with_timeout(Duration::from_secs(5), fetch)?)
         };
         *entry = answer.clone();
         Ok(answer)
@@ -304,8 +301,7 @@ impl Discovery {
                             .credential;
                         market::open(buyer.network, buyer.owner, peer)?.coverage(parent, mask.offer)
                     };
-                    let Ok(Some(stock)) =
-                        transport::pipe::with_timeout(Duration::from_secs(5), query)
+                    let Ok(Some(stock)) = transport::with_timeout(Duration::from_secs(5), query)
                     else {
                         eligible = false;
                         break;

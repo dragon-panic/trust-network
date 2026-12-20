@@ -309,7 +309,7 @@ impl Distribution {
         *active += 1;
         cost::count("peak", "active", *active as u64);
         drop(active);
-        let result = transport::pipe::with_timeout(Duration::from_secs(45), work);
+        let result = transport::with_timeout(Duration::from_secs(45), work);
         *self.active.lock().unwrap() -= 1;
         self.free.notify_one();
         result
@@ -570,7 +570,7 @@ impl Buyer<'_> {
                 market::open(self.network, self.owner, peer)?.stock_quote(hash)
             };
             if lead.until > now
-                && let Ok(q) = transport::pipe::with_timeout(Duration::from_secs(5), query)
+                && let Ok(q) = transport::with_timeout(Duration::from_secs(5), query)
                 && lead.offer.is_none_or(|offer| q.body.terms.offer == offer)
                 && q.body.block.bytes <= max
                 && (q.body.terms.price == 0
@@ -965,10 +965,7 @@ mod tests {
         let d = Distribution::load(&home, &policy, owner.id())?;
         assert!(d.reserve(Id::new()?, 1, 3599).is_err());
         d.reserve(Id::new()?, 4096, 3600)?;
-        let network = Authority {
-            issuer: owner.credential(),
-            endpoint: home.clone(),
-        };
+        let network = Authority::local(owner.credential(), &home)?;
         let source = Source {
             session: &Session::default(),
             distribution: &d,

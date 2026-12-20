@@ -112,12 +112,16 @@
 pub mod agent;
 pub use anyhow::{Error, Result};
 pub use client::data;
+/// Private-LAN installation and signed public attachment records.
+pub mod direct {
+    pub use client::direct::{Addresses, Attached, Installation, Peer, Published};
+}
 pub use client::directory;
 pub use client::public;
 pub use client::recovery;
 pub use client::{
-    Attachment, Authority, ConnectionMethod, Record, ResourceClient, federation, invitation,
-    local_operator, resource_channel, routing,
+    Attachment, Authority, ConnectionMethod, Delivery, Record, ResourceClient, federation,
+    invitation, local_operator, resource_channel, routing,
 };
 pub use crypto::{Address, Credential, Id, Signed, Signer, Statement, Wallet};
 pub use custody;

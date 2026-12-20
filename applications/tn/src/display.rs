@@ -57,7 +57,7 @@ pub(super) fn node(value: Value) -> anyhow::Result<Response> {
     }
     summary.credential("Network", pins.network.issuer);
     summary.credential("IDS", pins.ids);
-    summary.field("Endpoint", pins.network.endpoint.display());
+    summary.field("Endpoint", pins.network.endpoint.locator()?);
     Ok(summary.finish(value))
 }
 

@@ -14,7 +14,6 @@ use std::{
     fs::File,
     io::Read,
     os::unix::net::UnixStream,
-    path::Path,
     time::{Duration, Instant},
 };
 
@@ -139,7 +138,9 @@ pub fn handle(
                 let public = dir.placement(provider.id, provider.id)?;
                 ensure!(
                     public.locator.ids == provider
-                        && Path::new(&public.locator.access_point) == endpoint,
+                        && client::ConnectionMethod::decode(&public.locator.access_point)?
+                            .local_path()?
+                            == endpoint,
                     "conflicting provider placement"
                 );
                 vec![]
@@ -150,10 +151,7 @@ pub fn handle(
                 &lab.path,
                 Enrollment {
                     participants,
-                    identity: Some(client::Authority {
-                        issuer: provider,
-                        endpoint,
-                    }),
+                    identity: Some(client::Authority::local(provider, &endpoint)?),
                     permissions: vec![(provider.id, admin.id())],
                 },
             )?;
@@ -268,7 +266,7 @@ pub fn handle(
                 &lab.path,
                 Enrollment {
                     participants,
-                    identity: Some(pins.provider()),
+                    identity: Some(pins.provider()?),
                     permissions: [(actor.id, admin.id()), (actor.id, pins.ids.id)]
                         .into_iter()
                         .chain(services.iter().map(|s| (actor.id, *s)))
@@ -301,4 +299,21 @@ pub fn handle(
         }
     }
     Ok(serde_json::Value::Null)
+}
+
+/// The only remotely submitted console request is a signed enrollment claim.
+pub fn redeem(
+    console: &mut File,
+    pins: &Pins,
+    lab: &Network,
+    admin: &Wallet,
+    claim: Box<crypto::Signed<client::invitation::Claim>>,
+) -> Result<crypto::Signed<client::invitation::Offer>> {
+    Ok(serde_json::from_value(offers::decide(
+        console,
+        pins,
+        lab,
+        admin,
+        Request::Redeem(claim),
+    )?)?)
 }

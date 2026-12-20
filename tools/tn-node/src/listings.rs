@@ -120,7 +120,7 @@ impl Publisher<'_> {
     }
 
     fn send(&self, subject: Subject, directory: Id, record: &Signed<Record>) -> Result<()> {
-        transport::pipe::with_timeout(Duration::from_secs(5), || -> Result<()> {
+        transport::with_timeout(Duration::from_secs(5), || -> Result<()> {
             let mut client = if matches!(subject, Subject::Tracked(..)) {
                 self.network.tracker(self.owner, directory)?
             } else {
@@ -628,10 +628,7 @@ mod tests {
     fn uncertain_commit_replays_then_eviction_withdraws_both_copies() -> Result<()> {
         let home = std::env::temp_dir().join(format!("supplier-{}", Id::new()?));
         let owner = Wallet::new()?;
-        let network = Authority {
-            issuer: Wallet::new()?.credential(),
-            endpoint: home.join("offline"),
-        };
+        let network = Authority::local(Wallet::new()?.credential(), &home.join("offline"))?;
         let a = Id::new()?;
         let d = Id::new()?;
         let route = discovery::Context {
@@ -730,10 +727,7 @@ mod tests {
     #[test]
     fn scoped_root_replays_then_downgrades_every_live_copy() -> Result<()> {
         let home = std::env::temp_dir().join(format!("root-listing-{}", Id::new()?));
-        let network = Authority {
-            issuer: Wallet::new()?.credential(),
-            endpoint: home.join("offline"),
-        };
+        let network = Authority::local(Wallet::new()?.credential(), &home.join("offline"))?;
         let primaries = [Id::new()?, Id::new()?];
         let bytes = [0x5a; 4096];
         let leaf = Address::of(&bytes);
@@ -851,10 +845,7 @@ mod tests {
     fn a_refusal_never_widens_publication() -> Result<()> {
         let home = std::env::temp_dir().join(format!("supplier-{}", Id::new()?));
         let owner = Wallet::new()?;
-        let network = Authority {
-            issuer: Wallet::new()?.credential(),
-            endpoint: home.join("offline"),
-        };
+        let network = Authority::local(Wallet::new()?.credential(), &home.join("offline"))?;
         let a = Id::new()?;
         let route = discovery::Context {
             lookup: false,
@@ -895,10 +886,7 @@ mod tests {
     fn linked_masks_follow_verified_positions_across_restart_and_corruption() -> Result<()> {
         let home = std::env::temp_dir().join(format!("mask-{}", Id::new()?));
         let owner = Wallet::new()?;
-        let network = Authority {
-            issuer: Wallet::new()?.credential(),
-            endpoint: home.join("offline"),
-        };
+        let network = Authority::local(Wallet::new()?.credential(), &home.join("offline"))?;
         let primary = Id::new()?;
         let route = discovery::Context {
             lookup: false,

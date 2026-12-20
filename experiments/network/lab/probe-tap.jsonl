@@ -1,0 +1,51 @@
+{"event": "topology", "ms": 2, "requested": "tap"}
+{"event": "connected", "ms": 16, "link": "A", "medium": "tap", "devices": ["roof0", "west0"]}
+{"event": "connected", "ms": 24, "link": "B", "medium": "tap", "devices": ["east0", "line0"]}
+{"event": "connected", "ms": 30, "link": "C", "medium": "tap", "devices": ["alt0", "alt0"]}
+{"event": "confined", "ms": 49, "machine": "laptop", "interfaces": {"roof0": "10.77.1.1", "alt0": "10.77.3.1"}}
+{"event": "confined", "ms": 72, "machine": "relay", "interfaces": {"west0": "10.77.1.2", "east0": "10.77.2.1"}}
+{"event": "confined", "ms": 94, "machine": "host", "interfaces": {"line0": "10.77.2.2", "alt0": "10.77.3.2"}}
+{"event": "udp", "ms": 99, "link": "A", "sender": "laptop", "number": 1, "sent": true, "received": true, "tx_bytes": 92, "rx_bytes": 92}
+{"event": "udp", "ms": 103, "link": "A", "sender": "relay", "number": 2, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 108, "link": "B", "sender": "relay", "number": 3, "sent": true, "received": true, "tx_bytes": 92, "rx_bytes": 92}
+{"event": "udp", "ms": 111, "link": "B", "sender": "host", "number": 4, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 117, "link": "C", "sender": "laptop", "number": 5, "sent": true, "received": true, "tx_bytes": 92, "rx_bytes": 92}
+{"event": "udp", "ms": 122, "link": "C", "sender": "host", "number": 6, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "link", "ms": 122, "link": "A", "up": false}
+{"event": "udp", "ms": 279, "link": "A", "sender": "laptop", "number": 7, "sent": true, "received": false, "tx_bytes": 50, "rx_bytes": 0}
+{"event": "udp", "ms": 434, "link": "A", "sender": "relay", "number": 8, "sent": true, "received": false, "tx_bytes": 50, "rx_bytes": 0}
+{"event": "udp", "ms": 438, "link": "B", "sender": "relay", "number": 9, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 443, "link": "B", "sender": "host", "number": 10, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 447, "link": "C", "sender": "laptop", "number": 11, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 455, "link": "C", "sender": "host", "number": 12, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "link", "ms": 455, "link": "A", "up": true}
+{"event": "udp", "ms": 461, "link": "A", "sender": "laptop", "number": 13, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 470, "link": "A", "sender": "relay", "number": 14, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "link", "ms": 470, "link": "B", "up": false}
+{"event": "udp", "ms": 478, "link": "A", "sender": "laptop", "number": 15, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 483, "link": "A", "sender": "relay", "number": 16, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 640, "link": "B", "sender": "relay", "number": 17, "sent": true, "received": false, "tx_bytes": 50, "rx_bytes": 0}
+{"event": "udp", "ms": 797, "link": "B", "sender": "host", "number": 18, "sent": true, "received": false, "tx_bytes": 50, "rx_bytes": 0}
+{"event": "udp", "ms": 803, "link": "C", "sender": "laptop", "number": 19, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 809, "link": "C", "sender": "host", "number": 20, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "link", "ms": 809, "link": "B", "up": true}
+{"event": "udp", "ms": 817, "link": "B", "sender": "relay", "number": 21, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 822, "link": "B", "sender": "host", "number": 22, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "link", "ms": 822, "link": "C", "up": false}
+{"event": "udp", "ms": 827, "link": "A", "sender": "laptop", "number": 23, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 836, "link": "A", "sender": "relay", "number": 24, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 841, "link": "B", "sender": "relay", "number": 25, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 846, "link": "B", "sender": "host", "number": 26, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 1003, "link": "C", "sender": "laptop", "number": 27, "sent": true, "received": false, "tx_bytes": 50, "rx_bytes": 0}
+{"event": "udp", "ms": 1160, "link": "C", "sender": "host", "number": 28, "sent": true, "received": false, "tx_bytes": 50, "rx_bytes": 0}
+{"event": "link", "ms": 1161, "link": "C", "up": true}
+{"event": "udp", "ms": 1167, "link": "C", "sender": "laptop", "number": 29, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 1173, "link": "C", "sender": "host", "number": 30, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "shape", "ms": 1175, "link": "A", "sender": "laptop", "state": "qdisc netem 8068: root refcnt 2 limit 1000 loss 100% seed 11131076594542004579"}
+{"event": "udp", "ms": 1332, "link": "A", "sender": "laptop", "number": 31, "sent": true, "received": false, "tx_bytes": 0, "rx_bytes": 0}
+{"event": "udp", "ms": 1338, "link": "A", "sender": "relay", "number": 32, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "shape", "ms": 1340, "link": "A", "sender": "laptop", "state": "qdisc fq_codel 0: root refcnt 2 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64"}
+{"event": "udp", "ms": 1345, "link": "A", "sender": "laptop", "number": 33, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 1353, "link": "A", "sender": "relay", "number": 34, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "link", "ms": 1353, "link": "C", "up": false}
+{"event": "ready", "ms": 1353, "media": ["tap", "tap", "tap"], "fallback": false}

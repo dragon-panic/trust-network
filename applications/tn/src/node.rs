@@ -29,7 +29,7 @@ fn result(command: &mut Command) -> Result<Value> {
     Ok(serde_json::from_slice(&output.stdout)?)
 }
 
-pub fn init(home: &Home, alias: &str, console_stdin: bool) -> Result<Value> {
+pub fn init(home: &Home, alias: &str, console_stdin: bool, routed: bool) -> Result<Value> {
     let pin = home.network(alias)?;
     let existing = home.path("operator").try_exists()?;
     ensure!(
@@ -54,14 +54,16 @@ pub fn init(home: &Home, alias: &str, console_stdin: bool) -> Result<Value> {
         m.is_file() && m.mode() & 0o077 == 0,
         "expected private agent vault"
     );
-    let view = result(node(home)?.arg("init").arg(alias))?;
+    let mut init = node(home)?;
+    init.arg("init").arg(alias);
+    if routed {
+        init.arg("--routed");
+    }
+    let view = result(&mut init)?;
     let network: Authority = serde_json::from_value(view["network"].clone())?;
     if pin.try_exists()? {
         let prior: Authority = load(&pin)?;
-        ensure!(
-            network.issuer == prior.issuer && network.endpoint == prior.endpoint,
-            "conflicting network attachment"
-        );
+        ensure!(network.same_pin(&prior), "conflicting network attachment");
     } else {
         save(&pin, &network, false)?;
     }
@@ -75,6 +77,7 @@ pub fn start(
     archive: bool,
     supplier: Option<trust_network::Id>,
     records: bool,
+    link_policy: Option<&std::path::Path>,
 ) -> Result<Value> {
     let mut start = node(home)?;
     start
@@ -83,6 +86,9 @@ pub fn start(
         .arg(limit.to_string());
     if console_stdin {
         start.arg("--console-stdin");
+    }
+    if let Some(path) = link_policy {
+        start.arg("--link-policy").arg(path);
     }
     if archive {
         start.arg("--archive");

@@ -16,8 +16,8 @@ For a [personal network](../../docs/applications/tn-node.md), `local_operator::e
 
 [Local operator requests](src/local_operator.rs) reach a console over local IPC. A replacement needs its own registration, circuit admission and temporary private lookup during import. Verify the signed handoff and recheck assignment through `Authority::open_collection_at` before relying on a switch.
 
-`Authority::bootstrap` combines an independently verified issuer with a [connection method](../../docs/architecture/transport.md). The same adapter opens a signed service route and an IDS locator. Unsupported methods fail before dialing.
+`Authority::bootstrap` combines an independently verified issuer with a [connection method](../../docs/architecture/transport.md). The runtime can install a pinned network’s local route table with `routed`. Service methods and IDS locators pass through the same selection rules. Unsupported and disallowed methods fail before dialing. Use `Authority::with_delivery` to narrow the operation deadline, required rate and spending limit.
 
-The [invitation client](src/invitation.rs) parses text and links without dialing. Compare fingerprints separately before verification.
+The [invitation client](src/invitation.rs) parses text and links without dialing. Compare fingerprints separately before verification. For a [LAN installation](../../docs/applications/invitations.md#join-over-a-private-lan), use `Installation::attach` for the restricted challenge and save its signed result. `Installation::connect` rechecks the installed evidence and returns a usable authority.
 
 Use [recovery](../../docs/protocols/recovery.md) with a pinned signed endpoint. Keep the exact signed command for retries.

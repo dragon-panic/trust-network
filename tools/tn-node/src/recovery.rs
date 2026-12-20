@@ -210,7 +210,7 @@ pub fn reconcile(home: &Path, owners: &[Id]) -> Result<()> {
     );
     let pins: Pins = store::load(&home.join("pins"))?;
     ensure!(
-        pins.network.endpoint
+        pins.network.endpoint.local_path()?
             == home
                 .parent()
                 .unwrap()

@@ -10,7 +10,13 @@ use runtime::{
     directory_host::{self, Enrollment},
     endpoint::{self, pipe::Listener},
 };
-use std::{fs, thread};
+use std::{
+    fs,
+    io::{self, Read, Write},
+    sync::mpsc,
+    thread,
+    time::Duration,
+};
 use trust_network::{
     ConnectionMethod, Pattern, Wallet,
     resolution::{Lookup, Registration},
@@ -58,57 +64,116 @@ fn enroll(w: &mut World) -> Result<()> {
     Ok(())
 }
 
-/// Open a real FIFO for one introduction and inspect the selected handler.
+/// Deliver one byte per read and write, including the four length bytes.
+fn fragmented_pair() -> (endpoint::Stream, endpoint::Stream) {
+    struct Reader(mpsc::Receiver<u8>);
+    impl Read for Reader {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            if buffer.is_empty() {
+                return Ok(0);
+            }
+            match self.0.recv_timeout(Duration::from_secs(5)) {
+                Ok(byte) => {
+                    buffer[0] = byte;
+                    Ok(1)
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => Ok(0),
+                Err(mpsc::RecvTimeoutError::Timeout) => Err(io::ErrorKind::TimedOut.into()),
+            }
+        }
+    }
+    struct Writer(mpsc::SyncSender<u8>);
+    impl Write for Writer {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            let Some(&byte) = bytes.first() else {
+                return Ok(0);
+            };
+            self.0.try_send(byte).map_err(|e| match e {
+                mpsc::TrySendError::Disconnected(_) => io::ErrorKind::BrokenPipe,
+                mpsc::TrySendError::Full(_) => io::ErrorKind::WouldBlock,
+            })?;
+            Ok(1)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let (a, b) = mpsc::sync_channel(16384);
+    let (c, d) = mpsc::sync_channel(16384);
+    (
+        endpoint::Stream::new(Reader(b), Writer(c)),
+        endpoint::Stream::new(Reader(d), Writer(a)),
+    )
+}
+
+/// Keep the service, signed request and admission check identical across transports.
 fn query(ops: &Operators, profile: &str, path: &str, allowed: bool) -> Result<()> {
     let lab = provider(ops)?;
-    let mut listener = Listener::bind(&ops.root.join(path))?;
+
     let actor = if allowed { &ops.mira } else { &ops.jo };
     let target = lab.attachment.role("add")?;
     assert_eq!(
         ops.authority.locate(target.id, profile)?.endpoint,
-        ops.root.join(path)
+        ConnectionMethod::from_path(&ops.root.join(path))?
     );
-    thread::scope(|scope| -> Result<()> {
-        let peer = scope.spawn(|| -> Result<()> {
-            let pipe = listener.accept()?;
-            endpoint::serve(
-                &lab,
-                pipe.try_clone()?,
-                pipe,
-                &[("add", ADD), ("subtract", SUB)],
-                |role, signer, caller, (x, y): (i64, i64)| {
-                    assert_eq!(
-                        caller.for_service(signer.credential(), Pattern::Query)?,
-                        ops.mira.credential()
-                    );
-                    assert_eq!(caller.profile(), profile);
-                    Ok(if role == "add" { x + y } else { x - y })
-                },
-            )
-        });
-        let call = ops.authority.channel(actor, target, profile);
-        if allowed {
-            let result: i64 = call?.call(Pattern::Query, &(23, 19))?;
-            assert_eq!(result, if profile == ADD { 42 } else { 4 });
-            peer.join().unwrap()?;
+    for pair in [None, Some(fragmented_pair())] {
+        let (client, server) = pair.unzip();
+        let mut listener = if server.is_none() {
+            Some(Listener::bind(&ops.root.join(path))?)
         } else {
-            ensure!(
-                call.err()
-                    .unwrap()
-                    .to_string()
-                    .contains("circuit permission denied")
-            );
-            assert!(peer.join().unwrap().is_err());
-        }
-        Ok(())
-    })?;
+            None
+        };
+        thread::scope(|scope| -> Result<()> {
+            let peer = scope.spawn(|| -> Result<()> {
+                let stream = match server {
+                    Some(stream) => stream,
+                    None => listener.as_mut().unwrap().accept()?,
+                };
+                let (input, output) = stream.split();
+                endpoint::serve(
+                    &lab,
+                    input,
+                    output,
+                    &[("add", ADD), ("subtract", SUB)],
+                    |role, signer, caller, (x, y): (i64, i64)| {
+                        assert_eq!(
+                            caller.for_service(signer.credential(), Pattern::Query)?,
+                            ops.mira.credential()
+                        );
+                        assert_eq!(caller.profile(), profile);
+                        Ok(if role == "add" { x + y } else { x - y })
+                    },
+                )
+            });
+            let call = match client {
+                Some(stream) => stream.channel(ops.network.id(), actor, target, profile),
+                None => ops.authority.channel(actor, target, profile),
+            };
+            if allowed {
+                let result: i64 = call?.call(Pattern::Query, &(23, 19))?;
+                assert_eq!(result, if profile == ADD { 42 } else { 4 });
+                peer.join().unwrap()?;
+            } else {
+                ensure!(
+                    call.err()
+                        .unwrap()
+                        .to_string()
+                        .contains("circuit permission denied")
+                );
+                assert!(peer.join().unwrap().is_err());
+            }
+            Ok(())
+        })?;
+    }
     let trace = fs::read_to_string(ops.root.join("traffic"))?;
     assert!(trace.contains("operator_bytes network"));
     assert!(!trace.contains("operator_bytes ids"));
     Ok(())
 }
 
-#[then("two profiles sharing a listener answer different queries under one key")]
+#[then(
+    "two profiles under one key answer distinct queries over FIFO and fragmented memory streams"
+)]
 fn shared(w: &mut World) -> Result<()> {
     let ops = w.operators.as_ref().unwrap();
     query(ops, ADD, "shared", true)?;

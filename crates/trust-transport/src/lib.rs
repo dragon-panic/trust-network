@@ -3,14 +3,49 @@
 use crypto::{Credential, Id, Signed, Signer};
 use protocol::{Opening, Pattern, Session, Welcome};
 use std::{
+    cell::Cell,
     ffi::OsString,
+    io::{ErrorKind, Read, Write},
     process::{ChildStdin, ChildStdout, Command, Stdio},
+    time::{Duration, Instant},
 };
 pub mod endpoint;
+pub mod link;
 pub mod pipe;
+pub mod routes;
 use anyhow::{Context, Result, anyhow, ensure};
 use serde::{Serialize, de::DeserializeOwned};
-use std::io::{ErrorKind, Read, Write};
+
+thread_local! {
+    static DEADLINE: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// Bound a sequence of synchronous transport calls, including connection setup
+/// and fragmented replies. Nested scopes can only shorten the deadline.
+pub fn with_timeout<T>(timeout: Duration, work: impl FnOnce() -> T) -> T {
+    with_deadline(Instant::now().checked_add(timeout), work)
+}
+
+fn with_deadline<T>(deadline: Option<Instant>, work: impl FnOnce() -> T) -> T {
+    struct Restore(Option<Instant>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            DEADLINE.set(self.0);
+        }
+    }
+    let old = Restore(DEADLINE.get());
+    if let Some(end) = deadline {
+        DEADLINE.set(Some(old.0.map_or(end, |prior| prior.min(end))));
+    }
+    work()
+}
+
+/// Respect the earliest enclosing deadline on every blocking operation.
+pub(crate) fn remaining(limit: Duration) -> Duration {
+    DEADLINE.get().map_or(limit, |end| {
+        limit.min(end.saturating_duration_since(Instant::now()))
+    })
+}
 
 /// Distinguish an explicit peer refusal from an interrupted transport.
 #[derive(Debug)]
@@ -29,6 +64,11 @@ impl std::error::Error for Refusal {}
 
 const MAX_FRAME: usize = 1024 * 1024;
 pub fn packet(input: &mut impl Read) -> Result<Option<Vec<u8>>> {
+    packet_bounded(input, MAX_FRAME)
+}
+
+/// Reject a length above the profile's allowance before allocating its body.
+pub fn packet_bounded(input: &mut impl Read, limit: usize) -> Result<Option<Vec<u8>>> {
     let mut length = [0; 4];
     loop {
         match input.read(&mut length[..1]) {
@@ -40,7 +80,10 @@ pub fn packet(input: &mut impl Read) -> Result<Option<Vec<u8>>> {
     }
     input.read_exact(&mut length[1..])?;
     let size = u32::from_be_bytes(length) as usize;
-    ensure!(size > 0 && size <= MAX_FRAME, "invalid frame length");
+    ensure!(
+        size > 0 && size <= MAX_FRAME.min(limit),
+        "invalid frame length"
+    );
     let mut bytes = vec![0; size];
     input.read_exact(&mut bytes)?;
     Ok(Some(bytes))
@@ -144,4 +187,46 @@ pub fn with_channel<T>(
     let value = result?;
     ensure!(status.success(), "provider transport exited with {status}");
     Ok(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn eof_is_clean_only_between_packets() -> Result<()> {
+        let mut bytes = Vec::new();
+        send(&mut bytes, b"first")?;
+        for end in 1..bytes.len() {
+            let err = packet(&mut &bytes[..end]).unwrap_err();
+            assert_eq!(
+                err.downcast::<std::io::Error>()?.kind(),
+                ErrorKind::UnexpectedEof
+            );
+        }
+        send(&mut bytes, b"second")?;
+        let mut input = bytes.as_slice();
+        assert_eq!(packet(&mut input)?.unwrap(), b"first");
+        assert_eq!(packet(&mut input)?.unwrap(), b"second");
+        assert!(packet(&mut input)?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn reject_empty_and_oversized_frames_before_payload() {
+        for size in [0, MAX_FRAME as u32 + 1, u32::MAX] {
+            let err = packet(&mut size.to_be_bytes().as_slice()).unwrap_err();
+            assert_eq!(err.to_string(), "invalid frame length");
+        }
+        assert!(
+            packet_bounded(&mut &[0u8, 0, 1, 0][..], 255)
+                .unwrap_err()
+                .to_string()
+                .contains("invalid frame length")
+        );
+        let mut output = Vec::new();
+        assert!(send(&mut output, &[]).is_err());
+        assert!(send(&mut output, &vec![0; MAX_FRAME + 1]).is_err());
+        assert!(output.is_empty());
+    }
 }

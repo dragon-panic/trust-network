@@ -6,7 +6,7 @@ use runtime::Network;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, to_value};
-use transport::pipe::Pipe;
+use transport::endpoint::Stream;
 use {
     crate::membership,
     crate::{delivery::Evidence, settlement::Prepayment},
@@ -161,11 +161,12 @@ impl Decision {
         })
     }
 }
-pub fn serve(lab: &Network, role: &str, stream: Pipe) -> Result<()> {
+pub fn serve(lab: &Network, role: &str, stream: Stream) -> Result<()> {
+    let (input, output) = stream.split();
     runtime::endpoint::serve(
         lab,
-        stream.try_clone()?,
-        stream,
+        input,
+        output,
         &[(role, profile(role)?)],
         |_, service, c, Wire::KeruxV1(d)| d.handle(lab, service, c),
     )

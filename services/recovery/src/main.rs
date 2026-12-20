@@ -11,11 +11,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-use transport::{
-    packet,
-    pipe::{Listener, Pipe},
-    send,
-};
+use transport::{endpoint::Stream, packet, pipe::Listener, send};
 use trust_recovery::Provider;
 
 #[derive(Parser)]
@@ -39,7 +35,7 @@ enum Command {
         attempt: Id,
     },
 }
-fn serve(mut pipe: Pipe, network: Id, provider: &Provider) -> Result<()> {
+fn serve(mut pipe: Stream, network: Id, provider: &Provider) -> Result<()> {
     let q: Signed<Connect> =
         serde_json::from_slice(&packet(&mut pipe)?.context("expected introduction")?)?;
     q.verify(q.issuer)?;

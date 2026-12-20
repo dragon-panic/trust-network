@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-13.
 
+[ADR 0050](0050-routed-destinations.md) adds a routed destination with local contact policy. [ADR 0051](0051-service-transport.md) covers the QUIC adapter.
+
 A participant has to know which directory credential to trust before using a bootstrap route. Later lookups can identify a different endpoint for every provider. Making each caller interpret pipe paths ties identity and routing decisions to one host configuration.
 
 ## Decisions
@@ -10,4 +12,4 @@ A local [connection method](../../crates/trust-transport/src/endpoint.rs) select
 
 ## Consequences
 
-An unavailable adapter fails locally. A missing listener and an explicit refusal remain distinguishable. An endpoint can neither override a credential pin nor start a command. The only implemented attachment method requires access to a shared local IPC directory. Additional methods would need local policy and their own adapter. No universal addressing or negotiation scheme is required.
+An unavailable adapter fails locally. A missing listener and an explicit refusal remain distinguishable. An endpoint can neither override a credential pin nor start a command. The original FIFO method requires access to a shared local IPC directory. Additional methods need local policy and their own adapter. No universal addressing or negotiation scheme is required.

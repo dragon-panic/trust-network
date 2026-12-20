@@ -600,10 +600,10 @@ fn resolve_pin(w: &mut World) -> Result<()> {
     tn(&phone, &join)?;
     tn(&phone, &["network", "invite", "own"])?;
     // Reconstruct a reader that still has the old credential for this GUID.
-    let old = Authority {
-        issuer: Wallet::for_id(installed.issuer.id)?.credential(),
-        endpoint: installed.endpoint.clone(),
-    };
+    let old = Authority::bootstrap(
+        Wallet::for_id(installed.issuer.id)?.credential(),
+        &installed.endpoint,
+    )?;
     fs::write(&path, serde_json::to_vec(&old)?)?;
     let old_hash = Address::of(&old.issuer.key).to_string();
     let new_hash = Address::of(&installed.issuer.key).to_string();
@@ -628,5 +628,118 @@ fn resolve_pin(w: &mut World) -> Result<()> {
     assert_eq!(prior.issuer, old.issuer);
     let current: Authority = store::load(&path)?;
     assert_eq!(current.issuer, installed.issuer);
+    Ok(())
+}
+
+fn routed_client(
+    ops: &Operators,
+    target: client::routes::Target,
+    contact: ConnectionMethod,
+) -> Result<Authority> {
+    use client::routes::{Contact, Routes, Target};
+    let network = ops.authority.issuer;
+    let directory = Id::new()?;
+    let mut routes = Routes::new(network);
+    routes.allow(
+        Target {
+            service: network,
+            profile: trust_network::profiles::IRS.into(),
+            destination: directory,
+        },
+        Contact::Operator(ops.authority.connection_method()?),
+    )?;
+    routes.allow(target, Contact::Operator(contact))?;
+    client::routed(network, &ConnectionMethod::routed(directory), routes.into())
+}
+
+#[then("local and routed clients choose different methods from one signed registration")]
+fn mixed_methods(w: &mut World) -> Result<()> {
+    let ops = w.operators.as_ref().unwrap();
+    let profile = "addition/1";
+    let destination = Id::new()?;
+    let fifo = ConnectionMethod::from_path(&ops.root.join("local"))?;
+    let route = ConnectionMethod::routed(destination);
+    let remote = routed_client(
+        ops,
+        client::routes::Target {
+            service: ops.mira.credential(),
+            profile: profile.into(),
+            destination,
+        },
+        ConnectionMethod::from_path(&ops.root.join("approved"))?,
+    )?;
+    let methods = vec![
+        unsupported(),
+        fifo.clone(),
+        ConnectionMethod::routed(Id::new()?),
+        route.clone(),
+    ];
+    for (name, advertised) in [
+        (profile, methods),
+        ("subtraction/1", vec![route.clone(), fifo.clone()]),
+    ] {
+        let record = ops.authority.service_change(&ops.mira, name, advertised)?;
+        ops.authority.register_service(&record)?;
+    }
+    assert_eq!(ops.authority.locate(ops.mira.id(), profile)?.endpoint, fifo);
+    assert_eq!(remote.locate(ops.mira.id(), profile)?.endpoint, route);
+    let err = remote.locate(ops.mira.id(), "subtraction/1").err().unwrap();
+    ensure!(
+        err.to_string().contains("disallowed connection method"),
+        "{err:#}"
+    );
+    // The existing public placement is a bare path on the operator's machine.
+    let err = remote.public_provider(ops.mira.id()).err().unwrap();
+    ensure!(
+        err.to_string().contains("disallowed connection method"),
+        "{err:#}"
+    );
+    let pins = serde_json::to_vec(&remote)?;
+    assert!(!String::from_utf8_lossy(&pins).contains("approved"));
+    let restored: Authority = serde_json::from_slice(&pins)?;
+    assert!(restored.resolve(ops.mira.id()).is_err());
+    Ok(())
+}
+
+#[then("replacing the next hop preserves the signed collection placement")]
+fn next_hop(w: &mut World) -> Result<()> {
+    use trust_network::resources::{Collection, Definition};
+    let ops = w.operators.as_ref().unwrap();
+    let collection = Collection::named(ops.mira.id(), "workshop");
+    let destination = Id::new()?;
+    let mut locator = ops.locator(FIRST);
+    let local = ConnectionMethod::decode(&locator.access_point)?;
+    locator.access_point = ConnectionMethod::routed(destination).locator()?;
+    let target = client::routes::Target {
+        service: locator.ids,
+        profile: trust_network::profiles::IDS.into(),
+        destination,
+    };
+    let placement = ops.directory.assign(
+        &ops.network,
+        ops.mira.id(),
+        collection.collection,
+        0,
+        locator,
+    )?;
+    let before = serde_json::to_vec(&placement)?;
+    let broken = routed_client(
+        ops,
+        target.clone(),
+        ConnectionMethod::from_path(&ops.root.join("unreachable"))?,
+    )?;
+    let err = broken.open_collection(&ops.mira, collection).err().unwrap();
+    ensure!(err.to_string().contains("service unavailable"), "{err:#}");
+    let connected = routed_client(ops, target, local)?;
+    let mut channel = connected.open_collection(&ops.mira, collection)?;
+    channel.client().define(Definition {
+        collection,
+        metadata: Default::default(),
+        schemas: vec!["journal/note/1".into()],
+    })?;
+    let after = ops
+        .directory
+        .local_record(ops.mira.id(), Some(collection.collection))?;
+    assert_eq!(before, serde_json::to_vec(&after)?);
     Ok(())
 }

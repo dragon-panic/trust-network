@@ -60,11 +60,13 @@ class Installation:
         return self.console(["tn-agent", "serve"], self.password + b"yes\n" * approvals, ["agent", "lock"])
 
 
-def trial(root, bins, consumer):
+def trial(root, bins, consumer, routed):
     app = Installation(root, bins)
     for command in ("init", "start", "status", "stop", "network enroll", "collection create"):
         assert b"Usage:" in app.run(*command.split(), "--help")
-    pins = app.tn("init", "--network", "home", "--console-stdin", data=app.password * 2)
+    args = ["--routed"] if routed else []
+    pins = app.tn("init", "--network", "home", "--console-stdin", *args, data=app.password * 2)
+    assert bool(pins["network"].get("local_routes")) == routed
     address = "notes/" + sha256(b"Friday").hexdigest()
     with app.operator(2), app.agent(3):
         status = app.tn("status")
@@ -80,7 +82,11 @@ def trial(root, bins, consumer):
         app.tn("service", "default", "desk", "--profile", "ids/2")
         app.tn("app", "remember", "tn")
         app.tn("app", "default", "tn", "--schema", "personal/note/1")
-        assert app.tn("service", "show", "desk", "--refresh")["status"] == "verified"
+        desk = app.tn("service", "show", "desk", "--refresh")
+        assert desk["status"] == "verified"
+        if routed:
+            assert json.loads(desk["endpoint"])["method"] == "tn-route/1"
+            assert str(root) not in desk["endpoint"]
         preview = ["service", "preview", "notes", "--schema", "personal/note/1"]
         assert not app.tn(*preview)["executed"]
         assert app.tn(*preview, "--execute")["executed"]
@@ -108,5 +114,6 @@ if __name__ == "__main__":
     outside = bins.parent / "sdk-consumer"
     subprocess.run(["cargo", "build", "--locked", "--offline", "--manifest-path",
                     "tests/architecture/consumer/Cargo.toml", "--target-dir", outside], check=True)
-    with tempfile.TemporaryDirectory() as folder:
-        trial(Path(folder), bins, outside / "debug/outside-client")
+    for routed in (False, True):
+        with tempfile.TemporaryDirectory() as folder:
+            trial(Path(folder), bins, outside / "debug/outside-client", routed)

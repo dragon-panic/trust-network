@@ -1,0 +1,19 @@
+{"event": "topology", "ms": 3, "requested": "tun"}
+{"event": "connected", "ms": 20, "link": "C", "medium": "tun", "devices": ["alt0", "alt0"]}
+{"event": "confined", "ms": 42, "machine": "laptop", "interfaces": {"alt0": "10.77.3.1"}}
+{"event": "confined", "ms": 64, "machine": "host", "interfaces": {"alt0": "10.77.3.2"}}
+{"event": "udp", "ms": 70, "link": "C", "sender": "laptop", "number": 1, "sent": true, "received": true, "tx_bytes": 36, "rx_bytes": 36}
+{"event": "udp", "ms": 74, "link": "C", "sender": "host", "number": 2, "sent": true, "received": true, "tx_bytes": 36, "rx_bytes": 36}
+{"event": "link", "ms": 74, "link": "C", "up": false}
+{"event": "udp", "ms": 229, "link": "C", "sender": "laptop", "number": 3, "sent": true, "received": false, "tx_bytes": 36, "rx_bytes": 0}
+{"event": "udp", "ms": 384, "link": "C", "sender": "host", "number": 4, "sent": true, "received": false, "tx_bytes": 36, "rx_bytes": 0}
+{"event": "link", "ms": 384, "link": "C", "up": true}
+{"event": "mtu", "ms": 388, "link": "C", "bytes": 1280}
+{"event": "udp", "ms": 393, "link": "C", "sender": "laptop", "number": 5, "sent": true, "received": true, "tx_bytes": 36, "rx_bytes": 36}
+{"event": "udp", "ms": 396, "link": "C", "sender": "host", "number": 6, "sent": true, "received": true, "tx_bytes": 36, "rx_bytes": 36}
+{"event": "mtu", "ms": 398, "link": "C", "bytes": 1500}
+{"event": "ready", "ms": 398, "media": ["tun"], "direct": true}
+{"event": "shape", "ms": 469, "link": "C", "sender": "laptop", "state": "qdisc netem 804b: root refcnt 2 limit 1000 duplicate 100% seed 11219120568444482804"}
+{"event": "traffic", "ms": 1354, "machine": "laptop", "device": "alt0", "address": "10.77.3.1", "port": 44443, "rx_packets": 72, "rx_bytes": 31286, "tx_packets": 180, "tx_bytes": 42822}
+{"event": "traffic", "ms": 1355, "machine": "host", "device": "alt0", "address": "10.77.3.2", "port": 44443, "rx_packets": 180, "rx_bytes": 42822, "tx_packets": 72, "tx_bytes": 31286}
+{"event": "calculator", "ms": 1355, "answer": 42, "hop_us": 11496, "query_us": 131376, "saturated_at": 8, "service_us": 23888, "executions": 1}

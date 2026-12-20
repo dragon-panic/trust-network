@@ -8,7 +8,7 @@ Use [host and import](../../docs/applications/tn-node.md#host-a-collection-for-a
 
 Use `tn start --revision-limit N` to give each local IDS collection a smaller write quota during this run. Existing history remains readable.
 
-[Invitations](../../docs/applications/invitations.md) expose the public authority and IPC location. Joining never requires access to the operator wallet.
+[Invitations](../../docs/applications/invitations.md) carry the public authority and local IPC location or a [signed private LAN contact](../../docs/applications/tn-node.md#serve-one-reader-on-a-private-lan). Joining never requires access to the operator wallet.
 
 [Enrollment offers](../../docs/applications/invitations.md#offer-one-enrollment) reserve one signed application under the operator stream lock. Compare its public credential on the operator console before approving.
 

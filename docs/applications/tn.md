@@ -4,6 +4,8 @@
 
 Use the [publication guide](publications.md) to introduce a work, release a public selection and follow other people’s journals privately.
 
+On a new installation, [routed placement](tn-node.md#use-a-stable-ids-destination) makes the published storage endpoint a stable GUID. The operator keeps the local path in the installation. The same participant commands work with either form of placement.
+
 ## Read IDs and fingerprints
 
 `tn init` and `tn status` show the network authority and its storage service (IDS) separately. Each ID is a full lowercase UUID. Use the **IDS ID** when a command asks for the storage service GUID. The endpoint belongs to the network directory.
@@ -45,6 +47,8 @@ The preview checks the default IDS against the current private assignment. It di
 A bookmark or group can identify another participant. Review it before sharing. The export omits paths, sockets, key material, agent approvals and catalogs. It is unsigned and carries no authority to replace a trusted network. Rebuild names with `tn collections`. See [local storage changes](../architecture/migration.md#participant-agent-and-context-storage).
 
 ## Start with an existing network
+
+For another Linux machine, follow the [private LAN invitation](invitations.md#join-over-a-private-lan). The laptop needs only `tn` and `tn-agent`. Keep `tn init` and `tn start` on the host.
 
 Follow the [Linux setup](../../README.md#build-and-test-on-linux). Run these examples from the repository root. In the first terminal, initialize the [signing agent](signing-agent.md) once in a new private directory. Use `serve` alone on subsequent starts.
 

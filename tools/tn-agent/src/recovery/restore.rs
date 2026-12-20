@@ -718,7 +718,7 @@ fn prepare_network(
     let pins: Value = serde_json::from_slice(&result.stdout)?;
     let network: trust_network::Authority = serde_json::from_value(pins["network"].clone())?;
     ensure!(
-        network.endpoint == home.join("operator/directory"),
+        network.endpoint.local_path()? == home.join("operator/directory"),
         "wrong staged location"
     );
     save(&target.join("networks").join(alias), &network, false)?;

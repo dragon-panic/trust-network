@@ -7,7 +7,7 @@ use protocol::Pattern;
 use runtime::{Network, endpoint};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use transport::pipe::Pipe;
+use transport::endpoint::Stream;
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -73,11 +73,12 @@ pub fn ledger(home: &Path, attachment: &Path, opening: &Path) -> Result<()> {
                 n => ensure!(n == credits, "inconsistent opening credits"),
             }
         }
-        Ok(move |lab: &Network, pipe: Pipe| {
+        Ok(move |lab: &Network, stream: Stream| {
+            let (input, output) = stream.split();
             endpoint::serve(
                 lab,
-                pipe.try_clone()?,
-                pipe,
+                input,
+                output,
                 &[("payment", "payment/1")],
                 |_, host, caller, req| {
                     let ledger = Payment::at(&lab.providers, host);
@@ -122,11 +123,12 @@ pub fn clearing(home: &Path, attachment: &Path, custodian: Id) -> Result<()> {
     super::standalone::run(home, attachment, "clearer", "clearing/1", "claims", |lab| {
         let custodian = lab.authority()?.locate(custodian, "payment/1")?.credential;
         store::install_or_compare(&home.join("custodian"), &serde_json::to_vec(&custodian)?)?;
-        Ok(move |lab: &Network, pipe: Pipe| {
+        Ok(move |lab: &Network, stream: Stream| {
+            let (input, output) = stream.split();
             endpoint::serve(
                 lab,
-                pipe.try_clone()?,
-                pipe,
+                input,
+                output,
                 &[("clearer", "clearing/1")],
                 |_, host, caller, claim: Evidence| {
                     let pins = Accounts {

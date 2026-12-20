@@ -2,6 +2,7 @@ use super::*;
 use circuit::Connect;
 use crypto::Signed;
 use std::io::{Read, Write};
+pub use transport::endpoint::Stream;
 pub use transport::*;
 /// Serve one connection to an explicitly exposed service. The selected wallet
 /// stays with the provider. The peer supplies a signed request and an ephemeral

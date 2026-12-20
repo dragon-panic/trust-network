@@ -15,6 +15,14 @@ use trust_network::{
 
 pub struct Home(PathBuf);
 
+#[derive(Serialize, serde::Deserialize)]
+pub struct Installed {
+    #[serde(flatten)]
+    pub pin: Authority,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct: Option<trust_network::direct::Attached>,
+}
+
 #[derive(Serialize, serde::Deserialize, Clone, PartialEq, Eq)]
 pub struct Pin {
     pub identity: String,
@@ -149,8 +157,18 @@ impl Home {
     pub fn network(&self, name: &str) -> Result<PathBuf> {
         Ok(self.path("networks").join(label(name)?))
     }
-    pub fn authority(&self, net: &str) -> Result<Authority> {
-        let authority: Authority = load(&self.network(net)?)?;
+    pub fn installation(&self, net: &str) -> Result<trust_network::direct::Installation> {
+        let path = self.path("links").join(label(net)?);
+        let meta = fs::symlink_metadata(&path).context("run tn network prepare first")?;
+        ensure!(
+            meta.is_file() && meta.mode() & 0o077 == 0,
+            "expected private reader link"
+        );
+        load(&path)
+    }
+    fn installed(&self, net: &str) -> Result<Installed> {
+        let installed: Installed = load(&self.network(net)?)?;
+        let authority = &installed.pin;
         let conflict = self
             .path("pin-conflicts")
             .join(authority.issuer.id.to_string());
@@ -162,7 +180,17 @@ impl Home {
                 Address::of(&proposed.issuer.key)
             )
         }
-        Ok(authority)
+        Ok(installed)
+    }
+    pub fn authority(&self, net: &str) -> Result<Authority> {
+        let installed = self.installed(net)?;
+        if let Some(direct) = installed.direct {
+            return self
+                .installation(net)?
+                .connect(&installed.pin, &direct)
+                .context("attached, delivery pending");
+        }
+        Ok(installed.pin)
     }
     pub fn subject(&self, name: &str) -> Result<Id> {
         let path = self.path("received").join(label(name)?);
@@ -186,7 +214,7 @@ impl Home {
             identity: name.into(),
             network: net.into(),
             subject: self.subject(name)?,
-            issuer: self.authority(net)?.issuer,
+            issuer: self.installed(net)?.pin.issuer,
         })
     }
     pub fn context(&self, selected: Option<&Pin>) -> Result<(Pin, Authority)> {

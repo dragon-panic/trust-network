@@ -103,11 +103,43 @@ pub fn serve_with_limit(
     limit: usize,
     placement: Option<&identity::collections::Placement<'_>>,
 ) -> Result<()> {
-    let mut stream = Traffic(role, stream);
-    let bytes = transport::packet(&mut stream)?.context("missing question")?;
+    serve_operator(lab, role, owner, stream, limit, placement, Exposure::Local)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Exposure {
+    Local,
+    Reader,
+}
+
+/// Export only the read operations needed for a participant. The local
+/// command channel and all provider-to-directory callbacks remain private.
+pub fn serve_reader(
+    lab: &Network,
+    role: &str,
+    owner: &Wallet,
+    stream: transport::endpoint::Stream,
+    limit: usize,
+) -> Result<()> {
+    ensure!(matches!(role, "network" | "ids"), "unknown reader service");
+    serve_operator(lab, role, owner, stream, limit, None, Exposure::Reader)
+}
+
+fn serve_operator(
+    lab: &Network,
+    role: &str,
+    owner: &Wallet,
+    stream: transport::endpoint::Stream,
+    limit: usize,
+    placement: Option<&identity::collections::Placement<'_>>,
+    exposure: Exposure,
+) -> Result<()> {
+    let (input, output) = stream.split();
+    let mut input = Traffic(role, input);
+    let mut stream = Traffic(role, output);
+    let bytes = transport::packet(&mut input)?.context("missing question")?;
     let Ok(q) = serde_json::from_slice::<Question>(&bytes) else {
         let request: Signed<circuit::Connect> = serde_json::from_slice(&bytes)?;
-        let input = Traffic(role, stream.1.try_clone()?);
         let expected = if role == "network" {
             protocol::profiles::IRS
         } else {
@@ -128,6 +160,11 @@ pub fn serve_with_limit(
                 ncs.accept(&dir, owner, &request)
                     .map(|(c, w)| (owner, c, w)),
                 |owner, caller, lookup: PrivateQuery| {
+                    ensure!(
+                        exposure == Exposure::Local
+                            || matches!(lookup, PrivateQuery::One(_) | PrivateQuery::List(_)),
+                        "private operation unavailable on the reader link"
+                    );
                     cost::count("directory_calls", "private", 1);
                     let pattern = if matches!(lookup, PrivateQuery::Disclose(_)) {
                         Pattern::Command
@@ -156,14 +193,68 @@ pub fn serve_with_limit(
             stream,
             session.map(|(c, w)| (owner, c, w)),
             |owner, caller, request| {
+                use protocol::resources::Request;
+                ensure!(
+                    exposure == Exposure::Local
+                        || matches!(
+                            request,
+                            Request::Read(_)
+                                | Request::Part(..)
+                                | Request::Schema(_)
+                                | Request::Describe(_)
+                                | Request::Public(_)
+                        ),
+                    "storage operation unavailable on the reader link"
+                );
                 endpoint::limited_resources(lab, owner, caller, request, limit, placement)
             },
         );
     };
+    if exposure == Exposure::Reader
+        && !matches!(
+            (role, &q.decision),
+            ("network", Decision::Resolve(_) | Decision::Observe(_))
+                | ("ids", Decision::Descriptor { .. })
+        )
+    {
+        return transport::send(
+            &mut stream,
+            &serde_json::to_vec(&Result::<(), _>::Err(
+                "operation unavailable on the reader link",
+            ))?,
+        );
+    }
+    answer(lab, role, owner, &bytes, q, stream)
+}
+
+/// The direct trial exposes one public lookup per protected stream.
+/// Provider admission, service publication and administration stay local.
+pub fn serve_resolution(
+    lab: &Network,
+    owner: &Wallet,
+    mut stream: transport::endpoint::Stream,
+) -> Result<()> {
+    let bytes = transport::packet(&mut stream)?.context("missing directory question")?;
+    let q: Question = serde_json::from_slice(&bytes)?;
+    ensure!(
+        matches!(q.decision, Decision::Resolve(_)),
+        "not a public resolution"
+    );
+    answer(lab, "network", owner, &bytes, q, stream)
+}
+
+fn answer(
+    lab: &Network,
+    role: &str,
+    owner: &Wallet,
+    bytes: &[u8],
+    q: Question,
+    mut stream: impl std::io::Write,
+) -> Result<()> {
     let result = decide(lab, role, owner, q.decision)
         .and_then(|reply| {
             owner.sign(Answer {
-                question: Address::of(&bytes),
+                question: Address::of(bytes),
                 reply,
             })
         })
@@ -188,11 +279,7 @@ pub fn enroll(path: &Path, setup: Enrollment) -> Result<Vec<Signed<Recognition>>
         .map(|host| -> Result<_> {
             Ok(Locator {
                 ids: host.issuer,
-                access_point: host
-                    .endpoint
-                    .to_str()
-                    .context("expected UTF-8 path")?
-                    .into(),
+                access_point: host.endpoint.locator()?,
             })
         })
         .transpose()?;
@@ -217,11 +304,11 @@ pub fn advertise(
     endpoint: &Path,
 ) -> Result<Record> {
     let method = client::ConnectionMethod::from_path(endpoint)?;
-    let change = authority.service_change(operator, profile, vec![method])?;
+    let change = authority.service_change(operator, profile, vec![method.clone()])?;
     authority.register_service(&change)?;
     let result = authority.locate(operator.id(), profile)?;
     ensure!(
-        result.credential == operator.credential() && result.endpoint == endpoint,
+        result.credential == operator.credential() && result.endpoint == method,
         "service changed during publication"
     );
     Ok(result)

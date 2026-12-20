@@ -13,7 +13,7 @@ pub mod catalog;
 pub use runtime::{directory_host as directory, relay};
 pub use swarm::account;
 use swarm::decisions;
-use transport::pipe::{self, Pipe};
+use transport::{endpoint::Stream, pipe};
 /// Serve each circuit on its own pair of stream handles. Never receive a
 /// directory name from a peer. The operator chooses it at process startup.
 pub fn serve(path: &Path, role: &str, endpoint: &Path) -> Result<()> {
@@ -44,7 +44,10 @@ pub fn serve(path: &Path, role: &str, endpoint: &Path) -> Result<()> {
                 let handle = || -> Result<()> {
                     match role {
                         "network" | "ids" => directory::serve(lab, role, owner, stream),
-                        "swarm" => swarm::service::serve(lab, path, stream.try_clone()?, stream),
+                        "swarm" => {
+                            let (input, output) = stream.split();
+                            swarm::service::serve(lab, path, input, output)
+                        }
                         "catalog" => catalog::serve(lab, stream),
                         "collection" | "delegate" | "clearer" | "payment" => {
                             decisions::serve(lab, role, stream)

@@ -1,5 +1,5 @@
 //! Local destination selection followed by a fresh, authenticated IRS lookup.
-use crate::{Authority, ConnectionMethod, ResourceClient, RoutedChannel};
+use crate::{Authority, ResourceClient, RoutedChannel};
 use anyhow::{Context, Result, ensure};
 use crypto::{Address, Id, Signed, Signer};
 use protocol::{
@@ -7,7 +7,6 @@ use protocol::{
     resources::{Collection, Content, Definition, Exact, Record, Reply, Request, Snapshot, Target},
 };
 use std::collections::BTreeMap;
-use transport::Channel;
 
 /// The caller groups known definitions locally. Owners can rediscover IDs via Authority::assignments.
 #[derive(Default)]
@@ -159,10 +158,8 @@ impl Authority {
             expected.is_none_or(|pin| pin == assignment.locator.ids),
             "assignment differs from preferred provider"
         );
-        let stream = ConnectionMethod::decode(&assignment.locator.access_point)?.connect()?;
-        let channel = Channel::connect(
-            stream.try_clone()?,
-            stream,
+        let stream = self.assigned(&assignment.locator)?.open()?;
+        let channel = stream.channel(
             self.issuer.id,
             actor,
             assignment.locator.ids,

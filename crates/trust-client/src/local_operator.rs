@@ -55,12 +55,12 @@ pub(crate) fn request<R: serde::de::DeserializeOwned>(
     network: &Authority,
     request: Request,
 ) -> Result<R> {
+    let local = network.connection_method()?.local_path()?.join("apply");
     ensure!(
         network.resolve(network.issuer.id)?.credential == network.issuer,
         "network pin mismatch"
     );
-    let mut socket = UnixStream::connect(network.connection_method()?.local_path()?.join("apply"))
-        .context("local operator unavailable")?;
+    let mut socket = UnixStream::connect(local).context("local operator unavailable")?;
     socket.set_read_timeout(Some(Duration::from_secs(130)))?;
     socket.set_write_timeout(Some(Duration::from_secs(5)))?;
     transport::send(&mut socket, &serde_json::to_vec(&request)?)?;

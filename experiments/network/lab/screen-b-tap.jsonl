@@ -1,0 +1,85 @@
+{"event": "topology", "ms": 2, "requested": "tap"}
+{"event": "connected", "ms": 18, "link": "A", "medium": "tap", "devices": ["roof0", "west0"]}
+{"event": "connected", "ms": 28, "link": "B", "medium": "tap", "devices": ["east0", "line0"]}
+{"event": "connected", "ms": 37, "link": "C", "medium": "tap", "devices": ["alt0", "alt0"]}
+{"event": "confined", "ms": 63, "machine": "laptop", "interfaces": {"roof0": "10.77.1.1", "alt0": "10.77.3.1"}}
+{"event": "confined", "ms": 86, "machine": "relay", "interfaces": {"west0": "10.77.1.2", "east0": "10.77.2.1"}}
+{"event": "confined", "ms": 109, "machine": "host", "interfaces": {"line0": "10.77.2.2", "alt0": "10.77.3.2"}}
+{"event": "udp", "ms": 116, "link": "A", "sender": "laptop", "number": 1, "sent": true, "received": true, "tx_bytes": 92, "rx_bytes": 92}
+{"event": "udp", "ms": 123, "link": "A", "sender": "relay", "number": 2, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 128, "link": "B", "sender": "relay", "number": 3, "sent": true, "received": true, "tx_bytes": 92, "rx_bytes": 92}
+{"event": "udp", "ms": 135, "link": "B", "sender": "host", "number": 4, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 141, "link": "C", "sender": "laptop", "number": 5, "sent": true, "received": true, "tx_bytes": 92, "rx_bytes": 92}
+{"event": "udp", "ms": 146, "link": "C", "sender": "host", "number": 6, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "link", "ms": 146, "link": "A", "up": false}
+{"event": "udp", "ms": 302, "link": "A", "sender": "laptop", "number": 7, "sent": true, "received": false, "tx_bytes": 50, "rx_bytes": 0}
+{"event": "udp", "ms": 459, "link": "A", "sender": "relay", "number": 8, "sent": true, "received": false, "tx_bytes": 50, "rx_bytes": 0}
+{"event": "udp", "ms": 465, "link": "B", "sender": "relay", "number": 9, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 469, "link": "B", "sender": "host", "number": 10, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 476, "link": "C", "sender": "laptop", "number": 11, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 483, "link": "C", "sender": "host", "number": 12, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "link", "ms": 484, "link": "A", "up": true}
+{"event": "udp", "ms": 488, "link": "A", "sender": "laptop", "number": 13, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 494, "link": "A", "sender": "relay", "number": 14, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "link", "ms": 494, "link": "B", "up": false}
+{"event": "udp", "ms": 498, "link": "A", "sender": "laptop", "number": 15, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 504, "link": "A", "sender": "relay", "number": 16, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 662, "link": "B", "sender": "relay", "number": 17, "sent": true, "received": false, "tx_bytes": 50, "rx_bytes": 0}
+{"event": "udp", "ms": 818, "link": "B", "sender": "host", "number": 18, "sent": true, "received": false, "tx_bytes": 50, "rx_bytes": 0}
+{"event": "udp", "ms": 824, "link": "C", "sender": "laptop", "number": 19, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 831, "link": "C", "sender": "host", "number": 20, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "link", "ms": 831, "link": "B", "up": true}
+{"event": "udp", "ms": 837, "link": "B", "sender": "relay", "number": 21, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 844, "link": "B", "sender": "host", "number": 22, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "link", "ms": 844, "link": "C", "up": false}
+{"event": "udp", "ms": 850, "link": "A", "sender": "laptop", "number": 23, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 856, "link": "A", "sender": "relay", "number": 24, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 862, "link": "B", "sender": "relay", "number": 25, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 870, "link": "B", "sender": "host", "number": 26, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 1027, "link": "C", "sender": "laptop", "number": 27, "sent": true, "received": false, "tx_bytes": 50, "rx_bytes": 0}
+{"event": "udp", "ms": 1184, "link": "C", "sender": "host", "number": 28, "sent": true, "received": false, "tx_bytes": 50, "rx_bytes": 0}
+{"event": "link", "ms": 1184, "link": "C", "up": true}
+{"event": "udp", "ms": 1189, "link": "C", "sender": "laptop", "number": 29, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 1194, "link": "C", "sender": "host", "number": 30, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "shape", "ms": 1197, "link": "A", "sender": "laptop", "state": "qdisc netem 803f: root refcnt 2 limit 1000 loss 100% seed 4113433199790338653"}
+{"event": "udp", "ms": 1353, "link": "A", "sender": "laptop", "number": 31, "sent": true, "received": false, "tx_bytes": 0, "rx_bytes": 0}
+{"event": "udp", "ms": 1358, "link": "A", "sender": "relay", "number": 32, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "shape", "ms": 1360, "link": "A", "sender": "laptop", "state": "qdisc fq_codel 0: root refcnt 2 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64"}
+{"event": "udp", "ms": 1366, "link": "A", "sender": "laptop", "number": 33, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "udp", "ms": 1370, "link": "A", "sender": "relay", "number": 34, "sent": true, "received": true, "tx_bytes": 50, "rx_bytes": 50}
+{"event": "link", "ms": 1370, "link": "C", "up": false}
+{"event": "ready", "ms": 1370, "media": ["tap", "tap", "tap"], "fallback": false}
+{"event": "screening", "ms": 3745, "cut": "B", "port": 44446}
+{"event": "checkpoint", "ms": 6577, "blocks": 2, "calls": 8, "first_us": 767610, "hop_us": 11767, "output": 179128, "peak_kib": 19240, "service_us": 85042}
+{"event": "traffic", "ms": 6579, "phase": "primary", "link": "A", "machine": "laptop", "address": "10.77.1.1", "device": "roof0", "port": 44446, "rx_packets": 2319, "rx_bytes": 2543739, "tx_packets": 385, "tx_bytes": 43310}
+{"event": "traffic", "ms": 6581, "phase": "primary", "link": "A", "machine": "relay", "address": "10.77.1.2", "device": "west0", "port": 44446, "rx_packets": 385, "rx_bytes": 43310, "tx_packets": 2319, "tx_bytes": 2543739}
+{"event": "traffic", "ms": 6582, "phase": "primary", "link": "B", "machine": "relay", "address": "10.77.2.1", "device": "east0", "port": 44446, "rx_packets": 2176, "rx_bytes": 2533418, "tx_packets": 351, "tx_bytes": 40763}
+{"event": "traffic", "ms": 6584, "phase": "primary", "link": "B", "machine": "host", "address": "10.77.2.2", "device": "line0", "port": 44446, "rx_packets": 351, "rx_bytes": 40763, "tx_packets": 2176, "tx_bytes": 2533418}
+{"event": "traffic", "ms": 6585, "phase": "primary", "link": "C", "machine": "laptop", "address": "10.77.3.1", "device": "alt0", "port": 44446, "rx_packets": 0, "rx_bytes": 0, "tx_packets": 0, "tx_bytes": 0}
+{"event": "traffic", "ms": 6587, "phase": "primary", "link": "C", "machine": "host", "address": "10.77.3.2", "device": "alt0", "port": 44446, "rx_packets": 0, "rx_bytes": 0, "tx_packets": 2, "tx_bytes": 84}
+{"event": "link", "ms": 6587, "link": "C", "up": true}
+{"event": "reserved", "ms": 6693, "bytes": 8000000, "nanocents": 40000000, "over_budget_refused": true}
+{"event": "link", "ms": 6693, "link": "B", "up": false}
+{"event": "paused", "ms": 7966, "authorized": true}
+{"event": "traffic", "ms": 7968, "phase": "paused", "link": "A", "machine": "laptop", "address": "10.77.1.1", "device": "roof0", "port": 44446, "rx_packets": 2, "rx_bytes": 160, "tx_packets": 3, "tx_bytes": 1596}
+{"event": "traffic", "ms": 7969, "phase": "paused", "link": "A", "machine": "relay", "address": "10.77.1.2", "device": "west0", "port": 44446, "rx_packets": 3, "rx_bytes": 1596, "tx_packets": 2, "tx_bytes": 160}
+{"event": "traffic", "ms": 7970, "phase": "paused", "link": "B", "machine": "relay", "address": "10.77.2.1", "device": "east0", "port": 44446, "rx_packets": 0, "rx_bytes": 0, "tx_packets": 14, "tx_bytes": 2438}
+{"event": "traffic", "ms": 7971, "phase": "paused", "link": "B", "machine": "host", "address": "10.77.2.2", "device": "line0", "port": 44446, "rx_packets": 0, "rx_bytes": 0, "tx_packets": 0, "tx_bytes": 0}
+{"event": "traffic", "ms": 7972, "phase": "paused", "link": "C", "machine": "laptop", "address": "10.77.3.1", "device": "alt0", "port": 44446, "rx_packets": 1, "rx_bytes": 42, "tx_packets": 1, "tx_bytes": 42}
+{"event": "traffic", "ms": 7974, "phase": "paused", "link": "C", "machine": "host", "address": "10.77.3.2", "device": "alt0", "port": 44446, "rx_packets": 1, "rx_bytes": 42, "tx_packets": 1, "tx_bytes": 42}
+{"event": "withdrawn", "ms": 8114, "accepted": 2362664, "bindings": 2, "circuits": 2, "peak_frame": 16384, "peak_kib": 16224}
+{"event": "resumed", "ms": 9845, "audio": true, "blocks": 4, "calls": 5, "dispatch_recovered": true, "interrupted_us": 2830862, "next_us": 642648, "peak_kib": 26820, "resumed_segments": 3, "verified": 1048576, "video": true}
+{"event": "traffic", "ms": 9846, "phase": "fallback", "link": "A", "machine": "laptop", "address": "10.77.1.1", "device": "roof0", "port": 44446, "rx_packets": 0, "rx_bytes": 0, "tx_packets": 0, "tx_bytes": 0}
+{"event": "traffic", "ms": 9848, "phase": "fallback", "link": "A", "machine": "relay", "address": "10.77.1.2", "device": "west0", "port": 44446, "rx_packets": 0, "rx_bytes": 0, "tx_packets": 0, "tx_bytes": 0}
+{"event": "traffic", "ms": 9849, "phase": "fallback", "link": "B", "machine": "relay", "address": "10.77.2.1", "device": "east0", "port": 44446, "rx_packets": 0, "rx_bytes": 0, "tx_packets": 0, "tx_bytes": 0}
+{"event": "traffic", "ms": 9850, "phase": "fallback", "link": "B", "machine": "host", "address": "10.77.2.2", "device": "line0", "port": 44446, "rx_packets": 0, "rx_bytes": 0, "tx_packets": 0, "tx_bytes": 0}
+{"event": "traffic", "ms": 9851, "phase": "fallback", "link": "C", "machine": "laptop", "address": "10.77.3.1", "device": "alt0", "port": 44446, "rx_packets": 1851, "rx_bytes": 2026854, "tx_packets": 264, "tx_bytes": 29986}
+{"event": "traffic", "ms": 9853, "phase": "fallback", "link": "C", "machine": "host", "address": "10.77.3.2", "device": "alt0", "port": 44446, "rx_packets": 264, "rx_bytes": 29986, "tx_packets": 1851, "tx_bytes": 2026854}
+{"event": "bill", "ms": 9984, "accepted": 1881199, "available": 30594005, "held": 0, "nanocents": 9405995, "price": 5}
+{"event": "traffic", "ms": 11528, "phase": "replacement", "link": "A", "machine": "laptop", "address": "10.77.1.1", "device": "roof0", "port": 44446, "rx_packets": 0, "rx_bytes": 0, "tx_packets": 0, "tx_bytes": 0}
+{"event": "traffic", "ms": 11530, "phase": "replacement", "link": "A", "machine": "relay", "address": "10.77.1.2", "device": "west0", "port": 44446, "rx_packets": 0, "rx_bytes": 0, "tx_packets": 0, "tx_bytes": 0}
+{"event": "traffic", "ms": 11532, "phase": "replacement", "link": "B", "machine": "relay", "address": "10.77.2.1", "device": "east0", "port": 44446, "rx_packets": 0, "rx_bytes": 0, "tx_packets": 0, "tx_bytes": 0}
+{"event": "traffic", "ms": 11534, "phase": "replacement", "link": "B", "machine": "host", "address": "10.77.2.2", "device": "line0", "port": 44446, "rx_packets": 0, "rx_bytes": 0, "tx_packets": 0, "tx_bytes": 0}
+{"event": "traffic", "ms": 11536, "phase": "replacement", "link": "C", "machine": "laptop", "address": "10.77.3.1", "device": "alt0", "port": 44446, "rx_packets": 3430, "rx_bytes": 4032060, "tx_packets": 436, "tx_bytes": 50386}
+{"event": "traffic", "ms": 11537, "phase": "replacement", "link": "C", "machine": "host", "address": "10.77.3.2", "device": "alt0", "port": 44446, "rx_packets": 436, "rx_bytes": 50386, "tx_packets": 3430, "tx_bytes": 4032060}
+{"event": "replacement", "ms": 11537, "blocks": 4, "calls": 12, "first_us": 337431, "hop_us": 11641, "peak_kib": 30788, "same_output": true, "segments": 4, "service_us": 65476}

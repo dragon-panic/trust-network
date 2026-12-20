@@ -179,17 +179,14 @@ fn recover(w: &mut World) -> Result<()> {
 fn routed(w: &World) -> Result<()> {
     let lab = w.lab()?;
     let admin = lab.wallet("network")?;
-    let authority = Authority {
-        issuer: admin.credential(),
-        endpoint: w.temp.0.join("routed"),
-    };
+    let authority = Authority::local(admin.credential(), &w.temp.0.join("routed"))?;
     let request = Opening::begin(
         admin.id(),
         &lab.wallet("mira")?,
         lab.attachment.role("calculator")?,
         "addition/1",
     )?;
-    let mut listener = Listener::bind(&authority.endpoint)?;
+    let mut listener = Listener::bind(authority.endpoint.local_path()?)?;
     std::thread::scope(|scope| {
         let host =
             scope.spawn(|| directory_host::serve(lab, "network", &admin, listener.accept()?));

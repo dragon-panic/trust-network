@@ -80,13 +80,14 @@ pub fn archive(
                 }
             });
         }
-        Ok(move |lab: &Network, pipe: transport::pipe::Pipe| {
+        Ok(move |lab: &Network, stream: transport::endpoint::Stream| {
+            let (input, output) = stream.split();
             let read = archive::market::ActiveRead::default();
             let session = crate::groups::Session::default();
             endpoint::serve(
                 lab,
-                cost::Traffic("archive", pipe.try_clone()?),
-                cost::Traffic("archive", pipe),
+                cost::Traffic("archive", input),
+                cost::Traffic("archive", output),
                 &[("archive", ARCHIVE)],
                 |_, host, caller, request| {
                     let mut market =
@@ -163,7 +164,7 @@ pub(crate) fn run<F>(
     prepare: impl FnOnce(&Network) -> Result<F>,
 ) -> Result<()>
 where
-    F: Fn(&Network, transport::pipe::Pipe) -> Result<()> + Send + Sync + 'static,
+    F: Fn(&Network, transport::endpoint::Stream) -> Result<()> + Send + Sync + 'static,
 {
     setup::create(home)?;
     let _guard = setup::lock(&home.join("service"))?;
@@ -209,11 +210,11 @@ where
             "conflicting service endpoint"
         );
     } else {
-        let registration = network.service_change(&wallet, profile, vec![method])?;
+        let registration = network.service_change(&wallet, profile, vec![method.clone()])?;
         network.register_service(&registration)?;
     }
     ensure!(
-        network.locate(wallet.id(), profile)?.endpoint == endpoint,
+        network.locate(wallet.id(), profile)?.endpoint == method,
         "service registration unconfirmed"
     );
     println!(

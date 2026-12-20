@@ -161,7 +161,7 @@ impl Breakers {
             && key.is_some()
         {
             cost::count("tracker", "probe", 1);
-            let probe = transport::pipe::with_timeout(Duration::from_secs(2), || {
+            let probe = transport::with_timeout(Duration::from_secs(2), || {
                 network.tracker(owner, id)?.health()
             });
             if let Err(err) = probe {
@@ -180,7 +180,7 @@ impl Breakers {
         let probe = matches!(permit, Permit::Probe((_, Some(_))))
             || key.is_none() && matches!(permit, Permit::Probe(_));
         let scope = if probe { (id, key) } else { (id, None) };
-        match transport::pipe::with_timeout(Duration::from_secs(3), work) {
+        match transport::with_timeout(Duration::from_secs(3), work) {
             Ok(value) => {
                 self.0
                     .lock()

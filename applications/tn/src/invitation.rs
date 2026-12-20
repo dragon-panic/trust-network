@@ -1,4 +1,4 @@
-use crate::local::{Home, label, load, names, private_dir, save};
+use crate::local::{Home, Installed, label, load, names, private_dir, save};
 use anyhow::{Context, Result, ensure};
 use clap::Args;
 use serde_json::{Value, json};
@@ -9,10 +9,49 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
-use trust_network::{Address, Authority, invitation::Invitation};
+use trust_network::{
+    Address,
+    direct::{Addresses, Installation},
+    invitation::{Invitation, MAX_INPUT},
+};
+
+#[derive(Args)]
+pub struct Prepare {
+    network: String,
+    #[arg(long)]
+    device: String,
+    #[arg(long)]
+    directory: std::net::SocketAddrV4,
+    #[arg(long)]
+    storage: std::net::SocketAddrV4,
+}
+
+pub fn prepare(home: &Home, args: Prepare) -> Result<Value> {
+    let path = home.path("links").join(label(&args.network)?);
+    let addresses = Addresses {
+        directory: args.directory,
+        storage: args.storage,
+    };
+    let link = if path.try_exists()? {
+        let link = home.installation(&args.network)?;
+        ensure!(
+            link.matches(&args.device, addresses),
+            "reader link already configured differently"
+        );
+        link
+    } else {
+        let link = Installation::new(args.device, addresses)?;
+        save(&path, &link, false)?;
+        link
+    };
+    Ok(serde_json::to_value(link.peer())?)
+}
 
 #[derive(Args)]
 pub struct Invite {
+    /// Include a signed LAN contact from tn-node contacts.
+    #[arg(long, conflicts_with_all = ["qr", "qr_file"])]
+    contact: Option<PathBuf>,
     /// Ask the operator for a single enrollment opportunity.
     #[arg(long)]
     once: bool,
@@ -74,7 +113,16 @@ fn create(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 pub fn invite(home: &Home, args: Invite) -> Result<Value> {
     let net = home.authority(&args.network)?;
-    let mut invitation = Invitation::new(&net)?;
+    let mut invitation = if let Some(path) = args.contact {
+        let mut bytes = Vec::new();
+        fs::File::open(path)?
+            .take(MAX_INPUT as u64 + 1)
+            .read_to_end(&mut bytes)?;
+        ensure!(bytes.len() <= MAX_INPUT, "oversize contact");
+        Invitation::direct(&net, serde_json::from_slice(&bytes)?)?
+    } else {
+        Invitation::new(&net)?
+    };
     if args.once {
         use trust_network::{
             Id,
@@ -115,9 +163,21 @@ fn prompt(text: &str) -> Result<String> {
     Ok(answer.trim().into())
 }
 fn preview(invitation: &Invitation) -> Result<Value> {
-    Ok(
-        json!({"network":invitation.issuer.id.to_string(),"authority":Address::of(&invitation.issuer.key).to_string(),"bootstrap":invitation.bootstrap,"enrollment":invitation.enrollment,"offer":invitation.enrollment.as_ref().map(|v|v.id.to_string()),"fingerprint":invitation.fingerprint()?.to_string(),"enrolled":false}),
-    )
+    let mut preview = json!({
+        "network": invitation.issuer.id.to_string(),
+        "authority": Address::of(&invitation.issuer.key).to_string(),
+        "bootstrap": invitation.bootstrap,
+        "enrollment": invitation.enrollment,
+        "offer": invitation.enrollment.as_ref().map(|v|v.id.to_string()),
+        "fingerprint": invitation.fingerprint()?.to_string(),
+        "enrolled": false,
+    });
+    if let Some(contact) = &invitation.contact {
+        preview["addresses"] = json!(contact.body.addresses);
+        preview["storage"] = json!(contact.body.storage.binding.issuer.id.to_string());
+        preview["expires"] = json!(contact.body.attachment.body.until);
+    }
+    Ok(preview)
 }
 
 pub fn join(home: &Home, args: Join) -> Result<Value> {
@@ -134,7 +194,7 @@ pub fn join(home: &Home, args: Join) -> Result<Value> {
     } else if let Some(path) = args.file {
         let mut text = String::new();
         fs::File::open(path)?
-            .take(16385)
+            .take(MAX_INPUT as u64 + 1)
             .read_to_string(&mut text)?;
         text
     } else {
@@ -169,13 +229,14 @@ pub fn join(home: &Home, args: Join) -> Result<Value> {
         .open(dir.join(".lock"))?;
     lock.lock()?;
     let path = home.network(&name)?;
-    let proposed = Authority::bootstrap(invitation.issuer, &invitation.bootstrap)?;
+    let mut proposed = invitation.pin(expected)?;
     let conflict = home
         .path("pin-conflicts")
         .join(invitation.issuer.id.to_string());
     let mut replacing = None;
     for existing in names(&dir)? {
-        let other: Authority = load(&dir.join(&existing))?;
+        let installed: Installed = load(&dir.join(&existing))?;
+        let other = installed.pin;
         if existing == name || other.issuer.id == invitation.issuer.id {
             ensure!(
                 other.issuer.id == invitation.issuer.id,
@@ -192,17 +253,39 @@ pub fn join(home: &Home, args: Join) -> Result<Value> {
                 }
                 replacing = Some(other.clone());
             }
+            let old_contact = installed
+                .direct
+                .as_ref()
+                .map(|d| d.contact.reference())
+                .transpose()?;
+            let new_contact = invitation
+                .contact
+                .as_ref()
+                .map(|c| c.reference())
+                .transpose()?;
             ensure!(
-                other.endpoint == proposed.endpoint || (existing == name && args.replace_endpoint),
+                (other.endpoint == proposed.endpoint && old_contact == new_contact)
+                    || (existing == name && args.replace_endpoint),
                 "different endpoint requires explicit replacement"
             );
+            if existing == name
+                && other.issuer == proposed.issuer
+                && other.endpoint == proposed.endpoint
+            {
+                proposed = other;
+            }
         }
     }
     ensure!(
         replacing.is_some() || args.replace_pin.is_none(),
         "no matching previous network pin"
     );
-    let authority = invitation.verify(expected)?;
+    let direct = if invitation.contact.is_some() {
+        Some(home.installation(&name)?.attach(&invitation, expected)?)
+    } else {
+        invitation.verify(expected)?;
+        None
+    };
     if let Some(old) = replacing {
         let history = home
             .path("pin-history")
@@ -210,11 +293,30 @@ pub fn join(home: &Home, args: Join) -> Result<Value> {
             .join(Address::of(&old.issuer.key).to_string());
         save(&history, &old, true)?;
     }
-    save(&path, &authority, true)?;
+    save(
+        &path,
+        &Installed {
+            pin: proposed,
+            direct,
+        },
+        true,
+    )?;
     if conflict.try_exists()? {
         fs::remove_file(&conflict)?;
         fs::File::open(conflict.parent().unwrap())?.sync_all()?;
     }
     result["attached"] = json!(name);
+    if invitation.contact.is_some() {
+        match home
+            .authority(&name)
+            .and_then(|net| net.resolve(net.issuer.id))
+        {
+            Ok(_) => result["delivery"] = json!("ready"),
+            Err(error) => {
+                eprintln!("attached, delivery pending. {error:#}");
+                result["delivery"] = json!("pending");
+            }
+        }
+    }
     Ok(result)
 }

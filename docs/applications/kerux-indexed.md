@@ -197,3 +197,13 @@ cd "$repo"
 ```
 
 Expect `[512, 512]`. The second viewer pays 512 credits per block. Jo receives both postings in the earnings section of his bill. They increase his account balance and leave the delivery allowance on his own screening unchanged.
+
+## Use an authorized network source
+
+The [network source](../../applications/kerux/src/media/indexed/network.rs) is a Rust entry point for a trusted screening operator. Supply the network role pins, viewer credential, membership pass and Archive credential in `indexed::network::Access`. Pass an exchange on the operator's admitted Archive channel to `Screening::play_network`. The operator controls which path and budget can carry the exchange. Keep wallets, routes and purchasing authority outside the decoder. The [cache-only example](../../applications/kerux/examples/tn-source.rs) never falls back to the network.
+
+The player verifies the membership and publisher, checks the exact edition and reader share and validates the segment map. It checks expiry on block access. A local hit still has to match its hash. On a miss, request a signed stock quote for that hash from the pinned Archive. Only zero-price Archive terms are accepted. The operator may separately pay for [carriage](../services/runtime.md#account-for-a-class).
+
+Keep the private session directory and original output file together. Each missing block has a saved order ID and quote under the viewer and provider. Interrupting an order leaves its outcome unknown. Open a fresh circuit to the same provider and retry with the saved order. The Archive client verifies the signed dispatch, part offsets, complete length and hash. An expired unresolved quote stops that attempt. A different provider requires a separate explicit selection.
+
+Set `Selection::resume` for the same output. Kerux checks the file identity and prefix digest, reuses verified ciphertext and continues at the first unfinished segment. The [workshop trial](../experiments/virtual-links.md#change-carriers-during-playback) restarts the viewer between dispatch parts and checks both the completed file and decoded video and audio.

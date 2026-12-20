@@ -1,7 +1,6 @@
 //! Local service dispatch and independent operator endpoints.
 use anyhow::{Context, Result, ensure};
 use circuit::{Caller, Circuit, Ncs, Pattern};
-use client::connect;
 pub use client::{Attachment, Authority, Record};
 use crypto::{Credential, Id, Wallet};
 use directory::Directory;
@@ -15,6 +14,7 @@ use transport::endpoint::RoutedChannel;
 pub mod directory_host;
 pub mod endpoint;
 mod public;
+pub mod transit;
 /// Default profile for a named in-process lab role.
 pub fn role_profile(role: &str) -> Result<&'static str> {
     Ok(&protocol::profiles::for_role(role)
@@ -150,7 +150,7 @@ pub fn relay(lab: &Network, target: Credential) -> Result<()> {
         .authority()?
         .locate(target.id, &opening.body.service_profile)?;
     ensure!(service.credential == target, "wrong relay destination");
-    let mut stream = connect(&service.endpoint)?;
+    let mut stream = service.endpoint.connect_local()?;
     let mut sink = std::io::stdout().lock();
     let mut next = Some(bytes);
     while let Some(bytes) = next {

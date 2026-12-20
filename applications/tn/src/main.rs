@@ -87,12 +87,18 @@ enum Command {
     Init {
         #[arg(long)]
         network: String,
+        /// Give the new storage provider a stable routed destination. Opens no IP sockets.
+        #[arg(long)]
+        routed: bool,
         /// Use a private supervisor pipe for vault setup.
         #[arg(long)]
         console_stdin: bool,
     },
     /// Run the local operator in the foreground.
     Start {
+        /// Expose the two read services on the configured private LAN interfaces.
+        #[arg(long)]
+        link_policy: Option<PathBuf>,
         /// Run a private zero-price Archive for streamed IDS submissions.
         #[arg(long, conflicts_with = "supplier")]
         archive: bool,
@@ -374,6 +380,8 @@ enum Network {
         #[arg(long)]
         deny: bool,
     },
+    /// Prepare a private reader link and print only its public peer settings.
+    Prepare(invitation::Prepare),
     /// Share public bootstrap data without credentials for any persona.
     Invite(invitation::Invite),
     /// Inspect an invitation or attach without enrolling.
@@ -481,8 +489,10 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
         Command::Init {
             network,
             console_stdin,
-        } => return display::node(node::init(home, &network, console_stdin)?),
+            routed,
+        } => return display::node(node::init(home, &network, console_stdin, routed)?),
         Command::Start {
+            link_policy,
             archive,
             supplier,
             records,
@@ -495,6 +505,7 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             archive,
             supplier,
             records,
+            link_policy.as_deref(),
         ),
         Command::Status => return display::node(node::status(home, false)?),
         Command::Stop => return display::node(node::status(home, true)?),
@@ -623,6 +634,7 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
                 let receipt = trust_network::local_operator::permit(&net, actor, service, !deny)?;
                 Ok(json!({"allowed":!deny,"receipt":receipt}))
             }
+            Network::Prepare(args) => invitation::prepare(home, args),
             Network::Invite(args) => invitation::invite(home, args),
             Network::Join(args) => invitation::join(home, args),
             Network::Withdraw { network, offer } => {
@@ -664,7 +676,7 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
                 let mut summary = Summary::default();
                 summary.field("Network", name);
                 summary.credential("Network", authority.issuer);
-                summary.field("Endpoint", authority.endpoint.display());
+                summary.field("Endpoint", authority.endpoint.locator()?);
                 return Ok(summary.finish(json!(authority)));
             }
             Network::List => Ok(json!(names(&home.path("networks"))?)),

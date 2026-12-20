@@ -1,0 +1,25 @@
+{"event": "topology", "ms": 3, "requested": "tun"}
+{"event": "connected", "ms": 14, "link": "C", "medium": "tun", "devices": ["alt0", "alt0"]}
+{"event": "confined", "ms": 39, "machine": "laptop", "interfaces": {"alt0": "10.77.3.1"}}
+{"event": "confined", "ms": 63, "machine": "host", "interfaces": {"alt0": "10.77.3.2"}}
+{"event": "udp", "ms": 70, "link": "C", "sender": "laptop", "number": 1, "sent": true, "received": true, "tx_bytes": 36, "rx_bytes": 36}
+{"event": "udp", "ms": 75, "link": "C", "sender": "host", "number": 2, "sent": true, "received": true, "tx_bytes": 36, "rx_bytes": 36}
+{"event": "link", "ms": 75, "link": "C", "up": false}
+{"event": "udp", "ms": 232, "link": "C", "sender": "laptop", "number": 3, "sent": true, "received": false, "tx_bytes": 36, "rx_bytes": 0}
+{"event": "udp", "ms": 389, "link": "C", "sender": "host", "number": 4, "sent": true, "received": false, "tx_bytes": 36, "rx_bytes": 0}
+{"event": "link", "ms": 389, "link": "C", "up": true}
+{"event": "mtu", "ms": 394, "link": "C", "bytes": 1280}
+{"event": "udp", "ms": 399, "link": "C", "sender": "laptop", "number": 5, "sent": true, "received": true, "tx_bytes": 36, "rx_bytes": 36}
+{"event": "udp", "ms": 404, "link": "C", "sender": "host", "number": 6, "sent": true, "received": true, "tx_bytes": 36, "rx_bytes": 36}
+{"event": "mtu", "ms": 407, "link": "C", "bytes": 1500}
+{"event": "ready", "ms": 407, "media": ["tun"], "direct": true}
+{"event": "checked", "ms": 6227, "stage": "enrolled"}
+{"event": "checked", "ms": 7286, "stage": "directory"}
+{"event": "checked", "ms": 7809, "stage": "storage"}
+{"event": "checked", "ms": 8429, "stage": "lookup"}
+{"event": "checked", "ms": 11271, "stage": "granted"}
+{"event": "checked", "ms": 12700, "stage": "withdrawn"}
+{"event": "checked", "ms": 15283, "stage": "restart"}
+{"event": "traffic", "ms": 15332, "machine": "laptop", "device": "alt0", "address": "10.77.3.1", "ports": [44443, 44444], "rx_packets": 433, "rx_bytes": 173337, "tx_packets": 513, "tx_bytes": 222520}
+{"event": "traffic", "ms": 15334, "machine": "host", "device": "alt0", "address": "10.77.3.2", "ports": [44443, 44444], "rx_packets": 513, "rx_bytes": 222520, "tx_packets": 433, "tx_bytes": 173337}
+{"event": "note", "ms": 15334, "friday": true, "monday": false, "callback": false, "after_withdrawal": false, "after_restart": false, "receipt_recovered": true}

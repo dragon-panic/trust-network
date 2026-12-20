@@ -13,6 +13,34 @@ Type `yes` for a decision you accept. Enter declines it. A console timeout also 
 
 Use `tn start --revision-limit 100` to limit the local IDS to 100 accepted revisions per collection for this run. The permitted range is 1–1,024, default 1,024. Only new submissions count against the remaining space. Existing history, including removals, counts toward the total and stays readable. Lowering a limit cannot truncate a journal. Use [verified rollover](private-collections.md#roll-over-a-collection) to start a fresh history.
 
+## Use a stable IDS destination
+
+For a fresh installation use `tn init --network home --routed` to put a `tn-route/1` GUID in IDS placements and service registration. The trusted local attachment maps it to the private data FIFO for exactly that IDS credential and profile. Use the same enrollment, context, note and restart commands as above. After saving the IDS as `desk`, `tn service show desk --refresh` shows the published destination. Changing an existing assignment requires the normal handoff.
+
+This switch affects placement only. It opens no IP sockets. The ordinary operator console, health check, agent and recovery remain local. Keep the installation's `local_routes` entries private. A local invitation with only the directory path cannot supply this mapping to a new installation. The [offline exercise](../../experiments/network/local.py) creates both kinds of operator, restarts each and verifies the original note with its signature and receipt.
+
+## Serve one reader on a private LAN
+
+Use a fresh routed installation with the [reader's verified peer file](invitations.md#prepare-the-laptop). The example assumes `TN_HOME` is set in all operator terminals. Choose a private directory for the files and replace the addresses and device if necessary. While the node is stopped run
+
+```sh
+umask 077
+tn init --network home --routed
+python3 - <<'PY'
+import json
+with open("peer.json") as peer, open("link.json", "x") as policy:
+    json.dump({"device": "alt0", "bind": {"directory": "10.77.3.2:44443",
+                                          "storage": "10.77.3.2:44444"},
+               "peer": json.load(peer)}, policy)
+PY
+tn-node --home "$TN_HOME/operator" contacts --link-policy link.json --seconds 3600 > contact.json
+tn start --link-policy link.json
+```
+
+Keep `link.json` private with mode 0600. It authorizes one neighbor by address, port and certificate. The directory and IDS each create a hop key and a service key in their own private `transport.json`. The signed publication contains the host's two addresses and public bindings. The default lifetime is one hour. [Invite the reader](invitations.md#prepare-the-host) from a second terminal. Verify the applicant's key and recovery terms before approving a claim. Enrollment gives no service permissions.
+
+Use the same policy on restart. To renew a contact stop the operator, repeat `contacts`, restart and issue a new invitation. Plain `tn start` leaves both UDP ports closed. The stop socket, health checks, agent, service registration, provider callbacks and all operator decisions remain local. Remote access covers selected [reader operations](../architecture/transport.md#reader-attachment) on this operator's IRS and IDS. Standalone providers still use their local endpoints.
+
 ## Storage and restart
 
 All paths are under `TN_HOME` (default `~/.tn`, overridable with `--home`).

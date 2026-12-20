@@ -49,6 +49,7 @@ mod screening;
 mod selective_transfer;
 mod service_registration;
 mod tn;
+mod transit;
 
 struct Sandbox(PathBuf);
 impl Default for Sandbox {
@@ -79,6 +80,7 @@ struct World {
     family: Option<(personal_network::Node, tn::Agent)>,
     passwords: passwords::Case,
     devices: devices::Case,
+    transit: Option<Box<transit::Trial>>,
     private: private_collections::Case,
     transfers: selective_transfer::Case,
     temp: Sandbox,

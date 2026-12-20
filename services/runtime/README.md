@@ -11,3 +11,5 @@ Run `cargo check -p trust-runtime --all-targets` from the workspace root.
 [Source](src/lib.rs) · [Scenarios](../../features/applications/kerux_operators.feature) · [Run tests](../../tests) · [Workspace guide](../../docs/architecture/workspace.md)
 
 The directory host's `serve_with_limit` passes a per-collection quota to the IDS. The default service entry point uses the protocol maximum.
+
+[Live transit](../../docs/services/runtime.md) manages a standing relay agreement, a workshop budget, provider allocations and downstream capacity. The [controlled scenarios](../../features/network/transit.feature) keep spending authority and node management separate. See the [virtual links](../../docs/experiments/virtual-links.md#carry-the-note-through-the-relay) for the free relay workload and [screening trials](../../docs/experiments/virtual-links.md#change-carriers-during-playback) for metered fallback.

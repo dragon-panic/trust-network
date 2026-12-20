@@ -59,6 +59,10 @@ tn context show
 
 [Remember applications and export selected preferences](docs/applications/tn.md#remember-services-and-applications). A preferred service cannot move the notes.
 
+### Reach a reader on another machine
+
+For two Linux machines on a private LAN, use the [operator link policy](docs/applications/tn-node.md#serve-one-reader-on-a-private-lan) and [reader invitation](docs/applications/invitations.md#join-over-a-private-lan). Without an explicit link policy the operator continues to use local IPC. To try a relay, cut a link during playback or test a shared budget on one Linux host, use the [isolated virtual lab](tests/netlab/README.md).
+
 ### Attach to another network
 
 Keep the home note and your current context. Get an invitation from the family operator and compare its fingerprint independently. On this Linux host, both participants need access to the [local IPC endpoint](docs/architecture/transport.md).

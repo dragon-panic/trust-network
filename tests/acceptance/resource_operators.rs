@@ -43,10 +43,7 @@ impl Drop for Operators {
 impl Operators {
     pub fn new(root: &Path) -> Result<Self> {
         let network = Wallet::new()?;
-        let authority = Authority {
-            issuer: network.credential(),
-            endpoint: root.join("network-pipe"),
-        };
+        let authority = Authority::local(network.credential(), &root.join("network-pipe"))?;
         let providers = root.join(NETWORK).join("providers");
         let directory = Directory::attach(&providers, network.credential());
         let ncs = Ncs::at(&providers, network.credential());

@@ -80,11 +80,12 @@ pub fn run(home: &Path, attachment: &Path, path: &Path) -> Result<()> {
         };
         let directory = records::Directory::at(&lab.providers, network);
         let work = Mutex::new(Work::default());
-        Ok(move |lab: &Network, pipe: transport::pipe::Pipe| {
+        Ok(move |lab: &Network, stream: transport::endpoint::Stream| {
+            let (input, output) = stream.split();
             endpoint::serve(
                 lab,
-                cost::Traffic("tracker", pipe.try_clone()?),
-                cost::Traffic("tracker", pipe),
+                cost::Traffic("tracker", input),
+                cost::Traffic("tracker", output),
                 &[("tracker", TRACKER)],
                 |_, owner: &Wallet, caller, req| {
                     let (pattern, key, name) = match &req {

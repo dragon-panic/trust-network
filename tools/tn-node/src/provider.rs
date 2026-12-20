@@ -14,10 +14,7 @@ pub fn run(home: &Path, attachment: &Path, supplier: Option<crypto::Id>) -> Resu
     let _guard = setup::lock(&home.join("ids"))?;
     let network: Authority = store::load(attachment)?;
     let wallet = setup::key(home, "ids")?;
-    let provider = Authority {
-        issuer: wallet.credential(),
-        endpoint: home.join("data"),
-    };
+    let provider = Authority::local(wallet.credential(), &home.join("data"))?;
     let pins = setup::Pins {
         network: network.clone(),
         ids: provider.issuer,
@@ -34,7 +31,7 @@ pub fn run(home: &Path, attachment: &Path, supplier: Option<crypto::Id>) -> Resu
         &network,
         Request::Host {
             registration,
-            endpoint: provider.endpoint.clone(),
+            endpoint: provider.endpoint.local_path()?.to_owned(),
         },
     )?;
     serve_ids(
@@ -44,6 +41,7 @@ pub fn run(home: &Path, attachment: &Path, supplier: Option<crypto::Id>) -> Resu
         provider,
         protocol::resources::transfer::MAX_REVISIONS as u16,
         supplier,
+        None,
     )
 }
 
@@ -55,13 +53,17 @@ pub fn import(home: &Path, file: &Path, close: bool) -> Result<()> {
     let package: Package = serde_json::from_reader(fs::File::open(file)?)?;
     let cp = &package.checkpoint.body;
     let collection = cp.collection;
+    package.verify(network.issuer, collection, &cp.source)?;
+    let destination = cp
+        .destination
+        .as_ref()
+        .context("missing import destination")?;
     ensure!(
-        cp.destination
-            .as_ref()
-            .is_some_and(|d| d.ids.id == reader && Path::new(&d.access_point) == home.join("data")),
+        destination.ids.id == reader
+            && client::ConnectionMethod::decode(&destination.access_point)?.local_path()?
+                == home.join("data"),
         "wrong import destination"
     );
-    package.verify(network.issuer, collection, &cp.source)?;
     let permission = |allowed| {
         apply(
             network,

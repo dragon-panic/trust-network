@@ -9,10 +9,10 @@ use kerux::media::{
     Edition, Segment,
     watchlist::{self, Entry},
 };
-use runtime::endpoint::pipe::Pipe;
+use runtime::endpoint::pipe;
 use std::collections::BTreeMap;
 use trust_network::{
-    Address, Channel, Id, Inventory, Signed, Statement, Wallet,
+    Address, Id, Inventory, Signed, Statement, Wallet,
     authorization::{Grant, Rights},
     resources::{
         Collection, Content, Cursor, Exact, Item, Record, Reply, Request, Target,
@@ -234,15 +234,8 @@ fn old_writer(w: &mut World) -> Result<()> {
 
 fn refuse_old(ops: &Operators, target: Target, grant: &Signed<Grant>, host: &str) -> Result<()> {
     let locator = ops.locator(host);
-    let stream = Pipe::connect(std::path::Path::new(&locator.access_point))?;
-    let mut channel = Channel::connect(
-        stream.try_clone()?,
-        stream,
-        ops.network.id(),
-        &ops.mira,
-        locator.ids,
-        "ids/2",
-    )?;
+    let stream = pipe::connect(std::path::Path::new(&locator.access_point))?;
+    let mut channel = stream.channel(ops.network.id(), &ops.mira, locator.ids, "ids/2")?;
     let request = Request::Grant(target, Box::new(grant.clone()));
     let failure = channel
         .call::<_, Reply>(request.pattern(), &request)

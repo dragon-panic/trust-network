@@ -59,15 +59,8 @@ pub trait Provider {
 impl Provider for Route {
     fn connect(&self, who: &impl Signer) -> Result<Client> {
         self.verify(self.issuer)?;
-        let stream = self.body.connection.connect()?;
-        let channel = RoutedChannel::connect(
-            stream.try_clone()?,
-            stream,
-            self.issuer.id,
-            who,
-            self.body.service,
-            "recovery/1",
-        )?;
+        let stream = self.body.connection.connect_local()?;
+        let channel = stream.channel(self.issuer.id, who, self.body.service, "recovery/1")?;
         Ok(Client {
             channel,
             provider: self.body.service,

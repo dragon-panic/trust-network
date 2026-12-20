@@ -239,10 +239,9 @@ impl Provider {
         }
         ensure!(slot.retry <= now, "origin cooling down");
         let mut history = slot.history.clone();
-        let result =
-            runtime::endpoint::pipe::with_timeout(std::time::Duration::from_secs(30), || {
-                self.fetch(lab, owner, &scope, max_age, &mut history)
-            });
+        let result = runtime::endpoint::with_timeout(std::time::Duration::from_secs(30), || {
+            self.fetch(lab, owner, &scope, max_age, &mut history)
+        });
         if result.is_err() {
             slot.retry = types::now()?.saturating_add(2);
         }

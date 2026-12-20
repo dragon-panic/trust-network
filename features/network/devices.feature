@@ -6,6 +6,11 @@ Feature: Access to other networks uses independently verified attachments
     Then both bootstrap and service routes reject unsupported methods and disallowed IPC paths
     And an unavailable local pipe is distinct from a live operator refusal
 
+  Scenario: A routed attachment cannot turn an advertisement into a local path
+    Given independent operators for a directory and two storage services
+    Then local and routed clients choose different methods from one signed registration
+    And replacing the next hop preserves the signed collection placement
+
   Scenario: Public invitations carry one pin and no participant inventory
     Given Mira initializes home without an external operator
     When she starts the node before unlocking the agent and enrolls personal

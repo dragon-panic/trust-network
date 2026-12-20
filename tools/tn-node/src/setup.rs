@@ -47,21 +47,17 @@ pub struct Pins {
 }
 
 impl Pins {
-    pub fn provider(&self) -> Authority {
-        Authority {
-            issuer: self.ids,
-            endpoint: self.network.endpoint.with_file_name("data"),
-        }
+    pub fn provider(&self) -> Result<Authority> {
+        client::installed_provider(
+            &self.network,
+            self.ids,
+            &self.network.endpoint.local_path()?.with_file_name("data"),
+        )
     }
     pub fn locator(&self) -> Result<Locator> {
         Ok(Locator {
             ids: self.ids,
-            access_point: self
-                .provider()
-                .endpoint
-                .to_str()
-                .context("expected UTF-8 endpoint")?
-                .into(),
+            access_point: self.provider()?.endpoint.locator()?,
         })
     }
     pub fn attachment(&self) -> Value {
@@ -73,7 +69,7 @@ impl Pins {
         private(home, true)?;
         let pins: Self = store::load(&home.join("pins"))?;
         ensure!(
-            pins.network.endpoint == home.join("directory")
+            pins.network.endpoint.local_path()? == home.join("directory")
                 && pins.network.issuer.id != pins.ids.id,
             "conflicting operator home"
         );
@@ -155,8 +151,8 @@ pub fn key(stage: &Path, role: &str) -> Result<Wallet> {
     store::load(&wallet)
 }
 
-pub fn init(home: &Path, alias: &str) -> Result<Pins> {
-    create_operator(home, home, alias)
+pub fn init(home: &Path, alias: &str, routed: bool) -> Result<Pins> {
+    create_operator(home, home, alias, routed)
 }
 pub fn fresh(home: &Path, alias: &str) -> Result<Pins> {
     ensure!(
@@ -170,13 +166,17 @@ pub fn fresh(home: &Path, alias: &str) -> Result<Pins> {
         .context("invalid staging area")?
         .join("operator");
     ensure!(!goal.exists(), "conflicting operator");
-    create_operator(home, &goal, alias)
+    create_operator(home, &goal, alias, false)
 }
-fn create_operator(home: &Path, destination: &Path, alias: &str) -> Result<Pins> {
+fn create_operator(home: &Path, destination: &Path, alias: &str, routed: bool) -> Result<Pins> {
     let _lock = lock(home)?;
     if home.try_exists()? {
         let pins = Pins::open(home)?;
         pins.validate(home, alias)?;
+        ensure!(
+            !routed || pins.provider()?.endpoint.destination().is_ok(),
+            "routed placement requires a fresh installation"
+        );
         return Ok(pins);
     }
     let stage = home.with_file_name(".operator-init");
@@ -184,12 +184,27 @@ fn create_operator(home: &Path, destination: &Path, alias: &str) -> Result<Pins>
     store::save(&stage.join("alias"), &alias)?;
     let network = key(&stage, "network")?;
     let ids = key(&stage, "ids")?;
+    let mut authority = Authority::local(network.credential(), &destination.join("directory"))?;
+    if routed {
+        let path = stage.join("ids/destination");
+        if !path.exists() {
+            store::save(&path, &crypto::Id::new()?)?;
+        }
+        client::install_local(
+            &mut authority,
+            client::routes::LocalRoute {
+                target: client::routes::Target {
+                    service: ids.credential(),
+                    profile: protocol::profiles::IDS.into(),
+                    destination: store::load(&path)?,
+                },
+                contact: client::ConnectionMethod::from_path(&destination.join("data"))?,
+            },
+        )?;
+    }
     let pins = Pins {
         alias: alias.into(),
-        network: Authority {
-            issuer: network.credential(),
-            endpoint: destination.join("directory"),
-        },
+        network: authority,
         ids: ids.credential(),
     };
     store::save(&stage.join("pins"), &pins)?;
@@ -214,7 +229,7 @@ fn create_operator(home: &Path, destination: &Path, alias: &str) -> Result<Pins>
         &path,
         Enrollment {
             participants,
-            identity: Some(pins.provider()),
+            identity: Some(pins.provider()?),
             permissions: vec![(ids.id(), network.id())],
         },
     )?;

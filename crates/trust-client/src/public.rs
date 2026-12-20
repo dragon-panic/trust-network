@@ -1,6 +1,6 @@
 //! Reading a released edition is a separate operation from reading the current
 //! IDS item. The network pin always comes from the caller's attachment.
-use crate::{Authority, ConnectionMethod, Decision, Reply, resources::data::Edition};
+use crate::{Authority, Decision, Reply, resources::data::Edition};
 use anyhow::{Context, Result, ensure};
 use crypto::{Credential, Id, Signed, Signer};
 pub use protocol::public::*;
@@ -9,7 +9,6 @@ use protocol::{
     resolution::{Assignment, Lookup},
     resources::{self, Collection, Link},
 };
-use transport::Channel;
 
 #[derive(Debug)]
 pub struct Cooling(pub Signed<Busy>);
@@ -30,15 +29,8 @@ impl Authority {
         owner: &impl Signer,
         assignment: Assignment,
     ) -> Result<Signed<Recognition>> {
-        let stream = self.connection_method()?.connect()?;
-        let mut channel = Channel::connect(
-            stream.try_clone()?,
-            stream,
-            self.issuer.id,
-            owner,
-            self.issuer,
-            profiles::IRS,
-        )?;
+        let stream = self.open()?;
+        let mut channel = stream.channel(self.issuer.id, owner, self.issuer, profiles::IRS)?;
         let collection = Collection {
             subject: owner.id(),
             collection: assignment.collection,
@@ -121,15 +113,9 @@ impl Authority {
             .assignment
             .as_ref()
             .context("missing public placement")?;
-        let stream = ConnectionMethod::decode(&assignment.locator.access_point)?.connect()?;
-        let mut channel = Channel::connect(
-            stream.try_clone()?,
-            stream,
-            self.issuer.id,
-            actor,
-            assignment.locator.ids,
-            profiles::IDS,
-        )?;
+        let stream = self.assigned(&assignment.locator)?.open()?;
+        let mut channel =
+            stream.channel(self.issuer.id, actor, assignment.locator.ids, profiles::IDS)?;
         let answer = match channel.call(request.pattern(), &request)? {
             resources::Reply::Public(answer) => answer,
             resources::Reply::PublicBusy(b) => {

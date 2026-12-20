@@ -12,6 +12,8 @@ The [loss drill](../docs/applications/recovery-drill.md) checks a deliberate ret
 
 The [publication trials](../docs/experiments/publications.md) compare warm mirrors, simultaneous expiry and direct reads with up to 100 independent readers. Run the [load](publications/load.py) and [expiry](publications/expiry.py) scripts through the same launcher.
 
+Use the [virtual network lab](../tests/netlab/README.md) for [QUIC, signed notes, workshop screenings, buyer races and shared capacity](../docs/experiments/virtual-links.md) on veth, TUN and TAP.
+
 ## Longer experiments
 
 Build release binaries with `cargo build --release --locked` from the repository root. Give each driver a fresh work directory. Keep work directories private. They can contain participant wallets, playable shares, provider journals and original media.

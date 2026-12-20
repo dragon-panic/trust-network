@@ -123,6 +123,8 @@ fn python_and_sdk_agree_on_envelopes_signatures_and_scopes() -> Result<()> {
 #[test]
 fn answers_bind_a_fresh_request_and_only_one_requested_assignment() -> Result<()> {
     let v: Vectors = serde_json::from_slice(EXAMPLES)?;
+    let expected =
+        trust_network::ConnectionMethod::routed("016639c7-e80b-4c39-b135-a68029375a10".parse()?);
     for (request, reply) in [v.key_answer, v.collection_answer] {
         request.verify(&reply, v.network)?;
         let fresh = Lookup::new(request.subject, request.collection)?;
@@ -130,6 +132,16 @@ fn answers_bind_a_fresh_request_and_only_one_requested_assignment() -> Result<()
         assert!(request.verify(&reply, v.host).is_err());
         assert_eq!(reply.body.credential, v.owner);
         assert_eq!(reply.body.credential_revision, 2);
+        if let Some(placement) = &reply.body.assignment {
+            let wire = &placement.locator.access_point;
+            assert_eq!(wire, &expected.locator()?);
+            assert_eq!(trust_network::ConnectionMethod::decode(wire)?, expected);
+        } else {
+            let methods = &reply.body.services[0].body.methods;
+            assert_eq!(methods[0].method, "local-fifo/1");
+            assert_eq!(methods[1].method, expected.method);
+            assert_eq!(methods[1].endpoint, expected.endpoint);
+        }
         assert_eq!(
             reply.body.assignment.map(|a| a.revision),
             request.collection.map(|_| 7)
@@ -410,5 +422,109 @@ fn authorized_feed_continues_after_recovery_without_resigning_old_values() -> Re
         client.read(item, schema)?.record.verify(new.credential())
     })?;
     std::fs::remove_dir_all(path)?;
+    Ok(())
+}
+
+#[test]
+fn python_and_sdk_agree_on_the_attachment_and_its_scope() -> Result<()> {
+    use client::{
+        direct::{Published, ReaderAccess},
+        invitation::Invitation,
+    };
+    #[derive(Serialize, Deserialize)]
+    struct Example {
+        invitation: Invitation,
+        fingerprint: Address,
+        access: Signed<ReaderAccess>,
+    }
+    let bytes = include_bytes!("../../interop/attachment.json");
+    let python = std::process::Command::new("python3")
+        .arg("../interop/attachment.py")
+        .output()?;
+    assert!(python.status.success());
+    assert_eq!(python.stdout, bytes);
+    let example: Example = serde_json::from_slice(bytes)?;
+    assert_eq!(
+        serde_json::to_vec(&example)?,
+        bytes.strip_suffix(b"\n").unwrap()
+    );
+    let link = example.invitation.link()?;
+    let invite = Invitation::parse(&link)?;
+    assert_eq!(invite.fingerprint()?, example.fingerprint);
+    assert!(Invitation::parse(&link.replacen("join:2", "join:1", 1)).is_err());
+    let contact = invite.contact.as_ref().unwrap();
+    Published::check(contact, invite.issuer, 110)?;
+    assert!(Published::check(contact, invite.issuer, 200).is_err());
+    let grant = &example.access;
+    assert_eq!(grant.body.contact, contact.reference()?);
+    let storage = contact.body.storage.binding.issuer;
+    let peer = Address::of(b"reader certificate");
+    let check = |network, ids, key, now| ReaderAccess::check(grant, network, ids, key, now);
+    check(invite.issuer, storage, peer, 110)?;
+    assert!(check(invite.issuer, storage, peer, 109).is_err());
+    assert!(check(invite.issuer, storage, peer, 200).is_err());
+    assert!(check(invite.issuer, storage, Address::of(b"other"), 110).is_err());
+    assert!(check(invite.issuer, invite.issuer, peer, 110).is_err());
+    assert!(check(storage, storage, peer, 110).is_err());
+    Ok(())
+}
+
+#[test]
+fn python_and_rust_verify_the_same_grant_installation_and_bill() -> Result<()> {
+    use runtime::transit::{
+        FinalUsage,
+        budget::Delegation,
+        carrier::{Allocation, Installation},
+    };
+    #[derive(Serialize, Deserialize)]
+    struct Records {
+        delegation: Signed<Delegation>,
+        grant: Signed<Allocation>,
+        installed: Signed<Installation>,
+        reading: Signed<FinalUsage>,
+    }
+    let bytes = include_bytes!("../../interop/transit.json");
+    let python = std::process::Command::new("python3")
+        .arg("../interop/transit.py")
+        .output()?;
+    assert!(python.status.success());
+    assert_eq!(python.stdout, bytes);
+    let records: Records = serde_json::from_slice(bytes)?;
+    assert_eq!(
+        serde_json::to_vec(&records)?,
+        bytes.strip_suffix(b"\n").unwrap()
+    );
+    let Records {
+        delegation,
+        grant,
+        installed,
+        reading,
+    } = records;
+    let provider = delegation.body.providers[0];
+    delegation.verify(delegation.issuer)?;
+    grant.verify(provider)?;
+    let commitment = &grant.body.commitment;
+    commitment.verify(delegation.issuer)?;
+    let order = &commitment.body.order;
+    order.offer.verify(provider)?;
+    order.purchase.verify(delegation.body.buyers[0])?;
+    assert_eq!(order.purchase.body.offer, order.offer.reference()?);
+    assert_eq!(order.purchase.body.delegation, delegation.reference()?);
+    assert_eq!(
+        order.offer.body.charge(order.purchase.body.bytes)?,
+        delegation.body.max_nanocents
+    );
+    installed.verify(provider)?;
+    installed.body.instruction.verify(grant.body.manager)?;
+    assert_eq!(
+        installed.body.instruction.body.allocation,
+        grant.reference()?
+    );
+    reading.verify(provider)?;
+    assert_eq!(reading.body.acceptance, order.purchase.reference()?);
+    assert_eq!(order.offer.body.charge(reading.body.bytes)?, 15_000_000_000);
+    let mut changed = reading;
+    changed.body.bytes += 1;
+    assert!(changed.verify(provider).is_err());
     Ok(())
 }

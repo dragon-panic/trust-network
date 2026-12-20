@@ -4,9 +4,11 @@ Start with the [workspace prerequisites and dependency fetch](../README.md#build
 
 To run the agent and participant tests with TCP and UDP disabled, use the [offline IPC launcher](sandbox/README.md). Run `~/.local/bin/tn-ipc-test probe` to check the boundary or `~/.local/bin/tn-ipc-test` for the architecture checks and 16 participant and persona scenarios.
 
+Before using `spec`, [build the acceptance programs](sandbox/README.md#build-once-and-run-scenarios) with `python3 -B tests/sandbox/build_spec.py`. Repeat the build after changing compiled inputs. Select an offline tier with `~/.local/bin/tn-ipc-test spec --development`, `spec --integration` or `spec --system`. Each includes the smaller selections. Development exercises [tracker decisions](../features/services/tracker_time.feature) on a controlled clock. Integration adds real processes, restarts and short expiry checks. System discovers every feature, including real tracker recovery, large transfers and media. Plain `spec` runs all features in one process. Use the [timing report](sandbox/README.md#measure-a-run) to separate compilation from each scenario.
+
 For UDP probes, signed reads, QUIC relays, workshop screenings, shared budgets and contention across disposable Linux network namespaces, use the separate [virtual network lab](netlab/README.md).
 
-The [acceptance harness](acceptance/main.rs) builds `trust-share`, `kerux`, `tn`, `tn-node`, `tn-agent` and `tn-recovery` offline, switches to the repository root and discovers [features](../features) recursively. A scenario gets its own temporary directory. Participant scenarios need Linux Unix sockets and access to peer executable metadata in `/proc`. Run `tests/architecture/verify.sh` for the [agent custody and policy checks](architecture/agent.py). Missing step definitions fail the run. To run a package’s linked scenario file, pass its repository-relative path after `--input`.
+The [acceptance harness](acceptance/main.rs) runs `trust-share`, `kerux`, `tn`, `tn-app`, `tn-node`, `tn-agent` and `tn-recovery` offline. It discovers [features](../features) recursively. A scenario gets its own temporary directory. Participant scenarios need Linux Unix sockets and access to peer executable metadata in `/proc`. Run `tests/architecture/verify.sh` for the [agent custody and policy checks](architecture/agent.py). Missing step definitions fail the run. To run a package’s linked scenario file, pass its repository-relative path after `--input`.
 
 ```sh
 cargo test --locked --offline --test spec -- --input features/applications/personas.feature
@@ -22,7 +24,7 @@ The [personal network scenarios](../features/applications/personal_network.featu
 ~/.local/bin/tn-ipc-test experiment experiments/network/local.py
 ```
 
-The [persona feature](../features/applications/personas.feature) runs eight scenarios. Its [steps](acceptance/personas.rs) share the participant and operator fixtures and build the outside client offline for the [Linux process trials](architecture/personas.py). These require executable temporary files, private sockets and Python 3. Run `python3 experiments/identity/tn.py` for a complete walkthrough after building the workspace.
+The [persona feature](../features/applications/personas.feature) runs eight scenarios. Its [steps](acceptance/personas.rs) share the participant and operator fixtures and use the outside client for the [Linux process trials](architecture/personas.py). These require executable temporary files, private sockets and Python 3. Run `python3 experiments/identity/tn.py` for a complete walkthrough after building the workspace.
 
 `--name` matches scenario titles. Check the reported scenario count because a filter can select zero tests. The [long experiments](../experiments) require release binaries and explicit input paths.
 

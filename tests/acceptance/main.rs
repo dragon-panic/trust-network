@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use cucumber::World as _;
-use std::{fmt, fs, path::PathBuf};
+use std::{cell::Cell, fmt, fs, io::Write, path::PathBuf, process::Command, rc::Rc, time::Instant};
 use trust_tests::{crypto::Id, lab::Lab};
 
 mod accounts;
@@ -51,6 +51,19 @@ mod service_registration;
 mod tn;
 mod transit;
 
+// Wait for the first invalid Unix second. Never sleep indefinitely if a
+// provider returns a bogus timestamp or the host clock moves backwards.
+fn wait_until(second: u64) -> Result<()> {
+    use std::time::{Duration, UNIX_EPOCH};
+    let remaining = Duration::from_secs(second).saturating_sub(UNIX_EPOCH.elapsed()?);
+    anyhow::ensure!(
+        remaining <= Duration::from_secs(10),
+        "unexpected expiry {second}"
+    );
+    std::thread::sleep(remaining);
+    Ok(())
+}
+
 struct Sandbox(PathBuf);
 impl Default for Sandbox {
     fn default() -> Self {
@@ -68,6 +81,7 @@ impl Drop for Sandbox {
 
 #[derive(cucumber::World, Default)]
 struct World {
+    started: Option<Instant>,
     record_directory: Option<Box<record_directory::Trial>>,
     simulation: String,
     measurements: Vec<collection_cost::Trial>,
@@ -119,15 +133,28 @@ impl World {
         self.lab.as_ref().context("network not initialized")
     }
 }
-// The binaries belong to different packages. Cargo only sets CARGO_BIN_EXE
-// for targets in the package owning a test. Build them once for this run.
+// The offline launcher injects a directory of finished programs. Direct
+// Cargo runs use the profile directory containing the test executable.
+fn programs() -> PathBuf {
+    std::env::var_os("TN_TEST_BIN")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            std::env::current_exe()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .to_owned()
+        })
+}
+
+fn root() -> PathBuf {
+    std::env::current_dir().expect("test workspace")
+}
+
 fn binary(name: &str) -> String {
-    std::env::current_exe()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
+    programs()
         .join(name)
         .into_os_string()
         .into_string()
@@ -141,9 +168,25 @@ fn share_bin() -> &'static str {
     static BIN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     BIN.get_or_init(|| binary("trust-share"))
 }
-fn main() {
+// Cargo exports metadata for this test package. Do not present it as
+// user configuration to the nested builds. In particular, ring tracks
+// CARGO_MANIFEST_DIR and the package version as build script inputs.
+fn cargo() -> Command {
+    let mut cmd = Command::new(env!("CARGO"));
+    for (key, _) in std::env::vars_os() {
+        let name = key.as_encoded_bytes();
+        if name.starts_with(b"CARGO_MANIFEST_") || name.starts_with(b"CARGO_PKG_") {
+            cmd.env_remove(key);
+        }
+    }
+    cmd
+}
+
+// A standalone `cargo test` has no preparation step. Cargo only exposes
+// CARGO_BIN_EXE for binaries belonging to the package that owns the test.
+fn prepare_for_cargo_test() {
     std::env::set_current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).unwrap();
-    let mut build = std::process::Command::new(env!("CARGO"));
+    let mut build = cargo();
     build.args([
         "build",
         "--offline",
@@ -172,10 +215,85 @@ fn main() {
         build.status().unwrap().success(),
         "building test executables"
     );
+    let mut client = cargo();
+    client
+        .args([
+            "build",
+            "--locked",
+            "--offline",
+            "--manifest-path",
+            "tests/architecture/consumer/Cargo.toml",
+            "--target-dir",
+        ])
+        .arg(programs().parent().unwrap());
+    if !cfg!(debug_assertions) {
+        client.arg("--release");
+    }
+    assert!(
+        client.status().unwrap().success(),
+        "building outside client"
+    );
+}
+
+fn main() {
+    let timed = std::env::var_os("TN_TEST_TIMINGS").is_some();
+    if std::env::var_os("TN_TEST_BIN").is_none() {
+        let start = Instant::now();
+        prepare_for_cargo_test();
+        if timed {
+            record(serde_json::json!({
+                "phase": "executables", "ms": start.elapsed().as_millis(), "passed": true,
+            }));
+        }
+    }
+    // Synchronous steps share the executor. Overlapping hooks would bill
+    // each scenario for its neighbors' work in a timing run.
+    let serial = timed || std::env::var_os("TN_TEST_WORKER").is_some();
+    let runner = World::cucumber().max_concurrent_scenarios(if serial { 1 } else { 4 });
+    if !timed {
+        return futures::executor::block_on(runner.fail_on_skipped().run_and_exit("features"));
+    }
+    let count = Rc::new(Cell::new(0usize));
+    let completed = count.clone();
+    let start = Instant::now();
     futures::executor::block_on(
-        World::cucumber()
-            .max_concurrent_scenarios(4)
+        runner
+            .before(|_, _, _, world| {
+                world.started = Some(Instant::now());
+                Box::pin(async {})
+            })
+            .after(move |feature, _, scenario, outcome, world| {
+                completed.set(completed.get() + 1);
+                if let Some(started) = world.and_then(|w| w.started.take()) {
+                    let path = feature.path.as_deref().and_then(|p| {
+                        if p.is_relative() {
+                            Some(p.strip_prefix(".").unwrap_or(p))
+                        } else {
+                            p.strip_prefix(std::env::current_dir().ok()?).ok()
+                        }
+                    });
+                    record(serde_json::json!({
+                        "phase": "scenario",
+                        "feature": path.and_then(|p| p.to_str()).unwrap_or(&feature.name),
+                        "line": scenario.position.line,
+                        "name": scenario.name,
+                        "passed": matches!(outcome, cucumber::event::ScenarioFinished::StepPassed),
+                        "ms": started.elapsed().as_millis(),
+                    }));
+                }
+                Box::pin(async {})
+            })
             .fail_on_skipped()
             .run_and_exit("features"),
     );
+    record(serde_json::json!({
+        "phase": "acceptance", "ms": start.elapsed().as_millis(), "scenarios": count.get(),
+    }));
+}
+
+fn record(data: serde_json::Value) {
+    // Keep each record in one write even when stdout and stderr share a pipe.
+    std::io::stderr()
+        .write_all(format!("tn-time {data}\n").as_bytes())
+        .expect("writing timing record");
 }

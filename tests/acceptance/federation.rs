@@ -287,7 +287,7 @@ fn expiry(w: &mut World) -> Result<()> {
     join_network(root, "home", &family)?;
     let net = authority(root)?;
     let id = subject(root)?;
-    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    use std::time::{SystemTime, UNIX_EPOCH};
     let until = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() + 6;
     tn(
         root,
@@ -307,9 +307,7 @@ fn expiry(w: &mut World) -> Result<()> {
     tn(root, &["stop"])?;
     ensure!(w.personal.node.take().unwrap().0.wait()?.success());
     assert_eq!(net.resolve(id)?.credential.id, id);
-    std::thread::sleep(Duration::from_secs(
-        until + 1 - SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
-    ));
+    super::wait_until(until + 1)?;
     ensure!(net.resolve(id).is_err());
     assert_eq!(
         tn(&family, &["federation", "show", "home"])?["expired"],

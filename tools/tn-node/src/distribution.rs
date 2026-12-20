@@ -1,12 +1,11 @@
 //! Acquisition runs as the Archive, outside both market and purchase journal locks.
 use crate::discovery::{self, Discovery};
 use crate::groups::{Admissions, Session};
-use crate::trade::Trade;
 use anyhow::{Context, Result, ensure};
 use archive::market::Sourcing;
 use client::Authority;
 use crypto::{Address, Id, Signed, Wallet};
-use market::paid::{Account, Claim, Order, Settlement};
+use market::paid::{Account, Accounts, Claim, Order, Settlement};
 use market::{Block, DeliveryQuote, Dispatch, Supply};
 use protocol::profiles::ARCHIVE;
 use serde::{Deserialize, Serialize};
@@ -44,8 +43,46 @@ struct Policy {
     concurrency: usize,
 }
 
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Trade {
+    pub pins: Accounts,
+    pub sale_price: u64,
+    #[serde(default)]
+    pub seed_price: u64,
+    #[serde(default)]
+    pub max_term: u64,
+    pub max_price: u64,
+    pub budget: u64,
+    pub expires: u64,
+}
+
+impl Trade {
+    pub fn load(home: &Path, path: &Path) -> Result<Self> {
+        let policy: Self = store::load(path)?;
+        ensure!(
+            policy.pins.custodian.id != policy.pins.clearer.id
+                && policy.max_price <= policy.budget
+                && (policy.seed_price == 0 || policy.max_term > 300),
+            "invalid trading policy"
+        );
+        // Pin the ledger and lifetime cap. Earnings do not reset either.
+        store::install_or_compare(
+            &home.join("trading-account"),
+            &serde_json::to_vec(&(policy.pins, policy.budget))?,
+        )?;
+        Ok(policy)
+    }
+    pub fn accepts(&self, q: &market::DeliveryQuote, now: u64) -> bool {
+        q.block.paid_size() && q.terms.price <= self.max_price && now < self.expires
+    }
+    pub fn purpose() -> Address {
+        Address::of(b"archive/acquisition/1")
+    }
+}
+
 pub struct Distribution {
-    pub trade: Option<crate::trade::Trade>,
+    pub trade: Option<Trade>,
     home: PathBuf,
     upstreams: Vec<Id>,
     lookup: Vec<Id>,

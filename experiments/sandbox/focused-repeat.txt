@@ -1,0 +1,17 @@
+tn-time {"phase":"probe","ms":27,"passed":true}
+tn-time {"phase":"artifacts","ms":77,"passed":true}
+tn-time {"feature":"features/network/transit.feature","line":3,"ms":18,"name":"The last five cents survive a lost receipt and a race","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/transit.feature","line":9,"ms":13,"name":"Only accepted downstream payload consumes the allocation","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/transit.feature","line":15,"ms":13,"name":"A new carrier session needs a fresh binding","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/transit.feature","line":20,"ms":15,"name":"Disconnected purchases have to fit separate prior holds","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/transit.feature","line":25,"ms":12,"name":"Withdrawal can arrive before its receipt","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/transit.feature","line":30,"ms":207,"name":"Subscription cancellation is independent of carriage","passed":true,"phase":"scenario"}
+tn-time {"ms":296,"phase":"acceptance","scenarios":6}
+tn-time {"phase":"tests","ms":364,"passed":true,"feature":"features/network/transit.feature"}
+tn-time {"feature":"features/applications/kerux_operators.feature","line":3,"ms":312,"name":"The library recognizes only selected records from the society","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/kerux_operators.feature","line":8,"ms":3321,"name":"A paid member changes credentials with a delivery still outstanding","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/kerux_operators.feature","line":14,"ms":196,"name":"A custodian loses the read model used for spending decisions","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/kerux_operators.feature","line":19,"ms":2116,"name":"A publisher withdraws a paid delegation while the key service is offline","passed":true,"phase":"scenario"}
+tn-time {"ms":5966,"phase":"acceptance","scenarios":4}
+tn-time {"phase":"tests","ms":6030,"passed":true,"feature":"features/applications/kerux_operators.feature"}
+tn-time {"phase":"total","ms":6500,"passed":true,"suite":"spec"}

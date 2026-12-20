@@ -1,6 +1,6 @@
 //! Closed cooperative-credit services with independent homes and signing keys.
 use anyhow::{Result, ensure};
-use crypto::{Address, Credential, Id};
+use crypto::{Credential, Id};
 use market::paid::{AccountRequest, Accounts, Claim, Settlement};
 use payment::Payment;
 use protocol::Pattern;
@@ -8,44 +8,6 @@ use runtime::{Network, endpoint};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use transport::endpoint::Stream;
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Trade {
-    pub pins: Accounts,
-    pub sale_price: u64,
-    #[serde(default)]
-    pub seed_price: u64,
-    #[serde(default)]
-    pub max_term: u64,
-    pub max_price: u64,
-    pub budget: u64,
-    pub expires: u64,
-}
-
-impl Trade {
-    pub fn load(home: &Path, path: &Path) -> Result<Self> {
-        let policy: Self = store::load(path)?;
-        ensure!(
-            policy.pins.custodian.id != policy.pins.clearer.id
-                && policy.max_price <= policy.budget
-                && (policy.seed_price == 0 || policy.max_term > 300),
-            "invalid trading policy"
-        );
-        // Pin the ledger and lifetime cap. Earnings do not reset either.
-        store::install_or_compare(
-            &home.join("trading-account"),
-            &serde_json::to_vec(&(policy.pins, policy.budget))?,
-        )?;
-        Ok(policy)
-    }
-    pub fn accepts(&self, q: &market::DeliveryQuote, now: u64) -> bool {
-        q.block.paid_size() && q.terms.price <= self.max_price && now < self.expires
-    }
-    pub fn purpose() -> Address {
-        Address::of(b"archive/acquisition/1")
-    }
-}
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

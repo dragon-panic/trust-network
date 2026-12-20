@@ -47,10 +47,10 @@ Stop the agent before switching policy. This example builds the [outside SDK cli
 
 ```sh
 cargo build --locked --offline --manifest-path tests/architecture/consumer/Cargo.toml \
-  --target-dir target/sdk-consumer
+  --target-dir target
 mkdir -m 700 "$TN_HOME/programs"
-cp target/sdk-consumer/debug/outside-client "$TN_HOME/programs/calendar"
-cp target/sdk-consumer/debug/outside-client "$TN_HOME/programs/publisher"
+cp target/debug/outside-client "$TN_HOME/programs/calendar"
+cp target/debug/outside-client "$TN_HOME/programs/publisher"
 python3 - "$TN_HOME" <<'PY'
 import json, pathlib, sys
 home = pathlib.Path(sys.argv[1]).resolve()

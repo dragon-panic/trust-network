@@ -58,7 +58,7 @@ pub fn run(home: &Path, attachment: &Path, path: &Path) -> Result<()> {
             // Health requests themselves never activate another probe.
             let (tx, rx) = std::sync::mpsc::sync_channel::<()>(0);
             std::thread::spawn(move || {
-                let breakers = crate::breaker::Breakers::default();
+                let breakers = tn_node::Breakers::default();
                 let mut next = 0;
                 while rx.recv().is_ok() {
                     let Ok(now) = types::now() else {

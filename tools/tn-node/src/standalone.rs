@@ -1,9 +1,5 @@
 //! Independent services have their own keys, pinned network and private homes.
-use crate::{
-    distribution::{Buyer, Distribution, Fill, Lead, Source},
-    listings::Publisher,
-    setup,
-};
+use crate::setup;
 use anyhow::{Result, ensure};
 use client::{
     Authority, ConnectionMethod,
@@ -23,6 +19,7 @@ use std::{
     sync::Arc,
     thread,
 };
+use tn_node::{Buyer, Distribution, Fill, Lead, Publisher, Session, Source, Trade};
 use transport::pipe::Listener;
 
 pub fn directory(home: &Path, attachment: &Path, peers: &[Id]) -> Result<()> {
@@ -43,9 +40,7 @@ pub fn archive(
     run(home, attachment, "archive", ARCHIVE, "blocks", |lab| {
         store::install_or_compare(&home.join("capacity"), &serde_json::to_vec(&capacity)?)?;
         let wallet = lab.wallet("archive")?;
-        let trade = trade
-            .map(|p| crate::trade::Trade::load(home, p))
-            .transpose()?;
+        let trade = trade.map(|p| Trade::load(home, p)).transpose()?;
         let mut distribution = policy
             .map(|p| Distribution::load(home, p, wallet.id()))
             .transpose()?;
@@ -83,7 +78,7 @@ pub fn archive(
         Ok(move |lab: &Network, stream: transport::endpoint::Stream| {
             let (input, output) = stream.split();
             let read = archive::market::ActiveRead::default();
-            let session = crate::groups::Session::default();
+            let session = Session::default();
             endpoint::serve(
                 lab,
                 cost::Traffic("archive", input),

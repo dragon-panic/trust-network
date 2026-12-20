@@ -87,9 +87,8 @@ impl Case {
         };
         Ok(c)
     }
-    fn approve(&self, who: &Wallet) -> Result<Id> {
+    fn approve(&self, who: &Wallet) -> Result<Challenge> {
         let challenge = self.begin(who)?;
-        let attempt = challenge.body.attempt;
         ensure!(matches!(
             self.call(
                 who,
@@ -99,7 +98,7 @@ impl Case {
             )?,
             Approved { .. }
         ));
-        Ok(attempt)
+        Ok(challenge.body)
     }
     fn status(&self) -> Result<Status> {
         let Current(s) = self.call(&self.writer, GetStatus)? else {
@@ -260,7 +259,7 @@ fn revoke(w: &mut World) -> Result<()> {
 fn end(w: &mut World) -> Result<()> {
     let c = case(w);
     let read = RetrieveSnapshot {
-        attempt: c.approve(&c.second)?,
+        attempt: c.approve(&c.second)?.attempt,
     };
     ensure!(matches!(c.call(&c.reply, read.clone())?, Snapshot { .. }));
     let stop = c.route.sign(&c.admin, Some(c.id), TerminateAgreement)?;
@@ -302,10 +301,11 @@ fn bounds(w: &mut World) -> Result<()> {
 #[then("an expired attempt cannot release another copy")]
 fn expire(w: &mut World) -> Result<()> {
     let c = case(w);
+    let challenge = c.approve(&c.first)?;
     let read = RetrieveSnapshot {
-        attempt: c.approve(&c.first)?,
+        attempt: challenge.attempt,
     };
-    std::thread::sleep(std::time::Duration::from_secs(4));
+    super::wait_until(challenge.through + 1)?;
     assert_eq!(c.call(&c.reply, read)?, Refused);
     Ok(())
 }

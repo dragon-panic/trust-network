@@ -58,6 +58,11 @@ fn seek(dir: &Path, start: usize, size: usize) -> Result<Value> {
     assert_eq!(result.stdout, expected);
     Ok(serde_json::from_slice(&result.stderr)?)
 }
+#[given("a file extending five bytes into its second large CAS block")]
+fn boundary(w: &mut World) -> Result<()> {
+    generate(&w.temp.0, cas::Mode::Large.capacity() + 5, "large")
+}
+
 #[given("a generated 32 MiB file in an indexed CAS staging directory")]
 fn large(w: &mut World) -> Result<()> {
     generate(&w.temp.0, 32 * 1024 * 1024, "large")
@@ -75,7 +80,7 @@ fn full_and_range(w: &mut World) -> Result<()> {
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    let stats = seek(dir, 262144 - 45 - 3, 8)?;
+    let stats = seek(dir, cas::Mode::Large.capacity() - 3, 8)?;
     assert_eq!(stats["data_blocks"], 2);
     assert_eq!(stats["index_blocks"], 1);
     Ok(())
@@ -168,7 +173,7 @@ mod paid;
 fn release_cli(w: &mut World) -> Result<()> {
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join("target"));
+        .unwrap_or_else(|| crate::root().join("target"));
     ensure!(
         target.join("release/trust-share").is_file(),
         "build with cargo build --release --locked --offline first"
@@ -184,10 +189,7 @@ fn release_cli(w: &mut World) -> Result<()> {
 )]
 fn measured_swarm(w: &mut World) -> Result<()> {
     let trial = Command::new("python3")
-        .arg(
-            Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
-                .join("experiments/storage/cas-paid-swarm.py"),
-        )
+        .arg(crate::root().join("experiments/storage/cas-paid-swarm.py"))
         .arg(w.temp.0.join("swarm"))
         .args(["--period-seconds", "60"])
         .output()?;

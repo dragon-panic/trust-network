@@ -12,10 +12,8 @@ fn empty(w: &mut World) -> Result<()> {
 #[when("the library imports a conflicting record and Jo changes credentials after its withdrawal")]
 fn trial(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    let script = concat!(
-        concat!(env!("CARGO_MANIFEST_DIR"), "/.."),
-        "/experiments/kerux/kerux_operators.py"
-    );
+    let script = crate::root().join("experiments/kerux/kerux_operators.py");
+    let script = script.to_str().unwrap();
     let result = r.ok(
         "python3",
         &[script, ".", crate::kerux_bin(), crate::share_bin()],
@@ -48,10 +46,8 @@ fn fresh(w: &mut World) -> Result<()> {
 )]
 fn screening(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    let script = concat!(
-        concat!(env!("CARGO_MANIFEST_DIR"), "/.."),
-        "/experiments/kerux/kerux_screen.py"
-    );
+    let script = crate::root().join("experiments/kerux/kerux_screen.py");
+    let script = script.to_str().unwrap();
     let result = r.ok(
         "python3",
         &[script, ".", crate::kerux_bin(), crate::share_bin()],
@@ -148,10 +144,8 @@ fn repaired(w: &mut World) -> Result<()> {
 
 #[when("Mira retries the withdrawal while Jo presents a previously signed confirmation")]
 fn withdraw_delegation(w: &mut World) -> Result<()> {
-    let script = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../experiments/kerux/kerux_revocation.py"
-    );
+    let script = crate::root().join("experiments/kerux/kerux_revocation.py");
+    let script = script.to_str().unwrap();
     let result = Run(&w.temp.0).ok(
         "python3",
         &["-B", script, ".", crate::kerux_bin(), crate::share_bin()],

@@ -7,7 +7,7 @@ use kerux::media::{
     watchlist::{self, Entry},
 };
 use lab::Lab;
-use std::{fs, path::Path, process::Command};
+use std::{fs, process::Command};
 use trust_network::{
     Address, Id, Signed, Wallet,
     authorization::{Grant, Permission, Revoke, Rights},
@@ -126,28 +126,7 @@ fn save(w: &mut World) -> Result<()> {
 #[when("the player opens that entry through the SDK")]
 fn player(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
-    let dir = Path::new(kerux_bin())
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("sdk-consumer");
-    ensure!(
-        Command::new(env!("CARGO"))
-            .args([
-                "build",
-                "--locked",
-                "--offline",
-                "--manifest-path",
-                "tests/architecture/consumer/Cargo.toml",
-                "--target-dir"
-            ])
-            .arg(&dir)
-            .status()?
-            .success(),
-        "building outside client"
-    );
-    let result = Command::new(dir.join("debug/outside-client"))
+    let result = Command::new(super::record_directory::consumer()?)
         .arg(lab.path.join("attachment.json"))
         .arg(lab.path.join("wallets/player.json"))
         .arg("--watchlist")

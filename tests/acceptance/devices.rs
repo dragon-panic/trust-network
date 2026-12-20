@@ -327,7 +327,7 @@ fn closed(w: &mut World) -> Result<()> {
         root,
         &["network", "invite", "home", "--once", "--seconds", "1"],
     )?;
-    std::thread::sleep(std::time::Duration::from_secs(2));
+    super::wait_until(short["enrollment"]["expires"].as_u64().unwrap())?;
     for (id, reason) in [
         (closed, "withdrawn"),
         (short["offer"].as_str().unwrap(), "expired"),

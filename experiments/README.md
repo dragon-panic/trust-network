@@ -14,6 +14,8 @@ The [publication trials](../docs/experiments/publications.md) compare warm mirro
 
 Use the [virtual network lab](../tests/netlab/README.md) for [QUIC, signed notes, workshop screenings, buyer races and shared capacity](../docs/experiments/virtual-links.md) on veth, TUN and TAP.
 
+The [offline test timings](../docs/experiments/offline-tests.md) separate Cargo compilation from acceptance work. The [recorded runs](sandbox/) can be inspected without running the test suite.
+
 ## Longer experiments
 
 Build release binaries with `cargo build --release --locked` from the repository root. Give each driver a fresh work directory. Keep work directories private. They can contain participant wallets, playable shares, provider journals and original media.

@@ -1,5 +1,5 @@
 use super::{
-    World, binary,
+    World,
     resource_operators::{FIRST, Operators},
     share_bin,
     tn::{attach, client, denied, photo, rating, start, tn, with_decisions},
@@ -10,9 +10,8 @@ use serde_json::Value;
 use std::{
     fs,
     io::{BufRead, BufReader, Write},
-    path::{Path, PathBuf},
+    path::Path,
     process::{Command, Stdio},
-    sync::OnceLock,
 };
 use trust_network::{
     Address, Credential, Inventory, Signed, Statement,
@@ -180,32 +179,8 @@ fn contexts(w: &mut World) -> Result<()> {
 
 #[given("separate calendar and publisher executables")]
 fn programs(w: &mut World) -> Result<()> {
-    static CLIENT: OnceLock<PathBuf> = OnceLock::new();
-    let path = CLIENT.get_or_init(|| {
-        let target = PathBuf::from(binary("tn"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .join("sdk-consumer");
-        assert!(
-            Command::new(env!("CARGO"))
-                .args([
-                    "build",
-                    "--locked",
-                    "--offline",
-                    "--manifest-path",
-                    "tests/architecture/consumer/Cargo.toml",
-                    "--target-dir"
-                ])
-                .arg(&target)
-                .status()
-                .unwrap()
-                .success()
-        );
-        target.join("debug/outside-client")
-    });
-    fs::hard_link(path, w.temp.0.join("client-bin"))
+    let path = super::record_directory::consumer()?;
+    fs::hard_link(&path, w.temp.0.join("client-bin"))
         .or_else(|_| fs::copy(path, w.temp.0.join("client-bin")).map(|_| ()))?;
     Ok(())
 }

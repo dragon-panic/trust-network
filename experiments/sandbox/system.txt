@@ -1,0 +1,395 @@
+tn-time {"phase":"probe","ms":30,"passed":true}
+tn-time {"phase":"artifacts","ms":86,"passed":true,"build_id":"5de43c9ccc491a05"}
+tn-time {"feature":"features/services/cas_swarm.feature","line":3,"ms":3775,"name":"A large file round-trips with a bounded range read","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/cas_swarm.feature","line":8,"ms":70,"name":"A data address straddles two authenticated index pages","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/cas_swarm.feature","line":13,"ms":49,"name":"Compose existing files without opening their data blocks","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/cas_swarm.feature","line":18,"ms":415,"name":"Three independently enrolled households retain overlapping subsets","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/cas_swarm.feature","line":24,"ms":215,"name":"Unfinished custody reservations survive restart and serialize scarce capacity","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/cas_swarm.feature","line":29,"ms":268,"name":"A publisher restarts after storing one member of an unfinished inventory","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/cas_swarm.feature","line":34,"ms":15175,"name":"A quiet household earns its installment and a missing sample holds only its own funds","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/cas_swarm.feature","line":40,"ms":975,"name":"A viewer buys partial inventories and a later viewer buys from the first reader","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/cas_swarm.feature","line":50,"ms":342,"name":"A viewer loses a paid delivery before it can verify and acknowledge the block","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/cas_swarm.feature","line":56,"ms":23597,"name":"Two funded periods outlive a temporary observer outage","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/cas_swarm.feature","line":62,"ms":206,"name":"Resuming custody without a funding record creates no installment","passed":true,"phase":"scenario"}
+tn-time {"ms":45131,"phase":"acceptance","scenarios":11}
+tn-time {"phase":"tests","ms":45236,"passed":true,"feature":"features/services/cas_swarm.feature"}
+tn-time {"feature":"features/services/item_data.feature","line":2,"ms":982,"name":"Read streams without a block market","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/item_data.feature","line":6,"ms":1323,"name":"The same encrypted revision survives repacking and relocation","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/item_data.feature","line":11,"ms":4087,"name":"A personal operator adds optional services","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/item_data.feature","line":15,"ms":48534,"name":"A signed Merkle edition remains seekable with its first page missing","passed":true,"phase":"scenario"}
+tn-time {"ms":54996,"phase":"acceptance","scenarios":4}
+tn-time {"phase":"tests","ms":55068,"passed":true,"feature":"features/services/item_data.feature"}
+tn-time {"feature":"features/applications/media.feature","line":4,"ms":2186,"name":"A member seeks to an independently decodable segment","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/media.feature","line":10,"ms":1175,"name":"Leaving the first catalog preserves the screening","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/media.feature","line":15,"ms":912,"name":"Browse permission and a copied membership cannot spend another viewer's allowance","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/media.feature","line":20,"ms":1005,"name":"A direct hash purchase leaves the metered screening balance intact","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/media.feature","line":26,"ms":1763,"name":"Each catalog chooses which publisher to recognize","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/media.feature","line":31,"ms":1039,"name":"Delivery can stop after playback has already started","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/media.feature","line":36,"ms":855,"name":"Replaying a signed batch cannot debit the archive twice","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/media.feature","line":41,"ms":1053,"name":"A lost final dispatch exhausts delivery before any fee accrues","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/media.feature","line":47,"ms":1149,"name":"A durable viewer receipt and a lost clearing reply recover independently","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/media.feature","line":52,"ms":2089,"name":"Resume one signed edition at a consenting second archive","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/media.feature","line":59,"ms":1104,"name":"A rotated viewer settles historical receipts and chooses a new spending offer","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/media.feature","line":65,"ms":1034,"name":"A cached private share survives withdrawal of key issuance","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/media.feature","line":70,"ms":1058,"name":"An ambiguous paid delivery requires consent to a fresh order even when funded","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/media.feature","line":75,"ms":948,"name":"Screening evidence must survive signature checks at replay","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/media.feature","line":79,"ms":4007,"name":"A missing service cannot hide independent screening evidence","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/media.feature","line":84,"ms":1958,"name":"Resume from complete output instead of the last delivery receipt","passed":true,"phase":"scenario"}
+tn-time {"ms":23407,"phase":"acceptance","scenarios":16}
+tn-time {"phase":"tests","ms":23477,"passed":true,"feature":"features/applications/media.feature"}
+tn-time {"feature":"features/services/merkle_trackers.feature","line":8,"ms":33128,"name":"A cold buyer crosses two overloaded trackers and the primary returns first","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/merkle_trackers.feature","line":9,"ms":43064,"name":"A cold buyer crosses two overloaded trackers and the fallback returns first","passed":true,"phase":"scenario"}
+tn-time {"ms":76214,"phase":"acceptance","scenarios":2}
+tn-time {"phase":"tests","ms":76293,"passed":true,"feature":"features/services/merkle_trackers.feature"}
+tn-time {"feature":"features/applications/indexed_media.feature","line":3,"ms":12032,"name":"Seek, resume and replay an indexed film from a verified cache","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/indexed_media.feature","line":8,"ms":1656,"name":"Invalid playback ranges and damaged indexes stop playback","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/indexed_media.feature","line":13,"ms":605,"name":"Only one consistent AV1 and Opus profile can be published","passed":true,"phase":"scenario"}
+tn-time {"ms":14319,"phase":"acceptance","scenarios":3}
+tn-time {"phase":"tests","ms":14386,"passed":true,"feature":"features/applications/indexed_media.feature"}
+tn-time {"feature":"features/services/archive_groups.feature","line":3,"ms":6715,"name":"An Archive combines individual advertisements","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_groups.feature","line":13,"ms":10721,"name":"An Archive combines signed masks over 32 positions","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_groups.feature","line":14,"ms":12661,"name":"An Archive combines signed masks over 64 positions","passed":true,"phase":"scenario"}
+tn-time {"ms":30122,"phase":"acceptance","scenarios":3}
+tn-time {"phase":"tests","ms":30193,"passed":true,"feature":"features/services/archive_groups.feature"}
+tn-time {"feature":"features/applications/file_sharing.feature","line":4,"ms":332,"name":"Publish today and collect in another process","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/file_sharing.feature","line":12,"ms":244,"name":"An observer cannot claim the named reader’s pickup","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/file_sharing.feature","line":18,"ms":369,"name":"A retry after a posted fee preserves the posting","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/file_sharing.feature","line":25,"ms":305,"name":"A recipient runs a client without the provider's private wallets","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/file_sharing.feature","line":32,"ms":251,"name":"An empty file is a valid edition","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/file_sharing.feature","line":39,"ms":333,"name":"The publisher can recover a completed share by its saved ticket path","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/file_sharing.feature","line":45,"ms":390,"name":"The publisher resumes an upload after a provider stops midway","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/file_sharing.feature","line":54,"ms":262,"name":"Testing the host does not pay the runner for a pickup","passed":true,"phase":"scenario"}
+tn-time {"ms":2516,"phase":"acceptance","scenarios":8}
+tn-time {"phase":"tests","ms":2589,"passed":true,"feature":"features/applications/file_sharing.feature"}
+tn-time {"feature":"features/applications/knowledge_gardens.feature","line":2,"ms":470,"name":"Two curators and one syndicated review","passed":true,"phase":"scenario"}
+tn-time {"ms":485,"phase":"acceptance","scenarios":1}
+tn-time {"phase":"tests","ms":559,"passed":true,"feature":"features/applications/knowledge_gardens.feature"}
+tn-time {"feature":"features/applications/local_applications.feature","line":3,"ms":3,"name":"Jo can stop and return to the same selection","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/local_applications.feature","line":7,"ms":3,"name":"A refusal cannot turn into permission later","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/local_applications.feature","line":11,"ms":3,"name":"Old decisions cannot follow a source change","passed":true,"phase":"scenario"}
+tn-time {"ms":26,"phase":"acceptance","scenarios":3}
+tn-time {"phase":"tests","ms":105,"passed":true,"feature":"features/applications/local_applications.feature"}
+tn-time {"feature":"features/applications/merkle_audience.feature","line":2,"ms":2884,"name":"A Friday move and a Saturday release","passed":true,"phase":"scenario"}
+tn-time {"ms":2900,"phase":"acceptance","scenarios":1}
+tn-time {"phase":"tests","ms":2967,"passed":true,"feature":"features/applications/merkle_audience.feature"}
+tn-time {"feature":"features/applications/merkle_estimator.feature","line":2,"ms":1085,"name":"One supplier catalog serves one and a hundred private projects","passed":true,"phase":"scenario"}
+tn-time {"ms":1101,"phase":"acceptance","scenarios":1}
+tn-time {"phase":"tests","ms":1172,"passed":true,"feature":"features/applications/merkle_estimator.feature"}
+tn-time {"feature":"features/applications/paid_media.feature","line":3,"ms":2218,"name":"A posting survives an interruption before membership activation","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/paid_media.feature","line":8,"ms":229,"name":"One custodian enforces the remaining delivery ceiling across competing viewers of the same account","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/paid_media.feature","line":14,"ms":2831,"name":"The player buys a film from partial household inventories","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/paid_media.feature","line":19,"ms":3038,"name":"Jo accepts a second attempt while the first household waits for a receipt","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/paid_media.feature","line":27,"ms":3273,"name":"A second member pays Jo for just the opening range","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/paid_media.feature","line":32,"ms":2636,"name":"A household announces the film during playback","passed":true,"phase":"scenario"}
+tn-time {"ms":14254,"phase":"acceptance","scenarios":6}
+tn-time {"phase":"tests","ms":14319,"passed":true,"feature":"features/applications/paid_media.feature"}
+tn-time {"feature":"features/applications/kerux_operators.feature","line":3,"ms":340,"name":"The library recognizes only selected records from the society","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/kerux_operators.feature","line":8,"ms":4603,"name":"A paid member changes credentials with a delivery still outstanding","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/kerux_operators.feature","line":14,"ms":230,"name":"A custodian loses the read model used for spending decisions","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/kerux_operators.feature","line":19,"ms":2207,"name":"A publisher withdraws a paid delegation while the key service is offline","passed":true,"phase":"scenario"}
+tn-time {"ms":7402,"phase":"acceptance","scenarios":4}
+tn-time {"phase":"tests","ms":7469,"passed":true,"feature":"features/applications/kerux_operators.feature"}
+tn-time {"feature":"features/applications/parts_orders.feature","line":2,"ms":1762,"name":"The agent signs separately reviewed requests and the supplier journals outcomes","passed":true,"phase":"scenario"}
+tn-time {"ms":1779,"phase":"acceptance","scenarios":1}
+tn-time {"phase":"tests","ms":1851,"passed":true,"feature":"features/applications/parts_orders.feature"}
+tn-time {"feature":"features/applications/merkle_exits.feature","line":2,"ms":10688,"name":"Replace one participant at a time","passed":true,"phase":"scenario"}
+tn-time {"ms":10717,"phase":"acceptance","scenarios":1}
+tn-time {"phase":"tests","ms":10792,"passed":true,"feature":"features/applications/merkle_exits.feature"}
+tn-time {"feature":"features/applications/personal_files.feature","line":4,"ms":63,"name":"Import is separate from network publication","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/personal_files.feature","line":8,"ms":116,"name":"An independently authorized player keeps its own verified revision","passed":true,"phase":"scenario"}
+tn-time {"ms":198,"phase":"acceptance","scenarios":2}
+tn-time {"phase":"tests","ms":269,"passed":true,"feature":"features/applications/personal_files.feature"}
+tn-time {"feature":"features/applications/passwords.feature","line":2,"ms":1082,"name":"A local vault keeps passwords out of records, previews and ordinary output","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/passwords.feature","line":11,"ms":2026,"name":"Password access expires separately from signing","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/passwords.feature","line":18,"ms":1816,"name":"A hosted vault needs both a reader grant and separately approved password access","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/passwords.feature","line":28,"ms":2905,"name":"A verified vault export restores live entries independently of the old assignment","passed":true,"phase":"scenario"}
+tn-time {"ms":7855,"phase":"acceptance","scenarios":4}
+tn-time {"phase":"tests","ms":7923,"passed":true,"feature":"features/applications/passwords.feature"}
+tn-time {"feature":"features/applications/personal_network.feature","line":3,"ms":286,"name":"Compare credentials on screen and export their exact bytes","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/personal_network.feature","line":9,"ms":520,"name":"A signed note survives shutdown of every local service","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/personal_network.feature","line":16,"ms":138,"name":"Retrying installation preserves both service identities and the participant vault","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/personal_network.feature","line":21,"ms":216,"name":"The operator can refuse registration and placement separately","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/personal_network.feature","line":26,"ms":380,"name":"A favorite belongs to a subject on one pinned network","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/personal_network.feature","line":32,"ms":509,"name":"A remembered destination changes","passed":true,"phase":"scenario"}
+tn-time {"ms":2076,"phase":"acceptance","scenarios":6}
+tn-time {"phase":"tests","ms":2149,"passed":true,"feature":"features/applications/personal_network.feature"}
+tn-time {"feature":"features/applications/merkle_releases.feature","line":2,"ms":14059,"name":"Two readers keep the same signed release after the publisher disconnects","passed":true,"phase":"scenario"}
+tn-time {"ms":14078,"phase":"acceptance","scenarios":1}
+tn-time {"phase":"tests","ms":14151,"passed":true,"feature":"features/applications/merkle_releases.feature"}
+tn-time {"feature":"features/applications/publications.feature","line":3,"ms":1357,"name":"A change in wording leaves the reader's alerts alone","passed":true,"phase":"scenario"}
+tn-time {"ms":1374,"phase":"acceptance","scenarios":1}
+tn-time {"phase":"tests","ms":1454,"passed":true,"feature":"features/applications/publications.feature"}
+tn-time {"feature":"features/applications/personas.feature","line":3,"ms":618,"name":"Independent identities on one network","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/personas.feature","line":9,"ms":1121,"name":"Local names stay with the subject and network","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/personas.feature","line":15,"ms":2564,"name":"Two programs request a signer","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/personas.feature","line":20,"ms":1643,"name":"First use without a default","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/personas.feature","line":25,"ms":366,"name":"Switching two pen names","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/personas.feature","line":30,"ms":403,"name":"A caller cannot select by guessing","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/personas.feature","line":35,"ms":681,"name":"Disclose a photo through a signed rating","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/personas.feature","line":40,"ms":586,"name":"Spend as a different auditor","passed":true,"phase":"scenario"}
+tn-time {"ms":8014,"phase":"acceptance","scenarios":8}
+tn-time {"phase":"tests","ms":8086,"passed":true,"feature":"features/applications/personas.feature"}
+tn-time {"feature":"features/applications/resource_actions.feature","line":3,"ms":314,"name":"An auditor needs only the inventory and audit authority","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/resource_actions.feature","line":12,"ms":289,"name":"A new photo revision keeps the rating and leaves the old recipe behind","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/resource_actions.feature","line":18,"ms":187,"name":"An editor cannot silently discard an unfamiliar inline field","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/resource_actions.feature","line":23,"ms":1017,"name":"A saved recipe survives an editor replacement","passed":true,"phase":"scenario"}
+tn-time {"ms":1828,"phase":"acceptance","scenarios":4}
+tn-time {"phase":"tests","ms":1898,"passed":true,"feature":"features/applications/resource_actions.feature"}
+tn-time {"feature":"features/applications/private_collections.feature","line":2,"ms":562,"name":"An operator can verify a revision without learning its fields","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/private_collections.feature","line":9,"ms":630,"name":"A pending encrypted edit cannot overwrite a concurrent owner","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/private_collections.feature","line":17,"ms":389,"name":"Published choices restore only the selected preferences","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/private_collections.feature","line":24,"ms":609,"name":"A replacement IDS verifies and serves encrypted history","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/private_collections.feature","line":32,"ms":629,"name":"A reader needs authorization and a separate decryption key","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/private_collections.feature","line":41,"ms":912,"name":"An approved reader pairs for just one collection key","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/private_collections.feature","line":51,"ms":1601,"name":"A separately paired reader can restore only a chosen software signing key","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/private_collections.feature","line":63,"ms":920,"name":"A phone receives one persona and a laptop receives two","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/private_collections.feature","line":73,"ms":1128,"name":"Cancelled requests and interrupted imports release no extra authority","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/private_collections.feature","line":80,"ms":617,"name":"A verified cutoff protects rollover","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/private_collections.feature","line":86,"ms":440,"name":"Interrupted and lost backups do not make signing depend on the destination","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/private_collections.feature","line":91,"ms":851,"name":"Collection access can arrive before a signer","passed":true,"phase":"scenario"}
+tn-time {"ms":9329,"phase":"acceptance","scenarios":12}
+tn-time {"phase":"tests","ms":9396,"passed":true,"feature":"features/applications/private_collections.feature"}
+tn-time {"feature":"features/network/collection_exit.feature","line":3,"ms":618,"name":"A writer stays connected during the move","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/collection_exit.feature","line":14,"ms":376,"name":"Only the photo adjustments move","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/collection_exit.feature","line":20,"ms":434,"name":"A backup cannot establish what happened after its last revision","passed":true,"phase":"scenario"}
+tn-time {"ms":1450,"phase":"acceptance","scenarios":3}
+tn-time {"phase":"tests","ms":1525,"passed":true,"feature":"features/network/collection_exit.feature"}
+tn-time {"feature":"features/network/collection_resolution.feature","line":3,"ms":190,"name":"A schema alone leaves the destination ambiguous","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/collection_resolution.feature","line":10,"ms":194,"name":"A disputed studio assignment leaves the household running","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/collection_resolution.feature","line":18,"ms":237,"name":"Rotation reaches both calendars after an outage","passed":true,"phase":"scenario"}
+tn-time {"ms":644,"phase":"acceptance","scenarios":3}
+tn-time {"phase":"tests","ms":718,"passed":true,"feature":"features/network/collection_resolution.feature"}
+tn-time {"feature":"features/network/cooperation.feature","line":6,"ms":171,"name":"Discovery indexes an opted-in service descriptor","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/cooperation.feature","line":12,"ms":185,"name":"A reputation reference has an issuer and a limited observation","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/cooperation.feature","line":18,"ms":177,"name":"An insurer recognizes the loss assessor named in its policy","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/cooperation.feature","line":24,"ms":201,"name":"A relay can queue opaque messages on a bounded private route","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/cooperation.feature","line":30,"ms":187,"name":"A subscription follows revisions under an existing relationship","passed":true,"phase":"scenario"}
+tn-time {"ms":945,"phase":"acceptance","scenarios":5}
+tn-time {"phase":"tests","ms":1020,"passed":true,"feature":"features/network/cooperation.feature"}
+tn-time {"feature":"features/applications/tn.feature","line":3,"ms":357,"name":"Two networks recognize different keys for one participant","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/tn.feature","line":8,"ms":588,"name":"Recover collection names without a local catalog","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/tn.feature","line":13,"ms":861,"name":"Search two calendars and watch one shared event","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/tn.feature","line":18,"ms":575,"name":"An unfamiliar event survives a change of host and signer","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/tn.feature","line":23,"ms":1084,"name":"Track a relationship across independent providers","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/tn.feature","line":28,"ms":427,"name":"Preview and execute one explicitly authorized action","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/tn.feature","line":35,"ms":234,"name":"A one-call override leaves the remembered network intact","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/tn.feature","line":40,"ms":949,"name":"Attach to family and return to an independent working home","passed":true,"phase":"scenario"}
+tn-time {"ms":5110,"phase":"acceptance","scenarios":8}
+tn-time {"phase":"tests","ms":5181,"passed":true,"feature":"features/applications/tn.feature"}
+tn-time {"feature":"features/network/event_history.feature","line":4,"ms":184,"name":"A partially written event and a lost reply survive restart","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/event_history.feature","line":10,"ms":174,"name":"A damaged history fails within its own authority","passed":true,"phase":"scenario"}
+tn-time {"ms":375,"phase":"acceptance","scenarios":2}
+tn-time {"phase":"tests","ms":450,"passed":true,"feature":"features/network/event_history.feature"}
+tn-time {"feature":"features/network/devices.feature","line":3,"ms":58,"name":"A signed endpoint still needs a locally supported connection method","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/devices.feature","line":9,"ms":91,"name":"A routed attachment cannot turn an advertisement into a local path","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/devices.feature","line":14,"ms":702,"name":"Public invitations carry one pin and no participant inventory","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/devices.feature","line":22,"ms":1626,"name":"The operator can approve one credential for an offer","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/devices.feature","line":29,"ms":844,"name":"A grant for one note ends at the next request","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/devices.feature","line":37,"ms":813,"name":"The signed note survives a verified change of provider","passed":true,"phase":"scenario"}
+tn-time {"ms":4159,"phase":"acceptance","scenarios":6}
+tn-time {"phase":"tests","ms":4233,"passed":true,"feature":"features/network/devices.feature"}
+tn-time {"feature":"features/network/key_recognition.feature","line":3,"ms":47,"name":"Mira rotates her key while her IDS is offline","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/key_recognition.feature","line":12,"ms":42,"name":"Recovery requires the evidence agreed at enrollment","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/key_recognition.feature","line":19,"ms":51,"name":"A storage provider cannot settle a disagreement over a key","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/key_recognition.feature","line":24,"ms":48,"name":"A directory outage stops introductions on both paths","passed":true,"phase":"scenario"}
+tn-time {"ms":208,"phase":"acceptance","scenarios":4}
+tn-time {"phase":"tests","ms":282,"passed":true,"feature":"features/network/key_recognition.feature"}
+tn-time {"feature":"features/applications/recovery.feature","line":10,"ms":4349,"name":"A signed final cutoff and a separate archive permit continuity","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/recovery.feature","line":11,"ms":4417,"name":"A signed final cutoff and a separate archive permit continuity","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/recovery.feature","line":13,"ms":3190,"name":"Unplanned loss leaves uncertain history isolated","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/applications/recovery.feature","line":18,"ms":3338,"name":"A damaged kit or archive cannot enable a writer","passed":true,"phase":"scenario"}
+tn-time {"ms":15314,"phase":"acceptance","scenarios":4}
+tn-time {"phase":"tests","ms":15382,"passed":true,"feature":"features/applications/recovery.feature"}
+tn-time {"feature":"features/network/networks.feature","line":6,"ms":45,"name":"The calculator works inside one village","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/networks.feature","line":11,"ms":38,"name":"Directory recognition does not travel through a friend of a friend","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/networks.feature","line":18,"ms":50,"name":"Overlapping directory authority can produce a local conflict","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/networks.feature","line":24,"ms":48,"name":"An application establishes its own network","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/networks.feature","line":30,"ms":238,"name":"An identity can move between independently operated identity providers","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/networks.feature","line":36,"ms":51,"name":"Credential rotation keeps relationships and historical signatures","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/networks.feature","line":43,"ms":44,"name":"Registration gives a principal no default reachability","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/networks.feature","line":48,"ms":43,"name":"Renewal uses fresh session state","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/networks.feature","line":54,"ms":38,"name":"Returning a result does not authorize a reverse command","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/networks.feature","line":59,"ms":43,"name":"The same calculator profile can run behind a stream access point","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/networks.feature","line":64,"ms":39,"name":"Both endpoints need a common circuit profile","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/networks.feature","line":69,"ms":41,"name":"Revoking a connect grant stops the next operation on an active circuit","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/networks.feature","line":74,"ms":38,"name":"An application provider cannot appoint the authoritative IDS","passed":true,"phase":"scenario"}
+tn-time {"ms":791,"phase":"acceptance","scenarios":13}
+tn-time {"phase":"tests","ms":863,"passed":true,"feature":"features/network/networks.feature"}
+tn-time {"feature":"features/network/service_registration.feature","line":3,"ms":175,"name":"Profiles move and retire independently","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/service_registration.feature","line":10,"ms":81,"name":"Service publication cannot authorize a caller","passed":true,"phase":"scenario"}
+tn-time {"ms":273,"phase":"acceptance","scenarios":2}
+tn-time {"phase":"tests","ms":340,"passed":true,"feature":"features/network/service_registration.feature"}
+tn-time {"feature":"features/network/transit.feature","line":3,"ms":21,"name":"The last five cents survive a lost receipt and a race","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/transit.feature","line":9,"ms":15,"name":"Only accepted downstream payload consumes the allocation","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/transit.feature","line":15,"ms":16,"name":"A new carrier session needs a fresh binding","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/transit.feature","line":20,"ms":17,"name":"Disconnected purchases have to fit separate prior holds","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/transit.feature","line":25,"ms":14,"name":"Withdrawal can arrive before its receipt","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/transit.feature","line":30,"ms":188,"name":"Subscription cancellation is independent of carriage","passed":true,"phase":"scenario"}
+tn-time {"ms":291,"phase":"acceptance","scenarios":6}
+tn-time {"phase":"tests","ms":362,"passed":true,"feature":"features/network/transit.feature"}
+tn-time {"feature":"features/network/public_placement.feature","line":2,"ms":1211,"name":"A stranger can read home without a grant, then sees its suspension and return","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/public_placement.feature","line":7,"ms":805,"name":"A Friday move and a Saturday correction","passed":true,"phase":"scenario"}
+tn-time {"ms":2034,"phase":"acceptance","scenarios":2}
+tn-time {"phase":"tests","ms":2109,"passed":true,"feature":"features/network/public_placement.feature"}
+tn-time {"feature":"features/services/accounts.feature","line":8,"ms":199,"name":"Eligible work and matching pickup earn one fee","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/accounts.feature","line":13,"ms":198,"name":"Redelivery cannot post an obligation twice","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/accounts.feature","line":18,"ms":187,"name":"A provider cannot pay against somebody else's evidence","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/accounts.feature","line":23,"ms":196,"name":"Compatible software cannot substitute a different clearer","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/accounts.feature","line":28,"ms":198,"name":"A reservation has one custodian","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/accounts.feature","line":32,"ms":171,"name":"Reserving the last credits is one local decision","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/accounts.feature","line":36,"ms":205,"name":"A held obligation requires its agreed disposition","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/accounts.feature","line":40,"ms":197,"name":"A later reviewer can work with the operator offline","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/accounts.feature","line":52,"ms":191,"name":"Even the selected clearer has limited authority","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/accounts.feature","line":53,"ms":190,"name":"Even the selected clearer has limited authority","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/accounts.feature","line":54,"ms":194,"name":"Even the selected clearer has limited authority","passed":true,"phase":"scenario"}
+tn-time {"ms":2163,"phase":"acceptance","scenarios":11}
+tn-time {"phase":"tests","ms":2239,"passed":true,"feature":"features/services/accounts.feature"}
+tn-time {"feature":"features/services/archive_boundaries.feature","line":3,"ms":6,"name":"A host returns while its old index and coverage records are still live","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_boundaries.feature","line":6,"ms":105,"name":"A range ends at the last byte of a two-block share","passed":true,"phase":"scenario"}
+tn-time {"ms":129,"phase":"acceptance","scenarios":2}
+tn-time {"phase":"tests","ms":203,"passed":true,"feature":"features/services/archive_boundaries.feature"}
+tn-time {"feature":"features/services/archive.feature","line":4,"ms":215,"name":"A block purchase discloses no key","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive.feature","line":10,"ms":265,"name":"A reader with the key reconstructs the exact bytes","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive.feature","line":16,"ms":215,"name":"A damaged replica cannot silently change the file","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive.feature","line":21,"ms":236,"name":"Auditing measures delivered ciphertext","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive.feature","line":27,"ms":224,"name":"The signed receipt remains evidence after the term","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive.feature","line":33,"ms":408,"name":"A reader can leave the first host","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive.feature","line":39,"ms":171,"name":"One upload cannot spend another customer's capacity","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive.feature","line":44,"ms":243,"name":"Late sample delivery is an observation about this audit","passed":true,"phase":"scenario"}
+tn-time {"ms":2010,"phase":"acceptance","scenarios":8}
+tn-time {"phase":"tests","ms":2077,"passed":true,"feature":"features/services/archive.feature"}
+tn-time {"feature":"features/services/archive_distribution.feature","line":2,"ms":2795,"name":"Simultaneous customers use an Archive with no preset upstream","passed":true,"phase":"scenario"}
+tn-time {"ms":2811,"phase":"acceptance","scenarios":1}
+tn-time {"phase":"tests","ms":2887,"passed":true,"feature":"features/services/archive_distribution.feature"}
+tn-time {"feature":"features/network/federation.feature","line":3,"ms":1516,"name":"One subject travels without its placements or other personas","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/federation.feature","line":14,"ms":1011,"name":"A recipient can stop relying on one placement while retaining the credential","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/network/federation.feature","line":23,"ms":7160,"name":"Unreachable peers cannot silently extend a time-limited agreement","passed":true,"phase":"scenario"}
+tn-time {"ms":9709,"phase":"acceptance","scenarios":3}
+tn-time {"phase":"tests","ms":9780,"passed":true,"feature":"features/network/federation.feature"}
+tn-time {"feature":"features/services/archive_resources.feature","line":3,"ms":3155,"name":"Readers recover signed revisions and a visitor follows two public applications to the same library","passed":true,"phase":"scenario"}
+tn-time {"ms":3171,"phase":"acceptance","scenarios":1}
+tn-time {"phase":"tests","ms":3248,"passed":true,"feature":"features/services/archive_resources.feature"}
+tn-time {"feature":"features/services/archive_trade.feature","line":3,"ms":192,"name":"A buyer loses the posting reply","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trade.feature","line":7,"ms":484,"name":"Two simultaneous buyers earn the reseller one credit","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trade.feature","line":11,"ms":461,"name":"The intermediary bears an unsold purchase","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trade.feature","line":15,"ms":387,"name":"The reseller's last three credits are reserved when its supplier disappears","passed":true,"phase":"scenario"}
+tn-time {"ms":1550,"phase":"acceptance","scenarios":4}
+tn-time {"phase":"tests","ms":1623,"passed":true,"feature":"features/services/archive_trade.feature"}
+tn-time {"feature":"features/services/authorization.feature","line":3,"ms":255,"name":"An editor loses publication and subscription but keeps a separate reading grant","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/authorization.feature","line":12,"ms":202,"name":"A grant cannot override collection ownership or publication rules","passed":true,"phase":"scenario"}
+tn-time {"ms":476,"phase":"acceptance","scenarios":2}
+tn-time {"phase":"tests","ms":553,"passed":true,"feature":"features/services/authorization.feature"}
+tn-time {"feature":"features/services/archive_popularity.feature","line":2,"ms":5970,"name":"The sixty-fifth supplier can still deliver directly","passed":true,"phase":"scenario"}
+tn-time {"ms":5988,"phase":"acceptance","scenarios":1}
+tn-time {"phase":"tests","ms":6058,"passed":true,"feature":"features/services/archive_popularity.feature"}
+tn-time {"feature":"features/services/identity_resources.feature","line":3,"ms":74,"name":"A schema query returns only watchlist entries","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/identity_resources.feature","line":9,"ms":85,"name":"A lost reply does not create a second edit","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/identity_resources.feature","line":17,"ms":73,"name":"A delayed edit cannot undo a removal","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/identity_resources.feature","line":24,"ms":49,"name":"Updating a route leaves service offers intact","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/identity_resources.feature","line":29,"ms":71,"name":"Rotation stops a former signer on an open circuit","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/identity_resources.feature","line":34,"ms":59,"name":"Filling a storage quota does not stop key lookup","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/identity_resources.feature","line":39,"ms":964,"name":"Six maximum-size values fit in an encrypted reply","passed":true,"phase":"scenario"}
+tn-time {"ms":1397,"phase":"acceptance","scenarios":7}
+tn-time {"phase":"tests","ms":1473,"passed":true,"feature":"features/services/identity_resources.feature"}
+tn-time {"feature":"features/services/merkle_editions.feature","line":2,"ms":719,"name":"A new host and a new supplier serve an unchanged signed revision","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/merkle_editions.feature","line":6,"ms":544,"name":"A cold reader needs a public path even when all its leaves remain in stock","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/merkle_editions.feature","line":10,"ms":403,"name":"An edit replaces one independent passage","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/merkle_editions.feature","line":14,"ms":450,"name":"Two local packages pin one interface library","passed":true,"phase":"scenario"}
+tn-time {"ms":2140,"phase":"acceptance","scenarios":4}
+tn-time {"phase":"tests","ms":2213,"passed":true,"feature":"features/services/merkle_editions.feature"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":3,"ms":3003,"name":"A move changes the preferred tracker without relisting a cached copy","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":7,"ms":9752,"name":"Supplier renewals populate a cold mirror","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":11,"ms":50698,"name":"Renewals reach a second fallback and return to the host","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":15,"ms":35488,"name":"A linked resource returns to the host before the first fallback recovers","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":19,"ms":25427,"name":"X reaches only D while Z sees the primary and another eligible mirror","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":23,"ms":13250,"name":"One quiet hash renews without involving any other tracker","passed":true,"phase":"scenario"}
+tn-time {"ms":137649,"phase":"acceptance","scenarios":6}
+tn-time {"phase":"tests","ms":137726,"passed":true,"feature":"features/services/archive_trackers.feature"}
+tn-time {"feature":"features/services/merkle_orders.feature","line":2,"ms":882,"name":"The first range stops and the final posting reply is lost","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/merkle_orders.feature","line":6,"ms":555,"name":"A publishing operator buys retention at a separate home","passed":true,"phase":"scenario"}
+tn-time {"ms":1456,"phase":"acceptance","scenarios":2}
+tn-time {"phase":"tests","ms":1532,"passed":true,"feature":"features/services/merkle_orders.feature"}
+tn-time {"feature":"features/services/production.feature","line":5,"ms":264,"name":"The Friday editor can collect and the cooperative can account for the fee","passed":true,"phase":"scenario"}
+tn-time {"ms":280,"phase":"acceptance","scenarios":1}
+tn-time {"phase":"tests","ms":355,"passed":true,"feature":"features/services/production.feature"}
+tn-time {"feature":"features/services/orders.feature","line":4,"ms":169,"name":"Lost acceptance can be recovered by a stable client reference","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/orders.feature","line":10,"ms":173,"name":"Reusing a reference with different terms is a conflict","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/orders.feature","line":15,"ms":171,"name":"Revocation has a local cutoff","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/orders.feature","line":21,"ms":156,"name":"A signer cannot establish historical authority with a date alone","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/orders.feature","line":26,"ms":177,"name":"Pickup has its own authority and expiry","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/orders.feature","line":31,"ms":199,"name":"The result refers to the booked edition","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/orders.feature","line":37,"ms":191,"name":"A standing instruction has a collection and a finite budget","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/orders.feature","line":43,"ms":177,"name":"An identity function acts when the production publishes a matching edition","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/orders.feature","line":49,"ms":184,"name":"Even the named reader has a pickup deadline","passed":true,"phase":"scenario"}
+tn-time {"ms":1628,"phase":"acceptance","scenarios":9}
+tn-time {"phase":"tests","ms":1694,"passed":true,"feature":"features/services/orders.feature"}
+tn-time {"feature":"features/services/record_directory.feature","line":3,"ms":495,"name":"An independent client can use a local store or a peered directory","passed":true,"phase":"scenario"}
+tn-time {"ms":510,"phase":"acceptance","scenarios":1}
+tn-time {"phase":"tests","ms":585,"passed":true,"feature":"features/services/record_directory.feature"}
+tn-time {"feature":"features/services/public_mirrors.feature","line":3,"ms":1288,"name":"One release survives a key change and an outage","passed":true,"phase":"scenario"}
+tn-time {"ms":1304,"phase":"acceptance","scenarios":1}
+tn-time {"phase":"tests","ms":1378,"passed":true,"feature":"features/services/public_mirrors.feature"}
+tn-time {"feature":"features/services/resource_access.feature","line":3,"ms":101,"name":"A player can open one film from Kerux","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/resource_access.feature","line":9,"ms":69,"name":"An edit between the snapshot and first poll reaches the subscriber","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/resource_access.feature","line":14,"ms":72,"name":"A notification grant reveals no record contents","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/resource_access.feature","line":20,"ms":95,"name":"The society loses updates while its reading grant survives","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/resource_access.feature","line":27,"ms":70,"name":"Permission to submit an edit cannot sign it for Mira","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/resource_access.feature","line":32,"ms":63,"name":"Filing evidence does not activate it","passed":true,"phase":"scenario"}
+tn-time {"ms":494,"phase":"acceptance","scenarios":6}
+tn-time {"phase":"tests","ms":568,"passed":true,"feature":"features/services/resource_access.feature"}
+tn-time {"feature":"features/services/resource_contracts.feature","line":3,"ms":49,"name":"Two clients derive the same proof address","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/resource_contracts.feature","line":9,"ms":4,"name":"Filing an inventory preserves both issuers","passed":true,"phase":"scenario"}
+tn-time {"ms":67,"phase":"acceptance","scenarios":2}
+tn-time {"phase":"tests","ms":137,"passed":true,"feature":"features/services/resource_contracts.feature"}
+tn-time {"feature":"features/services/screening.feature","line":3,"ms":31,"name":"Clearing reconciles positions and pays each new part of the release once","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/screening.feature","line":13,"ms":46,"name":"A dead list earns nothing and a referral dispute holds only its share","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/screening.feature","line":22,"ms":231,"name":"A fresh player obtains an existing member's release after the original studio exits","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/screening.feature","line":27,"ms":1,"name":"Price one household's month under two different offers","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/screening.feature","line":32,"ms":1,"name":"A real fan and a promoted allocation can look identical in the receipts","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/screening.feature","line":37,"ms":32,"name":"The fictional film society can close a season offer and price its availability trial","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/screening.feature","line":42,"ms":17,"name":"Two hosts reconcile concurrently against the same remaining allowance","passed":true,"phase":"scenario"}
+tn-time {"ms":382,"phase":"acceptance","scenarios":7}
+tn-time {"phase":"tests","ms":450,"passed":true,"feature":"features/services/screening.feature"}
+tn-time {"feature":"features/services/tracker_time.feature","line":8,"ms":45,"name":"The primary returns first after both preferred trackers report overload","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/tracker_time.feature","line":9,"ms":65,"name":"The fallback returns first after both preferred trackers report overload","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/tracker_time.feature","line":11,"ms":5,"name":"The supplier restarts after a tracker stores a listing but loses the reply","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/tracker_time.feature","line":14,"ms":3,"name":"A tracker is one second behind the supplier","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/tracker_time.feature","line":17,"ms":4,"name":"The tracker has spare capacity before its promised retry time","passed":true,"phase":"scenario"}
+tn-time {"ms":143,"phase":"acceptance","scenarios":5}
+tn-time {"phase":"tests","ms":218,"passed":true,"feature":"features/services/tracker_time.feature"}
+tn-time {"feature":"features/services/block_market.feature","line":3,"ms":701,"name":"Two cold readers choose the same intermediary","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/block_market.feature","line":7,"ms":389,"name":"An independent supplier serves two admitted buyers without discovery services","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/block_market.feature","line":12,"ms":746,"name":"Availability and circuit routes can change independently","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/block_market.feature","line":16,"ms":455,"name":"A reader resumes the same encrypted recording after losing a supplier","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/block_market.feature","line":20,"ms":155,"name":"One reader leaves before the shared purchase","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/block_market.feature","line":24,"ms":6342,"name":"Listening to the opening creates another supplier","passed":true,"phase":"scenario"}
+tn-time {"ms":8817,"phase":"acceptance","scenarios":6}
+tn-time {"phase":"tests","ms":8890,"passed":true,"feature":"features/services/block_market.feature"}
+tn-time {"feature":"features/services/archive_interop.feature","line":10,"ms":949,"name":"Two independent buyers purchase one block concurrently at the rust archive","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_interop.feature","line":11,"ms":1015,"name":"Two independent buyers purchase one block concurrently at the sqlite archive","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_interop.feature","line":20,"ms":1147,"name":"Staged uploads survive a lost finalization reply at the rust archive","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_interop.feature","line":21,"ms":1227,"name":"Staged uploads survive a lost finalization reply at the sqlite archive","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_interop.feature","line":30,"ms":1057,"name":"A buyer retries after a lost reply at the rust archive","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_interop.feature","line":31,"ms":1149,"name":"A buyer retries after a lost reply at the sqlite archive","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_interop.feature","line":40,"ms":1037,"name":"The host separates storage customers from buyers at the rust archive","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_interop.feature","line":41,"ms":1101,"name":"The host separates storage customers from buyers at the sqlite archive","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_interop.feature","line":50,"ms":1049,"name":"A buyer cannot alter a quote at the rust archive","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_interop.feature","line":51,"ms":1058,"name":"A buyer cannot alter a quote at the sqlite archive","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_interop.feature","line":60,"ms":971,"name":"A new introduction requires the current key","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_interop.feature","line":61,"ms":1184,"name":"A new introduction requires the current key","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_interop.feature","line":63,"ms":1499,"name":"Replay preserves accepted inventory","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_interop.feature","line":68,"ms":1211,"name":"The original ticket survives independent archive custody","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_interop.feature","line":80,"ms":1003,"name":"A rust supplier derives partial coverage from a manifest","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_interop.feature","line":81,"ms":1036,"name":"A sqlite supplier derives partial coverage from a manifest","passed":true,"phase":"scenario"}
+tn-time {"ms":17742,"phase":"acceptance","scenarios":16}
+tn-time {"phase":"tests","ms":17811,"passed":true,"feature":"features/services/archive_interop.feature"}
+tn-time {"feature":"features/services/recovery.feature","line":10,"ms":43,"name":"Commit one successor and recover the decision after a restart","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/recovery.feature","line":11,"ms":139,"name":"Commit one successor and recover the decision after a restart","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/recovery.feature","line":22,"ms":101,"name":"Retrieval depends on both the authority and the reply recipient","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/recovery.feature","line":23,"ms":123,"name":"Retrieval depends on both the authority and the reply recipient","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/recovery.feature","line":33,"ms":3391,"name":"Expiry, quota and evidence limits apply independently","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/recovery.feature","line":34,"ms":3998,"name":"Expiry, quota and evidence limits apply independently","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/recovery.feature","line":36,"ms":38,"name":"A friend requires an additional local approval","passed":true,"phase":"scenario"}
+tn-time {"ms":7862,"phase":"acceptance","scenarios":7}
+tn-time {"phase":"tests","ms":7939,"passed":true,"feature":"features/services/recovery.feature"}
+tn-time {"phase":"total","ms":148064,"passed":true,"suite":"spec","jobs":4,"features":59,"tier":"system"}

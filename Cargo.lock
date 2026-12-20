@@ -2439,6 +2439,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tn-app",
+ "tn-node",
  "trust-archive",
  "trust-archive-client",
  "trust-audit",

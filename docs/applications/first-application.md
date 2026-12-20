@@ -169,11 +169,11 @@ From the repository root, start a fresh lab and publish the short fixture. The s
 
 ```sh
 cargo build --locked --offline -p kerux -p trust-cli
-cargo build --locked --offline --manifest-path tests/architecture/consumer/Cargo.toml --target-dir target/sdk-consumer
+cargo build --locked --offline --manifest-path tests/architecture/consumer/Cargo.toml --target-dir target
 work=$(mktemp -d)
 v="$work/village"
 k=target/debug/kerux
-player=target/sdk-consumer/debug/outside-client
+player=target/debug/outside-client
 target/debug/trust-share init "$v"
 sh experiments/kerux/kerux-fixture.sh "$work/source"
 "$k" publish "$v" "$work/source/film.m3u8" 'Night screening' "$work/edition"

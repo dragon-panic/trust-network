@@ -6,6 +6,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::{Command, Output},
+    sync::LazyLock,
 };
 use trust_tests::{
     circuit::Pattern,
@@ -16,8 +17,41 @@ use trust_tests::{
     sharing::now,
 };
 
+// Encode each source once per harness. Only the original bytes are shared.
+// Every scenario gets independent files, including the tests that corrupt cuts.
+struct Film(Vec<(std::ffi::OsString, Vec<u8>)>);
+
+static SHORT: LazyLock<Result<Film>> = LazyLock::new(|| Film::encode("kerux-fixture.sh"));
+static INDEXED: LazyLock<Result<Film>> = LazyLock::new(|| Film::encode("kerux-indexed-film.sh"));
+
+impl Film {
+    fn encode(script: &str) -> Result<Self> {
+        let work = super::Sandbox::default();
+        let script = crate::root().join("experiments/kerux").join(script);
+        Run(&work.0).ok("sh", &[script.to_str().context("fixture path")?, "source"])?;
+        let mut files = Vec::new();
+        for file in fs::read_dir(work.0.join("source"))? {
+            let file = file?;
+            files.push((file.file_name(), fs::read(file.path())?));
+        }
+        Ok(Self(files))
+    }
+}
+
 struct Run<'a>(&'a Path);
 impl Run<'_> {
+    fn film(&self, source: &Result<Film>, name: &str) -> Result<()> {
+        let film = source
+            .as_ref()
+            .map_err(|error| anyhow::anyhow!("{error:#}"))?;
+        let dest = self.0.join(name);
+        fs::create_dir(&dest)?;
+        for (filename, bytes) in &film.0 {
+            fs::write(dest.join(filename), bytes)?;
+        }
+        Ok(())
+    }
+
     fn cmd(&self, program: &str, args: &[&str]) -> Result<Output> {
         Ok(Command::new(program)
             .args(args)
@@ -158,8 +192,7 @@ impl Run<'_> {
         boundary: &str,
         number: usize,
     ) -> Result<Output> {
-        let script = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
-            .join("experiments/kerux/kerux-link.py");
+        let script = crate::root().join("experiments/kerux/kerux-link.py");
         let result = Command::new(crate::kerux_bin())
             .args(args)
             .args(["--", "python3"])
@@ -233,9 +266,7 @@ impl Run<'_> {
 #[given("a four-second film listed by two catalogs")]
 fn published(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    let script = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
-        .join("experiments/kerux/kerux-fixture.sh");
-    r.ok("sh", &[script.to_str().context("fixture path")?, "source"])?;
+    r.film(&SHORT, "source")?;
     r.ok(crate::share_bin(), &["init", "village"])?;
     let publish = [
         "publish",

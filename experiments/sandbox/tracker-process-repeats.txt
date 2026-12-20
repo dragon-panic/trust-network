@@ -1,0 +1,63 @@
+tn-time {"phase":"probe","ms":46,"passed":true}
+tn-time {"phase":"artifacts","ms":85,"passed":true,"build_id":"5de43c9ccc491a05"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":3,"ms":3191,"name":"A move changes the preferred tracker without relisting a cached copy","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":7,"ms":12078,"name":"Supplier renewals populate a cold mirror","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":11,"ms":39917,"name":"Renewals reach a second fallback and return to the host","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":15,"ms":31452,"name":"A linked resource returns to the host before the first fallback recovers","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":19,"ms":25191,"name":"X reaches only D while Z sees the primary and another eligible mirror","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":23,"ms":13248,"name":"One quiet hash renews without involving any other tracker","passed":true,"phase":"scenario"}
+tn-time {"ms":125129,"phase":"acceptance","scenarios":6}
+tn-time {"phase":"tests","ms":125201,"passed":true,"feature":"features/services/archive_trackers.feature"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":3,"ms":3180,"name":"A move changes the preferred tracker without relisting a cached copy","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":7,"ms":13037,"name":"Supplier renewals populate a cold mirror","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":11,"ms":39794,"name":"Renewals reach a second fallback and return to the host","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":15,"ms":30549,"name":"A linked resource returns to the host before the first fallback recovers","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":19,"ms":25282,"name":"X reaches only D while Z sees the primary and another eligible mirror","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":23,"ms":13237,"name":"One quiet hash renews without involving any other tracker","passed":true,"phase":"scenario"}
+tn-time {"ms":125118,"phase":"acceptance","scenarios":6}
+tn-time {"phase":"tests","ms":125222,"passed":true,"feature":"features/services/archive_trackers.feature"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":3,"ms":3156,"name":"A move changes the preferred tracker without relisting a cached copy","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":7,"ms":13053,"name":"Supplier renewals populate a cold mirror","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":11,"ms":55987,"name":"Renewals reach a second fallback and return to the host","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":15,"ms":31603,"name":"A linked resource returns to the host before the first fallback recovers","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":19,"ms":25012,"name":"X reaches only D while Z sees the primary and another eligible mirror","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":23,"ms":13211,"name":"One quiet hash renews without involving any other tracker","passed":true,"phase":"scenario"}
+tn-time {"ms":142065,"phase":"acceptance","scenarios":6}
+tn-time {"phase":"tests","ms":142168,"passed":true,"feature":"features/services/archive_trackers.feature"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":3,"ms":3204,"name":"A move changes the preferred tracker without relisting a cached copy","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":7,"ms":11884,"name":"Supplier renewals populate a cold mirror","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":11,"ms":56150,"name":"Renewals reach a second fallback and return to the host","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":15,"ms":39581,"name":"A linked resource returns to the host before the first fallback recovers","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":19,"ms":24993,"name":"X reaches only D while Z sees the primary and another eligible mirror","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":23,"ms":13308,"name":"One quiet hash renews without involving any other tracker","passed":true,"phase":"scenario"}
+tn-time {"ms":149169,"phase":"acceptance","scenarios":6}
+tn-time {"phase":"tests","ms":149272,"passed":true,"feature":"features/services/archive_trackers.feature"}
+tn-time {"feature":"features/services/merkle_trackers.feature","line":8,"ms":32347,"name":"A cold buyer crosses two overloaded trackers and the primary returns first","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/merkle_trackers.feature","line":9,"ms":41690,"name":"A cold buyer crosses two overloaded trackers and the fallback returns first","passed":true,"phase":"scenario"}
+tn-time {"ms":74057,"phase":"acceptance","scenarios":2}
+tn-time {"phase":"tests","ms":74130,"passed":true,"feature":"features/services/merkle_trackers.feature"}
+tn-time {"feature":"features/services/merkle_trackers.feature","line":8,"ms":36000,"name":"A cold buyer crosses two overloaded trackers and the primary returns first","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/merkle_trackers.feature","line":9,"ms":39258,"name":"A cold buyer crosses two overloaded trackers and the fallback returns first","passed":true,"phase":"scenario"}
+tn-time {"ms":75283,"phase":"acceptance","scenarios":2}
+tn-time {"phase":"tests","ms":75368,"passed":true,"feature":"features/services/merkle_trackers.feature"}
+tn-time {"feature":"features/services/merkle_trackers.feature","line":8,"ms":37462,"name":"A cold buyer crosses two overloaded trackers and the primary returns first","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/merkle_trackers.feature","line":9,"ms":40958,"name":"A cold buyer crosses two overloaded trackers and the fallback returns first","passed":true,"phase":"scenario"}
+tn-time {"ms":78442,"phase":"acceptance","scenarios":2}
+tn-time {"phase":"tests","ms":78515,"passed":true,"feature":"features/services/merkle_trackers.feature"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":3,"ms":3075,"name":"A move changes the preferred tracker without relisting a cached copy","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":7,"ms":10876,"name":"Supplier renewals populate a cold mirror","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":11,"ms":50850,"name":"Renewals reach a second fallback and return to the host","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":15,"ms":39635,"name":"A linked resource returns to the host before the first fallback recovers","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":19,"ms":25162,"name":"X reaches only D while Z sees the primary and another eligible mirror","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/archive_trackers.feature","line":23,"ms":13245,"name":"One quiet hash renews without involving any other tracker","passed":true,"phase":"scenario"}
+tn-time {"ms":142878,"phase":"acceptance","scenarios":6}
+tn-time {"phase":"tests","ms":142944,"passed":true,"feature":"features/services/archive_trackers.feature"}
+tn-time {"feature":"features/services/merkle_trackers.feature","line":8,"ms":35515,"name":"A cold buyer crosses two overloaded trackers and the primary returns first","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/merkle_trackers.feature","line":9,"ms":43064,"name":"A cold buyer crosses two overloaded trackers and the fallback returns first","passed":true,"phase":"scenario"}
+tn-time {"ms":78603,"phase":"acceptance","scenarios":2}
+tn-time {"phase":"tests","ms":78679,"passed":true,"feature":"features/services/merkle_trackers.feature"}
+tn-time {"feature":"features/services/merkle_trackers.feature","line":8,"ms":37088,"name":"A cold buyer crosses two overloaded trackers and the primary returns first","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/merkle_trackers.feature","line":9,"ms":40057,"name":"A cold buyer crosses two overloaded trackers and the fallback returns first","passed":true,"phase":"scenario"}
+tn-time {"ms":77184,"phase":"acceptance","scenarios":2}
+tn-time {"phase":"tests","ms":77303,"passed":true,"feature":"features/services/merkle_trackers.feature"}
+tn-time {"phase":"total","ms":294974,"passed":true,"suite":"spec","jobs":4,"features":10,"tier":null}

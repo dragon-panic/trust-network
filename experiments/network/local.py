@@ -111,9 +111,9 @@ def trial(root, bins, consumer, routed):
 if __name__ == "__main__":
     require_offline()
     bins = Path("target/debug").resolve()
-    outside = bins.parent / "sdk-consumer"
+    target = bins.parent
     subprocess.run(["cargo", "build", "--locked", "--offline", "--manifest-path",
-                    "tests/architecture/consumer/Cargo.toml", "--target-dir", outside], check=True)
+                    "tests/architecture/consumer/Cargo.toml", "--target-dir", target], check=True)
     for routed in (False, True):
         with tempfile.TemporaryDirectory() as folder:
-            trial(Path(folder), bins, outside / "debug/outside-client", routed)
+            trial(Path(folder), bins, bins / "outside-client", routed)

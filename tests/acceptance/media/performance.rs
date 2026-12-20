@@ -1,5 +1,5 @@
 use super::{
-    Command, Context, Lab, Path, PathBuf, Result, Run, Value, World, ensure, fs, given, load, then,
+    Command, Context, Lab, PathBuf, Result, Run, Value, World, ensure, fs, given, load, then,
 };
 
 fn screening_run(w: &World) -> Result<PathBuf> {
@@ -14,8 +14,7 @@ fn paced_measurement(w: &mut World) -> Result<()> {
         PathBuf::from(existing).canonicalize()?
     } else {
         let work = w.temp.0.join("programme");
-        let script = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
-            .join("experiments/kerux/kerux-screening.py");
+        let script = crate::root().join("experiments/kerux/kerux-screening.py");
         let run = Command::new("python3").arg(script).arg(&work).output()?;
         ensure!(
             run.status.success(),

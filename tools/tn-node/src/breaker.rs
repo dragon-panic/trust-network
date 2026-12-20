@@ -3,11 +3,46 @@
 use anyhow::Result;
 use client::{
     Authority,
-    directory::{Busy, Overloaded, TrackerHint},
+    directory::{Busy, Overloaded, Record, TrackerHint},
 };
-use crypto::{Address, Id, Wallet};
+use crypto::{Address, Id, Signed, Wallet};
 use protocol::profiles::TRACKER;
 use std::{collections::BTreeMap, io::ErrorKind, sync::Mutex, time::Duration};
+
+/// Protocol time may advance between sending a request and receiving a reply.
+/// Real transport deadlines stay independent of this clock.
+pub trait TrackerIo {
+    fn now(&self) -> Result<u64>;
+    fn health(&self, destination: Id) -> Result<()>;
+    fn submit(&self, destination: Id, record: &Signed<Record>) -> Result<()>;
+}
+
+pub(crate) struct Live<'a> {
+    pub network: &'a Authority,
+    pub owner: &'a Wallet,
+}
+
+impl TrackerIo for Live<'_> {
+    fn now(&self) -> Result<u64> {
+        types::now()
+    }
+
+    fn health(&self, destination: Id) -> Result<()> {
+        self.network.tracker(self.owner, destination)?.health()
+    }
+
+    fn submit(&self, destination: Id, record: &Signed<Record>) -> Result<()> {
+        transport::with_timeout(Duration::from_secs(5), || {
+            let mut client = self.network.tracker(self.owner, destination)?;
+            if record.body.value.is_some() {
+                client.publish(record)?;
+            } else {
+                client.withdraw(record)?;
+            }
+            Ok(())
+        })
+    }
+}
 
 type Scope = (Id, Option<Address>);
 #[derive(Default, Debug)]
@@ -123,14 +158,25 @@ impl Breakers {
         key: Option<Address>,
         work: impl FnOnce() -> Result<T>,
     ) -> Result<Option<T>> {
-        let now = types::now()?;
+        self.attempt_with(&Live { network, owner }, owner, id, key, work)
+    }
+
+    pub(crate) fn attempt_with<T>(
+        &self,
+        io: &impl TrackerIo,
+        owner: &Wallet,
+        id: Id,
+        key: Option<Address>,
+        work: impl FnOnce() -> Result<T>,
+    ) -> Result<Option<T>> {
+        let now = io.now()?;
         let mut permit = self.0.lock().unwrap().permit(id, key, now);
         if permit == Permit::Skip {
             return Ok(None);
         }
         let jitter = Self::jitter(owner);
         let finish = |scope, probe, error: &anyhow::Error| -> Result<bool> {
-            let now = types::now()?;
+            let now = io.now()?;
             let mut state = self.0.lock().unwrap();
             if let Some(Overloaded(notice)) = error.downcast_ref::<Overloaded>() {
                 state.failed((id, notice.body.key), now, Some(notice.body.retry), jitter);
@@ -161,9 +207,7 @@ impl Breakers {
             && key.is_some()
         {
             cost::count("tracker", "probe", 1);
-            let probe = transport::with_timeout(Duration::from_secs(2), || {
-                network.tracker(owner, id)?.health()
-            });
+            let probe = transport::with_timeout(Duration::from_secs(2), || io.health(id));
             if let Err(err) = probe {
                 return if finish(scope, true, &err)? {
                     Ok(None)
@@ -171,8 +215,8 @@ impl Breakers {
                     Err(err)
                 };
             }
-            self.0.lock().unwrap().succeeded(scope, types::now()?, true);
-            permit = self.0.lock().unwrap().permit(id, key, types::now()?);
+            self.0.lock().unwrap().succeeded(scope, io.now()?, true);
+            permit = self.0.lock().unwrap().permit(id, key, io.now()?);
             if permit == Permit::Skip {
                 return Ok(None);
             }
@@ -182,10 +226,7 @@ impl Breakers {
         let scope = if probe { (id, key) } else { (id, None) };
         match transport::with_timeout(Duration::from_secs(3), work) {
             Ok(value) => {
-                self.0
-                    .lock()
-                    .unwrap()
-                    .succeeded(scope, types::now()?, probe);
+                self.0.lock().unwrap().succeeded(scope, io.now()?, probe);
                 Ok(Some(value))
             }
             Err(e) if finish(scope, probe, &e)? => Ok(None),

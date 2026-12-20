@@ -139,6 +139,9 @@ fn failover(w: &mut World, tier: String) -> Result<()> {
     assert!(gap.to_string().contains(&root.to_string()));
     assert!(!complete("d", x.id())?);
     wait(|| complete("d", x.id()))?;
+    let listings = renewal::Listings::new([key], x.id());
+    let mirror_revisions = listings.read(ops, "d")?;
+    ensure!(mirror_revisions[0] > 0, "missing Merkle mirror lease");
     let listing = since.elapsed().as_millis();
     let buyer = pool(&ops.mira, z.id())?;
     let end = edition.payload().length;
@@ -156,16 +159,26 @@ fn failover(w: &mut World, tier: String) -> Result<()> {
     let (_first, _second) = if tier == "primary" {
         drop(busy);
         let first = serve_tracker("a", 4)?;
-        wait(|| complete("a", x.id()))?;
+        wait(|| {
+            Ok(renewal::renewed(listings.read(ops, "a")?, mirror_revisions)
+                && complete("a", x.id())?)
+        })?;
         drop(overloaded);
         (first, serve_tracker("b", 4)?)
     } else {
         drop(overloaded);
         let first = serve_tracker("b", 4)?;
-        wait(|| complete("b", x.id()))?;
+        wait(|| {
+            Ok(renewal::renewed(listings.read(ops, "b")?, mirror_revisions)
+                && complete("b", x.id())?)
+        })?;
+        let first_revisions = listings.read(ops, "b")?;
         drop(busy);
         let second = serve_tracker("a", 4)?;
-        wait(|| complete("a", x.id()))?;
+        wait(|| {
+            Ok(renewal::renewed(listings.read(ops, "a")?, first_revisions)
+                && complete("a", x.id())?)
+        })?;
         (first, second)
     };
     let quiet = (calls(ops, "b"), calls(ops, "d"));

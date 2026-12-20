@@ -218,7 +218,7 @@ fn cancelled(w: &mut World) -> Result<()> {
     let root = &w.temp.0;
     let dir = root.join("phone");
     let r = tn(&dir, &["persona", "receive", "short", "--seconds", "1"])?;
-    std::thread::sleep(std::time::Duration::from_secs(1));
+    super::wait_until(r["expires"].as_u64().unwrap())?;
     denied(
         root,
         &[

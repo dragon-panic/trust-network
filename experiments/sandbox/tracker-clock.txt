@@ -1,0 +1,10 @@
+tn-time {"phase":"probe","ms":34,"passed":true}
+tn-time {"phase":"artifacts","ms":84,"passed":true,"build_id":"5de43c9ccc491a05"}
+tn-time {"feature":"features/services/tracker_time.feature","line":8,"ms":44,"name":"The primary returns first after both preferred trackers report overload","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/tracker_time.feature","line":9,"ms":58,"name":"The fallback returns first after both preferred trackers report overload","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/tracker_time.feature","line":11,"ms":5,"name":"The supplier restarts after a tracker stores a listing but loses the reply","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/tracker_time.feature","line":14,"ms":3,"name":"A tracker is one second behind the supplier","passed":true,"phase":"scenario"}
+tn-time {"feature":"features/services/tracker_time.feature","line":17,"ms":4,"name":"The tracker has spare capacity before its promised retry time","passed":true,"phase":"scenario"}
+tn-time {"ms":130,"phase":"acceptance","scenarios":5}
+tn-time {"phase":"tests","ms":199,"passed":true,"feature":"features/services/tracker_time.feature"}
+tn-time {"phase":"total","ms":318,"passed":true,"suite":"spec","jobs":1,"features":1,"tier":null}

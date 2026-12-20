@@ -1,6 +1,8 @@
+mod clock;
 mod gardens;
 mod merkle;
 mod releases;
+mod renewal;
 use super::{
     World,
     archive_resources::publish,
@@ -483,6 +485,10 @@ fn trial(w: &mut World, trial: Trial) -> Result<()> {
             }
             Ok(root_at.is_some() && data_at.is_some())
         })?;
+        let listings =
+            renewal::Listings::new([index, group].map(|base| tracker_key(a.id(), base)), x.id());
+        let mirror_revisions = listings.read(ops, "d")?;
+        ensure!(!mirror_revisions.contains(&0), "missing mirror lease");
         read("lee", z.id())?;
         let upstream = calls(ops, "a") - baseline;
         let requests = |name: &str| -> Result<_> {
@@ -537,22 +543,33 @@ fn trial(w: &mut World, trial: Trial) -> Result<()> {
             let (returned, recovered) = if linked {
                 drop(busy);
                 let returned = tracker(ops, "a", 4, &clients, &clients)?;
-                wait(|| complete(a.id(), a.id(), x.id()))?;
+                wait(|| {
+                    Ok(renewal::renewed(listings.read(ops, "a")?, mirror_revisions)
+                        && complete(a.id(), a.id(), x.id())?)
+                })?;
                 drop(other);
                 (returned, tracker(ops, "b", 4, &clients, &clients)?)
             } else {
                 drop(other);
                 let recovered = tracker(ops, "b", 4, &clients, &clients)?;
-                wait(|| complete(b.id(), a.id(), x.id()))?;
+                wait(|| {
+                    Ok(renewal::renewed(listings.read(ops, "b")?, mirror_revisions)
+                        && complete(b.id(), a.id(), x.id())?)
+                })?;
+                let first_revisions = listings.read(ops, "b")?;
                 drop(busy);
                 let returned = tracker(ops, "a", 4, &clients, &clients)?;
-                wait(|| complete(a.id(), a.id(), x.id()))?;
+                wait(|| {
+                    Ok(renewal::renewed(listings.read(ops, "a")?, first_revisions)
+                        && complete(a.id(), a.id(), x.id())?)
+                })?;
                 (returned, recovered)
             };
             let quiet = (calls(ops, "b"), calls(ops, "d"));
             std::thread::sleep(Duration::from_secs(13));
             assert_eq!(quiet, (calls(ops, "b"), calls(ops, "d")));
-            assert!(!has(d.id(), a.id(), x.id(), index)? && !has(b.id(), a.id(), x.id(), group)?);
+            assert_eq!(listings.read(ops, "d")?, [0, 0]);
+            assert_eq!(listings.read(ops, "b")?, [0, 0]);
             assert!(complete(a.id(), a.id(), x.id())?);
             drop((returned, recovered));
         } else {

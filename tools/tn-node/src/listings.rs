@@ -1,5 +1,6 @@
 //! A publisher commits a signed revision before submitting it. A lost reply
 //! leaves the exact record pending at just the unconfirmed destinations.
+use crate::breaker::{Live, TrackerIo};
 use anyhow::{Context, Result, ensure};
 use client::{
     Authority,
@@ -121,12 +122,8 @@ impl Publisher<'_> {
 
     fn send(&self, subject: Subject, directory: Id, record: &Signed<Record>) -> Result<()> {
         transport::with_timeout(Duration::from_secs(5), || -> Result<()> {
-            let mut client = if matches!(subject, Subject::Tracked(..)) {
-                self.network.tracker(self.owner, directory)?
-            } else {
-                let peer = self.network.locate(directory, DIRECTORY)?.credential;
-                self.network.directory(self.owner, peer)?
-            };
+            let peer = self.network.locate(directory, DIRECTORY)?.credential;
+            let mut client = self.network.directory(self.owner, peer)?;
             if record.body.value.is_some() {
                 client.publish(record)?;
             } else {
@@ -160,8 +157,8 @@ impl Publisher<'_> {
         value: Option<Vec<u8>>,
         expires: u64,
         automatic: bool,
+        issued: u64,
     ) -> Result<Signed<Record>> {
-        let issued = types::now()?;
         ensure!(
             expires > issued && expires - issued <= MAX_TTL,
             "invalid listing expiry"
@@ -211,7 +208,14 @@ impl Publisher<'_> {
                 (now + ttl).min(self.market.available_until(hash)?),
             )
         };
-        let signed = self.issue(Subject::Hash(hash), targets, value, expires, false)?;
+        let signed = self.issue(
+            Subject::Hash(hash),
+            targets,
+            value,
+            expires,
+            false,
+            types::now()?,
+        )?;
         let mut pending = vec![];
         for &id in targets {
             if let Err(e) = self.send(Subject::Hash(hash), id, &signed) {
@@ -301,13 +305,15 @@ impl Publisher<'_> {
                     }
                 }
                 if !renew.is_empty() {
-                    let signed = self.issue(subject, &renew, value, expires, true)?;
+                    let signed =
+                        self.issue(subject, &renew, value, expires, true, types::now()?)?;
                     pending.retain(|(id, _)| !renew.contains(id));
                     pending.extend(renew.into_iter().map(|id| (id, signed.clone())));
                 }
             }
             if !remove.is_empty() {
-                let signed = self.issue(subject, &remove, None, now + MAX_TTL, true)?;
+                let signed =
+                    self.issue(subject, &remove, None, now + MAX_TTL, true, types::now()?)?;
                 pending.extend(remove.into_iter().map(|id| (id, signed.clone())));
             }
         }
@@ -464,9 +470,29 @@ impl Publisher<'_> {
     }
 
     pub fn tracked(&self, distribution: &Distribution) -> Result<()> {
+        self.tracked_with(
+            distribution,
+            &Live {
+                network: self.network,
+                owner: self.owner,
+            },
+            |error| {
+                eprintln!("{error:#}");
+                Ok(())
+            },
+        )
+    }
+
+    /// One publication cycle. The operator logs per-key failures and continues.
+    pub fn tracked_with(
+        &self,
+        distribution: &Distribution,
+        io: &impl TrackerIo,
+        mut on_error: impl FnMut(anyhow::Error) -> Result<()>,
+    ) -> Result<()> {
         for (&primary, route) in &distribution.trackers {
             let mut inventory = if route.publish {
-                self.inventory(primary, route, types::now()?)?
+                self.inventory(primary, route, io.now()?)?
             } else {
                 Inventory::new()
             };
@@ -479,9 +505,9 @@ impl Publisher<'_> {
                     route,
                     inventory.remove(&key),
                     &distribution.discovery.breakers,
-                    |dest, record| self.send(Subject::Tracked(primary, key), dest, record),
+                    io,
                 ) {
-                    eprintln!("tracker {primary} listing {key}: {error:#}");
+                    on_error(error.context(format!("tracker {primary} listing {key}")))?;
                 }
             }
         }
@@ -495,12 +521,16 @@ impl Publisher<'_> {
         route: &discovery::Context,
         entry: Option<(Vec<u8>, u64)>,
         breakers: &crate::breaker::Breakers,
-        mut send: impl FnMut(Id, &Signed<Record>) -> Result<()>,
+        io: &impl TrackerIo,
     ) -> Result<()> {
         let subject = Subject::Tracked(primary, key);
+        let send = |target, record: &Signed<Record>| {
+            io.submit(target, record)?;
+            self.confirm(subject, target, record.body.revision)
+        };
         let stream = self.stream(subject);
         let state = stream.state()?;
-        let now = types::now()?;
+        let now = io.now()?;
         let current = entry.filter(|(_, end)| *end > now);
         let mut remove = Vec::new();
         let mut pending = Vec::new();
@@ -560,42 +590,38 @@ impl Publisher<'_> {
             }
             let mut signed = retry;
             for target in destinations {
-                let accepted =
-                    breakers.attempt(self.network, self.owner, target, Some(key), || {
-                        let record = if let Some(record) = &signed {
-                            // Record the uncertainty before any bytes leave the process.
-                            stream.decide(|s, _| {
-                                ensure!(
-                                    s.revision == record.body.revision,
-                                    "concurrent publication"
-                                );
-                                let known =
-                                    s.latest.get(&target).is_some_and(|l| l.record == *record);
-                                Ok((
-                                    (!known).then(|| Update::Issued {
-                                        record: Box::new(record.clone()),
-                                        targets: vec![target],
-                                        automatic: true,
-                                    }),
-                                    (),
-                                ))
-                            })?;
-                            record
-                        } else {
-                            signed.insert(self.issue(
-                                subject,
-                                &[target],
-                                Some(value.clone()),
-                                expires,
-                                true,
-                            )?)
-                        };
-                        // A superseding revision on this route needs no preceding
-                        // withdrawal. Keep the signed revision even on a lost reply.
-                        remove.retain(|&id| id != target);
-                        pending.retain(|(id, _)| *id != target);
-                        send(target, record)
-                    })?;
+                let accepted = breakers.attempt_with(io, self.owner, target, Some(key), || {
+                    let record = if let Some(record) = &signed {
+                        // Record the uncertainty before any bytes leave the process.
+                        stream.decide(|s, _| {
+                            ensure!(s.revision == record.body.revision, "concurrent publication");
+                            let known = s.latest.get(&target).is_some_and(|l| l.record == *record);
+                            Ok((
+                                (!known).then(|| Update::Issued {
+                                    record: Box::new(record.clone()),
+                                    targets: vec![target],
+                                    automatic: true,
+                                }),
+                                (),
+                            ))
+                        })?;
+                        record
+                    } else {
+                        signed.insert(self.issue(
+                            subject,
+                            &[target],
+                            Some(value.clone()),
+                            expires,
+                            true,
+                            io.now()?,
+                        )?)
+                    };
+                    // A superseding revision on this route needs no preceding
+                    // withdrawal. Keep the signed revision even on a lost reply.
+                    remove.retain(|&id| id != target);
+                    pending.retain(|(id, _)| *id != target);
+                    send(target, record)
+                })?;
                 if accepted.is_some() {
                     break;
                 }
@@ -606,11 +632,11 @@ impl Publisher<'_> {
         // Retire changed values that a previous destination might still
         // serve, including those for which we received no acknowledgment.
         if !remove.is_empty() {
-            let withdrawal = self.issue(subject, &remove, None, now + 60, true)?;
+            let withdrawal = self.issue(subject, &remove, None, now + 60, true, io.now()?)?;
             pending.extend(remove.iter().map(|&id| (id, withdrawal.clone())));
         }
         for (target, withdrawal) in pending {
-            let _ = breakers.attempt(self.network, self.owner, target, Some(key), || {
+            let _ = breakers.attempt_with(io, self.owner, target, Some(key), || {
                 send(target, &withdrawal)
             });
         }
@@ -623,6 +649,24 @@ mod tests {
     use super::*;
     use crate::breaker::Breakers;
     use std::io::ErrorKind;
+
+    struct Delivery<F>(std::cell::RefCell<F>);
+
+    fn delivery(f: impl FnMut(Id, &Signed<Record>) -> Result<()>) -> impl TrackerIo {
+        Delivery(std::cell::RefCell::new(f))
+    }
+
+    impl<F: FnMut(Id, &Signed<Record>) -> Result<()>> TrackerIo for Delivery<F> {
+        fn now(&self) -> Result<u64> {
+            types::now()
+        }
+        fn health(&self, _: Id) -> Result<()> {
+            anyhow::bail!("unexpected health probe")
+        }
+        fn submit(&self, dest: Id, record: &Signed<Record>) -> Result<()> {
+            self.0.borrow_mut()(dest, record)
+        }
+    }
 
     #[test]
     fn uncertain_commit_replays_then_eviction_withdraws_both_copies() -> Result<()> {
@@ -651,7 +695,7 @@ mod tests {
         let now = types::now()?;
         let hash = Address::of(b"root");
         let key = tracker_key(a, market::availability_key(hash));
-        let subject = Subject::Tracked(a, key);
+
         open()
             .market
             .acquired_for(hash, b"root", now + 600, now, None, a)?;
@@ -665,11 +709,11 @@ mod tests {
             &route,
             Some(entry.clone()),
             &Breakers::default(),
-            |dest, record| {
+            &delivery(|dest, record| {
                 directory(dest).apply(owner.credential(), record, types::now()?)?;
                 attempts += 1;
                 Err(std::io::Error::from(ErrorKind::TimedOut).into())
-            },
+            }),
         )?;
         assert_eq!(attempts, 2);
         let original = directory(a)
@@ -684,7 +728,7 @@ mod tests {
             if record.body.value.is_some() {
                 assert_eq!(*record, original);
             }
-            reopened.confirm(subject, dest, record.body.revision)
+            Ok(())
         };
         reopened.announce(
             a,
@@ -692,7 +736,7 @@ mod tests {
             &route,
             Some(entry.clone()),
             &Breakers::default(),
-            &mut deliver,
+            &delivery(&mut deliver),
         )?;
         reopened.announce(
             a,
@@ -700,11 +744,18 @@ mod tests {
             &route,
             Some(entry),
             &Breakers::default(),
-            &mut deliver,
+            &delivery(&mut deliver),
         )?;
         reopened.market.evict(hash, now)?;
         assert!(reopened.inventory(a, &route, now)?.is_empty());
-        reopened.announce(a, key, &route, None, &Breakers::default(), deliver)?;
+        reopened.announce(
+            a,
+            key,
+            &route,
+            None,
+            &Breakers::default(),
+            &delivery(deliver),
+        )?;
         assert_eq!(destinations.len(), 3);
         assert_eq!(destinations[0], a);
         for id in [a, d] {
@@ -767,7 +818,7 @@ mod tests {
                     .acquired_manifest(hash, data, now + 600, now, primary, root)?;
             }
             let key = tracker_key(primary, market::merkle_key(root));
-            let subject = Subject::Tracked(primary, key);
+
             let entry = |expected| -> Result<_> {
                 let mut offers = open().inventory(primary, &route, now)?;
                 assert_eq!(offers.len(), 1);
@@ -787,11 +838,11 @@ mod tests {
                 &route,
                 entry(1)?,
                 &Breakers::default(),
-                |dest, record| {
+                &delivery(|dest, record| {
                     directory(dest).apply(owner.credential(), record, now)?;
                     lost.push(record.clone());
                     Err(std::io::Error::from(ErrorKind::TimedOut).into())
-                },
+                }),
             )?;
             assert_eq!(lost.len(), 2);
             assert_eq!(lost[0], lost[1]);
@@ -800,7 +851,7 @@ mod tests {
             let mut deliver = |dest, record: &Signed<Record>| {
                 directory(dest).apply(owner.credential(), record, types::now()?)?;
                 sent.push((dest, record.clone()));
-                restarted.confirm(subject, dest, record.body.revision)
+                Ok(())
             };
             restarted.announce(
                 primary,
@@ -808,7 +859,7 @@ mod tests {
                 &route,
                 entry(1)?,
                 &Breakers::default(),
-                &mut deliver,
+                &delivery(&mut deliver),
             )?;
             restarted.market.evict(leaf, now)?;
             restarted.announce(
@@ -817,7 +868,7 @@ mod tests {
                 &route,
                 entry(0)?,
                 &Breakers::default(),
-                &mut deliver,
+                &delivery(&mut deliver),
             )?;
             let live =
                 |id| -> Result<_> { Ok(directory(id).lookup(key, None, types::now()?)?.records) };
@@ -825,7 +876,14 @@ mod tests {
             assert_eq!(live(primary)?.len(), 1);
             restarted.market.evict(root, now)?;
             assert!(restarted.inventory(primary, &route, now)?.is_empty());
-            restarted.announce(primary, key, &route, None, &Breakers::default(), deliver)?;
+            restarted.announce(
+                primary,
+                key,
+                &route,
+                None,
+                &Breakers::default(),
+                &delivery(deliver),
+            )?;
             assert_eq!(sent.len(), 4);
             assert_eq!(sent[0], (primary, lost[0].clone()));
             assert!(live(primary)?.is_empty());
@@ -871,10 +929,10 @@ mod tests {
             &route,
             Some((vec![1], types::now()? + 600)),
             &Breakers::default(),
-            |dest, _| {
+            &delivery(|dest, _| {
                 destinations.push(dest);
                 Err(transport::Refusal::new("denied".into()).into())
-            },
+            }),
         );
         assert!(result.is_err());
         assert_eq!(destinations, [a]);

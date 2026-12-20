@@ -3,9 +3,7 @@ use super::*;
 #[given("a forty-second indexed film in the publisher's private staging store")]
 fn prepare(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    let script = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
-        .join("experiments/kerux/kerux-indexed-film.sh");
-    r.ok("sh", &[script.to_str().unwrap(), "film"])?;
+    r.film(&INDEXED, "film")?;
     r.ok(crate::share_bin(), &["init", "village"])?;
     let args = [
         "index",
@@ -124,11 +122,7 @@ fn corrupt(w: &mut World) -> Result<()> {
 #[given("a local playlist of WebM cuts")]
 fn webm_playlist(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    let script = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../experiments/kerux/kerux-fixture.sh"
-    );
-    r.ok("sh", &[script, "source"])?;
+    r.film(&SHORT, "source")?;
     r.ok(crate::share_bin(), &["init", "village"])?;
     Ok(())
 }

@@ -36,7 +36,7 @@ def agent(tn, home, decisions, *options):
 
 def applications(env, tn):
     manifest = Path(__file__).resolve().parents[2] / "tests/architecture/consumer/Cargo.toml"
-    target = tn.parent.parent / "sdk-consumer"
+    target = tn.parent.parent
     subprocess.run(["cargo", "build", "--locked", "--offline", "--manifest-path", manifest,
                     "--target-dir", target], check=True)
     rules = [{"name": "tn", "manager": True, "program": str(tn), "allow": [
@@ -140,8 +140,10 @@ def trial(env, tn, browse):
         run("key", "rotate", "--to", "winter")
         for app, name, host in [("calendar", "mira", "family"), ("publisher", "nightingale", "studio")]:
             home = env.root / app
-            output = env.run(home / app, attachment, "--network", client / "agent.sock",
-                             env=dict(os.environ, TN_HOME=str(home)), input=f"{host}\nnetwork\nclose\n".encode())
+            # The client needs the service role to select the IDS wire profile.
+            pins = env.attach(app, "network", ids=host)
+            output = env.run(home / app, pins, "--network", client / "agent.sock",
+                             env=dict(os.environ, TN_HOME=str(home)), input=b"ids\nnetwork\nclose\n")
             subject = str(uuid.UUID(bytes=bytes(env.keys[name]["id"])))
             assert output.stdout.decode().splitlines() == [subject, "signed", "denied"]
             print(app, "selected", subject, "and could sign only for", host)

@@ -13,8 +13,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 "$target/debug/trust-share" init "$work/home" --calculator-only
 manifest=tests/architecture/consumer/Cargo.toml
-cargo build --locked --offline --manifest-path "$manifest" --target-dir "$target/sdk-consumer"
-client="$target/sdk-consumer/debug/outside-client"
+cargo build --locked --offline --manifest-path "$manifest" --target-dir "$target"
+client="$target/debug/outside-client"
 "$client" --publications
 "$client" --private
 "$client" --federation

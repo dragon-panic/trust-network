@@ -2,10 +2,7 @@ use super::World;
 use anyhow::{Result, ensure};
 use cucumber::{given, then, when};
 use serde_json::{Value, json};
-use std::{
-    path::{Path, PathBuf},
-    process::Command,
-};
+use std::{path::Path, process::Command};
 use trust_tests::{crypto::Wallet, lab::Lab, store::atomic_write};
 
 #[derive(Default)]
@@ -15,9 +12,7 @@ pub(super) struct Case {
 }
 
 fn python(script: &str, args: &[&Path]) -> Result<Vec<u8>> {
-    let script = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
-        .join("interop")
-        .join(script);
+    let script = crate::root().join("interop").join(script);
     let output = Command::new("python3").arg(script).args(args).output()?;
     ensure!(
         output.status.success(),

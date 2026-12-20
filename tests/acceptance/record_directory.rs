@@ -73,34 +73,13 @@ pub(super) fn configured_service(
 }
 
 pub(super) fn consumer() -> Result<std::path::PathBuf> {
-    let dir = Path::new(&binary("kerux"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("sdk-consumer");
+    let path = std::path::PathBuf::from(binary("outside-client"));
     ensure!(
-        Command::new(env!("CARGO"))
-            .args([
-                "build",
-                "--offline",
-                "--locked",
-                "--manifest-path",
-                "tests/architecture/consumer/Cargo.toml",
-                "--target-dir"
-            ])
-            .arg(&dir)
-            .args((!cfg!(debug_assertions)).then_some("--release"))
-            .status()?
-            .success()
+        path.is_file(),
+        "missing outside client at {}",
+        path.display()
     );
-    Ok(dir
-        .join(if cfg!(debug_assertions) {
-            "debug"
-        } else {
-            "release"
-        })
-        .join("outside-client"))
+    Ok(path)
 }
 
 fn outside(root: &Path, service: Credential) -> Result<()> {

@@ -17,14 +17,19 @@ def peer(path):
             raise RuntimeError("missing peer response")
 
 
-def verify():
+def verify(*, prebuilt=False):
     root = Path("/work/target")
     if Path.cwd() != Path("/work") or Path("/tmp").resolve() != root / "tmp":
         raise RuntimeError("unexpected workspace or temporary directory")
     for hidden in ("/work/.git", "/work/.aws", "/work/.codex", "/run/user", "/home"):
         if Path(hidden).exists():
             raise RuntimeError(f"unexpected host path {hidden}")
-    for folder in ["/", "/work", "/work/tests", "/usr", "/registry", "/dev", "/dev/shm"]:
+    if prebuilt and Path("/registry").exists():
+        raise RuntimeError("unexpected Cargo registry in acceptance runtime")
+    folders = ["/", "/work", "/work/tests", "/usr", "/dev", "/dev/shm"]
+    if not prebuilt:
+        folders.append("/registry")
+    for folder in folders:
         if not os.statvfs(folder).f_flag & os.ST_RDONLY:
             raise RuntimeError(f"{folder} is writable")
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as denied:

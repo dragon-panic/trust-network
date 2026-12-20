@@ -1,11 +1,6 @@
 //! Foreground local operator. Only public service endpoints are attached.
-mod breaker;
 mod direct;
 mod direct_attach;
-mod discovery;
-mod distribution;
-mod groups;
-mod listings;
 mod placement;
 mod provider;
 mod recovery;

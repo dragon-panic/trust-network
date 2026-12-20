@@ -412,10 +412,8 @@ fn lost_post(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let before = spending(&r)?;
     let request = before["transfers"][0]["request"].as_str().unwrap();
-    let script = concat!(
-        concat!(env!("CARGO_MANIFEST_DIR"), "/.."),
-        "/experiments/kerux/kerux-link.py"
-    );
+    let script = crate::root().join("experiments/kerux/kerux-link.py");
+    let script = script.to_str().unwrap();
     let lost = screen(
         &r,
         "session",

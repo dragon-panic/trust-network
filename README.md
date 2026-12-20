@@ -229,6 +229,8 @@ A silent `cmp` confirms the selected segment matches the source. Continue with [
 
 ## Run or write a scenario
 
+For repeated Linux checks, [install the offline launcher and build the acceptance programs](tests/sandbox/README.md#build-once-and-run-scenarios). Use `~/.local/bin/tn-ipc-test spec --development` for short checks, `spec --integration` for broader process coverage and `spec --system` for every offline feature, including real-time recovery and media transfers. Rebuild the programs after changes to compiled inputs. The [measurements](docs/experiments/offline-tests.md) separate test time from compilation.
+
 A scenario describes an outcome in a plain-text file using a format called Gherkin. The [Cucumber test runner](tests/acceptance/main.rs) matches each `Given`, `When` and `Then` to a Rust function. Each scenario gets a fresh temporary directory. Select a file with `--input` or match a scenario title with `--name`.
 
 ```sh

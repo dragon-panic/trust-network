@@ -4,12 +4,15 @@
 #include <err.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/openat2.h>
 #include <seccomp.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #ifndef WORKSPACE
@@ -74,6 +77,38 @@ static char *source(const char *path, int directory) {
 #define TREE(name) "--ro-bind-fd", source(WORKSPACE "/" name, 1), "/work/" name
 #define FILE_DATA(name) "--ro-bind-data", source(WORKSPACE "/" name, 0), "/work/" name
 
+// Pin only the fixed acceptance programs and their manifest. Reject
+// symlinks even in intermediate components of the host target path.
+static const char *programs[] = {
+    "spec", "kerux", "trust-share", "tn", "tn-app", "tn-agent", "tn-node",
+    "tn-recovery", "outside-client", "manifest.json"
+};
+
+static void bind_programs(char **args, size_t *n) {
+    struct open_how how = {
+        .flags = O_DIRECTORY | O_RDONLY | O_CLOEXEC,
+        .resolve = RESOLVE_NO_SYMLINKS,
+    };
+    int dir = syscall(SYS_openat2, AT_FDCWD, WORKSPACE "/target/debug/acceptance", &how, sizeof(how));
+    if (dir < 0)
+        err(1, "open acceptance programs (run python3 tests/sandbox/build_spec.py)");
+    for (size_t i = 0; i < sizeof programs / sizeof programs[0]; ++i) {
+        int fd = openat(dir, programs[i], O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+        struct stat st;
+        if (fd < 0 || fstat(fd, &st))
+            err(1, "open %s (run python3 tests/sandbox/build_spec.py)", programs[i]);
+        if (!S_ISREG(st.st_mode) || st.st_uid != getuid() || (st.st_mode & 0022))
+            errx(1, "unsafe acceptance file %s", programs[i]);
+        char *dest;
+        if (asprintf(&dest, "/work/target/bin/%s", programs[i]) < 0)
+            err(1, "format program path");
+        args[(*n)++] = "--ro-bind-fd";
+        args[(*n)++] = number(fd);
+        args[(*n)++] = dest;
+    }
+    close(dir);
+}
+
 int main(int argc, char **argv) {
     if (argc > 64)
         errx(2, "too many test selectors");
@@ -86,6 +121,10 @@ int main(int argc, char **argv) {
     if (input > STDERR_FILENO)
         close(input);
 
+    int first = 1;
+    while (first < argc && !strcmp(argv[first], "--timings"))
+        ++first;
+    int spec = first < argc && !strcmp(argv[first], "spec");
     char *options[] = {
         "/usr/bin/bwrap", "--unshare-all", "--unshare-user", "--disable-userns",
         "--new-session", "--die-with-parent", "--cap-drop", "ALL",
@@ -93,13 +132,12 @@ int main(int argc, char **argv) {
         "--ro-bind", "/usr", "/usr",
         "--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin",
         "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
-        "--ro-bind-fd", source(REGISTRY, 1), "/registry",
         TREE("applications"), TREE("capabilities"), TREE("crates"), TREE("services"),
         TREE("src"), TREE("tests"), TREE("tools"), TREE("features"), TREE("interop"),
         TREE("experiments"), TREE("docs"), FILE_DATA("Cargo.toml"), FILE_DATA("Cargo.lock"),
         FILE_DATA("README.md"),
         "--tmpfs", "/work/target", "--symlink", "/work/target/tmp", "/tmp",
-        "--remount-ro", "/", "--chdir", "/work", "--clearenv",
+        "--chdir", "/work", "--clearenv",
         "--setenv", "HOME", "/work/target/home",
         "--setenv", "CARGO_HOME", "/work/target/cargo",
         "--setenv", "CARGO_NET_OFFLINE", "true",
@@ -107,12 +145,25 @@ int main(int argc, char **argv) {
         "--setenv", "PATH", "/usr/bin:/bin",
         "--setenv", "LANG", "C.UTF-8",
         "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
-        "--seccomp", filter(), "--", "/usr/bin/python3", "tests/sandbox/run.py",
     };
     size_t n = sizeof options / sizeof options[0];
-    char *args[sizeof options / sizeof options[0] + 64];
+    char *args[sizeof options / sizeof options[0] + 3 * (sizeof programs / sizeof programs[0]) + 7 + 64];
     for (size_t i = 0; i < n; ++i)
         args[i] = options[i];
+    if (spec) {
+        bind_programs(args, &n);
+    } else {
+        args[n++] = "--ro-bind-fd";
+        args[n++] = source(REGISTRY, 1);
+        args[n++] = "/registry";
+    }
+    args[n++] = "--remount-ro";
+    args[n++] = "/";
+    args[n++] = "--seccomp";
+    args[n++] = filter();
+    args[n++] = "--";
+    args[n++] = "/usr/bin/python3";
+    args[n++] = "tests/sandbox/run.py";
     for (int i = 1; i < argc; ++i)
         args[n++] = argv[i];
     args[n] = NULL;

@@ -4,6 +4,8 @@ The [personal network operator](../../docs/applications/tn-node.md) provisions a
 
 A standalone Archive can [source and advertise verified blocks](../../docs/applications/tn-node.md#buy-missing-blocks). Configure [delivery prices and spending](../../docs/applications/tn-node.md#trade-with-independent-credits) separately. The `ledger` and `clear` commands each need their own service credential and private home.
 
+The [Archive operator library](src/lib.rs) contains the publisher, discovery, transfer and trading policy used by the node. The [publisher](src/listings.rs) reads protocol seconds before signing and checks the time again after calls. The service uses its system clock. The [controlled-time checks](../../features/services/tracker_time.feature) supply a clock and tracker responses inside the acceptance harness. See [the decision](../../docs/decisions/0055-tracker-time.md).
+
 Use [host and import](../../docs/applications/tn-node.md#host-a-collection-for-another-participant) to operate an independent IDS with its own credential and storage on a pinned network. The initial network operator decides admissions, private lookup and the final placement switch.
 
 Use `tn start --revision-limit N` to give each local IDS collection a smaller write quota during this run. Existing history remains readable.

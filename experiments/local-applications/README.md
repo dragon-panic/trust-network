@@ -2,6 +2,8 @@
 
 This standalone Cargo workspace builds pinned example guests and a worker. The [runner guide](../../docs/applications/tn-app.md#run-the-trusted-wasm-fixture) gives the build commands for the installed pair. The guest binaries are included so that running the trial offline needs only native Rust after the dependencies have been cached. Neither engine is a dependency of the main workspace.
 
+The [portable host draft](../../docs/research/host-interface.md) has its own [WIT world](wit-host/host.wit). [Reproduce the portable guests](#reproduce-the-portable-guests) separately from the specialized fixtures.
+
 ## Rebuild the guest
 
 Use the official Rust 1.89.0 release on Linux x86-64 with the `wasm32-unknown-unknown` standard library and Python 3.11 or newer. With rustup, run the following from the repository root. Only the toolchain installation and dependency fetch need network access.
@@ -125,3 +127,24 @@ python3 experiments/local-applications/export-photo.py "$kit"
 ```
 
 The [exporter](export-photo.py) copies only the sample, packer, private interface, digest and build inputs. It includes [instructions for an independent developer](photo-kit.md). The exported directory has no runtime, signing material, second implementation or access to an installation. A clean rebuild of the sample checks the kit. Record independent authorship and host results separately before considering a public interface.
+
+## Reproduce the portable guests
+
+Use the [Rust 1.89.0 toolchain](#rebuild-the-guest) with the Wasm standard library, OpenSSL and Python 3.11 or newer. From the repository root run `experiments/local-applications/rebuild-desktop.sh`. It uses each fixture feature separately, checks imports with the packer, compares component bytes and reproduces the signed [declarations](desktop_packages.py) using the public test key. Use `--update` only after inspection. Rebuild **both** installed programs after changing the pins.
+
+The [WIT](wit-host/host.wit) generates [guest](desktop/src/lib.rs) and [worker](worker/src/component.rs) bindings. [Shortcuts](desktop/src/shortcuts.rs) assigns its own button numbers. The [host](../../applications/tn-app/src/desktop/sandbox.rs) checks declaration bytes, signature, digest and frame before applying a proposal. Use the [installation exercise](../../docs/applications/tn-app.md#install-the-restricted-desktop-fixtures) for the real worker, line transcript, replacement and pseudo-terminal checks.
+
+## Compare two hosts
+
+The [handoff notes](compat/README.md) describe the [cases and synthetic responses](compat/cases.json). Run from the repository root after caching the dependencies of both workspaces. The independent [headless host](compat/src/main.rs) has its own generated binding, admission checks, state transitions and policy. It loads the same pinned bytes in-process. The Linux desktop runs its guests in restricted processes. Both use Wasmtime.
+
+```sh
+trial=experiments/local-applications
+"$trial/build-desktop.sh"
+cargo build --locked --offline --release --target-dir target/tn-desktop \
+  --manifest-path "$trial/Cargo.toml" -p tn-compat
+python3 -B "$trial/compat/compare.py" target/tn-desktop/release
+python3 -B "$trial/compat/bundle.py" target/tn-desktop/compat.tar
+```
+
+The driver checks each observation against the expected outcome and the other host. The last command writes a deterministic tar archive for another host author. It includes only the WIT, case data, instructions, declarations, components and signed packages. It contains no terminal commands or process protocol.

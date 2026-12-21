@@ -199,7 +199,7 @@ fn prepare_for_cargo_test() {
         "--bin",
         "tn-app",
         "--features",
-        "tn-app/files",
+        "tn-app/files,tn-app/desktop",
         "--bin",
         "tn-agent",
         "--bin",

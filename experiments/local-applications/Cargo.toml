@@ -1,5 +1,5 @@
 [workspace]
-members = ["guest", "screening", "worker", "pack", "files", "viewer", "crop", "square", "estimator"]
+members = ["guest", "screening", "worker", "pack", "files", "viewer", "crop", "square", "estimator", "desktop", "compat", "sessions"]
 default-members = ["worker"]
 resolver = "3"
 
@@ -34,5 +34,13 @@ opt-level = "s"
 strip = "debuginfo"
 
 [profile.release.package.tn-estimator]
+opt-level = "s"
+strip = "debuginfo"
+
+[profile.release.package.tn-desktop-fixture]
+opt-level = "s"
+strip = "debuginfo"
+
+[profile.release.package.tn-sessions]
 opt-level = "s"
 strip = "debuginfo"

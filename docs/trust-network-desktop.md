@@ -55,17 +55,17 @@ The **host** is the trusted program that runs those applications. It draws the a
 
 The **application** supplies behavior. Given its own state and an event, a sandboxed WebAssembly component can return updated state, a description of its view and a request. A terminal host might render a list with a selection marker. A phone might show the same choices as large touch targets. In either case the component can ask to open an item. The host decides whether it may do so and the service still enforces its own rules.
 
-I'd judge the proposed boundary by a simple experiment. Remove our desktop, choose someone else's and finish Friday's invitation with the same tools. What breaks? If the new desktop needs a secret call to our program, we owe its author a better interface.
+I'd judge the [proposed boundary](decisions/0057-desktop-intents.md) by a simple experiment. Remove our desktop, choose someone else's and finish Friday's invitation with the same tools. What breaks? If the new desktop needs a secret call to our program, we owe its author a better interface.
 
 ## Choose your own host
 
-Now replace the program that runs the desktop. A developer should be able to build a host for Electron, a browser, iOS or Android from the same published interface and run the same compatible applications. I'd like to choose my editor once and have it work with a keyboard on the laptop and a touch screen on the train.
+Now replace the program that runs the desktop. A developer should be able to build a host for Electron, a browser, iOS or Android from the [same published interface](research/host-interface.md) and run the same compatible applications. I'd like to choose my editor once and have it work with a keyboard on the laptop and a touch screen on the train.
 
 Take **Save**. In a command-line interface I might type the number beside it. In a full-screen terminal I press Enter. On the phone I tap. Notes receives the same event. It proposes saving the same text. If the service accepts revision 8, each host can report that result. If the connection drops before the answer arrives, each owes me an honest “Still checking” and a way to find out.
 
 The choice of host matters. I trust it with the words I type and the decisions I make. I can ask which functions it supports, which applications it admits and how it keeps them apart. A host can offer text editing while lacking playback. A host that supports playback still needs my permission to open a private recording. A new installation can request my saved work through a service. It inherits no authority from the old one.
 
-The current [line interface and terminal UI](applications/tn-app.md) share a Linux runner. Our second test is to give another host author the interface, an editor package and a set of expected results. Can they run the editor without consulting our runner's source?
+The current [line interface and terminal UI](applications/tn-app.md) share a Linux runner. Our [second test](decisions/0058-portable-host-interface.md) is to give another host author the interface, an editor package and a set of expected results. Can they run the editor without consulting our runner's source?
 
 ## Places I keep and places I visit
 
@@ -188,8 +188,10 @@ A saved workspace could itself disclose a pen name or the existence of a private
 
 The [participant client](applications/tn.md) already selects contexts, opens resources and inspects service choices. The [publication guide](applications/publications.md) exercises signed editions and private follows. [Files and Viewer](applications/files.md) use restricted example packages. The [watchlist trials](experiments/identity-resources.md) show a provider change with fresh authorization. These give us concrete behavior to design around.
 
-The [click-through](../site/desktop/index.html) asks what a person understands. It runs in one browser page, with no process isolation, signatures, real payments or network authority. Its application choices are examples built into the page. The [current runner](applications/tn-app.md) exercises narrower interfaces with known fixtures.
+The [click-through](../site/desktop/index.html) asks what a person understands. It runs in one browser page, with no process isolation, signatures, real payments or network authority. Its application choices are examples built into the page. The [application platform plan](../plans/application-platform.md) tests whether independent packages can actually replace one another. The [terminal desktop](applications/tn-app.md#install-the-restricted-desktop-fixtures) can switch between two restricted navigation components while keeping the editor open. Shortcuts uses different button numbers from Sidebar. The host resolves the destination from the selected shortcut and keeps text input with the focused editor.
 
 Try giving someone the desktop and a small job. “Send Jo the picture of the turnoff. Let him look at it tonight. Keep the rest of the photographs to yourself.” Then ask what they think will happen if Jo saves a copy, the storage provider changes or they leave the page.
 
 If the answers differ from the decisions the services will enforce, we've found something worth fixing before Friday.
+
+The [signed invitation exercise](applications/tn-app.md#verify-the-signed-invitation) exposed two decisions that are easy to collapse into a single Publish button. Nightingale signs a selection at her IDS. Releasing that edition to public readers is a separate action. Jo can verify the announcement and still be turned away at the recording. [The activity exercise](applications/tn-app.md#check-what-keeps-running) draws a similar line between an open view and an ongoing commitment. The player needs its approving instance to stay alive. A test provider can answer for its accepted job after that view closes.

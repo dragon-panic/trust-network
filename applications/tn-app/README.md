@@ -9,3 +9,5 @@ Run `cargo test --locked --offline -p tn-app` with Python 3.11 or newer for the 
 With `--features files`, the [resource adapter](src/desk.rs) runs the signed [Files and Viewer](../../docs/applications/files.md) components. It opens the persona's IDS through the SDK and keeps private workspace state in [host storage](../../crates/trust-local-storage). Use the [signed trial](../../experiments/local-applications/README.md#verify-files-and-viewer) for the network, picker and media interactions.
 
 The same feature enables the private [Crop trial](../../docs/applications/tn-app.md#inspect-and-install-the-crop-trial). Its [kit](src/kit.rs) signs and checks a package, and the [host](src/photo.rs) handles local receipt, inspection, consent and execution. The optional worker is required only for preview and opening an installed app.
+
+Build with `--features desktop` for the [desktop exercise](../../docs/applications/tn-app.md#try-the-desktop). The [console](src/desktop/console.rs) maps both input modes to the [same events](src/desktop.rs). Run `cargo test --locked --offline -p tn-app --features desktop` to exercise keyboard recovery and context changes.

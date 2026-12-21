@@ -1,5 +1,7 @@
 #[cfg(feature = "files")]
 mod desk;
+#[cfg(feature = "desktop")]
+mod desktop;
 mod host;
 #[cfg(feature = "media")]
 mod media;
@@ -140,6 +142,10 @@ fn main() -> io::Result<()> {
         )
         .map_err(io::Error::other);
     }
+    #[cfg(feature = "desktop")]
+    if args.next_if(|arg| arg == "--desktop").is_some() {
+        return desktop::run(args, tty);
+    }
     let component = args.next_if(|arg| arg == "--component").is_some();
     const USAGE: &str = "tn-app [--component | --signed FILE] [--file PATH SECONDS ... | --source DIR] [--line | --tui]";
     let signed = if !component && args.next_if(|arg| arg == "--signed").is_some() {
@@ -191,6 +197,8 @@ fn main() -> io::Result<()> {
                  tn-app --files PACKAGE --guest LINK [--supplier GUID] [--offline]\n\
                  Use TN_HOME or --home DIR. The network defaults to home. Repeat --supplier to select additional sources."
             );
+            #[cfg(feature = "desktop")]
+            println!("{}", desktop::USAGE);
             return Ok(());
         }
         (None, None) => tty && cfg!(feature = "tui"),

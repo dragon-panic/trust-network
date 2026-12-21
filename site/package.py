@@ -10,14 +10,20 @@ paths = [
     "Cargo.toml", "Cargo.lock", "README.md", "GETTING_STARTED.md", "CONTRIBUTING.md",
     "AGENTS.md", "MILESTONES.md", "applications",
     "capabilities", "crates", "docs", "experiments", "features", "interop",
-    "services", "src", "tests", "tools",
-    # The desktop companion links directly to the offline exercise.
-    "plans/desktop.md", "site/desktop", "site/assets",
+    "services", "src", "tests", "tools", "site/desktop", "site/assets",
     # Follow the plan references in the research, decision and trial documents.
     "plans/archive-distribution.md", "plans/file-sharing.md", "plans/ids-archive.md",
     "plans/local-applications.md", "plans/merkle-archives.md", "plans/sandbox-storage.md",
     "plans/test-suite.md", "plans/transport-independence.md",
 ]
+# The working copy may link to plans that aren't in the packaged revision yet.
+revision = subprocess.check_output(
+    ["git", "rev-parse", "HEAD"], cwd=site.parent, text=True,
+).strip()
+paths.extend(subprocess.check_output(
+    ["git", "ls-tree", "--name-only", revision, "--",
+     "plans/desktop.md", "plans/application-platform.md"], cwd=site.parent, text=True,
+).splitlines())
 citations = {
     "getting-started.txt": "GETTING_STARTED.md",
     "contributing.txt": "CONTRIBUTING.md",
@@ -37,7 +43,7 @@ citations = {
 archive = downloads / "trust-network.tar.gz"
 subprocess.run(
     ["git", "archive", "--format=tar.gz", "--prefix=trust-network/",
-     f"--output={archive}", "HEAD", *paths], cwd=site.parent, check=True,
+     f"--output={archive}", revision, *paths], cwd=site.parent, check=True,
 )
 with tarfile.open(archive) as bundle:
     for name, path in citations.items():

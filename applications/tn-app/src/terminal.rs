@@ -11,10 +11,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-struct Terminal(Termios);
+pub(crate) struct Terminal(Termios);
 
 impl Terminal {
-    fn enter() -> io::Result<Self> {
+    pub(crate) fn enter() -> io::Result<Self> {
         let saved = tcgetattr(io::stdin())?;
         let mut raw = saved.clone();
         raw.make_raw();
@@ -36,7 +36,7 @@ impl Drop for Terminal {
     }
 }
 
-fn draw(lines: &[String]) -> io::Result<()> {
+pub(crate) fn draw(lines: &[String]) -> io::Result<()> {
     let mut out = io::stdout().lock();
     if lines.len() == 1 {
         out.write_all(b"\x1b[2J")?;
@@ -54,7 +54,7 @@ fn draw(lines: &[String]) -> io::Result<()> {
     out.flush()
 }
 
-fn byte(timeout_ms: i64) -> io::Result<Option<u8>> {
+pub(crate) fn byte(timeout_ms: i64) -> io::Result<Option<u8>> {
     let input = io::stdin();
     let mut fds = [PollFd::new(&input, PollFlags::IN)];
     let timeout = Timespec {
@@ -70,25 +70,31 @@ fn byte(timeout_ms: i64) -> io::Result<Option<u8>> {
     Ok(Some(if len == 0 { 4 } else { buf[0] }))
 }
 
-fn escape(_host: &Host) -> io::Result<Action> {
-    use Action::*;
+pub(crate) fn sequence() -> io::Result<Vec<u8>> {
     let Some(prefix) = byte(40)? else {
-        return Ok(Stop);
+        return Ok(Vec::new());
     };
     if !matches!(prefix, b'[' | b'O') {
-        return Ok(Invalid);
+        return Ok(vec![0]);
     }
     let mut seq = Vec::new();
     while seq.len() < 16 {
         let Some(b) = byte(40)? else {
-            return Ok(Invalid);
+            return Ok(vec![0]);
         };
         seq.push(b);
         if (0x40..=0x7e).contains(&b) {
             break;
         }
     }
+    Ok(seq)
+}
+
+fn escape(_host: &Host) -> io::Result<Action> {
+    use Action::*;
+    let seq = sequence()?;
     Ok(match seq.as_slice() {
+        [] => Stop,
         b"A" => Previous,
         b"B" => Next,
         #[cfg(feature = "media")]

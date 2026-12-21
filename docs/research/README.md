@@ -4,13 +4,15 @@
 
 The [local application plan](../../plans/local-applications.md) uses Kerux to test a generic terminal list and local video playback. It includes a screen mockup, separate Wasm and decoder boundaries, and acceptance tests. The estimator below illustrates a later form-based application.
 
+The [personal desktop proposal](../trust-network-desktop.md) applies this contract to Home itself. The [application platform plan](../../plans/application-platform.md) tests two desktops and two editors, then repeats the editor interaction on an independent host. The [draft host interface](host-interface.md) describes what implementers need to agree on across command-line, terminal, Electron, browser, iOS and Android hosts.
+
 ## Executive summary
 
 **Define a small, optional contract between a WebAssembly app and its runner.** A developer writes the application once. A desktop runner, browser client or headless agent can supply a compatible host. The same package works wherever the contract is implemented. The Trust Network (TN) already has mechanisms for identifying publishers, signing releases and authorizing services. It need not prescribe an execution engine.
 
 Start with a complete local app that imports **no system services**. The runner passes in the saved document and an event. The app returns a new document, a description of the screen and any proposed external action. The runner owns the files, presentation, permission decisions and connections. This gives a developer useful defaults without requiring them to operate a server or implement a sandbox.
 
-Publish the app like an article. Anyone can run it, pass it along or follow and support its author. Only optional services that consume provider resources need usage charges. The app never has to learn who contributes.
+Publish the app like an article. Readers can pass it along or follow and support its author. Each installation decides which releases it will run. Only optional services that consume provider resources need usage charges. The app never has to learn who contributes.
 
 ## Publish locally and send a link
 
@@ -67,11 +69,11 @@ The useful mobile pattern works in both directions. Select an item and ask which
 | Share a copy… | A destination and an export format | The selected rendition. A recipient can retain it |
 | Share a link… | A [stable or exact reference](../decisions/0011-resource-links.md) | An address. The recipient may need an independent [item grant](../decisions/0025-item-readers.md) and, for private data, decryption material |
 
-Suppose Mira taps **Attach photo** while drafting a message. The composer requests one image. She picks a private original, chooses **Edit** and crops it. The editor returns a recipe. The runner renders a preview and offers a flattened image without the original metadata. Mira approves that rendition for the message. The composer gets the rendered image alone. Sending it to a recipient is a further decision. Passing the original plus a crop recipe would disclose everything outside the crop.
+Suppose Mira taps **Attach photo** while drafting a message. The composer requests one image. She picks a private original, chooses **Edit** and crops it. The editor returns a recipe. The runner renders a preview and offers a flattened image without the original metadata. Mira approves saving that rendition as a private service resource. The composer can request the saved rendition under its own authorization. Sending it to a recipient is a further decision. Passing the original plus a crop recipe would disclose everything outside the crop.
 
 The common request needs an action, accepted input and result types, item count and intended access. A profile operation can name a specialized action such as `photography/1 · Develop`. Generic actions such as **Pick** can stay local to the runner. The caller should be able to ask for a result without naming an app. The runner can remember a preferred handler while asking for a fresh item each time.
 
-Use temporary instance-bound handles for local handoffs. Closing a picker without choosing returns cancellation and discloses nothing to candidate apps. Closing a handle stops further reads but cannot erase a copy. A durable grant to a remote participant is a separate choice. In particular, a local editor needs no standing IDS identity just to accept an already authorized photo.
+Use temporary handles inside one instance. At an [application boundary](../decisions/0034-sandbox-storage.md) the host checks the receiving application's authority to open the selected service resource and issues its own fresh handle. A private draft stays in its originating sandbox until the participant saves it to a service. That service may be local. Closing a picker without choosing returns cancellation and discloses nothing to candidate apps. Closing a handle stops further reads but cannot erase a copy. A durable grant to a remote participant is a separate choice.
 
 ## Let an application handle a profile action
 
@@ -110,7 +112,7 @@ The same mechanism can offer a viewer for query results or a dashboard for subsc
 
 ## How to build an app
 
-Use the [WebAssembly Component Model and WIT](https://component-model.bytecodealliance.org/design/wit.html) to describe the local interface. A WIT **world** names the functions a component imports and exports. The following illustrative world has one export. The small set of controls is enough for an estimator. It tests the interaction model before choosing a general UI vocabulary.
+Use the [WebAssembly Component Model and WIT](https://component-model.bytecodealliance.org/design/wit.html) to describe the local interface. A WIT **world** names the functions a component imports and exports. The following illustrative world explores a specialized estimator. For the portable text and intent trial, use the [shared world](../../experiments/local-applications/wit-host/host.wit) and [turn rules](host-interface.md#one-turn).
 
 ```wit
 package example:local-app@0.1.0;

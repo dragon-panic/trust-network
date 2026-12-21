@@ -1,0 +1,91 @@
+package tn:host-trial@0.2.0;
+
+// Draft only. See docs/research/host-interface.md for the rules for a turn.
+// The component exports one interface and imports no system services.
+interface application {
+    enum feature { intents, text, navigation, library, publication, presentation, jobs }
+    record shortcut {
+        id: u32,
+        label: string,
+    }
+    record entry {
+        target: item,
+        label: string,
+    }
+    record edition {
+        title: string,
+        invitation: item,
+        recording: item,
+        photograph: item,
+    }
+    enum verb { pick, create, edit, view }
+    enum access { reference, read, revise }
+
+    // The host issues a fresh token for one exact revision in one invocation.
+    record item {
+        token: u64,
+        schema: string,
+    }
+    record intent {
+        action: verb,
+        input: option<item>,
+        schema: string,
+        scope: access,
+    }
+    record start {
+        available: list<feature>,
+        request: option<intent>,
+        shortcuts: list<shortcut>,
+    }
+
+    record field {
+        id: u32,
+        label: string,
+        value: string,
+    }
+    variant control {
+        label(string),
+        text-field(field),
+        button(tuple<u32, string>),
+    }
+
+    record write {
+        previous: option<item>,
+        value: string,
+    }
+    variant effect {
+        navigate(u32),
+        overview,
+        list-items,
+        publish(edition),
+        present(item),
+        start-job,
+        invoke(intent),
+        read-text(item),
+        save-text(write),
+        finish(option<item>),
+    }
+    enum refusal { unavailable, denied, cancelled, conflict, failed, indeterminate }
+    variant outcome {
+        entries(list<entry>),
+        completed(option<item>),
+        content(string),
+        refused(refusal),
+    }
+    variant event {
+        open(start),
+        change(tuple<u32, string>),
+        activate(u32),
+        reply(outcome),
+    }
+    record frame {
+        state: list<u8>,
+        controls: list<control>,
+        proposal: option<effect>,
+    }
+    step: func(state: list<u8>, input: event) -> result<frame, string>;
+}
+
+world sandbox {
+    export application;
+}

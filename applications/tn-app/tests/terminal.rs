@@ -27,3 +27,17 @@ fn worker_failure_and_restart() {
             .success()
     );
 }
+
+#[cfg(feature = "desktop")]
+#[test]
+fn desktop_focus_prompt_and_recovery() {
+    assert!(
+        Command::new("python3")
+            .arg("-B")
+            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/desktop.py"))
+            .arg(env!("CARGO_BIN_EXE_tn-app"))
+            .status()
+            .unwrap()
+            .success()
+    );
+}

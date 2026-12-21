@@ -6,6 +6,7 @@ rust-version.workspace = true
 
 [features]
 default = ["tui"]
+desktop = ["tui", "media", "dep:trust-network", "dep:anyhow"]
 tui = ["dep:rustix"]
 component = ["dep:rustix", "dep:serde", "dep:serde_json"]
 signed = ["component", "dep:ed25519-dalek", "dep:sha2"]

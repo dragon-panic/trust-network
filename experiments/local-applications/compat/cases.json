@@ -1,0 +1,16 @@
+{
+  "text": "Friday at six",
+  "service": {"first_item": 3, "revision": 1},
+  "cases": [
+    {"name":"edit","events":["editor","type","redraw","redraw"],"expect":["draft",0,0,false]},
+    {"name":"deny","events":["editor","type","deny-save"],"expect":["denied",0,0,false]},
+    {"name":"retry","events":["editor","type","deny-save","save","replay"],"expect":["saved",1,0,false]},
+    {"name":"optional","events":["core-editor","type","save"],"expect":["unavailable",0,0,false]},
+    {"name":"required","events":["core-caller"],"expect":["incompatible",0,0,false]},
+    {"name":"cancel","events":["caller","create","cancel"],"expect":["cancelled",0,0,false]},
+    {"name":"roundtrip","events":["caller","create","cancel","create","type","save","return","read"],"expect":["content",1,1,true]},
+    {"name":"withhold","events":["caller","create","type","save","return","deny-read"],"expect":["denied",1,0,true]},
+    {"name":"persona","events":["caller","create","type","save","switch"],"expect":["discarded",1,0,false]},
+    {"name":"suspend","events":["editor","type","lose","reconcile"],"expect":["recovered",1,0,false]}
+  ]
+}

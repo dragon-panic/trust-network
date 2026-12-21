@@ -6,6 +6,8 @@ These are proposed trials. The thresholds are decision rules for a pilot, not me
 
 ## One component, two runners
 
+Start with the [portable editor cases](host-interface.md#a-small-compatibility-test). Use separate host implementations with the same admitted guest. The estimator below tests a richer domain operation beyond that core.
+
 **Question.** Can a developer implement one [estimating app](README.md#how-to-build-an-app) and use it in two independent hosts without learning TN transport, key management or presentation internals?
 
 **Build.** Compile a component that exports the proposed `step` function. First inspect its actual imports. Use a Wasmtime terminal host and a second host rendering a local form, with independently written adapters. Try [jco](https://github.com/bytecodealliance/jco) for the browser path. Use the same component digest, starting document, mock supplier and event fixtures. Record build dependencies, amount of host-specific app code, first-run effort and bytes copied per edit. Compare a plain bundled web version for authoring effort.
@@ -23,7 +25,7 @@ These are proposed trials. The thresholds are decision rules for a pilot, not me
 
 **Question.** Can a composer, a photo source and two interchangeable editors cooperate without app-specific integrations? Test the [picker and sharing flow](README.md#open-with-pick-and-share) with a synthetic image containing an obvious margin and dummy metadata.
 
-**Build.** Ask for one image from inside the composer. Select the original through the host. Offer two handlers for `photography/1 · Develop`, request a crop and return a flattened rendition through the runner. Repeat with the second editor, cancel at each chooser and change the source revision between preview and export.
+**Build.** Ask for one image from inside the composer. Select the original through the host. Offer two handlers for `photography/1 · Develop`, request a crop and save the reviewed rendition through a local service. Give the composer a chance to open that exact revision with its own approval. Repeat with the second editor, cancel at each chooser and change the source revision between preview and export.
 
 **Expectation and decision.** Both editors should work without changes to the composer. Only the chosen editor receives the selected input. Neither gets the album. The exported file must decode to the approved pixels with no original attachment or private metadata. A revision change must preserve the reviewed input or require fresh review. Cancellation returns no result and sends nothing. If the composer needs to understand a particular editor's private format, revise the result contract.
 

@@ -231,3 +231,110 @@ This command accepts a batch of 1–256 field edits and at most 64 KiB of input.
 The [host order trial](../../tests/acceptance/estimator/live.rs) uses an independently selected supplier and a test-credit balance. Checking stock discloses the part number and the payer, provider, operation, session and fee terms. The supplier sees no customer name, draft quantity or alternate parts. The guest can request a check and receive a count. Only the host can confirm a reservation, cancellation or purchase. Each request needs a fresh review. A newer live price requires a new decision.
 
 The buyer writes the operation before asking the participant agent to sign. A missing reply leaves a pending operation. Recover the supplier's signed receipt by request digest. Without a conclusive status, stop and show uncertainty. Reopening the project and redrawing the estimate never dispatch an order. See the [measurements and service rules](../experiments/merkle-archives.md#price-a-project-offline).
+
+## Try the desktop
+
+[Trial results and isolation limits](../experiments/local-applications.md#portable-desktop-trial) · [Guest interface](../research/host-interface.md)
+
+From the repository root, run the simulated desktop in an empty directory. The sample places and library rows are invented. The native exercise uses no credentials or installed Home packages.
+
+```sh
+cargo build --locked --offline -p tn-app --features desktop
+app="$PWD/target/debug/tn-app"
+work=$(mktemp -d)
+(cd "$work" && "$app" --desktop --tui)
+```
+
+The mint highlight and **>** mark the row that receives your next keystroke. An amber **Host approval** heading means the host is asking for a decision. The desktop uses true color or 256 colors when the terminal advertises support. Set `NO_COLOR=1` to use monochrome highlighting. Line mode stays plain.
+
+Use **Tab** or the arrow keys to select Jazz Club and press **Enter** twice to open Resources. Choose the recording. Try denying the read with **n**, then approve once with **y**. **Esc** takes you back to the same row. **F2** opens or closes navigation. Below 72 columns the terminal shows one surface at a time. Enlarge the window to at least 60 columns and 7 rows for a question or cancel with **Esc**. **F10** opens host settings even if Home fails. **Ctrl-D** exits. Changing persona clears the history.
+
+Try the same loop with a script. Each line supplies one event. A pipe may answer simulated questions. This transcript refuses the overview and opens Resources.
+
+```sh
+printf '%s\n' previous enter no next enter enter quit |
+  (cd "$work" && "$app" --desktop --line)
+```
+
+Pass `--home none` or `--home failed` after `--desktop` to try recovery. Open **Host settings → Switch Home** and choose Shortcuts. In line mode use `host`, four `next` commands, `enter`, `next`, `enter`. The other commands are `previous`, `tab`, `back`, `nav`, `yes`, `no` and `quit`.
+
+### Install the restricted desktop fixtures
+
+On Linux with the [worker prerequisites](#open-a-signed-developer-fixture), run the following from the repository root. Use the two binaries produced together. The host looks for its worker beside its own executable.
+
+```sh
+trial="$PWD/experiments/local-applications"
+"$trial/build-desktop.sh"
+bin="$PWD/target/tn-desktop/release"
+python3 -B "$trial/desktop_check.py" "$bin"
+work=$(mktemp -d)
+(cd "$work" && "$bin/tn-app" --desktop --packages "$trial/fixtures" --tui)
+```
+
+In Personal select Applications, open Notes and type **Friday at six**. Tab to Save and press Enter. With only navigation enabled, the editor reports that the draft is retained. Reopen it during this session to recover the text. F10 lets you switch to Shortcuts. Both Homes run under the same worker policy. The simulation label covers the invented places and service data.
+
+```sh
+printf '%s\n' enter next enter enter 'change 7 Friday at six' 'activate 9' quit |
+  (cd "$work" && "$bin/tn-app" --desktop --packages "$trial/fixtures" --line)
+```
+
+Line mode prints the focused instance and frame number. For a delayed activation use `button INSTANCE FRAME ID`. The shorter `activate ID` selects a button on the current frame. Host prompts never accept guest control IDs. Keep these developer packages separate from private data. Anyone can use the test signing key. See the [inspected declarations and rebuild instructions](../../experiments/local-applications/README.md#reproduce-the-portable-guests).
+
+### Remember an editor
+
+Add `--library --profile "$work/profile"` to the restricted desktop command to try a disposable library. The host creates the private profile if absent. Use one desktop process per profile. Without a profile, choices last until exit. Home belongs to this installation. Handler choices include the network pin, subject, verb and representation. The menu identifies the fixture publisher and the inspected release by version and digest prefix.
+
+Open Resources, choose List my notes and allow one listing. Choose Edit text 1 r1. Select **Remember** for Notes. Choose **Read original**, decline, then try again and allow once. Go back and select another note. The host opens the remembered editor. It asks again before reading. Press **F3** on an edit action (`open-with` in line mode) to override the default. In **F10 → Default applications** choose Always ask to clear one choice. **F10 → Permissions** shows the last request in this context and where the host consumed it. A provider grant would have to be withdrawn at the provider.
+
+Run `python3 -B "$trial/preferences_check.py" "$bin"` to replay the context changes and a replacement under the same name. The profile contains choices only. The library and drafts are in memory.
+
+### Return an invitation to Publisher
+
+With the [installed binaries](#install-the-restricted-desktop-fixtures), use a disposable library. This transcript chooses Personal, Applications and Publisher. It writes the invitation with Notes, approves one save and one return, then permits Publisher to read the result. Each chooser for recording and picture returns a reference.
+
+```sh
+printf '%s\n' enter next enter next enter 'activate 1' enter \
+  'change 7 Friday at six' 'activate 9' yes 'activate 10' yes \
+  'activate 5' yes 'activate 2' enter 'activate 3' enter quit |
+  "$bin/tn-app" --desktop --packages "$trial/fixtures" --library --line
+```
+
+Look for **Reference returned**, **Friday at six** in Publisher, and `list=0 read=1 write=1`. The editor holds its own reference to text 3 revision 1. Refusing Publisher a read leaves the revision available in **Resources → List my notes**. Choose a row there to edit an exact revision. Refresh the list before another edit to see the latest version. A stale save leaves a private draft. The host asks before listing text references. Home sees neither the list nor text typed in the editor.
+
+Repeat interactively with **Quill** and **Shortcuts**, or run `python3 -B "$trial/roundtrip.py" "$bin"`. The test also kills either worker during approval. Use Down to review long prompts before accepting. Pass `--lose-reply` with `--library` to drop the first save reply. Inspect **F10 → Reconcile save** before trying again. The simulated service keeps the accepted revision for this session.
+
+### Verify the signed invitation
+
+Run the [disposable service exercise](../../experiments/local-applications/desktop_services.py) with the [installed IPC launcher](../../tests/sandbox/README.md) from the repository root. It needs the worker prerequisites, FFmpeg with its Ogg encoder and the cached Rust workspaces.
+
+```sh
+"$HOME/.local/bin/tn-ipc-test" experiment experiments/local-applications/desktop_services.py
+```
+
+The exercise starts with an empty home, a local operator, an agent trusting the installed sibling under its Files policy and three enrolled identities. It creates a notes collection and a publication collection, then stores a short tone and two colored JPEGs as test media. These use ordinary inline records with exact references. Files' sealed formats require their own library keys. The trial does no decoding or key transfer. **The IDS operator can read these inline records.**
+
+The host opens with `--services FILE` in Personal as Nightingale. The trusted trial file pins the network ID, two subjects, the note key, the current edition number and three exact source addresses. Use this only in a fresh disposable home. The script explicitly selects `--scripted-trial --line` and supplies finite console answers for the operator, agent and host. In interactive use, select `--tui` and review each prompt. The host resolves Nightingale's credential against the selected network and agent before signing. Only this context supports the trial writes. A persona switch drops local handles.
+
+Read the preview all the way through before accepting. The host signs a specific home edition at the displayed revision. The script first refuses the link to Dragon's photo, then chooses Nightingale's image and declines one preview before accepting. A separate participant client verifies the result after the desktop shuts down. It [discloses the placement and releases the edition](../../GETTING_STARTED.md#publish-a-friday-invitation) to public readers. Club curation remains separate. Jo can read the announcement and still needs permission for the note and recording. The final run discards the submission response and checks the original signed revision at the IDS. Pending trial state lives in this process. After a crash, inspect the current signed resource independently before retrying.
+
+### Check what keeps running
+
+Use the [restricted host](#install-the-restricted-desktop-fixtures), [media build prerequisites](#play-a-trusted-local-film) and FFmpeg. Build the presenter with virtual outputs for this unattended exercise.
+
+```sh
+cargo build --release --locked --offline --target-dir target/tn-desktop \
+  --manifest-path experiments/local-applications/media/Cargo.toml --features headless
+python3 -B experiments/local-applications/activity_check.py target/tn-desktop/release
+```
+
+For a visible window build the same media package with `--features display` instead. Supply one trusted local WebM file in the supported format and its duration. For example, after the [installation](#install-the-restricted-desktop-fixtures) run the following.
+
+```sh
+sh experiments/kerux/kerux-fixture.sh "$work/film"
+"$bin/tn-app" --desktop --packages "$trial/fixtures" --library \
+  --film "$work/film/film.webm" 4 --test-provider --tui
+```
+
+Open **Applications → Sessions**, choose the film, then select Play and approve. Open another section with F2. The footer keeps the original persona and **F6** stops playback. Closing the responsible instance, switching persona or losing that worker ends the session. The existing runner simulation retains its own list-switch behavior.
+
+Choose **Start test job** and approve a separate operation. Open Activity, leave it and return. The in-memory test provider reports its own status and cancellation result. Each job expires after 60 seconds. In line mode `disconnect`, `reconnect` and `expire` exercise the test provider. Refresh to see its answer. A different persona has no access to the original job. No paid work takes place.

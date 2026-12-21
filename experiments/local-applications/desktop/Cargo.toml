@@ -1,0 +1,21 @@
+[package]
+name = "tn-desktop-fixture"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = { version = "=0.44.0", default-features = false, features = ["macros", "realloc"] }
+
+[features]
+sidebar = []
+shortcuts = []
+notes = []
+quill = []
+publisher = []
+resources = []
+caller = []

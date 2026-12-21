@@ -1,0 +1,371 @@
+//! Local dispatch never contacts a service. A preference is only a release pin.
+use super::{
+    Context, Home,
+    sandbox::{self, Declaration, Intent},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{self, Write},
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
+    path::{Path, PathBuf},
+};
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Principal {
+    pub network: [u8; 32],
+    pub subject: [u8; 16],
+}
+
+impl Context {
+    pub fn principal(self) -> Principal {
+        // Disjoint synthetic network pins and subjects. Display names never key preferences.
+        Principal {
+            network: [self.place as u8 + 1; 32],
+            subject: [self.persona as u8 + 1; 16],
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pin {
+    pub app: String,
+    publisher: [u8; 32],
+    release: String,
+    digest: [u8; 32],
+}
+
+impl From<&Declaration> for Pin {
+    fn from(d: &Declaration) -> Self {
+        Self {
+            app: d.app.clone(),
+            publisher: d.publisher,
+            release: d.release.clone(),
+            digest: d.sha256,
+        }
+    }
+}
+
+impl Pin {
+    pub fn label(&self) -> String {
+        let digest = self.digest[..6]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        format!("{} {} {digest}", self.app, self.release)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Verb {
+    Pick,
+    View,
+    Edit,
+    Create,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Action {
+    pub verb: Verb,
+    pub schema: String,
+}
+
+impl Action {
+    pub fn parse(request: &Intent) -> Option<Self> {
+        let verb = match request.action.as_str() {
+            "Pick" => Verb::Pick,
+            "View" | "Open" => Verb::View,
+            "Edit" => Verb::Edit,
+            "Create" => Verb::Create,
+            _ => return None,
+        };
+        if request.schema.is_empty()
+            || request.schema.len() > 128
+            || !matches!(request.scope.as_str(), "Read" | "Reference" | "Revise")
+            || matches!(verb, Verb::Edit | Verb::View) != request.input.is_some()
+            || request
+                .input
+                .as_ref()
+                .is_some_and(|i| i.schema != request.schema)
+            || (verb == Verb::View && request.scope == "Revise")
+        {
+            return None;
+        }
+        Some(Self {
+            verb,
+            schema: request.schema.clone(),
+        })
+    }
+
+    fn accepts(&self, d: &Declaration) -> bool {
+        let schema = Some(self.schema.as_str());
+        let (verb, input, result) = match self.verb {
+            Verb::Pick => ("pick", None, schema),
+            Verb::View => ("view", schema, None),
+            Verb::Edit => ("edit", schema, schema),
+            Verb::Create => ("create", None, schema),
+        };
+        d.offers
+            .iter()
+            .any(|(v, i, r)| v == verb && i.as_deref() == input && r.as_deref() == result)
+    }
+}
+
+#[derive(Clone)]
+pub struct Candidate {
+    pub name: &'static str,
+    pub pin: Pin,
+    pub missing: Vec<String>,
+}
+
+impl Candidate {
+    pub fn matches(
+        dir: &Path,
+        name: &'static str,
+        action: &Action,
+        features: &[&str],
+    ) -> Option<Self> {
+        let (d, _) = sandbox::inspect(dir, name).ok()?;
+        if !action.accepts(&d) || d.features.iter().any(|f| !features.contains(&f.as_str())) {
+            return None;
+        }
+        Some(Self {
+            name,
+            pin: Pin::from(&d),
+            missing: d
+                .optional
+                .into_iter()
+                .filter(|f| !features.contains(&f.as_str()))
+                .collect(),
+        })
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct DefaultFor {
+    context: Principal,
+    action: Action,
+    handler: Pin,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Preferences {
+    home: Option<Home>,
+    defaults: Vec<DefaultFor>,
+}
+
+#[derive(Default)]
+pub struct Profile {
+    stored: Preferences,
+    dir: Option<PathBuf>,
+    _lock: Option<File>,
+}
+
+impl Profile {
+    pub fn open(dir: PathBuf) -> io::Result<Self> {
+        if !dir.try_exists()? {
+            fs::DirBuilder::new().mode(0o700).create(&dir)?;
+        }
+        let meta = dir.symlink_metadata()?;
+        if !meta.is_dir() || meta.permissions().mode() & 0o077 != 0 {
+            return Err(io::Error::other(
+                "Use a private desktop profile directory (0700)",
+            ));
+        }
+        let lock = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .mode(0o600)
+            .open(dir.join("desktop.lock"))?;
+        lock.try_lock()
+            .map_err(|_| io::Error::other("Desktop profile already open"))?;
+        let path = dir.join("desktop-v1.json");
+        let stored = if path.try_exists()? {
+            let raw = crate::release::read(&path)?;
+            serde_json::from_slice(&raw)?
+        } else {
+            Preferences::default()
+        };
+        Ok(Self {
+            stored,
+            dir: Some(dir),
+            _lock: Some(lock),
+        })
+    }
+
+    fn update(&mut self, change: impl FnOnce(&mut Preferences)) -> io::Result<()> {
+        let mut next = self.stored.clone();
+        change(&mut next);
+        if let Some(dir) = &self.dir {
+            let tmp = dir.join("desktop-v1.new");
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+                .open(&tmp)?;
+            file.write_all(&serde_json::to_vec(&next)?)?;
+            file.sync_all()?;
+            fs::rename(tmp, dir.join("desktop-v1.json"))?;
+            File::open(dir)?.sync_all()?;
+        }
+        self.stored = next;
+        Ok(())
+    }
+
+    pub fn home(&self) -> Option<Home> {
+        self.stored.home
+    }
+    pub fn set_home(&mut self, home: Home) -> io::Result<()> {
+        self.update(|p| p.home = Some(home))
+    }
+
+    pub fn default_for(&self, context: &Principal, action: &Action) -> Option<&Pin> {
+        self.stored
+            .defaults
+            .iter()
+            .find(|d| &d.context == context && &d.action == action)
+            .map(|d| &d.handler)
+    }
+    pub fn remember(
+        &mut self,
+        context: Principal,
+        action: Action,
+        pin: Option<Pin>,
+    ) -> io::Result<()> {
+        self.update(|p| {
+            p.defaults
+                .retain(|d| d.context != context || d.action != action);
+            if let Some(handler) = pin {
+                p.defaults.push(DefaultFor {
+                    context,
+                    action,
+                    handler,
+                });
+            }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{
+        library::{Library, Operation},
+        sandbox::Item,
+    };
+    use super::*;
+
+    fn declaration() -> Declaration {
+        serde_json::from_str(include_str!(
+            "../../../../experiments/local-applications/fixtures/notes.json"
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn match_both_sides_without_dispatch() {
+        let mut req = Intent {
+            action: "Create".into(),
+            input: None,
+            schema: "text/plain".into(),
+            scope: "Read".into(),
+        };
+        let d = declaration();
+        assert!(Action::parse(&req).unwrap().accepts(&d));
+        req.input = Some(Item {
+            token: 4,
+            schema: "text/plain".into(),
+        });
+        assert!(Action::parse(&req).is_none());
+        req.action = "Edit".into();
+        assert!(Action::parse(&req).unwrap().accepts(&d));
+        req.action = "Open".into();
+        assert_eq!(Action::parse(&req).unwrap().verb, Verb::View);
+        assert!(!Action::parse(&req).unwrap().accepts(&d));
+        req.schema = "image/jpeg".into();
+        assert!(Action::parse(&req).is_none());
+        req.input = None;
+        req.action = "Pick".into();
+        assert_eq!(Action::parse(&req).unwrap().verb, Verb::Pick);
+        req.action = "pay".into();
+        assert!(Action::parse(&req).is_none());
+    }
+
+    #[test]
+    fn default_is_scoped_and_cannot_approve_a_read() {
+        let context = Context::default();
+        let mut profile = Profile::default();
+        let mut service = Library::default();
+        let notes = service.notes(context);
+        let action = Action {
+            verb: Verb::Edit,
+            schema: "text/plain".into(),
+        };
+        let pin = Pin::from(&declaration());
+        profile
+            .remember(context.principal(), action.clone(), Some(pin.clone()))
+            .unwrap();
+        for other in [
+            Context {
+                place: 2,
+                ..context
+            },
+            Context {
+                persona: 1,
+                ..context
+            },
+        ] {
+            assert!(profile.default_for(&other.principal(), &action).is_none());
+        }
+        let mut replacement = pin.clone();
+        replacement.digest[0] ^= 1;
+        assert_ne!(
+            profile.default_for(&context.principal(), &action),
+            Some(&replacement)
+        );
+        let op = Operation {
+            context,
+            instance: 2,
+            package: pin,
+            resource: notes[0].clone(),
+            verb: "read",
+        };
+        assert!(op.clone().decide(false).is_none());
+        for mismatch in [
+            Operation {
+                instance: 3,
+                ..op.clone()
+            },
+            Operation {
+                resource: notes[1].clone(),
+                ..op.clone()
+            },
+            Operation {
+                package: replacement,
+                ..op.clone()
+            },
+        ] {
+            assert!(
+                service
+                    .read(op.clone().decide(true).unwrap(), &mismatch)
+                    .is_none()
+            );
+        }
+        assert_eq!(service.reads, 0);
+        assert_eq!(
+            service
+                .read(op.clone().decide(true).unwrap(), &op)
+                .as_deref(),
+            Some("Friday at six")
+        );
+        assert_eq!(service.reads, 1);
+        profile
+            .remember(context.principal(), action.clone(), None)
+            .unwrap();
+        assert!(profile.default_for(&context.principal(), &action).is_none());
+        assert_eq!(service.notes(context), notes);
+    }
+}

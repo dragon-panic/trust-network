@@ -45,6 +45,14 @@ fn run() -> Result<()> {
             // Independent of the test signing key. No arbitrary code loader.
             const APPROVED: &[&[u8]] = &[
                 include_bytes!("../../fixtures/list.wasm"),
+                include_bytes!("../../fixtures/sidebar.wasm"),
+                include_bytes!("../../fixtures/shortcuts.wasm"),
+                include_bytes!("../../fixtures/notes.wasm"),
+                include_bytes!("../../fixtures/quill.wasm"),
+                include_bytes!("../../fixtures/publisher.wasm"),
+                include_bytes!("../../fixtures/caller.wasm"),
+                include_bytes!("../../fixtures/resources.wasm"),
+                include_bytes!("../../fixtures/sessions.wasm"),
                 include_bytes!("../../fixtures/screening.wasm"),
                 include_bytes!("../../fixtures/files.wasm"),
                 include_bytes!("../../fixtures/viewer.wasm"),

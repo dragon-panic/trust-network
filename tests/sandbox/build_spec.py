@@ -23,7 +23,7 @@ def compile_programs(target):
         common.extend(["--config", f"profile.ipc.package.{name}.opt-level=2"])
     bins = [flag for name in PROGRAMS for flag in ("--bin", name)]
     subprocess.run(["cargo", "build", *common, "--target-dir", target,
-                    "--features", "tn-app/files", *bins], check=True)
+                    "--features", "tn-app/files,tn-app/desktop", *bins], check=True)
     subprocess.run(["cargo", "build", *common, "--target-dir", target,
                     "-p", "trust-tests", "--example", "note-reader"], check=True)
     output = subprocess.check_output([

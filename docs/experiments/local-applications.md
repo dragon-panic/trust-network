@@ -103,7 +103,7 @@ The [shared process policy](../../experiments/local-applications/worker/policy.c
 
 ## Offline screening
 
-The [screening guest](../../experiments/local-applications/screening/src/lib.rs) implements the same WIT in a separate Rust crate. It selects a film, labels its button **Watch film** and changes the heading when the host reports playing or paused. Its component is 28,727 bytes. The signed developer package is 29,155 bytes. The [rebuild](../../experiments/local-applications/README.md#rebuild-the-guest) checks both components, and the restricted worker accepts only those exact bytes. This tests two apps on one host. It leaves portability across independent hosts open.
+The [screening guest](../../experiments/local-applications/screening/src/lib.rs) implements the same WIT in a separate Rust crate. It selects a film, labels its button **Watch film** and changes the heading when the host reports playing or paused. Its component is 28,727 bytes. The signed developer package is 29,155 bytes. The [rebuild](../../experiments/local-applications/README.md#rebuild-the-guest) checks both components, and the restricted worker accepts only those exact bytes. This tests two apps on one host. The [portable desktop trial](#portable-desktop-trial) compares two hosts.
 
 | Signed app | Operator-selected WebM files | Authorized encrypted cache |
 | --- | --- | --- |
@@ -117,3 +117,36 @@ In the [offline experiment](../../experiments/local-applications/README.md#check
 The [source](../../applications/kerux/examples/tn-source.rs) uses the signed activation reference to pin each selection. It verifies the viewer, pass and covered edition again before streaming. The indexed writer checks the share against the signed root and length. With the first data block withheld, starting from zero failed before output. Starting at ten seconds still produced all 14,731,220 bytes of the reference suffix with exactly one initialization. A different slot’s revision, a non-boundary start, invalid pass, wrong viewer, damaged edition, share and index were refused.
 
 The operator trusts the library location, its viewer and network pins, installed programs and local clock. The host checks expiry during playback and the source checks it when reading blocks. A retained share remains usable outside the application. No online revocation check, remote dispatch or spending capability exists in the player. Each source invocation has its own 64 MiB stream cap. A paid source would also need a cumulative grant across read-ahead and seeks. The experiment establishes no such payment authority.
+
+## Portable desktop trial
+
+On 20 December 2026 the [Linux terminal host](../applications/tn-app.md#try-the-desktop) and an [independent headless host](../../experiments/local-applications/compat/src/main.rs) ran the same signed Caller and Notes 1.0.0 releases under [sandbox 0.2.0](../research/host-interface.md). Each used the original component bytes and generated its own Wasmtime binding. The [ten cases](../../experiments/local-applications/compat/cases.json) compared accepted text, refusal or recovery, service operations and delivery of the reference. [Rebuild the handoff bundle](../../experiments/local-applications/README.md#compare-two-hosts) to reproduce them.
+
+| Synthetic case | Observation on both hosts |
+| --- | --- |
+| Change field 7 and redraw twice | Friday at six stayed in the field. Zero writes. |
+| Refuse Save, then retry in a fresh trace | Refusal kept the draft. Approving the retry produced one write. Replaying the activation left the count at one. |
+| Withhold optional text or required intents | Notes could draft without saving. Caller could not start without its required feature. |
+| Cancel, then create and return | One accepted write at item 3 revision 1. Caller received a fresh reference. Approving its read made one content call. |
+| Refuse the caller's read | One write, a returned reference and zero content calls. |
+| Change persona before return | One accepted write and no result for the replacement. |
+| Lose the save reply | The simulated service retained one revision. Reconciliation found it without a second write. |
+
+The headless implementation runs synthetic cases in-process. It has no OS isolation around the engine. The terminal host uses the [worker limits](#worker-limits). The [terminal trace](../../experiments/local-applications/roundtrip.py) observed one Home worker, one waiting Publisher worker and a separate editor worker. Killing either the editor or the caller during approval invalidated the answer. The [replacement trace](../../experiments/local-applications/desktop_check.py) stalled Notes and checked the new worker's PID and recovered text. Drafts and in-flight calls last only for this host process. A profile remembers choices across runs.
+
+### Signed Friday editions
+
+The [local service exercise](../../experiments/local-applications/desktop_services.py) enrolled Nightingale, Dragon and Jo in an empty personal network. The agent authenticated the installed host. The host distinguished packages and instances. Each combination used the same Publisher and service, a fresh note key, and the same exact media references. An independent client reopened each signed edition after desktop shutdown. Placement disclosure and public release used separate participant commands.
+
+| Home | Editor | Home publication | Independent result |
+| --- | --- | --- | --- |
+| Sidebar | Notes | 1 | Nightingale, note revision 1 and both approved media references |
+| Sidebar | Quill | 2 | Same checks with a fresh note |
+| Shortcuts | Notes | 3 | Same checks with a fresh note |
+| Shortcuts | Quill | 4 | Original signature verified after dropping the submission reply |
+
+Jo read all four public announcements. Reads of the invitation and recording failed. The trial refused Dragon's private photograph before choosing Nightingale's. Audio and images were a generated tone and JPEG color samples. No curator acted. This used real agent, IDS and signature checks over local IPC. It did not test public Internet transport, power failure or a mobile OS.
+
+### What stayed active
+
+The [Sessions fixture](../../experiments/local-applications/activity_check.py) played a four-second WebM through the restricted decoder and virtual audio and video devices. Leaving the page preserved playback. F6 or losing the responsible worker stopped it. A worker lost before approval could not start it. The separately approved 60-second job belonged to an in-memory test provider. Closing Activity preserved the job. Reopening it queried status. The trial covered disconnection, reconnection, cancellation, expiry and a second persona. No external provider was charged.

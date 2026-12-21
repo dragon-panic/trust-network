@@ -45,6 +45,14 @@ type Limits = wasmtime::StoreLimits;
 #[cfg(not(feature = "restricted"))]
 type Limits = ();
 
+mod desktop {
+    wasmtime::component::bindgen!({
+        path: "../wit-host",
+        world: "sandbox",
+        additional_derives: [serde::Deserialize, serde::Serialize],
+    });
+}
+
 mod resources {
     wasmtime::component::bindgen!({
         path: "../wit-resources",
@@ -71,6 +79,7 @@ mod photo {
 
 #[derive(Clone, Copy)]
 enum World {
+    Desktop,
     List,
     Resources,
     Photo,
@@ -110,6 +119,7 @@ impl Runtime {
             return Err("unsupported component imports".into());
         }
         let world = match exports.as_slice() {
+            ["tn:host-trial/application@0.2.0"] => World::Desktop,
             ["tn:local/resources@0.2.0"] => World::Resources,
             ["tn:local/application@0.1.0"] => World::List,
             ["tn:trial/estimate@0.1.0"] => World::Estimate,
@@ -126,6 +136,9 @@ impl Runtime {
         // Type check and instantiate before signalling readiness for any data.
         let mut store = runtime.store()?;
         match world {
+            World::Desktop => {
+                desktop::Sandbox::instantiate(&mut store, &runtime.component, &runtime.linker)?;
+            }
             World::Resources => {
                 resources::Workspace::instantiate(&mut store, &runtime.component, &runtime.linker)?;
             }
@@ -171,6 +184,24 @@ impl Runtime {
     }
 
     pub fn step(&self, request: &[u8]) -> super::Result<Vec<u8>> {
+        if matches!(self.world, World::Desktop) {
+            use desktop::exports::tn::host_trial::application::Event;
+            let (state, event): (Vec<u8>, Event) = serde_json::from_slice(request)?;
+            if state.len() > 16 * 1024 {
+                return Err("oversized state".into());
+            }
+            let mut store = self.store()?;
+            let app = desktop::Sandbox::instantiate(&mut store, &self.component, &self.linker)?;
+            let result = app
+                .tn_host_trial_application()
+                .call_step(&mut store, &state, &event)?;
+            let mut encoded = vec![0; super::MAX_FRAME];
+            let mut sink = encoded.as_mut_slice();
+            serde_json::to_writer(&mut sink, &result)?;
+            let len = super::MAX_FRAME - sink.len();
+            encoded.truncate(len);
+            return Ok(encoded);
+        }
         if matches!(self.world, World::Estimate) {
             let input: estimate::exports::tn::trial::estimate::Fields =
                 serde_json::from_slice(request)?;

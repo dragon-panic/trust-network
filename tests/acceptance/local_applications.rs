@@ -205,3 +205,46 @@ fn two_holders(w: &mut World) -> Result<()> {
     assert_eq!(copy, bytes);
     Ok(())
 }
+
+#[when("Jo stops a failed Home and chooses Shortcuts in the simulated desktop")]
+fn recover_desktop(w: &mut World) -> Result<()> {
+    let mut app = Command::new(binary("tn-app"))
+        .args(["--desktop", "--home", "failed", "--line"])
+        .current_dir(&w.temp.0)
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    app.stdin.take().unwrap().write_all(
+        b"host\nnext\nnext\nnext\nenter\nhost\nnext\nnext\nnext\nnext\nenter\nnext\nenter\n\
+          previous\nenter\nno\nnext\nenter\nenter\nhost\nprevious\nenter\n",
+    )?;
+    let out = app.wait_with_output()?;
+    ensure!(out.status.success());
+    w.simulation = String::from_utf8(out.stdout)?;
+    ensure!(!w.simulation.contains('\x1b'));
+    ensure!(w.temp.0.read_dir()?.next().is_none());
+    Ok(())
+}
+
+#[then("Jo can deny the overview, open Resources and exit from host settings")]
+fn desktop_refusal(w: &mut World) {
+    let mut frames = w.simulation.as_str();
+    for marker in [
+        "Home failed",
+        "Host settings",
+        "No Home. F10",
+        "Choose Home",
+        "Shortcuts / Dragon",
+        "Read library overview once?",
+        "Denied",
+        "> Friday note",
+        "Host settings",
+        "> Exit",
+    ] {
+        frames = frames
+            .split_once(marker)
+            .unwrap_or_else(|| panic!("Missing {marker}"))
+            .1;
+    }
+}

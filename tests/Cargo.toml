@@ -105,20 +105,20 @@ path = "integration/recovery_vectors.rs"
 
 [[example]]
 name = "publication-trial"
-path = "../experiments/publications/participant.rs"
+path = "fixtures/publication.rs"
 
 [[example]]
 name = "direct-link"
-path = "../experiments/network/lab/direct.rs"
+path = "netlab/workloads/direct.rs"
 
 [[example]]
 name = "note-reader"
-path = "../experiments/network/lab/reader.rs"
+path = "netlab/workloads/reader.rs"
 
 [[example]]
 name = "live-relay"
-path = "../experiments/network/lab/relay.rs"
+path = "netlab/workloads/relay.rs"
 
 [[example]]
 name = "workshop-screen"
-path = "../experiments/network/lab/screen.rs"
+path = "netlab/workloads/screen.rs"

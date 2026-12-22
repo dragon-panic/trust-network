@@ -8,14 +8,12 @@ import subprocess
 import shutil
 import tempfile
 
-here = Path(__file__).resolve().parent
-root = here.parent
+kit = Path(__file__).resolve().parents[3] / "applications/guest-kit"
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("binaries", type=Path)
 parser.add_argument("--rebuilt", type=Path, help="directory containing the kit's Notes and Caller components")
 args = parser.parse_args()
 bin_dir = args.binaries.resolve()
-kit = root.parents[1] / "applications/guest-kit"
 bundle = json.loads((kit / "compat/cases.json").read_text())
 text = bundle["text"]
 applications = ["enter", "next", "enter"]

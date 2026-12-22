@@ -12,7 +12,7 @@ Use the default **60-second lease** for quiet holdings that can tolerate a gap o
 
 ## Reproduce the trials
 
-Run from the repository root after [installing the offline launcher](../../tests/sandbox/README.md). The [IPC driver](../../experiments/storage/archive-trackers.py) launches the [distribution fixture](../../experiments/storage/archive_distribution.rs) with release builds, independent operator homes and one fresh [outside SDK process](../../tests/architecture/consumer/src/main.rs) per reader. The [recovery scenarios](../../tests/acceptance/archive_trackers.rs) run in the test profile. Keep those times separate.
+Run from the repository root after [installing the offline launcher](../../tests/sandbox/README.md). The [IPC driver](../../experiments/storage/archive-trackers.py) launches the [distribution fixture](../../tests/acceptance/archive_distribution.rs) with release builds, independent operator homes and one fresh [outside SDK process](../../tests/architecture/consumer/src/main.rs) per reader. The [recovery scenarios](../../tests/acceptance/archive_trackers.rs) run in the test profile. Keep those times separate.
 
 ```sh
 ipc="$HOME/.local/bin/tn-ipc-test"

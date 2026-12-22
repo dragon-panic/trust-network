@@ -23,7 +23,7 @@ impl Supplier {
     fn call(&self, mode: &str, now: u64, request: &impl Serialize) -> Result<Vec<u8>> {
         let mut child = Command::new("python3")
             .arg("-B")
-            .arg(std::env::current_dir()?.join("experiments/local-applications/parts.py"))
+            .arg(std::env::current_dir()?.join("tests/fixtures/parts.py"))
             .args([mode, &now.to_string()])
             .current_dir(&self.home)
             .stdin(Stdio::piped())

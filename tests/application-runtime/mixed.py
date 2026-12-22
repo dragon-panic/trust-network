@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import zlib
 
-from playlist import ROOT, activate, install, require_offline, serve
+from playlist import ROOT, activate, install, require_offline
 
 
 def mixed(root):
@@ -53,11 +53,10 @@ def mixed(root):
         return edition["document"]["entries"]
 
     with ExitStack() as services:
-        ready = services.enter_context(serve(author, ["tn", "start", "--archive", "--records"],
-                                             b"yes\n"*500, ["stop"]))
+        ready = services.enter_context(author.operator(500, "--archive", "--records"))
         supplier = json.loads(ready)["supplier"]
         for app, name in [(author, "nightingale"), (jo, "jo")]:
-            with serve(app, ["tn-agent", "serve"], app.password + b"yes\n"*200, ["agent", "lock"]):
+            with app.agent(200):
                 app.tn("persona", "create", name)
                 subject = app.tn("network", "enroll", name, "--network", "home")["subject"]
                 app.tn("persona", "use", name, "--network", "home")
@@ -75,8 +74,7 @@ def mixed(root):
                     jo_id = subject
                     reading = app.tn("private", "create", "reading")["collection"]
                     flags = ["--reading-collection", reading]
-            services.enter_context(serve(app, ["tn-agent", "serve", "--desktop", *flags],
-                                         app.password + b"yes\n"*800, ["agent", "lock"]))
+            services.enter_context(app.agent(800, "--desktop", *flags))
             app.tn("app", "bind", "tn-app", name)
             app.tn("app", "use", "tn-app", name)
 

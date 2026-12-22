@@ -1,8 +1,6 @@
 """Exercise tn against two IDS processes and a separately pinned archive."""
 import argparse
-from contextlib import contextmanager
 import os
-import secrets
 import shutil
 import uuid
 import hashlib
@@ -15,23 +13,8 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests/media"))
 from operators import Operators, write
-
-
-@contextmanager
-def agent(tn, home, decisions, *options):
-    """Disposable fixture. All scripted approvals end before interactive browsing."""
-    command = [tn.with_name("tn-agent"), "--home", home, "--console-stdin"]
-    secret = secrets.token_hex(32).encode() + b"\n"
-    subprocess.run([*command, "init"], input=secret * 2, check=True, stderr=subprocess.PIPE)
-    with subprocess.Popen([*command, "serve", *options], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE) as process:
-        try:
-            process.stdin.write(secret + decisions)
-            process.stdin.close()
-            assert process.stdout.readline() == b"ready\n", process.stderr.read()
-            yield
-        finally:
-            process.terminate()
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests/fixtures"))
+from participants import agent
 
 
 def applications(env, tn):

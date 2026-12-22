@@ -1,22 +1,12 @@
 """Publish, recover and replace a reader through a real agent and local services."""
-import os
 from pathlib import Path
 from hashlib import sha256
 import json
 import re
-import shutil
 import subprocess
 import tempfile
 
-from desktop_lab import BIN, HERE, ROOT, Installation, install, require_offline, serve
-
-
-def build():
-    install.cargo(BIN.parent, install.LINUX / "worker", "--bin", "tn-worker")
-    shutil.copy(BIN.parent / "release/tn-worker", BIN / "tn-worker")
-    install.seed_inventory(BIN)
-    install.cargo(BIN.parent, ROOT, "-p", "tn-app", "--features", "desktop,test-interrupt",
-                  pins={"TN_WORKER_SHA256": install.sha256(BIN / "tn-worker")}, release=False)
+from desktop_lab import BIN, PACKAGES, Installation, require_offline
 
 
 def key(output, label):
@@ -29,12 +19,12 @@ def key(output, label):
 def trial(root, archive):
     app = Installation(root, BIN)
     app.tn("init", "--network", "home", "--console-stdin", data=app.password * 2)
-    services = ["tn", "start", "--records"]
+    services = ["--records"]
     if archive:
         services.append("--archive")
-    with serve(app, services, b"yes\n"*320, ["stop"]) as ready:
+    with app.operator(320, *services) as ready:
         directory = json.loads(ready)["directory"]
-        with serve(app, ["tn-agent", "serve"], app.password + b"yes\n"*180, ["agent", "lock"]):
+        with app.agent(180):
             for name in ("mira", "lee"):
                 app.tn("persona", "create", name)
                 app.tn("network", "enroll", name, "--network", "home")
@@ -59,7 +49,7 @@ def trial(root, archive):
                     app.tn("app", "bind", "tn-app", person)
                 if binding["active"] != person:
                     app.tn("app", "use", "tn-app", person)
-            cmd = ["tn-app", "--network", "home", "--packages", HERE.parents[1] / "applications/guest-kit/fixtures", "--profile", root / profile,
+            cmd = ["tn-app", "--network", "home", "--packages", PACKAGES, "--profile", root / profile,
                    "--shortcut", name, "--line", *flags]
             result = subprocess.run(cmd, env=env, cwd=root, capture_output=True, text=True,
                                     timeout=100, input="\n".join(["enter", *events, "quit", ""]))
@@ -69,8 +59,7 @@ def trial(root, archive):
                                               "Expired or invalid control"]), out[-3000:]
             return out
 
-        agent = ["tn-agent", "serve", "--desktop", "--publications", "--reading-collection", reading]
-        with serve(app, agent, app.password + b"yes\n"*520, ["agent", "lock"]):
+        with app.agent(520, "--desktop", "--publications", "--reading-collection", reading):
             compose = ["change 103 Orchard gates", "change 105 spring", "change 108 essay",
                        "activate 1", "enter", "change 7 Pick our first plums",
                        "activate 9", "yes", "activate 10", "yes", "activate 5", "yes"]
@@ -240,8 +229,6 @@ def trial(root, archive):
 
 if __name__ == "__main__":
     require_offline()
-    if "TN_APP_BIN" not in os.environ:
-        build()
     for archive in (True, False):
         with tempfile.TemporaryDirectory() as tmp:
             trial(Path(tmp), archive)

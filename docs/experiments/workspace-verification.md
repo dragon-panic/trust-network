@@ -27,7 +27,7 @@ These measurements are checks on output and accounting. Several drivers ran conc
 | [Indexed media](../../experiments/media/indexed-memory.py) | Both 32- and 256-segment plays matched their source hashes. The larger play peaked at 7,252 KiB. |
 | [Archive screening](../../experiments/media/performance.feature) | With 80 ms of added round-trip delay, the ten-minute programme decoded 3,000 frames. First frame arrived at 0.573 seconds. The driver recorded zero stalls and four correct concurrent seeks. |
 | [Archive history](../../experiments/media/history.py) | Median decision time was 165 microseconds over events 3–19 and 3,644 microseconds over events 271–287. Journal replay still has a cost. |
-| [Batch costs](../../tools/trust-bench) and [season](../../experiments/network/season.py) | The batch driver generated its CSV across block sizes and positions. The funded season and near miss passed their original scenarios. |
+| [Batch costs](../../tools/trust-bench) and [season](../../tests/fixtures/season.py) | The batch driver generated its CSV across block sizes and positions. The funded season and near miss passed their original scenarios. |
 
 The [reproduction guide](../architecture/workspace.md) includes the separate long-running inputs. The original experiment baselines remain in their own files.
 

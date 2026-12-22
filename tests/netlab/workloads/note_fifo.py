@@ -70,14 +70,7 @@ def timeout(*_):
 
 
 def main():
-    if len(sys.argv) == 1:
-        # The experiment launcher builds the workspace binaries in its private target.
-        subprocess.run(["cargo", "build", "--offline", "--locked", "-p", "trust-tests",
-                        "--example", "note-reader"], check=True)
-        programs = Path("target/debug").resolve()
-        reader = programs / "examples/note-reader"
-    else:
-        programs, reader = map(Path, sys.argv[1:])
+    programs, reader = map(Path, sys.argv[1:])
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(120)
     started = time.monotonic_ns()

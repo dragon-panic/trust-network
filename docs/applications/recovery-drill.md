@@ -17,7 +17,8 @@ Use a disposable home with synthetic notes and passwords. Never write the words 
 To automate the disposable exercise, use the [offline launcher](../../tests/sandbox/README.md).
 
 ```sh
-~/.local/bin/tn-ipc-test experiment experiments/network/recovery.py
+python3 -B tests/sandbox/build_spec.py
+~/.local/bin/tn-ipc-test spec features/applications/recovery.feature
 ```
 
-The [script](../../experiments/network/recovery.py) removes only its temporary participant installations. It keeps independent provider processes and their private storage on this host. It demonstrates loss of local installations and interoperable retrieval. Physical loss of this machine requires a separately hosted copy and a working way to reach it.
+The [script](../../tests/fixtures/recovery.py) removes only its temporary participant installations. It keeps independent provider processes and their private storage on this host. It demonstrates loss of local installations and interoperable retrieval. Physical loss of this machine requires a separately hosted copy and a working way to reach it.

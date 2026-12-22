@@ -1,6 +1,6 @@
 # 0065. Reuse compilation across offline application checks
 
-Accepted on 2026-12-21. Amends the intermediate output policy in [ADR 0054](0054-offline-acceptance-programs.md).
+Accepted on 2026-12-21. Amends the intermediate output policy in [ADR 0054](0054-offline-acceptance-programs.md). [ADR 0071](0071-ordinary-checks.md) defines which checks run without the experiment tree.
 
 An edit to a form needs a signed component and a restricted worker. A fresh workspace build, three Archives and a timed screening add minutes before the author can see whether a refusal leaves the form intact. A writable build tree shared with the experiment would let test code affect future host builds.
 

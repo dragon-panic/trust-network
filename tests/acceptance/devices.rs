@@ -360,7 +360,7 @@ fn shared_reader(_: &mut World) -> Result<()> {
         super::binary("examples/note-reader")
     };
     let result = std::process::Command::new("python3")
-        .args(["-B", "experiments/network/lab/note_fifo.py"])
+        .args(["-B", "tests/netlab/workloads/note_fifo.py"])
         .arg(super::programs())
         .arg(reader)
         .status()?;

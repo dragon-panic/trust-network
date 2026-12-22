@@ -152,7 +152,7 @@ The next step was to repeat the editor trace on an independent host.
 
 **Exit test.** The same caller and editor complete the same authorized round trip on two hosts. No guest branches on host identity. Report feature coverage and isolation evidence separately. Two renderers of one host count as one implementation. Electron, iOS and Android authors should be able to run the same bundle without adopting a terminal UI.
 
-**Exit evidence · 20 December 2026.** Ran the [two-host sequence](../experiments/local-applications/README.md#compare-two-hosts). Ten cases agreed on the final observation, writes, reads and returned references. Both used original component bytes, Caller SHA-256 `2de630b1dbdb4111f7d70bc1fadfdb279af5e4db8f0f656b9c60c36cfdcc7f43`, Notes `7d4776a14652adf7b4d9c439e9ff739e64b485624911908b764e79ee73e8b801`. The [second host](../experiments/local-applications/compat/src/main.rs) is a headless synthetic implementation with independent dispatch. It shares the Wasmtime engine, runs in-process and has no OS sandbox. The reference host uses the restricted worker. A suspended write reconciled against simulated service state in the same process. Browser and mobile execution remain untested.
+**Exit evidence · 20 December 2026.** Ran the [two-host sequence](../tests/architecture/compat/README.md#compare-two-hosts). Ten cases agreed on the final observation, writes, reads and returned references. Both used original component bytes, Caller SHA-256 `2de630b1dbdb4111f7d70bc1fadfdb279af5e4db8f0f656b9c60c36cfdcc7f43`, Notes `7d4776a14652adf7b4d9c439e9ff739e64b485624911908b764e79ee73e8b801`. The [second host](../tests/architecture/compat/src/main.rs) is a headless synthetic implementation with independent dispatch. It shares the Wasmtime engine, runs in-process and has no OS sandbox. The reference host uses the restricted worker. A suspended write reconciled against simulated service state in the same process. Browser and mobile execution remain untested.
 
 The next step was to publish with Nightingale’s agent and verify the result independently.
 
@@ -200,7 +200,7 @@ Ship the trial with reproducible guest builds, a guide starting from an empty ho
 
 All seven exits and the handoff checks passed. No implementation step remains in this trial.
 
-**Clean installation.** Packaged a clean Git snapshot of the checkout with `python3 -B site/package.py` and extracted the archive into a new directory. With cached dependencies and an empty target, [rebuilt all eight 1.0.0 guests](../experiments/local-applications/README.md#reproduce-the-portable-guests) using Rust 1.89.0. Each component and signed package matched byte for byte. Built the host, restricted worker, headless presenter and independent host. The default and desktop Rust suites passed again, including keyboard, resize, recovery and terminal restoration.
+**Clean installation.** Packaged a clean Git snapshot of the checkout with `python3 -B site/package.py` and extracted the archive into a new directory. With cached dependencies and an empty target, [rebuilt all eight 1.0.0 guests](../applications/guest-kit/releases.md#reproduce-the-portable-guests) using Rust 1.89.0. Each component and signed package matched byte for byte. Built the host, restricted worker, headless presenter and independent host. The default and desktop Rust suites passed again, including keyboard, resize, recovery and terminal restoration.
 
 **Recorded session.** From an empty working directory the [line transcript](../docs/applications/tn-app.md#return-an-invitation-to-publisher) ran Sidebar, Publisher and Notes in separate workers. Selected Just once, typed “Friday at six” and approved three questions in order.
 
@@ -211,7 +211,7 @@ Read text item 3 revision 1 once?
 Simulation calls  list=0 read=1 write=1 pending=false
 ```
 
-The [trial report](../docs/experiments/local-applications.md#portable-desktop-trial) separates the synthetic provider, restricted workers and [four signed editions](../docs/experiments/local-applications.md#signed-friday-editions). Repeated `desktop_check.py`, `preferences_check.py`, `roundtrip.py`, `compat/compare.py` and `activity_check.py` from the archive. Both builds of the [ten-case compatibility bundle](../experiments/local-applications/README.md#compare-two-hosts) gave SHA-256 `b48d455c67816827a1d4069d2a1cad55d7734a9f000dff378e933e818385553a`.
+The [trial report](../docs/experiments/local-applications.md#portable-desktop-trial) separates the synthetic provider, restricted workers and [four signed editions](../docs/experiments/local-applications.md#signed-friday-editions). Repeated `desktop_check.py`, `preferences_check.py`, `roundtrip.py`, `compat/compare.py` and `activity_check.py` from the archive. Both builds of the [ten-case compatibility bundle](../tests/architecture/compat/README.md#compare-two-hosts) gave SHA-256 `b48d455c67816827a1d4069d2a1cad55d7734a9f000dff378e933e818385553a`.
 
 **Regression checks.** Rebuilt acceptance programs as `e8dbe4233977ba31` and repeated the five feature paths from stage 1. All 15 scenarios passed. The following checks passed through the installed launcher with IP traffic disabled. Integration covered 162 scenarios across 33 features. The combined experiment used a fresh private build for the signed invitations and the existing Files and Viewer exercise.
 

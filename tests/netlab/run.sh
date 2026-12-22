@@ -21,9 +21,9 @@ run_trial() {
     file="$out/$1-$2.jsonl"
     capture "$file" "$launcher" "$1" "$2"
     if [ "$1" = probe ]; then
-        python3 -B experiments/network/lab/check.py "$2" < "$file"
+        python3 -B tests/netlab/workloads/check.py "$2" < "$file"
     else
-        python3 -B experiments/network/lab/check.py "--$1" "$2" < "$file"
+        python3 -B tests/netlab/workloads/check.py "--$1" "$2" < "$file"
     fi
 }
 
@@ -53,5 +53,5 @@ for medium in "$@"; do
     done
 done
 if "$compare"; then
-    python3 -B experiments/network/lab/check.py --compare "$out"
+    python3 -B tests/netlab/workloads/check.py --compare "$out"
 fi

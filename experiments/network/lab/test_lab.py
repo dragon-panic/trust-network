@@ -5,9 +5,11 @@ import os
 import shutil
 import tempfile
 from pathlib import Path
+import sys
 import unittest
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests/netlab/workloads"))
 import check
 import guest
 import note

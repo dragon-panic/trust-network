@@ -10,8 +10,8 @@ import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "experiments/network"))
-from local import Installation
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests/fixtures"))
+from participants import Installation
 
 
 def trial(root, bins, consumer):

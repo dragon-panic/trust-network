@@ -9,10 +9,8 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "experiments/local-applications"))
-from desktop_lab import Installation, require_offline, serve
-from files_trial import activate
+from desktop_lab import BIN, ROOT, Installation, require_offline
+from files import activate
 from media.host import until
 
 PROGRAMS = ("tn", "tn-node", "tn-agent", "tn-app", "tn-worker", "tn-present", "tn-decode",
@@ -23,15 +21,14 @@ def install(root, name, packages=("sidebar", "files", "viewer", "wave"), *, text
     folder = root / name
     bins = folder / "bin"
     bins.mkdir(parents=True)
-    source = Path(os.environ["TN_APP_BIN"])
     for program in PROGRAMS:
         if text and program in ("tn-present", "tn-decode"):
             continue
-        origin = Path(os.environ["TN_TEXT_BIN"]) if text and program == "tn-app" else source
+        origin = Path(os.environ["TN_TEXT_BIN"]) if text and program == "tn-app" else BIN
         shutil.copy(origin / program, bins)
     (bins / "packages").mkdir()
     for app in packages:
-        shutil.copy(source / "packages" / f"{app}.tnapp", bins / "packages")
+        shutil.copy(BIN / "packages" / f"{app}.tnapp", bins / "packages")
     app = Installation(folder, bins)
     app.env.pop("TN_APP_BIN", None)
     app.env.pop("TN_TEST_BIN", None)
@@ -74,13 +71,11 @@ def playlist(root, *, text=False):
                    if "Dispatched" in (event := json.loads(path.read_bytes())))
 
     with ExitStack() as services:
-        ready = services.enter_context(serve(author, ["tn", "start", "--archive", "--records"],
-                                             b"yes\n" * 200, ["stop"]))
+        ready = services.enter_context(author.operator(200, "--archive", "--records"))
         supplier = json.loads(ready)["supplier"]
         identities = {}
         for name, app in [("nightingale", author), ("jo", jo), ("lee", lee)]:
-            services.enter_context(serve(app, ["tn-agent", "serve", "--desktop", "--files"],
-                                         app.password + b"yes\n" * 250, ["agent", "lock"]))
+            services.enter_context(app.agent(250, "--desktop", "--files"))
             app.tn("persona", "create", name)
             identities[name] = app.tn("network", "enroll", name, "--network", "home")["subject"]
             app.tn("persona", "use", name, "--network", "home")

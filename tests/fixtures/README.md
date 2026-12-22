@@ -2,6 +2,8 @@
 
 The [desktop](../../docs/applications/tn-app.md#publish-a-post-and-a-recording-together) publishes posts and recordings. These fixtures provision disposable homes for testing delivery, accounting, delegation, resource moves and recovery. Keep their wallets and private shares inside the lab.
 
+[Participants](participants.py) start the operator and signing agent with a finite number of approvals. The [recovery drill](recovery.py) runs them against independent providers. [Screening setup](screening.py) prepares disposable memberships and encrypted recordings. The [parts supplier](parts.py) and [season model](season.py) simulate prices and demand. The [publication client](publication.rs) drives the SDK from a separate executable.
+
 The [acceptance builder](../sandbox/build_spec.py) enables the [process fixture](services/main.rs) explicitly. To build it independently run the following from the root.
 
 ```sh

@@ -19,8 +19,8 @@ else:
 os.environ.update(SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
 
 
-def until(child, text):
-    deadline = time.monotonic() + 5
+def until(child, text, timeout=5):
+    deadline = time.monotonic() + timeout
     result = b""
     while text not in result:
         left = deadline - time.monotonic()

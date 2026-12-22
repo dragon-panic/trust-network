@@ -8,7 +8,7 @@ In [twelve screenings](docs/experiments/virtual-links.md#change-carriers-during-
 
 ## Personal file sharing
 
-The [signed Files trial](experiments/local-applications/files_trial.py) saved a private recording, played it in a separate Viewer process and recovered a share index on another installation using the network pin and encrypted vault. Jo downloaded a single member and shared it independently. Rotation stopped the previous reader from opening the updated publication. Removing a download left the publication in place. The [walkthrough](docs/applications/files.md) covers both consoles and applications.
+The [signed Files trial](tests/application-runtime/files.py) saved a private recording, played it in a separate Viewer process and recovered a share index on another installation using the network pin and encrypted vault. Jo downloaded a single member and shared it independently. Rotation stopped the previous reader from opening the updated publication. Removing a download left the publication in place. The [walkthrough](docs/applications/files.md) covers both consoles and applications.
 
 The [workspace suite](tests/sandbox/README.md) passed 219 scenarios and 887 steps across 38 features. The [outside client](tests/architecture/consumer/) reopened an attachment after interruption and verified 1,600,000 bytes without repurchasing a cached block. [Playback](docs/experiments/local-applications.md#files-and-viewer) fetched zero additional Archive bytes on replay. In two [paid swarm trials](docs/experiments/block-market.md) replay avoided 130 purchases. The faster cold route differed between runs.
 

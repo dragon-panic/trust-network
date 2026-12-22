@@ -1,8 +1,10 @@
+[workspace]
+
 [package]
 name = "tn-compat"
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
 publish = false
 
 [dependencies]

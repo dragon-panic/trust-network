@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import time
 
-from playlist import ROOT, activate, install, require_offline, serve
+from playlist import ROOT, activate, install, require_offline
 
 
 @contextmanager
@@ -77,15 +77,14 @@ def trial(root):
         assert orders() == before
 
     with ExitStack() as services:
-        ready = services.enter_context(serve(chair, ["tn", "start", "--archive", "--records"],
-                                             b"yes\n"*600, ["stop"]))
+        ready = services.enter_context(chair.operator(600, "--archive", "--records"))
         supplier = json.loads(ready)["supplier"]
         people = {}
         for name, app in [("chair", chair), ("nightingale", author), ("jo", jo), ("lee", lee)]:
-            args = ["tn-agent", "serve"]
+            args = []
             if app is not chair:
                 args += ["--desktop", "--files", "--publications"]
-            services.enter_context(serve(app, args, app.password + b"yes\n"*600, ["agent", "lock"]))
+            services.enter_context(app.agent(600, *args))
             app.tn("persona", "create", name)
             people[app] = app.tn("network", "enroll", name, "--network", "home")["subject"]
             app.tn("persona", "use", name, "--network", "home")

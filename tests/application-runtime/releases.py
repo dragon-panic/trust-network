@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1] / "experiments/local-applications"))
+sys.path.insert(0, str(HERE.parents[1] / "applications/guest-kit"))
 from sign import package
 sys.path.insert(0, str(HERE.parents[1] / "applications/tn-app/tests"))
 from terminal import Terminal

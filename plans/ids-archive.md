@@ -149,7 +149,7 @@ These checks cover the block market independently of the IDS profile. An IDS can
 
 ## Verification and handoff
 
-The [independent SDK consumer](../tests/architecture/consumer/) verified direct and repacked delivery, followed an exact attachment in a structured document, read the final 37 bytes, interrupted a copy after 8,192 bytes and verified all 1,600,000 bytes on a new circuit. The test rejects duplicate cache purchases. The [operator scenarios](../tests/acceptance/block_market.rs) also move the collection with the supplier stopped and exercise independent cache fill and eviction. The [recovery trial](../experiments/network/recovery.py) checks missing and restored payloads.
+The [independent SDK consumer](../tests/architecture/consumer/) verified direct and repacked delivery, followed an exact attachment in a structured document, read the final 37 bytes, interrupted a copy after 8,192 bytes and verified all 1,600,000 bytes on a new circuit. The test rejects duplicate cache purchases. The [operator scenarios](../tests/acceptance/block_market.rs) also move the collection with the supplier stopped and exercise independent cache fill and eviction. The [recovery trial](../tests/fixtures/recovery.py) checks missing and restored payloads.
 
 The [market measurements](../docs/experiments/block-market.md) record two runs and the costs of discovery. Personal services use zero-price terms. The [custody trial](../experiments/storage/agent-market.py) checks signed paid orders without access to participant wallets. The [independent exit verifier](../experiments/media/verify-exit.py) checks supplier loss, resale and settlement. [Files](file-sharing.md#verification) uses local IPC and separate participant homes.
 

@@ -6,7 +6,6 @@ import subprocess
 import sys
 import tempfile
 
-LOCAL = Path("experiments/local-applications")
 RUNTIME = Path("tests/application-runtime")
 GROUPS = {
     "contracts": ("forms", "player", "editions"),
@@ -14,7 +13,7 @@ GROUPS = {
     "integration": ("notes", "orders", "publications"),
 }
 # Group membership is intentionally explicit. The real clock, provider economics
-# and the four full installations are individually selected system experiments.
+# and the four full installations are individually selected checks.
 CHECKS = {
     "forms": (RUNTIME / "contracts.py",),
     "player": (RUNTIME / "player.py",),
@@ -22,30 +21,30 @@ CHECKS = {
     "draft": (RUNTIME / "restart.py",),
     "images": (RUNTIME / "images.py",),
     "releases": (RUNTIME / "releases.py",),
-    "desktop": (LOCAL / "desktop_check.py",),
-    "preferences": (LOCAL / "preferences_check.py",),
-    "roundtrip": (LOCAL / "roundtrip.py",),
-    "compat": (LOCAL / "compat/compare.py",),
-    "activity": (LOCAL / "activity_check.py",),
+    "desktop": (RUNTIME / "desktop_check.py",),
+    "preferences": (RUNTIME / "preferences_check.py",),
+    "roundtrip": (RUNTIME / "roundtrip.py",),
+    "compat": (Path("tests/architecture/compat/compare.py"),),
+    "activity": (RUNTIME / "activity_check.py",),
     "helpers": (RUNTIME / "installed.py",),
-    "notes": (LOCAL / "restart.py",),
-    "orders": (LOCAL / "orders.py", "--smoke"),
-    "orders-full": (LOCAL / "orders.py",),
-    "publications": (LOCAL / "publications.py",),
+    "notes": (RUNTIME / "notes.py",),
+    "orders": (RUNTIME / "orders.py", "--smoke"),
+    "orders-full": (RUNTIME / "orders.py",),
+    "publications": (RUNTIME / "reader_services.py",),
     "text-playlist": (RUNTIME / "playlist.py", "--text"),
     "playlist": (RUNTIME / "playlist.py",),
     "mixed": (RUNTIME / "mixed.py",),
     "community": (RUNTIME / "community.py",),
-    "story": (LOCAL / "combined.py",),
-    "matrix": (LOCAL / "combined.py", "--matrix"),
-    "files": (LOCAL / "files.py",),
-    "live": (LOCAL / "live.py",),
-    "offline": (LOCAL / "offline.py",),
-    "offline-full": (LOCAL / "offline.py", "--full"),
-    "media": (LOCAL / "media/test.py",),
-    "isolation": (LOCAL / "isolation.py",),
-    "distribution": (LOCAL / "releases.py",),
-    "economics": (LOCAL / "estimator.py",),
+    "story": (RUNTIME / "combined.py",),
+    "matrix": (RUNTIME / "combined.py", "--matrix"),
+    "files": (RUNTIME / "files.py",),
+    "live": (RUNTIME / "live.py",),
+    "offline": (RUNTIME / "offline.py",),
+    "offline-full": (RUNTIME / "offline.py", "--full"),
+    "media": (RUNTIME / "media/test.py",),
+    "isolation": (RUNTIME / "isolation.py",),
+    "distribution": (RUNTIME / "distribution.py",),
+    "economics": (RUNTIME / "economics.py",),
 }
 
 
@@ -86,11 +85,8 @@ def execute(directory, checks, measure):
             for name in PROGRAMS:
                 if name not in variants and not (player / name).exists():
                     shutil.copy(directory / name, player)
-            # Original experiments use these locations relative to the private
-            # target. Only their source-build path invokes the compiler.
-            target = directory.parent
-            (target / "debug").symlink_to(player)
-            media = target / "tn-media"
+            # The decoder comparisons also exercise standalone media builds.
+            media = directory.parent / "tn-media"
             media.mkdir()
             (media / "release").symlink_to(player)
             for mode, binary, suffix in [("compare", "tn-decode", "compare"),

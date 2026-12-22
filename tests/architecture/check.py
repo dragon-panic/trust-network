@@ -52,6 +52,9 @@ def check():
         name = pkg["name"]
         if not (ROOT / paths[key] / "README.md").is_file():
             failures.append(f"missing README for {name}")
+        for target in pkg["targets"]:
+            if Path(target["src_path"]).resolve().is_relative_to(ROOT / "experiments"):
+                failures.append(f"{name} target {target['name']} requires experiments/")
         pending = [(dep, [name]) for dep in edges[key]]
         visited = set()
         while pending:

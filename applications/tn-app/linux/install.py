@@ -20,11 +20,11 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def cargo(target, manifest, *args, pins=None, release=True):
+def cargo(target, manifest, *args, pins=None):
     env = {k: v for k, v in os.environ.items() if k not in PINS}
     env.update(pins or {})
     subprocess.run(["cargo", "build", "--offline", "--locked", "--target-dir", target,
-                    "--manifest-path", manifest / "Cargo.toml", *(["--release"] if release else []),
+                    "--manifest-path", manifest / "Cargo.toml", "--release",
                     *args], cwd=ROOT, env=env, check=True)
 
 
@@ -36,28 +36,21 @@ def seed_inventory(out):
     path.replace(out / "admissions.json")
 
 
-def build(target, *, playback=None, debug=False, test_pins=None):
-    """Return the program directory and build inputs for nested Cargo checks."""
+def build(target, *, playback=None):
+    """Build the host with its selected helpers and return the program directory."""
     target = target.resolve()
-    out = target / ("debug" if debug else "release")
+    out = target / "release"
     cargo(target, LINUX / "worker", "--bin", "tn-worker")
-    if debug:
-        out.mkdir(parents=True, exist_ok=True)
-        shutil.copy(target / "release/tn-worker", out / "tn-worker")
     seed_inventory(out)
     pins = {"TN_WORKER_SHA256": sha256(out / "tn-worker")}
-    if test_pins:
-        pins.update(test_pins)
     if playback:
         media = LINUX / "media"
-        cargo(target, media, "--bin", "tn-decode", release=not debug)
+        cargo(target, media, "--bin", "tn-decode")
         pins["TN_DECODER_SHA256"] = sha256(out / "tn-decode")
-        cargo(target, media, "--bin", "tn-present", "--features", playback,
-              pins=pins, release=not debug)
+        cargo(target, media, "--bin", "tn-present", "--features", playback, pins=pins)
         pins["TN_PRESENTER_SHA256"] = sha256(out / "tn-present")
-    cargo(target, ROOT, "-p", "tn-app", "--features", "desktop",
-          pins=pins, release=not debug)
-    return out, pins
+    cargo(target, ROOT, "-p", "tn-app", "--features", "desktop", pins=pins)
+    return out
 
 
 def copy_packages(inventory, packages):
@@ -76,7 +69,7 @@ def copy_packages(inventory, packages):
 
 
 def install(destination, target, playback, participant=False):
-    out, _ = build(target, playback=playback)
+    out = build(target, playback=playback)
     programs = ["tn-app", "tn-worker"]
     if participant:
         cargo(target, ROOT, "-p", "tn", "-p", "tn-agent", "-p", "tn-node")
@@ -107,7 +100,7 @@ def main():
     outputs.add_argument("--playback", action="store_const", dest="playback", const="display")
     outputs.add_argument("--test-devices", action="store_const", dest="playback", const="headless")
     parser.add_argument("--participant", action="store_true", help="install the participant CLI, node and agent")
-    parser.add_argument("--build-only", action="store_true", help="leave programs in the target for experiments")
+    parser.add_argument("--build-only", action="store_true", help="build programs in the target without installing")
     args = parser.parse_args()
     if args.build_only == bool(args.directory):
         parser.error("choose a new installation directory or --build-only")

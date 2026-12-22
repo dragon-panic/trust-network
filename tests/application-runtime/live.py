@@ -6,25 +6,22 @@ import os
 import shutil
 import signal
 import subprocess
-import sys
 import tempfile
-import time
 
-sys.dont_write_bytecode = True
-from prepare import BIN, HERE, WALLET, command, prepare
+from desktop_lab import BIN, PACKAGES, require_offline
+from screening import WALLET, command, prepare
 from media.host import until, watch_reads
-from media.test import build_trial
 
 
 @contextmanager
 def desktop(player, folder):
-    args = [player / "tn-app", "--line", "--packages", HERE.parents[1] / "applications/guest-kit/fixtures",
+    args = [player / "tn-app", "--line", "--packages", PACKAGES,
             "--profile", folder / "profile", "--shortcut", "Screenings",
             "--screening-service", folder]
     with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
-        def send(events, marker):
+        def send(events, marker, timeout=5):
             child.stdin.write(events.encode())
-            return until(child, marker.encode())
+            return until(child, marker.encode(), timeout)
         try:
             send("enter\n", "Browse screenings")
             yield send, child
@@ -112,7 +109,7 @@ def archive(root, player):
         send("pause\n", "Paused Lanterns")
         send("seek 2\nno\n", "Paused Lanterns")
         send("seek 2\nyes\n", "Playing Lanterns  00:02")
-        send("wait\n", "Playback complete")
+        send("wait\n", "Playback complete", timeout=10)
         send("activate 2\nnext\nnext\nnext\nnext\nenter\nyes\n", "Matched")
         result = status()
         total = result["locally_acknowledged_bytes"]
@@ -153,7 +150,7 @@ def households(root, player):
         send("activate 1\nyes\n", "The ferry")
         review = send("activate 2\nenter\n", "y Allow once")
         assert review.count(b"Supplier ") == 2
-        send("yes\nyes\nwait\n", "Playback complete")
+        send("yes\nyes\nwait\n", "Playback complete", timeout=10)
         session, = folder.glob("*/*/receipts")
 
         def status():
@@ -167,7 +164,7 @@ def households(root, player):
         assert balance() == 9900 - paid["posted"]
         send("activate 2\nnext\nnext\nnext\nenter\nyes\n", f'Verified {paid["verified_bytes"]}')
         send("activate 2\nnext\nnext\nnext\nnext\nenter\nyes\n", f'Verified {paid["verified_bytes"]}')
-        send("activate 2\nenter\nyes\nyes\nwait\n", "Playback complete")
+        send("activate 2\nenter\nyes\nyes\nwait\n", "Playback complete", timeout=10)
         assert status()["spending"] == paid and balance() == 9900 - paid["posted"]
     print(f'Indexed screening verified {paid["verified_bytes"]} bytes in {len(paid["transfers"])} '
           f'orders for {paid["posted"]} delivery credits. Membership cost 100. Replay added zero.', flush=True)
@@ -175,12 +172,9 @@ def households(root, player):
 
 if __name__ == "__main__":
     os.umask(0o077)
-    if "TN_APP_BIN" in os.environ:
-        player = Path(os.environ["TN_APP_BIN"])
-    else:
-        player, _ = build_trial()
+    require_offline()
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
         prepare(root, root / "library", live=True)
-        archive(root, player)
-        households(root, player)
+        archive(root, BIN)
+        households(root, BIN)

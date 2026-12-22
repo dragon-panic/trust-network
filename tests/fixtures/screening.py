@@ -9,7 +9,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-BIN = ROOT / "target/debug"
+BIN = Path(os.environ.get("TN_APP_BIN", ROOT / "target/debug"))
 WALLET = "village/wallets/jo.json"
 
 

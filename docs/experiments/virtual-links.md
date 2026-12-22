@@ -9,14 +9,14 @@ set -eu
 out=$(mktemp -d)
 for medium in veth tun tap mixed tap,tun,veth; do
     "$HOME/.local/bin/tn-net-test" probe "$medium" > "$out/$medium.jsonl"
-    python3 experiments/network/lab/check.py "$medium" < "$out/$medium.jsonl"
+    python3 tests/netlab/workloads/check.py "$medium" < "$out/$medium.jsonl"
 done
 ```
 
-The [checker](../../experiments/network/lab/check.py) can also read the recorded [veth](../../experiments/network/lab/probe-veth.jsonl), [TUN](../../experiments/network/lab/probe-tun.jsonl), [TAP](../../experiments/network/lab/probe-tap.jsonl) and [mixed](../../experiments/network/lab/probe-mixed.jsonl) runs without any socket access. Use the first command for one probe report. The second checks all 34 recorded network trials and exercises rejection of altered reports.
+The [checker](../../tests/netlab/workloads/check.py) can also read the recorded [veth](../../experiments/network/lab/probe-veth.jsonl), [TUN](../../experiments/network/lab/probe-tun.jsonl), [TAP](../../experiments/network/lab/probe-tap.jsonl) and [mixed](../../experiments/network/lab/probe-mixed.jsonl) runs without any socket access. Use the first command for one probe report. The second checks all 34 recorded network trials and exercises rejection of altered reports.
 
 ```sh
-python3 experiments/network/lab/check.py mixed < experiments/network/lab/probe-mixed.jsonl
+python3 tests/netlab/workloads/check.py mixed < experiments/network/lab/probe-mixed.jsonl
 python3 -B experiments/network/lab/test_lab.py
 ```
 
@@ -59,11 +59,11 @@ cargo build -p trust-tests --example direct-link --locked --offline
 out=$(mktemp -d)
 for medium in veth tun tap; do
     "$HOME/.local/bin/tn-net-test" quic "$medium" > "$out/$medium.jsonl"
-    python3 experiments/network/lab/check.py --quic "$medium" < "$out/$medium.jsonl"
+    python3 tests/netlab/workloads/check.py --quic "$medium" < "$out/$medium.jsonl"
 done
 ```
 
-The [workload](../../experiments/network/lab/direct.rs) creates the laptop's two actors on the laptop and the network and calculator credentials on the host. The supervisor passes the host's public transport pins and the laptop's signed applications once. The host registers both actors, permits only Mira to call the calculator and publishes a signed route. This preparation models a pre-enrolled pair. A network invitation and remote enrollment are separate operations.
+The [workload](../../tests/netlab/workloads/direct.rs) creates the laptop's two actors on the laptop and the network and calculator credentials on the host. The supervisor passes the host's public transport pins and the laptop's signed applications once. The host registers both actors, permits only Mira to call the calculator and publishes a signed route. This preparation models a pre-enrolled pair. A network invitation and remote enrollment are separate operations.
 
 The machines use `alt0` on UDP port 44443. Both reject a nonexistent interface and the loopback device for that address. The supervisor uses netem to duplicate every outbound packet from the laptop on C. On a fresh [protected link](../architecture/transport.md#protected-direct-link), the client holds eight service streams idle. The ninth attempt hits its 100 ms deadline waiting for credit and never reaches the host. Closing seven streams lets fresh calls through while one remains stalled. QUIC can batch credit updates, so closing one stream need not immediately free a slot at the sender.
 
@@ -78,16 +78,16 @@ The client checks a wrong service transport certificate, a wrong credential with
 These are single observations from debug binaries on one Linux host. The service timing includes binding verification and TLS on an existing QUIC connection. The last column includes fresh service sessions and local permission withdrawal. Interface totals span all sixteen streams, including unsuccessful trials and transport duplicates, and exclude the preliminary UDP probes. Run the checker on any of the saved files without IP access, for example
 
 ```sh
-python3 experiments/network/lab/check.py --quic tun < experiments/network/lab/quic-tun.jsonl
+python3 tests/netlab/workloads/check.py --quic tun < experiments/network/lab/quic-tun.jsonl
 ```
 
 ## Read one signed note
 
-Run the [four-path comparison](../../tests/netlab/README.md#read-a-note). The [offline driver](../../experiments/network/lab/note_fifo.py) launches the same two roles in separate private directories on one account. The reader joins with the local invitation. While the storage circuit is open the driver checks the reader's two FIFO descriptors. The sandbox also verifies Unix peer identity and denies IP sockets.
+Run the [four-path comparison](../../tests/netlab/README.md#read-a-note). The [offline driver](../../tests/netlab/workloads/note_fifo.py) launches the same two roles in separate private directories on one account. The reader joins with the local invitation. While the storage circuit is open the driver checks the reader's two FIFO descriptors. The sandbox also verifies Unix peer identity and denies IP sockets.
 
 On QUIC the supervisor prepares two machines. Each guest has a fresh home and vault. The host starts an IRS and an independent IDS. The supervisor transfers the public peer settings, signed invitation, expected fingerprint, three item addresses, two comparison digests and the approved reader's public GUID. It models the independent fingerprint check with a known value. In person, [compare the fingerprint separately](../applications/invitations.md#verify-and-attach-on-the-laptop). All enrollment, discovery, item data and signed receipts travel on C.
 
-The [guest program](../../experiments/network/lab/note.py) checks a wrong fingerprint before creating a pin. The laptop temporarily occupies its own IDS port. The attachment challenge succeeds, delivery shows as pending, and releasing the port lets the client continue with the same saved attachment. Two new personas then race for the same offer on separate circuits over one QUIC connection. Exactly one wins. The other receives an explicit refusal. The winner recovers the same decision through `tn network enroll`. The host checks separate circuit, lookup and grant decisions.
+The [guest program](../../tests/netlab/workloads/note.py) checks a wrong fingerprint before creating a pin. The laptop temporarily occupies its own IDS port. The attachment challenge succeeds, delivery shows as pending, and releasing the port lets the client continue with the same saved attachment. Two new personas then race for the same offer on separate circuits over one QUIC connection. Exactly one wins. The other receives an explicit refusal. The winner recovers the same decision through `tn network enroll`. The host checks separate circuit, lookup and grant decisions.
 
 | Stage | Reader observation |
 | --- | --- |
@@ -99,11 +99,11 @@ The [guest program](../../experiments/network/lab/note.py) checks a wrong finger
 | withdrawn | Friday refused on the open circuit and on a fresh request |
 | restart | After both agents and the host services restart, the enrollment receipt matches and both notes remain inaccessible. A separate grant permits a selected range. |
 
-On the LAN the [SDK reader](../../experiments/network/lab/reader.rs) rejects operator administration and a storage write. It also tries the provider-only admission callback with a valid introduction and requires an explicit refusal. It holds its original IDS circuit across the owner's withdrawal. The owner checks that the note and original evidence remain available locally.
+On the LAN the [SDK reader](../../tests/netlab/workloads/reader.rs) rejects operator administration and a storage write. It also tries the provider-only admission callback with a valid introduction and requires an explicit refusal. It holds its original IDS circuit across the owner's withdrawal. The owner checks that the note and original evidence remain available locally.
 
 The owner publishes a separate streamed item and sends its pinned address and a SHA-256 digest of bytes 131000 through 131199. The reader fetches the two IDS frames that straddle the 128 KiB boundary and checks those 200 bytes. The SDK reserves its whole-payload verification flag for a complete read.
 
-The [checker](../../experiments/network/lab/check.py) requires each ordered observation before comparing common results. Fresh keys, record identifiers and envelope signatures stay inside the trial. Only operation results, the revision number, executable and script hashes and path measurements enter the comparison. A timeout or a vanished provider cannot satisfy an item refusal. The live FIFO control deliberately leaves Friday accessible. The checker rejected the second successful read on 20 December 2026.
+The [checker](../../tests/netlab/workloads/check.py) requires each ordered observation before comparing common results. Fresh keys, record identifiers and envelope signatures stay inside the trial. Only operation results, the revision number, executable and script hashes and path measurements enter the comparison. A timeout or a vanished provider cannot satisfy an item refusal. The live FIFO control deliberately leaves Friday accessible. The checker rejected the second successful read on 20 December 2026.
 
 ### Measurements
 
@@ -119,7 +119,7 @@ On 20 December 2026 all four installations passed the ordered checks on [accepta
 Replay the saved evidence and launcher exits from the repository root without building or opening sockets.
 
 ```sh
-python3 -B experiments/network/lab/check.py --compare experiments/network/lab
+python3 -B tests/netlab/workloads/check.py --compare experiments/network/lab
 ```
 
 Including network setup, the final note events arrived at 6.779, 6.742 and 6.818 seconds on veth, TUN and TAP. Separate debug builds took 12.720, 12.712 and 12.731 seconds respectively in the baseline. The build profile and operations both changed, including the addition of the streamed item. These times cannot isolate the cost of a transport.
@@ -128,7 +128,7 @@ Including network setup, the final note events arrived at 6.779, 6.742 and 6.818
 
 Use the [relay launcher](../../tests/netlab/README.md#test-the-live-relay). Run the same two reader installations with the laptop on `roof0` and host on `line0`. The supervisor cuts C and takes both `alt0` interfaces down after testing them. Dropping frames at a TAP cable alone leaves its sender free to transmit. The relay experiment requires zero transmitted and received packets on C during the workload.
 
-The [relay process](../../experiments/network/lab/relay.rs) starts with one laptop certificate, pinned host neighbor certificates and a private management service. It admits a limited bootstrap stream to the network service. The host NCS uses a separate, mutually authenticated connection on port 44445 and a signed management request to activate carriage for this laptop. The relay holds both host connections briefly before confirming. It accepts up to 8 MiB of reader traffic in both directions combined on the standing free agreement. Bootstrap streams have a separate 128 KiB limit each. The provider admission callback and participant approvals stay on the host.
+The [relay process](../../tests/netlab/workloads/relay.rs) starts with one laptop certificate, pinned host neighbor certificates and a private management service. It admits a limited bootstrap stream to the network service. The host NCS uses a separate, mutually authenticated connection on port 44445 and a signed management request to activate carriage for this laptop. The relay holds both host connections briefly before confirming. It accepts up to 8 MiB of reader traffic in both directions combined on the standing free agreement. Bootstrap streams have a separate 128 KiB limit each. The provider admission callback and participant approvals stay on the host.
 
 On the first attempt the trusted relay answers with its own substitute attachment service. The reader must reject its transport key before sending an introduction or saving an attachment. The next attempt reaches the genuine service through the same neighbor.
 
@@ -167,7 +167,7 @@ Run [the workshop trials](../../tests/netlab/README.md#screen-a-film-and-account
 5. A paid reservation holds 40,000,000 nanocents for up to 8,000,000 downstream bytes. Another purchase of that size must fail. The zero-budget case refuses the paid offer and requires a separate free one. Reopen the authenticated Archive circuit over C. The first order must match the interrupted request and recover exactly the same signed dispatch. The player reuses its first two blocks, completes the three remaining segments, and checks decoded raw video and PCM audio against the source.
 6. Withdraw the C allocation. Reopen the buyer's journal before recording the receipt. The hold remains pending. Retry the exact withdrawal, recover the signed final count and settle twice. Both settlements return the same amount and the balance includes that charge once. Withdraw viewer admission to the first cache and approve the replacement. Read into an empty session under free carriage on C. Compare both the full WebM files and their decoded tracks.
 
-The screening uses the [guest programs](../../experiments/network/lab/screen/) and [lab supervisor](../../tests/netlab/supervisor.py). The earlier [reader test](#carry-the-note-through-the-relay) uses an NCS management circuit for the cooperative. The screening uses a separately provisioned signed standing contract. Both keep the purchasing key out of the player.
+The screening uses the [guest programs](../../tests/netlab/workloads/screen/) and [lab supervisor](../../tests/netlab/supervisor.py). The earlier [reader test](#carry-the-note-through-the-relay) uses an NCS management circuit for the cooperative. The screening uses a separately provisioned signed standing contract. Both keep the purchasing key out of the player.
 
 ### Reconcile one viewing
 
@@ -227,7 +227,7 @@ After 3 GB at five cents per GB, both devices request the final 1 GB from anothe
 
 ## Measure the shared line
 
-The [capacity workload](../../experiments/network/lab/screen/capacity.rs) tests scheduling with synthetic UDP payloads. Each of five independently paced senders maintains 128 pending 1,000-byte payloads. All cross a single netem queue on `west0`. The scheduler leaves six percent for packet and link overhead. The relay signs the pool, terms, aligned seconds and departures. The receiving laptop checks the signed observations, counts distinct packets and hashes the playback payload. A 12 Mbps sink needs 150,000 verified bytes per 100 ms. A missed tick here models a playback deadline. The separate screening checks actual AV1 and Opus output.
+The [capacity workload](../../tests/netlab/workloads/screen/capacity.rs) tests scheduling with synthetic UDP payloads. Each of five independently paced senders maintains 128 pending 1,000-byte payloads. All cross a single netem queue on `west0`. The scheduler leaves six percent for packet and link overhead. The relay signs the pool, terms, aligned seconds and departures. The receiving laptop checks the signed observations, counts distinct packets and hashes the playback payload. A 12 Mbps sink needs 150,000 verified bytes per 100 ms. A missed tick here models a playback deadline. The separate screening checks actual AV1 and Opus output.
 
 | Downstream line | Player allocation | Other four workshops combined | Oldest queue delay | Missed playback deadlines | Missed 10 Mbps floors |
 | --- | ---: | ---: | ---: | ---: | ---: |

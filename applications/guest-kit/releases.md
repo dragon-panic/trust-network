@@ -1,0 +1,67 @@
+# Reproduce desktop packages
+
+Run these checks from a Trust Network checkout. For a standalone component build, use the [guest kit](README.md).
+
+## Rebuild the guest
+
+Use Rust 1.89.0 on Linux x86-64, Python 3.11 or newer and OpenSSL 3. Install the target and fetch dependencies once with network access. Run from the repository root.
+
+```sh
+rustup toolchain install 1.89.0 --profile minimal --target wasm32-unknown-unknown
+export RUSTUP_TOOLCHAIN=1.89.0
+cargo fetch --locked --manifest-path applications/guest-kit/Cargo.toml
+applications/guest-kit/rebuild-desktop.sh
+```
+
+[rebuild-desktop.sh](rebuild-desktop.sh) compares the [portable releases](fixtures/), including [Player and Screenings](desktop/src/player.rs), byte for byte. The [packer](pack/src/main.rs) rejects imports. See [release declarations](#reproduce-the-portable-guests) and [installation review](../tn-app/linux/#release-admission) before replacing a fixture.
+
+## Check the signed fixture
+
+With OpenSSL 3 and `bin` pointing to a [text installation](../../docs/applications/tn-app.md#take-a-seat), run
+
+```sh
+python3 -B applications/guest-kit/desktop_packages.py
+python3 -B tests/application-runtime/player.py "$bin"
+python3 -B tests/application-runtime/releases.py "$bin"
+```
+
+[desktop_packages.py](desktop_packages.py) reproduces the signed packages from the components. The developer signing seed comes from [RFC 8032 test 1](https://www.rfc-editor.org/rfc/rfc8032#section-7.1). Anyone can use that key. The [package checks](../../crates/trust-app-runtime/src/admission.rs) and [installation record](../tn-app/linux/#release-admission) constrain the exact bytes allowed to run.
+
+The worker writes `TNR2` after policy setup. The host sends the verified package prefixed by a four-byte little-endian length. The worker checks the approved bytes, checks the world and instantiates with an empty linker before returning `TNA1`. Each subsequent frame carries at most 256 KiB of JSON. Each call uses a fresh store and instance while the worker retains the compiled component.
+
+The [replay](../../tests/application-runtime/player.py) compares Player and Screenings across restarts, rejects malformed frames and tests altered releases. The [installation checks](../../tests/application-runtime/installed.py) change the package during approval and exercise helper substitution.
+
+## Build the photo fixtures
+
+Use the [same pinned Rust toolchain](#rebuild-the-guest) from the repository root. The [build script](rebuild-desktop.sh) builds the [Crop sample](crop/) twice. The `clip` feature selects the 1.4 behavior. The [Square guest](square/) builds independently against the same WIT, with no manual input. Each build must match its corresponding component and signed package. The packer rejects imports. The host and restricted worker each pin executable bytes.
+
+```sh
+applications/guest-kit/rebuild-desktop.sh
+cargo test --locked --offline -p tn-app --lib
+ipc="$HOME/.local/bin/tn-ipc-test"
+"$ipc" apps images distribution
+```
+
+[Preview and installation](../../docs/applications/tn-app.md#inspect-and-install-the-crop-trial) use the same [inspector](../tn-app/src/kit.rs). The file consists of `TNP1`, a four-byte big-endian length, a signed JSON manifest and the concatenated signed portable release, WIT, ramp, guide and example. Each dependency has its own encrypted stream. The header and five streams form one signed Merkle edition. A direct attachment needs no tracker or keys. A link includes the signed IDS record, public key material for the streams and a separately approved tracker context. Never use this distribution method for a private item.
+
+[images.py](../../tests/application-runtime/images.py) exercises the restricted worker with both releases. [distribution.py](../../tests/application-runtime/distribution.py) runs the multi-process [release scenario](../../features/applications/merkle_releases.feature) and [resource actions](../../features/applications/resource_actions.feature) with worker launches enabled. It also checks the [curator paths](../../features/applications/knowledge_gardens.feature). Running the release feature alone exercises delivery, inspection and consent without a Wasm runtime. Keep third-party bundles and media disabled pending [independent review](../../plans/local-applications.md#safety-criteria-before-running-third-party-bundles).
+
+## Export a standalone editor kit
+
+With the guest toolchain selected and dependencies cached, create a new directory outside the checkout.
+
+```sh
+kit="$(mktemp -d)/editor"
+python3 applications/guest-kit/export-photo.py "$kit"
+(cd "$kit" && ./build.sh && sha256sum --check SHA256SUMS)
+```
+
+The [exporter](export-photo.py) copies both editor sources, packer, shared interface, digests and build inputs. It includes [instructions for an independent developer](photo-kit.md). The exported directory has no runtime, signing material or access to an installation. A clean rebuild of the sample checks the kit. Record independent authorship and host results separately before considering a public interface.
+
+## Reproduce the portable guests
+
+To build the editor and caller outside this checkout, follow the [standalone tutorial](../../docs/applications/portable-guest.md). It also runs both hosts against the rebuilt bytes.
+
+Use the [Rust 1.89.0 toolchain](#rebuild-the-guest) with the Wasm standard library, OpenSSL and Python 3.11 or newer. From the repository root run `applications/guest-kit/rebuild-desktop.sh`. It uses each fixture feature separately, checks imports with the packer, compares component bytes and reproduces the signed [declarations](desktop_packages.py) using the public test key. Use `--update` only after inspection. Review the complete signed package digest before changing the [seed inventory](../tn-app/linux/reviewed.json). Existing installations can [update an approved release](../../docs/applications/portable-guest.md#install-another-editor) independently.
+
+The [WIT](wit-host/host.wit) generates [guest](desktop/src/lib.rs) and [worker](../tn-app/linux/worker/src/component.rs) bindings. [Shortcuts](desktop/src/shortcuts.rs) assigns its own button numbers. The [host](../tn-app/src/desktop/sandbox.rs) checks declaration bytes, signature, digest and frame before applying a proposal. Use the [installation exercise](../../docs/applications/tn-app.md#install-the-restricted-desktop-fixtures) for the real worker, line transcript, replacement and pseudo-terminal checks.

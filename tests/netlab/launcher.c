@@ -97,14 +97,14 @@ int main(int argc, char **argv) {
         workload(5, ROOT "/target/debug/acceptance/tn-node", S_IXUSR);
         workload(6, ROOT "/target/debug/acceptance/tn-agent", S_IXUSR);
         workload(7, ROOT "/target/debug/acceptance/note-reader", S_IXUSR);
-        workload(8, ROOT "/experiments/network/lab/note.py", S_IRUSR);
+        workload(8, ROOT "/tests/netlab/workloads/note.py", S_IRUSR);
         workload(9, ROOT "/target/debug/acceptance/manifest.json", S_IRUSR);
     } else if (!strcmp(argv[1], "relay") || !strcmp(argv[1], "console")) {
         workload(4, ROOT "/target/debug/tn", S_IXUSR);
         workload(5, ROOT "/target/debug/tn-node", S_IXUSR);
         workload(6, ROOT "/target/debug/tn-agent", S_IXUSR);
         workload(7, ROOT "/target/debug/examples/note-reader", S_IXUSR);
-        workload(8, ROOT "/experiments/network/lab/note.py", S_IRUSR);
+        workload(8, ROOT "/tests/netlab/workloads/note.py", S_IRUSR);
         workload(9, ROOT "/target/debug/examples/live-relay", S_IXUSR);
     }
     char *args[] = {

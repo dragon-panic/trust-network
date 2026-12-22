@@ -6,7 +6,7 @@ You'll play both people on one Linux account. The operator runs the network and 
 
 Use invented details and a fresh private home. This reference implementation can change storage formats between builds. Keep anything you need elsewhere. If someone already operates your network, you can [join by invitation](docs/applications/invitations.md) after building.
 
-For mixed posts, photographs, recordings and downloads, continue after the exercise with [Publisher and Reader](docs/applications/tn-app.md#publish-a-post-and-a-recording-together). The optional playback helpers need [additional libraries](experiments/local-applications/media/README.md).
+For mixed posts, photographs, recordings and downloads, continue after the exercise with [Publisher and Reader](docs/applications/tn-app.md#publish-a-post-and-a-recording-together). The optional playback helpers need [additional libraries](tests/application-runtime/media/README.md).
 
 ## Build on Linux
 

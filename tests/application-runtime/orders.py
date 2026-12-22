@@ -8,7 +8,7 @@ import sys
 import tempfile
 import time
 
-from desktop_lab import BIN, HERE, ROOT, Installation, install, require_offline, serve
+from desktop_lab import BIN, PACKAGES, ROOT, Installation, require_offline
 
 sys.path.insert(0, str(ROOT / "interop"))
 from media.host import until
@@ -27,10 +27,10 @@ def trial(root, full):
     (profile / "parts.json").write_bytes(compact(terms))
 
     def desk(action, data):
-        return json.loads(subprocess.check_output(["python3", "-B", HERE / "parts.py", action, "201"],
+        return json.loads(subprocess.check_output(["python3", "-B", ROOT / "tests/fixtures/parts.py", action, "201"],
                                                   cwd=root, input=compact(data)))
 
-    cmd = ["tn-app", "--network", "home", "--packages", HERE.parents[1] / "applications/guest-kit/fixtures", "--profile",
+    cmd = ["tn-app", "--network", "home", "--packages", PACKAGES, "--profile",
            profile, "--shortcut", "Panels", "--line"]
 
     def changed_terms():
@@ -58,13 +58,12 @@ def trial(root, full):
     def orders():
         return set(profile.glob("parts/*/*.outgoing"))
 
-    with serve(app, ["tn", "start", "--records"], b"yes\n"*120, ["stop"]):
-        with serve(app, ["tn-agent", "serve"], app.password + b"yes\n"*100, ["agent", "lock"]):
+    with app.operator(120, "--records"):
+        with app.agent(100):
             app.tn("persona", "create", "jo")
             app.tn("network", "enroll", "jo", "--network", "home")
             app.tn("persona", "use", "jo", "--network", "home")
-        agent = ["tn-agent", "serve", "--desktop", "--orders"]
-        with serve(app, agent, app.password + b"yes\n"*350, ["agent", "lock"]):
+        with app.agent(350, "--desktop", "--orders"):
             app.tn("app", "bind", "tn-app", "jo")
             app.tn("app", "use", "tn-app", "jo")
             panels("Denied", "change 101 3", "change 102 47", "activate 2", "no")
@@ -110,7 +109,5 @@ if __name__ == "__main__":
     parser.add_argument("--smoke", action="store_true", help="exercise one reservation and purchase")
     args = parser.parse_args()
     require_offline()
-    if "TN_APP_BIN" not in os.environ:
-        install.build(BIN.parent, debug=True)
     with tempfile.TemporaryDirectory() as folder:
         trial(Path(folder), full=not args.smoke)

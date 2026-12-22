@@ -8,7 +8,7 @@ The [operator](../docs/applications/tn-node.md#serve-one-reader-on-a-private-lan
 
 | Check | Result |
 | --- | --- |
-| [Network matrix](../tests/netlab/run.sh) | All 34 runs passed the independent [report checker](../experiments/network/lab/check.py). Each direct exercise uses one medium. Each three-link exercise also runs with TAP, veth and TUN together. |
+| [Network matrix](../tests/netlab/run.sh) | All 34 runs passed the independent [report checker](../tests/netlab/workloads/check.py). Each direct exercise uses one medium. Each three-link exercise also runs with TAP, veth and TUN together. |
 | [Interrupted screening](../docs/experiments/virtual-links.md#reconcile-one-viewing) | Twelve interrupted orders recovered the original dispatch and reproduced the same WebM, decoded video and PCM audio. The mixed A cut incurred 9,406,280 nanocents and released the remaining hold. Relay exit with zero budget required a free offer. |
 | [Shared spending](../docs/experiments/virtual-links.md#race-two-laptops) and [contention](../docs/experiments/virtual-links.md#measure-the-shared-line) | One additional GB across two buyers at the original price. Five backlogged senders shared a single shaped interface. Synthetic player deadlines and decoded screening output were measured separately. |
 | [Offline tests](../tests/README.md#live-transit-and-wire-formats) | Workspace snapshot passed all 265 acceptance scenarios plus unit, integration and documentation tests. The focused run covered the final transit changes in 47 scenarios and 194 steps across eleven features. Counts overlap. Architecture checks, the outside SDK client and four Python/Rust vector comparisons passed. |

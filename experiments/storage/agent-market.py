@@ -8,8 +8,8 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 BIN = HERE.parents[1] / "target/debug"
-sys.path.insert(0, str(HERE.parent / "identity"))
-from tn import agent
+sys.path.insert(0, str(HERE.parents[1] / "tests/fixtures"))
+from participants import agent
 
 
 def trial(work):

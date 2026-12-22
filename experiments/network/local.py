@@ -1,63 +1,13 @@
 """Run Mira's local note journey with disposable homes and finite approvals."""
-from contextlib import contextmanager
 from hashlib import sha256
 import json
-import os
 from pathlib import Path
-import secrets
-import select
-import socket
 import subprocess
+import sys
 import tempfile
 
-
-def require_offline():
-    for family in (socket.AF_INET, socket.AF_INET6):
-        for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
-            try:
-                with socket.socket(family, kind):
-                    raise SystemExit("Run tn-ipc-test experiment experiments/network/local.py with IP sockets disabled")
-            except PermissionError:
-                pass
-
-
-class Installation:
-    def __init__(self, root, bins):
-        self.root = root
-        self.home = root / "client"
-        self.env = dict(os.environ, TN_HOME=str(self.home), PATH=f"{bins}:{os.environ['PATH']}")
-        self.env.pop("TN_AGENT_SOCKET", None)
-        self.password = secrets.token_hex(24).encode() + b"\n"
-
-    def run(self, *args, data=b""):
-        return subprocess.run(["tn", *args], cwd=self.root, env=self.env, input=data,
-                              stdout=subprocess.PIPE, timeout=30, check=True).stdout
-
-    def tn(self, *args, data=b""):
-        return json.loads(self.run("-o", "json", *args, data=data))
-
-    @contextmanager
-    def console(self, command, answers, stop):
-        with subprocess.Popen([*command, "--console-stdin"], cwd=self.root, env=self.env,
-                              stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
-            try:
-                proc.stdin.write(answers)
-                proc.stdin.close()
-                assert select.select([proc.stdout], [], [], 20)[0], "startup timeout"
-                assert b"ready" in proc.stdout.readline(), "console failed to start"
-                yield
-                self.tn(*stop)
-                assert proc.wait(timeout=10) == 0
-            finally:
-                if proc.poll() is None:
-                    proc.kill()
-                    proc.wait()
-
-    def operator(self, approvals=0):
-        return self.console(["tn", "start"], b"yes\n" * approvals, ["stop"])
-
-    def agent(self, approvals=0):
-        return self.console(["tn-agent", "serve"], self.password + b"yes\n" * approvals, ["agent", "lock"])
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests/fixtures"))
+from participants import Installation, require_offline
 
 
 def trial(root, bins, consumer, routed):

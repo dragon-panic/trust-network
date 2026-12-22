@@ -15,10 +15,10 @@ python3 -B tests/sandbox/build_spec.py --apps
 "$HOME/.local/bin/tn-ipc-test" apps isolation media
 ```
 
-The [policy probes](../isolation.py) require the installed launcher. On a checkout without that launcher, use the [offline IPC instructions](../../../tests/sandbox/README.md). The media checks alone can also run with `python3 experiments/local-applications/media/test.py` on Linux. They use pipes, procfs and SDL dummy drivers. The script builds the test pair in `target/tn-media/release`, the desktop pair in `target/tn-media/desktop/release` and a comparison decoder in `target/tn-media/compare/release`. Repeat individual checks after building.
+The [policy probes](../isolation.py) require the installed launcher. On a checkout without that launcher, use the [offline IPC instructions](../../../tests/sandbox/README.md). The media checks alone can also run with `python3 tests/application-runtime/media/test.py` on Linux. They use pipes, procfs and SDL dummy drivers. The script builds the test pair in `target/tn-media/release`, the desktop pair in `target/tn-media/desktop/release` and a comparison decoder in `target/tn-media/compare/release`. Repeat individual checks after building.
 
 ```sh
-trial=experiments/local-applications/media
+trial=tests/application-runtime/media
 python3 "$trial/verify.py" > target/media-results.json
 python3 "$trial/presentation.py"
 python3 -B "$trial/desktop.py" target/tn-media/release

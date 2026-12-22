@@ -2,10 +2,10 @@
 
 [Start a personal network](../docs/applications/tn-node.md) and repeat the [offline restart trial](network/local.py) with `~/.local/bin/tn-ipc-test experiment experiments/network/local.py` after [sandbox setup](../tests/sandbox/README.md).
 
-Use the same launcher for [private storage](identity/private_collections.py), [family access](network/personal.py) and [recovery](network/recovery.py). It builds the commands offline. Each trial creates disposable installations and checks its own results.
+Use the same launcher for [private storage](identity/private_collections.py) and [family access](network/personal.py). It builds the commands offline. Each trial creates disposable installations and checks its own results.
 
 ```sh
-~/.local/bin/tn-ipc-test experiment experiments/identity/tn.py experiments/network/local.py experiments/identity/private_collections.py experiments/network/personal.py experiments/network/recovery.py
+~/.local/bin/tn-ipc-test experiment experiments/identity/tn.py experiments/network/local.py experiments/identity/private_collections.py experiments/network/personal.py
 ```
 
 The [loss drill](../docs/applications/recovery-drill.md) checks a deliberate retirement with each provider surviving in turn, a rebuild under fresh authority and refusal of damaged inputs.
@@ -22,7 +22,7 @@ Build release binaries with `cargo build --release --locked` from the repository
 
 | Area | What to run |
 | --- | --- |
-| [Local applications](local-applications/) | [Share a file and play a private recording](../docs/experiments/local-applications.md#files-and-viewer), [compare two Wasm engines and play cached films offline](../docs/experiments/local-applications.md) |
+| [Local applications](local-applications/) | [Measure desktop startup, memory, idle CPU and selection times](../docs/experiments/local-applications.md) |
 | [Identity](identity) | [Changing a player, routing to two providers and moving a collection](../docs/experiments/identity-resources.md) |
 | [Network](network) | [Screening costs and season economics](../docs/experiments/kerux-experiments.md) |
 | [Storage](storage) | [Compare suppliers and lookup costs](../docs/experiments/block-market.md), [test tracker overload and renewal](../docs/experiments/archive-trackers.md), [indexed reads and paid partial custody](../docs/architecture/cas-swarm-walkthrough.md) |

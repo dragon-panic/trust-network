@@ -69,7 +69,7 @@ class ProgramTests(unittest.TestCase):
             for name in ("tn-app", "tn-worker"):
                 (out / name).write_bytes(name.encode())
             home = out / "clean" / "text"
-            with patch.object(installer, "build", return_value=(out, {})):
+            with patch.object(installer, "build", return_value=out):
                 with patch.object(installer, "FIXTURES", out), self.assertRaisesRegex(ValueError, "Missing"):
                     installer.install(home, out, None)
                 self.assertFalse(home.exists())
@@ -92,7 +92,7 @@ class ProgramTests(unittest.TestCase):
             programs = {"tn-app", "tn-worker", "tn-decode", "tn-present"}
             for name in programs | {"tn-source", "tn-screen"}:
                 (out / name).write_bytes(name.encode())
-            with patch.object(installer, "build", return_value=(out, {})) as build:
+            with patch.object(installer, "build", return_value=out) as build:
                 installer.install(home, out, "display")
             build.assert_called_once_with(out, playback="display")
             self.assertEqual({p.name for p in home.iterdir()}, programs | {"admissions.json", "packages"})
@@ -138,8 +138,11 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(checks, ["forms", "notes", "publications", "matrix", "orders-full"])
         self.assertEqual(applications.selection(["offline", "offline-full"]), ["offline-full"])
         self.assertEqual(applications.selection(["offline-full", "offline"]), ["offline-full"])
+        root = Path(__file__).resolve().parents[2]
         for script, *_ in applications.CHECKS.values():
-            self.assertTrue((Path(__file__).resolve().parents[2] / script).is_file(), script)
+            path = (root / script).resolve()
+            self.assertTrue(path.is_relative_to(root / "tests"), script)
+            self.assertTrue(path.is_file(), script)
         with patch.object(run, "execute") as execute, patch("sys.stderr", io.StringIO()):
             for bad in ["../script.py", "unknown", "--system", "--jobs=2"]:
                 with patch("sys.argv", ["run.py", "apps", bad]), self.assertRaises(SystemExit):
@@ -188,6 +191,20 @@ class ProgramTests(unittest.TestCase):
             with patch("sys.argv", ["run.py", "spec"]):
                 run.main()
                 self.assertEqual(execute.call_args.args[0].paths, [])
+
+    def test_source_run_accepts_only_feature_paths(self):
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(Path(__file__).resolve().parents[2])
+        feature = "features/network/devices.feature"
+        with patch.object(run, "execute") as execute:
+            with patch("sys.argv", ["run.py", "ipc", feature]):
+                run.main()
+            self.assertEqual(execute.call_args.args[0].paths, [Path(feature)])
+            for bad in ("tests/netlab/workloads/note_fifo.py", "features/../" + feature):
+                with patch("sys.argv", ["run.py", "ipc", bad]), patch("sys.stderr", io.StringIO()):
+                    with self.assertRaises(SystemExit):
+                        run.main()
+            execute.assert_called_once()
 
     def test_tiers_are_cumulative_and_system_discovers_all_features(self):
         old = Path.cwd()

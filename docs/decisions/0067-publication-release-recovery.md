@@ -18,4 +18,4 @@ Journal the [public change](../../applications/tn-app/src/desktop/publications/d
 
 Reordering creates a new selection and key. It requires no copy of the works it names. Withholding the key after retention leaves ciphertext at the Archive. The public material and any downloaded copy can outlive suspension. Back up the publisher profile to retain the ability to release the same root. Rebuilding from plaintext generally produces another root and requires a new signed edition.
 
-The [desktop exercise](../../experiments/local-applications/publications.py) interrupts submission, release and suspension independently. It checks the stored inventory, reader orders and a replacement reader's private follow.
+The [desktop exercise](../../tests/application-runtime/reader_services.py) interrupts submission, release and suspension independently. It checks the stored inventory, reader orders and a replacement reader's private follow.

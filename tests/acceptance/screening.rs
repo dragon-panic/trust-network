@@ -519,7 +519,7 @@ fn fans(w: &mut World) {
 #[when("the society closes conditional pledges and runs its seeded paid-fallback comparison")]
 fn society(w: &mut World) -> Result<()> {
     let r = Command::new("python3")
-        .arg(crate::root().join("experiments/network/season.py"))
+        .arg(crate::root().join("tests/fixtures/season.py"))
         .output()?;
     ensure!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
     w.screening.season = serde_json::from_slice(&r.stdout)?;

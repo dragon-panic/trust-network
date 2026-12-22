@@ -1,6 +1,5 @@
 """Two independent installations. Only a network attachment and a protected link cross."""
 import argparse
-import os
 from hashlib import sha256
 from itertools import product
 import json
@@ -10,8 +9,8 @@ import shutil
 import subprocess
 import tempfile
 
-from desktop_lab import BIN, HERE, Installation, install, require_offline, serve
-from files_trial import activate
+from desktop_lab import BIN, PACKAGES, ROOT, Installation, require_offline
+from files import activate
 
 
 def trial(root, film, nav, editor, seconds):
@@ -25,7 +24,7 @@ def trial(root, film, nav, editor, seconds):
 
     def agent(app, desktop=False):
         flags = ["--desktop", "--files", "--publications"] if desktop else []
-        return serve(app, ["tn-agent", "serve", *flags], app.password + b"yes\n"*400, ["agent", "lock"])
+        return app.agent(400, *flags)
 
     def picture(name, color):
         path = root / name
@@ -35,7 +34,7 @@ def trial(root, film, nav, editor, seconds):
 
     def run(app, name, events, offline=False, denied=False):
         cmd = ["tn-app", "--network", "home", "--line", "--home", nav, "--shortcut", name,
-               "--packages", HERE.parents[1] / "applications/guest-kit/fixtures"]
+               "--packages", PACKAGES]
         cmd.extend(["--offline"] if offline else ["--supplier", supplier])
         result = subprocess.run(cmd, cwd=app.root, env=app.env, text=True, capture_output=True,
                                 input="\n".join(["enter", *events, "quit", ""]), timeout=100)
@@ -53,7 +52,7 @@ def trial(root, film, nav, editor, seconds):
     def files(app, *steps, name="Files", setup=False, **opts):
         return run(app, name, list(map(activate, ["setup" if setup else "unlock", "yes", *steps])), **opts)
 
-    with serve(author, ["tn", "start", "--archive", "--records"], b"yes\n"*200, ["stop"]) as ready:
+    with author.operator(200, "--archive", "--records") as ready:
         supplier = json.loads(ready)["supplier"]
         for app, person in [(author, "nightingale"), (reader, "jo")]:
             with agent(app):
@@ -170,12 +169,10 @@ if __name__ == "__main__":
     parser.add_argument("--matrix", action="store_true", help="repeat the full service story for all four pairs")
     args = parser.parse_args()
     require_offline()
-    if "TN_APP_BIN" not in os.environ:
-        install.build(BIN.parent, playback="headless", debug=True)
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         seconds = 4 if args.matrix else 1
-        subprocess.run(["python3", "-B", HERE.parents[1] / "tests/media/webm.py", "--fixture",
+        subprocess.run(["python3", "-B", ROOT / "tests/media/webm.py", "--fixture",
                         root / "film", "320x180", "25", "1", str(seconds), "1100k", "96k"], check=True)
         film = root / "trio.webm"
         shutil.copy(root / "film/film.webm", film)

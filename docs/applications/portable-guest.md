@@ -18,7 +18,7 @@ cp -R applications/guest-kit "$kit"
 )
 ```
 
-Skip the installation and fetch when the toolchain and dependencies are already available. The build itself runs offline. The [packer](../../applications/guest-kit/pack/src/main.rs) checks imports and prints the export, size and digest of each component. Expect `tn:host-trial/application@0.9.0`, zero imports, `target/notes.wasm` (55,245 bytes) and `target/caller.wasm` (57,246 bytes).
+Skip the installation and fetch when the toolchain and dependencies are already available. The build itself runs offline. The [packer](../../applications/guest-kit/pack/src/main.rs) checks imports and prints the export, size and digest of each component. Expect `tn:host-trial/application@0.9.0`, zero imports, `target/notes.wasm` (54,667 bytes) and `target/caller.wasm` (56,685 bytes).
 
 ## Follow one turn
 
@@ -32,14 +32,14 @@ Inspect the [turn rules](../architecture/host-interface.md#one-turn) before addi
 
 ## Try the same components on both hosts
 
-Use Linux with libseccomp headers, Python 3.11 or later and the native build tools for [tn-app](tn-app.md#install-the-restricted-desktop-fixtures). Cache the main, [worker](../../applications/tn-app/linux/worker/Cargo.toml) and [experiment](../../experiments/local-applications/Cargo.toml) workspaces first. Run from the checkout with the unmodified kit build and the same `kit` variable.
+Use Linux with libseccomp headers, Python 3.11 or later and the native build tools for [tn-app](tn-app.md#install-the-restricted-desktop-fixtures). Cache the main, [worker](../../applications/tn-app/linux/worker/Cargo.toml) and [comparison host](../../tests/architecture/compat/Cargo.toml) workspaces first. Run from the checkout with the unmodified kit build and the same `kit` variable.
 
 ```sh
-trial=experiments/local-applications
-"$trial/build-desktop.sh"
+compat=tests/architecture/compat
+python3 -B applications/tn-app/linux/install.py --target-dir target/tn-desktop --build-only
 cargo build --locked --offline --release --target-dir target/tn-desktop \
-  --manifest-path "$trial/Cargo.toml" -p tn-compat
-python3 -B "$trial/compat/compare.py" target/tn-desktop/release --rebuilt "$kit/target"
+  --manifest-path "$compat/Cargo.toml" -p tn-compat
+python3 -B "$compat/compare.py" target/tn-desktop/release --rebuilt "$kit/target"
 ```
 
 The driver compares each component against the entire reviewed payload, attaches the original signed declaration and supplies the resulting package to both hosts. Each host checks admission independently. The [cases](../../applications/guest-kit/compat/cases.json) report outcome, accepted writes, content reads and whether Caller received a reference. Look for `withhold denied 1 0 True` and `roundtrip content 1 1 True`.
@@ -50,7 +50,7 @@ Both implementations use Wasmtime with synthetic service data. The terminal host
 
 Use a disposable [text installation](../../applications/tn-app/linux/) and keep its directory under the installer’s control. [Letter](../../tests/application-runtime/editor.py) builds in a temporary copy of the kit with a line count beside its draft. It has the same Create and Edit offers as Notes, a different component and a separate private state. Its test signing key is public. Only the installer can approve a package.
 
-With Rust 1.89.0 selected, reproduce the 59,962-byte component and the supplied signed package. The test compares every byte. The digest below identifies this exact reviewed example. Never use a digest supplied by an unknown attachment as an approval.
+With Rust 1.89.0 selected, reproduce the 59,371-byte component and the supplied signed package. The test compares every byte. The digest below identifies this exact reviewed example. Never use a digest supplied by an unknown attachment as an approval.
 
 ```sh
 python3 -B tests/application-runtime/editor.py

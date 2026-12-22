@@ -12,8 +12,7 @@ import subprocess
 import sys
 import tempfile
 
-from local import Installation, require_offline
-from personal import grant, install, join, note
+from participants import Installation, grant, install, join, note, require_offline
 
 BINS = Path(os.getenv("TN_DRILL_BIN", "target/debug")).resolve()
 PYTHON = Path("interop/recovery.py").resolve()

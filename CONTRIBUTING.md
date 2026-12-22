@@ -87,6 +87,8 @@ The launcher checks the program manifest. It cannot detect source edits. Reuse t
 | `experiment experiments/network/local.py` | Unattended script with a fresh workspace build |
 | `workspace` | Independent source build, Cargo tests and doctests |
 
+Keep workspace targets and required checks [independent of experiments](docs/decisions/0071-ordinary-checks.md). Put reusable participant setups in [fixtures](tests/fixtures/), desktop regressions in [runtime checks](tests/application-runtime/) and package reproduction in the [guest kit](applications/guest-kit/releases.md). Only the launcher's `experiment` command mounts the top-level `experiments/` directory.
+
 For [local applications](tests/sandbox/README.md#check-local-applications), prepare both sets with `python3 -B tests/sandbox/build_spec.py --apps`. The application groups are independent. Use individual checks such as `apps orders` for a single change. See [timing reports](tests/sandbox/README.md#measure-a-run) for measuring a run. For UDP and QUIC use the [network launcher](tests/netlab/README.md). The `probe mixed` command checks TAP, veth and TUN wiring. Run the relevant workload for a protocol change.
 
 ## Keep the project self-contained

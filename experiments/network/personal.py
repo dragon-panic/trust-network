@@ -1,48 +1,11 @@
 """Join by invitation and verify independent reader permissions over local IPC."""
-from hashlib import sha256
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
-from local import Installation, require_offline
-
-
-def install(root, bins, name):
-    location = root / name
-    location.mkdir(mode=0o700)
-    app = Installation(location, bins)
-    app.tn("init", "--network", name, "--console-stdin", data=app.password * 2)
-    return app
-
-
-def join(source, target, name, *options):
-    offer = source.tn("network", "invite", name, *options)
-    inspected = target.tn("network", "join", "--inspect", "--link", offer["link"])
-    assert inspected["fingerprint"] == offer["fingerprint"]
-    result = target.tn("network", "join", "--name", name, "--link", offer["link"],
-                       "--fingerprint", offer["fingerprint"])
-    assert not result["enrolled"]
-    return offer
-
-
-def note(app, name, network, value):
-    app.tn("persona", "create", name)
-    app.tn("network", "enroll", name, "--network", network)
-    app.tn("context", "use", f"{name}@{network}")
-    app.tn("collection", "create", "notes", "--schema", "personal/note/1")
-    assert not app.tn("collections")["incomplete"]
-    address = "notes/" + sha256(b"Friday").hexdigest()
-    (app.root / "entry").write_text(value)
-    app.tn("put", address, "entry", "--schema", "personal/note/1", "--expected", "0")
-    assert app.tn("get", address)["value"] == value
-    return address
-
-
-def grant(app, network, address, subject):
-    for service in (app.tn("whoami")["network"], app.tn("status")["storage"]):
-        app.tn("network", "permit", network, subject, service)
-    app.tn("access", "lookup", "notes", subject, "--allow")
-    return app.tn("access", "grant", address, subject, "--through", "2100000000")["grant"]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests/fixtures"))
+from participants import Installation, grant, install, join, note, require_offline
 
 
 def trial(root, bins):

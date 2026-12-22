@@ -28,7 +28,7 @@ def compile_apps(target, stage, programs, profile):
     install.cargo(target, ROOT, "-p", "tn-app", "--features", "desktop",
                   pins={"TN_WORKER_SHA256": install.sha256(files["tn-worker"])})
     files["tn-app-text"] = release / "tn-app"
-    install.cargo(target, ROOT / "experiments/local-applications", "-p", "tn-compat")
+    install.cargo(target, ROOT / "tests/architecture/compat", "-p", "tn-compat")
     files["tn-compat"] = release / "tn-compat"
 
     # Cargo reuses output names for different feature sets. Save each test

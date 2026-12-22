@@ -1,6 +1,6 @@
 # Install the Linux Application Host
 
-Start with the [workspace setup](../../../GETTING_STARTED.md#build-on-linux), Python 3.11 or newer, a C compiler and libseccomp headers. The [worker](worker/) has its own lockfile. For playback also install the [media dependencies](../../../experiments/local-applications/media/README.md). Cache each required workspace once with network access.
+Start with the [workspace setup](../../../GETTING_STARTED.md#build-on-linux), Python 3.11 or newer, a C compiler and libseccomp headers. The [worker](worker/) has its own lockfile. For playback also install the [media dependencies](../../../tests/application-runtime/media/README.md). Cache each required workspace once with network access.
 
 ```sh
 cargo fetch --locked

@@ -4,22 +4,17 @@ from pathlib import Path
 import hashlib
 import json
 import os
-import shutil
 import subprocess
-import sys
 import tempfile
 
-sys.dont_write_bytecode = True
-from prepare import BIN, HERE, ROOT, WALLET, command, prepare
-from media.test import build_trial, OUT
+from desktop_lab import BIN, PACKAGES, require_offline
+from screening import WALLET, command, prepare
 from media.reads import watch_reads
 from media import desktop
 
-sys.path.insert(0, str(ROOT / "experiments/identity"))
-from tn import agent
+from participants import agent
 
-PLAYER = OUT / "release"
-SOURCE = PLAYER / "tn-source"
+SOURCE = BIN / "tn-source"
 
 
 def lock(root, home):
@@ -124,11 +119,11 @@ def main(full):
         check_source(library, expected, first_block, seek)
         for guest in ("Player", "Screenings"):
             with watch_reads(films[0]) as first:
-                desktop.trace(PLAYER, HERE.parents[1] / "applications/guest-kit/fixtures", guest,
+                desktop.trace(BIN, PACKAGES, guest,
                               ["--film", films[0], str(seconds), "--film", films[1], "4"],
                               films[1], "Local film 2", finish_replay=full)
                 assert not first()
-        desktop.cached(PLAYER, HERE.parents[1] / "applications/guest-kit/fixtures", library, seconds, seek, full=full)
+        desktop.cached(BIN, PACKAGES, library, seconds, seek, full=full)
         assert before == digest(away) and audit == digest(home)
         away.rename(lab)
         balance = command(lab, "trust-share", "swarm", "balance", "village", "jo")
@@ -140,6 +135,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--full", action="store_true", help="time the full 40 seconds and every replay")
     args = parser.parse_args()
-    if "TN_APP_BIN" not in os.environ:
-        build_trial()
+    require_offline()
     main(args.full)

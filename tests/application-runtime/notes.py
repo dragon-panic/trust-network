@@ -1,12 +1,11 @@
 """Interrupt a real IDS save. Run with the installed IPC launcher."""
-import os
 from hashlib import sha256
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 
-from desktop_lab import BIN, HERE, ROOT, Installation, install, require_offline, serve
+from desktop_lab import BIN, PACKAGES, Installation, require_offline
 
 RECONCILE = ["host", *(["next"] * 7), "enter"]
 EDIT = ["next", "enter", "activate 1", "yes", "activate 2", "enter"]
@@ -28,7 +27,7 @@ def trial(root):
         flags = ["--network", network] if network else []
         if different:
             flags.append("--different")
-        result = subprocess.run(["tn-app", "--packages", HERE.parents[1] / "applications/guest-kit/fixtures",
+        result = subprocess.run(["tn-app", "--packages", PACKAGES,
                                  "--line", "--profile", profile, *flags],
                                 env=env, cwd=root, timeout=60, text=True, capture_output=True,
                                 input="\n".join([*events, "quit", ""]))
@@ -37,12 +36,11 @@ def trial(root):
         return result.stdout
 
     def agent(choice=b""):
-        return serve(app, ["tn-agent", "serve", "--desktop"],
-                     app.password + choice + b"yes\n" * 120, ["agent", "lock"])
+        return app.console(["tn-agent", "serve", "--desktop"],
+                           app.password + choice + b"yes\n" * 120, ["agent", "lock"])
 
-    with serve(app, ["tn", "start"], b"yes\n" * 80, ["stop"]), \
-         serve(other, ["tn", "start"], b"yes\n" * 80, ["stop"]):
-        with serve(app, ["tn-agent", "serve"], app.password + b"yes\n" * 120, ["agent", "lock"]):
+    with app.operator(80), other.operator(80):
+        with app.agent(120):
             for name in ("mira", "lee"):
                 app.tn("persona", "create", name)
                 for network in (["home", "second"] if name == "mira" else ["home"]):
@@ -98,11 +96,5 @@ def trial(root):
 
 if __name__ == "__main__":
     require_offline()
-    if "TN_APP_BIN" not in os.environ:
-        install.cargo(BIN.parent, install.LINUX / "worker", "--bin", "tn-worker")
-        shutil.copy(BIN.parent / "release/tn-worker", BIN / "tn-worker")
-        install.seed_inventory(BIN)
-        install.cargo(BIN.parent, ROOT, "-p", "tn-app", "--features", "desktop,test-interrupt",
-                      pins={"TN_WORKER_SHA256": install.sha256(BIN / "tn-worker")}, release=False)
     with tempfile.TemporaryDirectory() as folder:
         trial(Path(folder))

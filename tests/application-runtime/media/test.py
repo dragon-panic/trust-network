@@ -1,7 +1,6 @@
 """Offline trial of the decoder, SDL virtual devices and both terminal paths."""
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 
@@ -10,19 +9,6 @@ ROOT = HERE.parents[2]
 OUT = ROOT / "target/tn-media"
 sys.path.insert(0, str(ROOT / "applications/tn-app/linux"))
 import install
-
-
-def build_trial():
-    """Only the service lab supplies operator and cache credentials."""
-    install.cargo(ROOT / "target", ROOT, "-p", "trust-tests", "-p", "trust-cli", "-p", "tn",
-                  "-p", "tn-agent", "--features", "trust-tests/service-fixtures", release=False)
-    install.cargo(OUT, ROOT, "-p", "trust-tests", "--example", "tn-source", "--example", "tn-screen")
-    out = OUT / "release"
-    pins = {}
-    for name, key in [("tn-source", "TN_SOURCE_SHA256"), ("tn-screen", "TN_SCREEN_SHA256")]:
-        shutil.copy(out / "examples" / name, out / name)
-        pins[key] = install.sha256(out / name)
-    return install.build(OUT, playback="headless", test_pins=pins)
 
 
 if __name__ == "__main__":

@@ -42,7 +42,7 @@ In a second month the jazz and history payees each receive half of the $13.27 po
 
 ## The fictional Lake Street Film Society
 
-The society programs three films. It quotes $1,800 in rights, $900 for the curator and $300 in fixed support costs. A $15 monthly pledge leaves $12 after $3 per-member expense. The deadline is day 15. A duplicate pledge adds no member, a timely withdrawal releases the pledge and a late pledge misses the closing. At 254 confirmed members the society collects $3,810 and has $48 after costs. At 249, it collects zero and all 249 pledges lapse. These are two executions of the conditional offer. [Season simulation](../../experiments/network/season.py)
+The society programs three films. It quotes $1,800 in rights, $900 for the curator and $300 in fixed support costs. A $15 monthly pledge leaves $12 after $3 per-member expense. The deadline is day 15. A duplicate pledge adds no member, a timely withdrawal releases the pledge and a late pledge misses the closing. At 254 confirmed members the society collects $3,810 and has $48 after costs. At 249, it collects zero and all 249 pledges lapse. These are two executions of the conditional offer. [Season simulation](../../tests/fixtures/season.py)
 
 For availability the same simulation assigns one of each pair of comparable titles to paid fallback and keeps volunteers available for all titles. Its 100 titles each receive ten attempts. Assumed volunteer success is 70% or 90% by pair. Paid fallback has a 95% reachability probability and, when reachable, a 95% chance to finish before the deadline. In the seeded run, 400 of 500 control attempts and 486 of 500 treatment attempts finished on time. The treatment incurred $2.00 retention, $2.18 paid delivery and 176 minutes of operator time at $24/hour. That is $74.58 for an estimated 86 additional on-time screenings. Within treatment, volunteers alone completed 384 and fallback rescued 102. The difference between 86 and 102 is the imbalance in volunteer outcomes under random assignment.
 
@@ -55,7 +55,7 @@ The operator's $70.40 is the largest modeled cost. I would instrument escalation
 ```sh
 cargo test --locked --offline --test spec -- --input features/services/screening.feature
 cargo run --release --locked --offline --example screening_cost
-python3 experiments/network/season.py --seed 2718
+python3 tests/fixtures/season.py --seed 2718
 ```
 
 Run the following after the [file transfer](../../applications/trust-share/README.md#run-a-transfer) in the same shell, using the same wallet folder and ticket. A fresh client needs the signed listing, its membership, its own wallet and the public attachment. The publishing-side ticket stays with Mira.

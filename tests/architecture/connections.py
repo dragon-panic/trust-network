@@ -27,7 +27,7 @@ REVIEWED = {
     "tests/acceptance/key_recognition.rs": "pipe listen local_path",
     "tests/acceptance/service_registration.rs": "pipe listen",
     "tests/acceptance/collection_exit.rs": "pipe dial",
-    "experiments/network/lab/screen/workshop.rs": "pipe listen dial",
+    "tests/netlab/workloads/screen/workshop.rs": "pipe listen dial",
 }
 
 

@@ -6,9 +6,9 @@ Accepted on 2026-12-20.
 
 ## Decisions
 
-- Include the SDK [reader](../../experiments/network/lab/reader.rs) in the acceptance build. The [IPC launcher](../../tests/sandbox/launcher.c) pins the full set. For direct notes the [network launcher](../../tests/netlab/launcher.c) pins only the four participating programs, their manifest and the role script. Each guest verifies its mounted files. Keep Cargo, checkout code and network administration in separate contexts.
-- Run one [owner and reader sequence](../../experiments/network/lab/note.py) after local or LAN setup. Check signed evidence and the winning enrollment inside each installation. Require the item refusal on the original handle, a fresh read and a read after restart. Preserve the [LAN restrictions](0052-reader-attachment.md) independently.
-- Record bounded decisions, verification results, program and script digests and path evidence. The [checker](../../experiments/network/lab/check.py) requires all four successful exits, validates each trace, then compares the common operations. Compare a new operation only where both endpoints intentionally support it.
+- Include the SDK [reader](../../tests/netlab/workloads/reader.rs) in the acceptance build. The [IPC launcher](../../tests/sandbox/launcher.c) pins the full set. For direct notes the [network launcher](../../tests/netlab/launcher.c) pins only the four participating programs, their manifest and the role script. Each guest verifies its mounted files. Keep Cargo, checkout code and network administration in separate contexts.
+- Run one [owner and reader sequence](../../tests/netlab/workloads/note.py) after local or LAN setup. Check signed evidence and the winning enrollment inside each installation. Require the item refusal on the original handle, a fresh read and a read after restart. Preserve the [LAN restrictions](0052-reader-attachment.md) independently.
+- Record bounded decisions, verification results, program and script digests and path evidence. The [checker](../../tests/netlab/workloads/check.py) requires all four successful exits, validates each trace, then compares the common operations. Compare a new operation only where both endpoints intentionally support it.
 
 ## Consequences
 

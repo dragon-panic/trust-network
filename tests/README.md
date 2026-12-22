@@ -6,7 +6,7 @@ To run the agent and participant tests with TCP and UDP disabled, use the [offli
 
 Before using `spec`, [build the acceptance programs](sandbox/README.md#build-once-and-run-scenarios) with `python3 -B tests/sandbox/build_spec.py`. Repeat the build after changing compiled inputs. Select an offline tier with `~/.local/bin/tn-ipc-test spec --development`, `spec --integration` or `spec --system`. Each includes the smaller selections. Development exercises [tracker decisions](../features/services/tracker_time.feature) on a controlled clock. Integration adds real processes, restarts and short expiry checks. System discovers every feature, including real tracker recovery, large transfers and media. Plain `spec` runs all features in one process. Use the [timing report](sandbox/README.md#measure-a-run) to separate compilation from each scenario.
 
-For restricted Wasm and playback, follow the [installed helper checks](application-runtime/). They cover separate Linux policies, descriptor closure, missing helpers, stalled calls and loss of a running presenter.
+For restricted Wasm and playback, follow the [application runtime checks](application-runtime/). They cover separate Linux policies, descriptor closure, missing helpers, stalled calls and loss of a running presenter.
 
 For UDP probes, signed reads, QUIC relays, workshop screenings, shared budgets and contention across disposable Linux network namespaces, use the separate [virtual network lab](netlab/README.md).
 
@@ -108,9 +108,8 @@ Run the complete loss drill under the [offline launcher](sandbox/README.md).
 
 ```sh
 ~/.local/bin/tn-ipc-test spec features/services/recovery.feature features/applications/recovery.feature
-~/.local/bin/tn-ipc-test experiment experiments/network/recovery.py
 python3 interop/kit_vectors.py | cmp - interop/kit.json
 cargo test --locked --offline -p trust-backup -p trust-recovery
 ```
 
-Expect seven provider scenarios (26 steps) and four [application scenarios](acceptance/recovery_app.rs) (12 steps). The latter use a controlling terminal, a retired writer with either provider surviving, a fresh network after unplanned loss, damaged inputs, a missing archive and resumed publication. A provider one generation behind prevents a successful test. Inspection identifies both generations, the saved preferences and peer agreements. A pending edit blocks retirement until synchronization succeeds. The original note, independent reader withdrawal, selected decryption key, family-hosted note, password removal and new signature are checked in the [script](../experiments/network/recovery.py). The [printable checklist](../docs/applications/recovery-drill.md) describes the operator decisions.
+Expect seven provider scenarios (26 steps) and four [application scenarios](acceptance/recovery_app.rs) (12 steps). The latter use a controlling terminal, a retired writer with either provider surviving, a fresh network after unplanned loss, damaged inputs, a missing archive and resumed publication. A provider one generation behind prevents a successful test. Inspection identifies both generations, the saved preferences and peer agreements. A pending edit blocks retirement until synchronization succeeds. The original note, independent reader withdrawal, selected decryption key, family-hosted note, password removal and new signature are checked in the [script](fixtures/recovery.py). The [printable checklist](../docs/applications/recovery-drill.md) describes the operator decisions.

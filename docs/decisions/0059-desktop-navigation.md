@@ -12,4 +12,4 @@ Use the [versioned trial world](../../applications/guest-kit/wit-host/host.wit) 
 
 ## Consequences
 
-[Two Homes](../../experiments/local-applications/desktop_check.py) can use different control IDs and private formats. The host retains a fallback when a package fails. A local launch needs no protocol change. [Independent hosts](0058-portable-host-interface.md) must implement the same disclosure rule when they advertise navigation.
+[Two Homes](../../tests/application-runtime/desktop_check.py) can use different control IDs and private formats. The host retains a fallback when a package fails. A local launch needs no protocol change. [Independent hosts](0058-portable-host-interface.md) must implement the same disclosure rule when they advertise navigation.

@@ -149,7 +149,7 @@ int main(int argc, char **argv) {
         "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
         TREE("applications"), TREE("capabilities"), TREE("crates"), TREE("services"),
         TREE("src"), TREE("tests"), TREE("tools"), TREE("features"), TREE("interop"),
-        TREE("experiments"), TREE("docs"), FILE_DATA("Cargo.toml"), FILE_DATA("Cargo.lock"),
+        TREE("docs"), FILE_DATA("Cargo.toml"), FILE_DATA("Cargo.lock"),
         FILE_DATA("README.md"),
         "--tmpfs", "/work/target", "--symlink", "/work/target/tmp", "/tmp",
         "--chdir", "/work", "--clearenv",
@@ -173,6 +173,11 @@ int main(int argc, char **argv) {
         args[n++] = "--ro-bind-fd";
         args[n++] = source(REGISTRY, 1);
         args[n++] = "/registry";
+        if (first < argc && !strcmp(argv[first], "experiment")) {
+            args[n++] = "--ro-bind-fd";
+            args[n++] = source(WORKSPACE "/experiments", 1);
+            args[n++] = "/work/experiments";
+        }
     }
     args[n++] = "--remount-ro";
     args[n++] = "/";

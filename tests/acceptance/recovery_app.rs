@@ -22,7 +22,7 @@ fn surviving(w: &mut World, provider: String) {
 fn drill(w: &World, mode: &str) -> Result<()> {
     ensure!(w.loss.finalized == (mode != "rebuild"));
     let result = std::process::Command::new("python3")
-        .args(["experiments/network/recovery.py", mode, &w.loss.provider])
+        .args(["tests/fixtures/recovery.py", mode, &w.loss.provider])
         .env(
             "TN_DRILL_BIN",
             std::path::Path::new(&super::binary("tn")).parent().unwrap(),

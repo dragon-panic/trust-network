@@ -66,7 +66,7 @@ python3 -B tests/sandbox/timings.py --baseline "experiments/sandbox/$tier.txt" "
 
 The independent workspace run took 681.699 seconds, including 575.394 seconds in acceptance. All 274 scenarios and 994 steps passed across 59 features. Cargo reported 118 other passing tests and one ignored experiment. The shared note scenario took 5.006 seconds in this source build, including both the ordinary withdrawal and the omitted-withdrawal control. The prebuilt feature runs the ordinary case once.
 
-A separate `tn-ipc-test --timings experiment experiments/network/lab/note_fifo.py` run with ordinary debug builds took 10.011 seconds for the positive FIFO trial alone. The control then left the grant active and the checker rejected the successful second read on the original circuit. The full command, including compilation, took 56.738 seconds. Use the [four-path runner](../../tests/netlab/README.md#read-a-note) for comparable times with the shared programs.
+A separate [FIFO control](../../tests/netlab/README.md) run with ordinary debug builds took 10.011 seconds for the positive FIFO trial alone. The control then left the grant active and the checker rejected the successful second read on the original circuit. The full command, including compilation, took 56.738 seconds. Use the [four-path runner](../../tests/netlab/README.md#read-a-note) for comparable times with the shared programs.
 
 ## Controlled tracker time
 

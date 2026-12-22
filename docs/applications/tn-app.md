@@ -35,17 +35,17 @@ The [acceptance examples](../../features/applications/local_applications.feature
 
 ## Run the trusted Wasm fixture
 
-The installed Notes example already uses a restricted Wasm worker. The [worker checks](../../experiments/local-applications/README.md#test-a-restricted-worker) exercise process limits. The [guest kit](portable-guest.md) lets you build another editor independently.
+The installed Notes example already uses a restricted Wasm worker. The [worker checks](../../tests/application-runtime/README.md#test-a-restricted-worker) exercise process limits. The [guest kit](portable-guest.md) lets you build another editor independently.
 
 ## Open a signed developer fixture
 
 Use the [installation above](#take-a-seat). Inspect the applications with `"$bin/tn-app" releases list`. The desktop and worker independently check the exact signed package against their [approval records](../../applications/tn-app/linux/#release-admission). The test key is public. Use only reviewed developer packages. Signing grants no permission to read, spend or play.
 
-The host gives the worker two seconds to start and compile and 250 ms per interaction. Losing a worker invalidates its references and stops its playback. Open the application again to start a fresh instance. See the [refusal tests](../../experiments/local-applications/README.md#check-the-signed-fixture) and [authority boundary](../decisions/0030-local-application-authority.md).
+The host gives the worker two seconds to start and compile and 250 ms per interaction. Losing a worker invalidates its references and stops its playback. Open the application again to start a fresh instance. See the [refusal tests](../../applications/guest-kit/releases.md#check-the-signed-fixture) and [authority boundary](../decisions/0030-local-application-authority.md).
 
 ## Play a trusted local film
 
-Follow the [media setup](../../experiments/local-applications/media/README.md) and [Player walkthrough](#play-a-selection-in-the-desktop). Supply trusted, stable regular files in the [test profile](../../experiments/local-applications/media/README.md#private-process-interface) with their exact durations in whole seconds from 1 to 40. The host checks metadata again at open. Relaunch after replacing a film. Concurrent changes in place can escape these checks.
+Follow the [media setup](../../tests/application-runtime/media/README.md) and [Player walkthrough](#play-a-selection-in-the-desktop). Supply trusted, stable regular files in the [test profile](../../tests/application-runtime/media/README.md#private-process-interface) with their exact durations in whole seconds from 1 to 40. The host checks metadata again at open. Relaunch after replacing a film. Concurrent changes in place can escape these checks.
 
 The guest sees generic labels, durations and scoped references. An approved seek restarts the presenter and decoder and discards the prefix before the requested time. The device clock drives both interfaces. Closing the window ends the session. A device or decoder failure leaves the selection available for a fresh request.
 
@@ -63,11 +63,11 @@ Select the verified copy, choose **Play** and approve opening the saved revision
 
 Run `cargo test --locked --offline -p tn-app` from the repository root. The [pseudo-terminal test](../../applications/tn-app/tests/terminal.py) uses Python 3.11 or newer. The [acceptance scenarios](../../features/applications/local_applications.feature) run the binary with an empty environment in a fresh directory. With the [offline launcher](../../tests/sandbox/README.md) installed, use `~/.local/bin/tn-ipc-test spec features/applications/local_applications.feature`.
 
-Use `cargo test --locked --offline -p tn-app --all-features` for the [worker failure tests](../../applications/tn-app/tests/failure.py). The [restricted trial](../../experiments/local-applications/README.md#test-a-restricted-worker) checks the actual worker separately. The [offline screening test](../../experiments/local-applications/README.md#check-the-offline-screening) runs both guests on both sources with a locked agent and virtual devices.
+Use `cargo test --locked --offline -p tn-app --all-features` for the [worker failure tests](../../applications/tn-app/tests/failure.py). The [restricted trial](../../tests/application-runtime/README.md#test-a-restricted-worker) checks the actual worker separately. The [offline screening test](../../tests/application-runtime/README.md#check-the-offline-screening) runs both guests on both sources with a locked agent and virtual devices.
 
 ## Inspect and install the Crop trial
 
-Use the [installation above](#take-a-seat). It includes [Crop](../../applications/guest-kit/crop/src/lib.rs) 1.4 and [Square](../../applications/guest-kit/square/src/lib.rs) 1.0. Check a signed release with `"$bin/tn-app" releases inspect "$bin/packages/crop.tnapp"`. Follow the [release procedure](portable-guest.md#install-another-editor) for a new installation. The [standalone editor kit](../../experiments/local-applications/README.md#export-a-standalone-editor-kit) reproduces both editors and the earlier Crop release.
+Use the [installation above](#take-a-seat). It includes [Crop](../../applications/guest-kit/crop/src/lib.rs) 1.4 and [Square](../../applications/guest-kit/square/src/lib.rs) 1.0. Check a signed release with `"$bin/tn-app" releases inspect "$bin/packages/crop.tnapp"`. Follow the [release procedure](portable-guest.md#install-another-editor) for a new installation. The [standalone editor kit](../../applications/guest-kit/releases.md#export-a-standalone-editor-kit) reproduces both editors and the earlier Crop release.
 
 Try a grayscale ramp with a private metadata field. The JSON file holds a positive width and height, one byte per pixel in row order and an inline map. The desktop accepts a regular file up to the release input limit. Use a new output path.
 
@@ -111,7 +111,7 @@ printf '%s\n' enter 'change 100 7' 'change 101 3' 'change 102 41' quit |
 
 To apply a signed price, add `--import FILE` and use **Apply signed price**. The [catalog exercise](../../tests/acceptance/estimator.rs) prepares this JSON input with the supplier credential, signed link and pairs of block addresses and bytes. The host verifies the publication locally and displays the signer, revision, price and validity window before applying it. Confirm a historical price separately. The saved draft includes the catalog digest, revision and effective dates. Recheck the date when reopening. Editing the part or unit price removes the pin.
 
-For the [local parts desk](../../experiments/local-applications/orders.py) use a network persona and [enable order signatures](signing-agent.md#files-and-viewer). The operator supplies `parts.json` in a private profile. Its fields are the provider credential, stock, reserve and purchase prices, a per-operation limit and a through time in Unix seconds. A cancellation costs zero. Each reservation covers one unit. The host writes signed requests to `parts/<account>/<operation>.outgoing`. The trial broker returns the signed receipt beside it with suffix `.incoming`. Choose **Check order status** to reconcile. Keep the exchange directory private. The supplier and balance are simulated.
+For the [local parts desk](../../tests/application-runtime/orders.py) use a network persona and [enable order signatures](signing-agent.md#files-and-viewer). The operator supplies `parts.json` in a private profile. Its fields are the provider credential, stock, reserve and purchase prices, a per-operation limit and a through time in Unix seconds. A cancellation costs zero. Each reservation covers one unit. The host writes signed requests to `parts/<account>/<operation>.outgoing`. The trial broker returns the signed receipt beside it with suffix `.incoming`. Choose **Check order status** to reconcile. Keep the exchange directory private. The supplier and balance are simulated.
 
 The [host order trial](../../tests/acceptance/estimator/live.rs) uses an independently selected supplier and a test-credit balance. Checking stock discloses the part number and the payer, provider, operation, session and fee terms. The supplier sees no customer name, draft quantity or alternate parts. The guest can request a check and receive a count. Only the host can confirm a reservation, cancellation or purchase. Each request needs a fresh review. A newer live price requires a new decision.
 
@@ -148,7 +148,7 @@ Pass `--home none` or `--home failed` after `--demo` to try recovery. Open **Hos
 On Linux with the [worker prerequisites](#take-a-seat), run the following from the repository root. Choose a new directory for the [installation](../../applications/tn-app/linux/). Keep the installed host and its helpers together. The default installation works without playback libraries.
 
 ```sh
-trial="$PWD/experiments/local-applications"
+trial="$PWD/tests/application-runtime"
 bin="$PWD/target/tn-text"
 python3 -B applications/tn-app/linux/install.py "$bin"
 python3 -B "$trial/desktop_check.py" "$bin"
@@ -163,7 +163,7 @@ printf '%s\n' enter next enter enter 'change 7 Friday at six' 'activate 9' quit 
   (cd "$work" && "$bin/tn-app" --demo --packages "$bin/packages" --line)
 ```
 
-Line mode prints the focused instance and frame number. For a delayed activation use `button INSTANCE FRAME ID`. The shorter `activate ID` selects a button on the current frame. Host prompts never accept guest control IDs. Keep these developer packages separate from private data. Anyone can use the test signing key. See the [inspected declarations and rebuild instructions](../../experiments/local-applications/README.md#reproduce-the-portable-guests).
+Line mode prints the focused instance and frame number. For a delayed activation use `button INSTANCE FRAME ID`. The shorter `activate ID` selects a button on the current frame. Host prompts never accept guest control IDs. Keep these developer packages separate from private data. Anyone can use the test signing key. See the [inspected declarations and rebuild instructions](../../applications/guest-kit/releases.md#reproduce-the-portable-guests).
 
 Use the [Letter exercise](portable-guest.md#install-another-editor) to inspect, approve and update an editor without changing the installed host or worker.
 
@@ -200,7 +200,7 @@ Select `once personal` or `remember personal` on the agent console. The [agent p
 
 Open **Applications → Notes**, enter text and choose Save. Review the host prompt and check the signature request on the agent console. **The IDS operator can read this inline note.** For a later edit choose **Resources → List my notes**, approve the listing, pick a revision and select an editor. Approve **Read original** separately. The menu shows up to 32 references. A new blank editor creates a new item on approval.
 
-An unresolved save blocks another write in the same context. Use **F10 → Reconcile save** to check for the exact signed record. A match confirms it without sending again. A later or competing revision stays in place. Use **F10 → Review competing saves** to see a private copy of the earlier submission. An unavailable result leaves the request pending. The [restart exercise](../../experiments/local-applications/restart.py) uses two local networks, an interrupted host and the participant CLI to check the result independently.
+An unresolved save blocks another write in the same context. Use **F10 → Reconcile save** to check for the exact signed record. A match confirms it without sending again. A later or competing revision stays in place. Use **F10 → Review competing saves** to see a private copy of the earlier submission. An unavailable result leaves the request pending. The [restart exercise](../../tests/application-runtime/notes.py) uses two local networks, an interrupted host and the participant CLI to check the result independently.
 
 ```sh
 python3 -B tests/sandbox/build_spec.py --apps
@@ -234,7 +234,7 @@ In the participant terminal open `tn-app --network home --shortcut Publisher --s
 6. Enter the dedicated private collection GUID to follow. Save the returned key. Paste that key in either reader, choose a refresh and review the destination. For a reading mark, open the entry, supply its ID and leave the state key blank the first time. Use the returned state key to update or read that list later.
 7. To keep a public copy enter the exact address and, for a streamed work, the approved Archive GUID. **Save public copy** verifies the proof and bytes. Restart with `tn-app --network home --offline --shortcut Reader --export NEW_FILE` to verify a historical copy and approve plaintext extraction separately. The path must be unused. Historical verification cannot check current withdrawal.
 
-The [service exercises](../../experiments/local-applications/README.md#verify-publications-and-reader-replacement) use fresh installations. See the [independent participant commands](publications.md) for inspection, private sync and reader moves.
+The [service exercises](../../tests/application-runtime/README.md#verify-publications-and-reader-replacement) use fresh installations. See the [independent participant commands](publications.md) for inspection, private sync and reader moves.
 
 ### Publish a post and a recording together
 
@@ -294,7 +294,7 @@ Repeat interactively with **Quill** and **Shortcuts**, or run `python3 -B "$tria
 
 ### Verify the signed invitation
 
-Run the [service exercises](../../experiments/local-applications/README.md#verify-publications-and-reader-replacement) through the installed IPC launcher. `apps publications` follows Mira's edition through interruption and a stale mirror. `apps story` uses Sidebar and Notes. Use `apps matrix` to repeat the invitation with a fresh network and separate vaults for each of the four Home and editor pairs. Nightingale changes Home with the invitation open, declines a reference to Dragon's photo and approves her own. The agent permits the host to use a selected persona. Jo verifies the public invitation independently after the host exits.
+Run the [service exercises](../../tests/application-runtime/README.md#verify-publications-and-reader-replacement) through the installed IPC launcher. `apps publications` follows Mira's edition through interruption and a stale mirror. `apps story` uses Sidebar and Notes. Use `apps matrix` to repeat the invitation with a fresh network and separate vaults for each of the four Home and editor pairs. Nightingale changes Home with the invitation open, declines a reference to Dragon's photo and approves her own. The agent permits the host to use a selected persona. Jo verifies the public invitation independently after the host exits.
 
 Jo needs the private Files link to obtain the recording. He downloads a copy in Viewer. Stopping the share prevents another opening. Viewer can still play its authorized local copy offline. A separate suspension withdraws the announcement.
 
@@ -317,7 +317,7 @@ For a line transcript replace `--tui` with `--line`. Send `enter`, `activate 1`,
 
 ### Check metered delivery in the service lab
 
-Use [the live service exercise](../../experiments/local-applications/README.md#check-a-live-screening) to test paid delivery with disposable wallets and virtual devices. The lab supplies the operator and cache adapters. In a metered session **Play selected** opens a host menu. Choose **Quote**, **Request admission**, **Play**, **Delivery status** or **Reconcile receipts**. Only a host approval releases the selected summary to the player. Admission, purchase, supplier disclosure and spending are separate decisions. The desktop asks again before a paid seek.
+Use [the live service exercise](../../tests/application-runtime/README.md#check-a-live-screening) to test paid delivery with disposable wallets and virtual devices. The lab supplies the operator and cache adapters. In a metered session **Play selected** opens a host menu. Choose **Quote**, **Request admission**, **Play**, **Delivery status** or **Reconcile receipts**. Only a host approval releases the selected summary to the player. Admission, purchase, supplier disclosure and spending are separate decisions. The desktop asks again before a paid seek.
 
 ### Check what keeps running
 
@@ -325,7 +325,7 @@ Use the [restricted host](#install-the-restricted-desktop-fixtures), [media buil
 
 ```sh
 python3 -B applications/tn-app/linux/install.py "$PWD/target/tn-virtual" --test-devices
-python3 -B experiments/local-applications/activity_check.py target/tn-virtual
+python3 -B tests/application-runtime/activity_check.py target/tn-virtual
 python3 -B tests/application-runtime/installed.py "$bin" target/tn-virtual
 ```
 

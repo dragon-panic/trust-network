@@ -5,7 +5,6 @@ use trust_tests::{crypto::Id, lab::Lab};
 
 mod accounts;
 mod archive;
-#[path = "../../experiments/storage/archive_distribution.rs"]
 mod archive_distribution;
 mod archive_groups;
 mod archive_resources;
@@ -29,7 +28,6 @@ mod interop;
 mod key_recognition;
 mod local_applications;
 mod media;
-#[path = "../../experiments/storage/merkle_load.rs"]
 mod merkle_load;
 mod network;
 mod orders;

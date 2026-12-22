@@ -150,12 +150,12 @@ def main():
         except ValueError as error:
             parser.error(str(error))
         args.paths = []
-    if args.paths and args.suite not in ("spec", "experiment"):
-        parser.error("only spec and experiment take paths")
+    if args.paths and args.suite not in ("spec", "ipc", "experiment"):
+        parser.error("only spec, ipc and experiment take paths")
     if args.suite == "experiment" and not args.paths:
         parser.error("experiment needs script paths")
     for path in args.paths:
-        parent, suffix = ("features", ".feature") if args.suite == "spec" else ("experiments", ".py")
+        parent, suffix = ("experiments", ".py") if args.suite == "experiment" else ("features", ".feature")
         if path.parts[:1] != (parent,) or ".." in path.parts or path.suffix != suffix or not path.is_file():
             parser.error(f"expected a {suffix} file under {parent}/")
     if args.timings:

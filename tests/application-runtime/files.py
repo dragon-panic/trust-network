@@ -1,5 +1,4 @@
 """End-to-end acceptance with finite console decisions in disposable homes."""
-from contextlib import contextmanager
 import json
 import re
 import termios
@@ -13,30 +12,7 @@ import shutil
 import subprocess
 import tempfile
 
-from local import Installation
-
-
-@contextmanager
-def serve(app, args, answers, stop):
-    with tempfile.TemporaryFile() as script, tempfile.TemporaryFile() as log:
-        script.write(answers)
-        script.seek(0)
-        with subprocess.Popen([*args, "--console-stdin"], cwd=app.root, env=app.env,
-                              stdin=script, stdout=subprocess.PIPE, stderr=log) as proc:
-            try:
-                line = proc.stdout.readline()
-                assert b"ready" in line, line
-                yield line
-                app.tn(*stop)
-                assert proc.wait(timeout=10) == 0
-            except BaseException:
-                log.seek(0)
-                print(log.read()[-1300:].decode(errors="replace"))
-                raise
-            finally:
-                if proc.poll() is None:
-                    proc.kill()
-                    proc.wait()
+from desktop_lab import BIN, PACKAGES, ROOT, Installation, require_offline
 
 
 # Button numbers are fixture-specific. Host answers never enter the guest.
@@ -53,7 +29,7 @@ def activate(command):
     return command
 
 
-def desktop(app, here, supplier, persona, release, *options):
+def desktop(app, supplier, persona, release, *options):
     if persona != "visitor":
         binding = app.tn("app", "show", "tn-app")
         assert not binding["manager"]
@@ -61,18 +37,17 @@ def desktop(app, here, supplier, persona, release, *options):
             app.tn("app", "bind", "tn-app", persona)
         if app.tn("app", "show", "tn-app")["active"] != persona:
             app.tn("app", "use", "tn-app", persona)
-    return ["tn-app", "--network", "home", "--packages", here.parents[1] / "applications/guest-kit/fixtures",
+    return ["tn-app", "--network", "home", "--packages", PACKAGES,
             "--shortcut", release.title(), "--supplier", supplier, *options]
 
 
-def trial(root, bins, here):
-    home = Installation(root, bins)
+def trial(root):
+    home = Installation(root, BIN)
     home.tn("init", "--network", "home", "--console-stdin", data=home.password * 2)
-    operator = serve(home, ["tn", "start", "--archive", "--records"], b"yes\n"*160, ["stop"])
+    operator = home.operator(160, "--archive", "--records")
 
     def agent(app):
-        return serve(app, ["tn-agent", "serve", "--desktop", "--files"],
-                     app.password + b"yes\n"*500, ["agent", "lock"])
+        return app.agent(500, "--desktop", "--files")
 
     def run(app, persona, commands, *options, release="files", errors=False):
         start = "setup" if "--setup" in options else "unlock"
@@ -81,7 +56,7 @@ def trial(root, bins, here):
             assert commands in ("1\nyes\n", "1\n")
             commands = "check\nyes\n" if "--offline" in flags else "download\nyes\nyes\n"
         events = ["enter", activate(start), "yes", *map(activate, commands.splitlines()), "quit", ""]
-        proc = subprocess.run(desktop(app, here, supplier, persona, release, *flags, "--line"),
+        proc = subprocess.run(desktop(app, supplier, persona, release, *flags, "--line"),
                               env=app.env, input="\n".join(events).encode(), cwd=root,
                               capture_output=True, timeout=90)
         output = proc.stdout.decode()
@@ -134,13 +109,13 @@ def trial(root, bins, here):
         output = run(home, "jo", "local\nshare\nJo's copy\n\n\nanyone\n\nyes\nyes\n"
                      f"link\nexact\n{forward}\nyes\n")
         assert "reuse 1 streams" in output, output
-        guest = Installation(root / "guest", bins)
+        guest = Installation(root / "guest", BIN)
         (guest.home / "networks").mkdir(parents=True)
         shutil.copy(home.home / "networks/home", guest.home / "networks/home")
         assert "Download verified" in run(guest, "visitor", "1\nyes\n", "--guest", forward)
         print("Jo shared a retained root with a visitor without a vault", flush=True)
 
-        other = Installation(root / "other", bins)
+        other = Installation(root / "other", BIN)
         other.password = home.password
         (other.home / "networks").mkdir(parents=True)
         other.home.chmod(0o700)
@@ -157,7 +132,7 @@ def trial(root, bins, here):
             assert "Plums   r2" in run(home, "mira", "refresh\n")
             print("New installation edited the publication and removed only its own download", flush=True)
             film = root / "film"
-            subprocess.run(["sh", here.parents[1] / "tests/media/short.sh", film], check=True)
+            subprocess.run(["sh", ROOT / "tests/media/short.sh", film], check=True)
             folder = root / "folder"
             folder.mkdir()
             shutil.copy(film / "film.webm", folder / "film.webm")
@@ -186,7 +161,7 @@ def trial(root, bins, here):
                           ["next", "next", "enter", "activate 101", "enter", "activate 1",
                            "yes", "activate 90", "yes", "activate 2"]):
                 events = [*route, "enter", "activate 1", "yes", "activate 15", "no", "quit", ""]
-                proc = subprocess.run(desktop(home, here, supplier, "lee", "files", "--line"),
+                proc = subprocess.run(desktop(home, supplier, "lee", "files", "--line"),
                                       env=home.env, input="\n".join(events), cwd=root,
                                       capture_output=True, timeout=90, check=True, text=True)
                 assert "selected file " in proc.stdout and "only" in proc.stdout, proc.stdout[-3800:]
@@ -204,7 +179,7 @@ def trial(root, bins, here):
             assert "letter.txt" not in run(other, "lee", "", release="viewer")
             run(home, "lee", "library\nreplace\n2\nyes\n")
             assert "letter.txt   r2" in run(other, "lee", "", release="viewer")
-        keyboard(home, here, supplier, root)
+        keyboard(home, supplier, root)
         run(home, "mira", "stop\nyes\n")
         assert "Unavailable" in run(home, "jo", open_link, errors=True)
         assert "Download verified" in run(guest, "visitor", "1\nyes\n", "--guest", forward)
@@ -247,7 +222,7 @@ def trial(root, bins, here):
     # data record through, then refuse its private description.
     private = home.home / "app-host/private"
     before_reply = root / "pending"
-    with serve(home, ["tn", "start", "--revision-limit", "5"], b"yes\n"*20, ["stop"]), agent(home):
+    with home.operator(20, "--revision-limit", "5"), agent(home):
         edit = root / "cut.txt"
         edit.write_text("private edit")
         draft = f"library\nimport\n{edit}\n\n\n\nyes\nno\n"
@@ -255,7 +230,7 @@ def trial(root, bins, here):
         assert "Pending cut.txt" in output and "collection full" in output, output
         assert "letter.txt   r2" in run(home, "lee", "", release="viewer")
         shutil.copytree(private, before_reply)
-    with serve(home, ["tn", "start"], b"yes\n"*40, ["stop"]), agent(home), agent(other):
+    with home.operator(40), agent(home), agent(other):
         retry = "retry\nyes\n"
         accepted = run(home, "lee", retry)
         assert "Saved cut.txt · r3" in accepted, accepted
@@ -284,7 +259,7 @@ def trial(root, bins, here):
         assert all("Winter   r2" in page for page in output.split("Files / Shared by me")[-3:]), output
         assert "Winter" not in run(other, "jo", "reindex\nsearch\nwinter\n")
         print("Archive offline during share edit, direct private save and clean index rebuild", flush=True)
-    with serve(home, ["tn", "start", "--archive"], b"yes\n"*60, ["stop"]) as ready, agent(home):
+    with home.operator(60, "--archive") as ready, agent(home):
         assert json.loads(ready)["supplier"] == supplier
         selection = "library\nsearch\ndirect.txt\nretain\nyes\n"
         assert "declined" in run(home, "mira", selection+"no\n", errors=True)
@@ -298,24 +273,24 @@ def trial(root, bins, here):
         # Reuse the same host controls in a real terminal. A new audience must
         # require a new key release even with the first link already on disk.
         rotate = root / "rotate.link"
-        accepted = terminal(home, here, supplier, "mira", [
+        accepted = terminal(home, supplier, "mira", [
             ("library",), ("search", "direct.txt"), ("details",),
             ("share", "Key rotation", "", "pear", people["jo"], "", "yes", "yes"),
             ("search", "pear"), ("link", "following", rotate, "yes")])
         assert b"Private link saved" in accepted
-        acquired = terminal(home, here, supplier, "jo", [
+        acquired = terminal(home, supplier, "jo", [
             ("received",), ("open", rotate, "yes"), ("download", "yes", "yes"),
             ("local",), ("search", "direct.txt"), ("check", "yes"), ("remove", "yes")])
         assert b"Download verified" in acquired and b"Local copy removed" in acquired
         fresh = root / "new-reader.link"
-        changed = terminal(home, here, supplier, "mira", [
+        changed = terminal(home, supplier, "mira", [
             ("reindex",), ("search", "pear"),
             ("edit", "New reader", "", "", "no", "yes", people["lee"], "", "yes", "yes"),
             ("search", "pear"), ("link", "exact", fresh, "yes")])
         assert b"Accepted share revision 2" in changed
         assert "Unavailable" in run(home, "jo", f"received\nopen\n{rotate}\nyes\n", errors=True)
         assert "New reader" in run(home, "lee", f"received\nopen\n{fresh}\nyes\n")
-        terminal(home, here, supplier, "mira", [("search", "pear"), ("stop", "yes")])
+        terminal(home, supplier, "mira", [("search", "pear"), ("stop", "yes")])
         assert "Unavailable" in run(home, "lee", f"received\nopen\n{fresh}\nyes\n", errors=True)
         print("Terminal publication, single download, key rotation and stop passed", flush=True)
     key = guest.home / "app-host/installation"
@@ -340,10 +315,10 @@ LABEL = dict(library="Private IDS", shares="Shared by me", local="Local files",
 
 
 class Keyboard:
-    def __init__(self, app, here, supplier, persona):
+    def __init__(self, app, supplier, persona):
         self.master, slave = pty.openpty()
         termios.tcsetwinsize(slave, (52, 180))
-        command = desktop(app, here, supplier, persona, "files", "--tui")
+        command = desktop(app, supplier, persona, "files", "--tui")
         self.child = subprocess.Popen(command, env=dict(app.env, NO_COLOR="1"), cwd=app.root,
                                       stdin=slave, stdout=slave, stderr=slave)
         os.close(slave)
@@ -396,9 +371,9 @@ class Keyboard:
         os.close(self.master)
 
 
-def keyboard(home, here, supplier, root):
+def keyboard(home, supplier, root):
     link = root / "denied.link"
-    t = Keyboard(home, here, supplier, "mira")
+    t = Keyboard(home, supplier, "mira")
     try:
         assert b"Plums" in t.start()
         t.select("library")
@@ -423,8 +398,8 @@ def keyboard(home, here, supplier, root):
         t.close()
 
 
-def terminal(app, here, supplier, persona, actions):
-    t = Keyboard(app, here, supplier, persona)
+def terminal(app, supplier, persona, actions):
+    t = Keyboard(app, supplier, persona)
     try:
         log = t.start()
         for action, *args in actions:
@@ -442,3 +417,9 @@ def terminal(app, here, supplier, persona, actions):
         return log
     finally:
         t.close()
+
+
+if __name__ == "__main__":
+    require_offline()
+    with tempfile.TemporaryDirectory() as folder:
+        trial(Path(folder))

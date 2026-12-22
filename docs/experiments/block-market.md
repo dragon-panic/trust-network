@@ -67,7 +67,7 @@ The [popularity trial](../../experiments/storage/archive-popularity.py) started 
 
 **Use individual hashes by default.** This preserves the reader's choice about disclosing adjacent addresses. Use 32 for a long sequential read when the Archive must discover stock. Going from 32 to 64 saved one lookup on the longer recording. Use 64 when the reader already intends to disclose that much of the stream and minimizing Directory traffic matters. Both widths need the [reader and operator to opt in](../services/archive.md#grouped-discovery).
 
-The [release driver](../../experiments/storage/archive-distribution.py) runs the [signed recording scenario](../../experiments/storage/archive_distribution.rs) and prints the [raw measurements](../../experiments/storage/archive-distribution-measurements.json). Run from the repository root.
+The [release driver](../../experiments/storage/archive-distribution.py) runs the [signed recording scenario](../../tests/acceptance/archive_distribution.rs) and prints the [raw measurements](../../experiments/storage/archive-distribution-measurements.json). Run from the repository root.
 
 ```sh
 "$HOME/.local/bin/tn-ipc-test" experiment experiments/storage/archive-distribution.py

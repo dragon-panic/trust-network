@@ -14,6 +14,6 @@ Carry an opaque reference to one accepted revision through the [portable interfa
 
 ## Consequences
 
-[Files and Viewer](../../applications/guest-kit/desktop/src/files.rs) share controls and a [trusted adapter](../../applications/tn-app/src/desktop/files/) while keeping distinct release pins and permissions. The operator still trusts the desktop executable. It sees file names and plaintext during approved operations. Losing the selected agent connection ends further personal requests. A new installation needs its own authorization even when it can reach identical encrypted blocks. The [service exercise](../../experiments/local-applications/files_trial.py) uses separate installations and a visitor without a vault.
+[Files and Viewer](../../applications/guest-kit/desktop/src/files.rs) share controls and a [trusted adapter](../../applications/tn-app/src/desktop/files/) while keeping distinct release pins and permissions. The operator still trusts the desktop executable. It sees file names and plaintext during approved operations. Losing the selected agent connection ends further personal requests. A new installation needs its own authorization even when it can reach identical encrypted blocks. The [service exercise](../../tests/application-runtime/files.py) uses separate installations and a visitor without a vault.
 
 [ADR 0066](0066-playback-position.md) describes how the host remembers playback position across authorized viewers.

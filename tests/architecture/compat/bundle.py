@@ -4,14 +4,14 @@ from pathlib import Path
 import sys
 import tarfile
 
-base = Path(__file__).resolve().parent.parent
+kit = Path(__file__).resolve().parents[3] / "applications/guest-kit"
 paths = ["wit-host/host.wit", "compat/cases.json", "compat/README.md"]
 paths.extend(f"fixtures/{guest}.{suffix}" for guest in ("notes", "caller")
              for suffix in ("tnapp", "wasm", "json"))
 target = Path(sys.argv[1])
 with tarfile.open(target, "w", format=tarfile.USTAR_FORMAT) as archive:
     for name in sorted(paths):
-        source = base.parents[1] / "applications/guest-kit" / name
+        source = kit / name
         info = tarfile.TarInfo(name)
         info.size = source.stat().st_size
         with source.open("rb") as payload:

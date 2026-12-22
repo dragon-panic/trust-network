@@ -5,8 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-HERE = Path(__file__).resolve().parent
-KIT = HERE.parents[1] / "applications/guest-kit"
+KIT = Path(__file__).resolve().parent
 
 
 def export(dest):
@@ -25,10 +24,10 @@ def export(dest):
     subprocess.run(["cargo", "metadata", "--offline", "--filter-platform",
                     "wasm32-unknown-unknown", "--format-version", "1"],
                    cwd=dest, stdout=subprocess.DEVNULL, check=True)
-    shutil.copyfile(HERE / "photo-kit.md", dest / "README.md")
+    shutil.copyfile(KIT / "photo-kit.md", dest / "README.md")
     with (dest / "SHA256SUMS").open("w") as checks:
         for name in ("crop-previous.wasm", "crop.wasm", "square.wasm"):
-            data = (HERE.parents[1] / "applications/guest-kit/fixtures" / name).read_bytes()
+            data = (KIT / "fixtures" / name).read_bytes()
             print(hashlib.sha256(data).hexdigest(), " target/" + name, file=checks)
     script = dest / "build.sh"
     script.write_text('''#!/bin/sh

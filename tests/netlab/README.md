@@ -68,7 +68,7 @@ Run `python3 -B experiments/network/lab/test_lab.py` offline to check example gu
 
 ## Run the signed calculator
 
-Build the [workload](../../experiments/network/lab/direct.rs) in this checkout with the [workspace prerequisites](../../GETTING_STARTED.md#build-on-linux). Keep Cargo's default target directory. After installation run
+Build the [workload](workloads/direct.rs) in this checkout with the [workspace prerequisites](../../GETTING_STARTED.md#build-on-linux). Keep Cargo's default target directory. After installation run
 
 ```sh
 cargo build -p trust-tests --example direct-link --locked --offline
@@ -91,19 +91,19 @@ tests/netlab/run.sh --notes
 The [runner](run.sh) prints a private output directory, runs the [device feature](../../features/network/devices.feature) and direct note workloads, saves each launcher's stdout and exit status, then compares the four reports. Check the saved example offline with this command. To check a fresh run, pass the printed directory after `--compare`.
 
 ```sh
-python3 -B experiments/network/lab/check.py --compare experiments/network/lab
+python3 -B tests/netlab/workloads/check.py --compare experiments/network/lab
 ```
 
 The comparison prints elapsed seconds for each workload. FIFO starts before hashing the shared programs and launching the two roles, and ends when both exit. The network measurement runs from `ready` through the final `note` event, including guest verification. Both measurements include fresh installations and the service restart. They exclude launcher setup, isolation and wiring probes, and unrelated Cucumber scenarios. Durations can differ across successful runs.
 
-The checker expects `fifo.log`, `note-veth.jsonl`, `note-tun.jsonl`, `note-tap.jsonl` and their adjacent `.exit` files. Each exit file must contain zero. The checker requires the IPC isolation probe and live FIFO pair, each requested virtual device and bidirectional workload traffic, matching SHA-256 digests for the four programs, manifest and [script](../../experiments/network/lab/note.py), and the complete [permission sequence](../../docs/experiments/virtual-links.md#read-one-signed-note). Keep stderr separate. Only the confined guests run the workload. Each network guest verifies its four read-only executable mounts against the pinned manifest.
+The checker expects `fifo.log`, `note-veth.jsonl`, `note-tun.jsonl`, `note-tap.jsonl` and their adjacent `.exit` files. Each exit file must contain zero. The checker requires the IPC isolation probe and live FIFO pair, each requested virtual device and bidirectional workload traffic, matching SHA-256 digests for the four programs, manifest and [script](workloads/note.py), and the complete [permission sequence](../../docs/experiments/virtual-links.md#read-one-signed-note). Keep stderr separate. Only the confined guests run the workload. Each network guest verifies its four read-only executable mounts against the pinned manifest.
 
 For a single path use the installed launcher directly. Changing a medium invokes no Cargo commands. Run the separate live control in the IPC sandbox to see a second success rejected when the owner skips withdrawal. This control builds from source.
 
 ```sh
 "$HOME/.local/bin/tn-ipc-test" spec features/network/devices.feature
 "$HOME/.local/bin/tn-net-test" note veth
-"$HOME/.local/bin/tn-ipc-test" experiment experiments/network/lab/note_fifo.py
+"$HOME/.local/bin/tn-ipc-test" ipc features/network/devices.feature
 ```
 
 ## Isolation
@@ -125,7 +125,7 @@ cargo build --locked --offline -p trust-tests --example note-reader --example li
 out=$(mktemp -d)
 for medium in veth tun tap mixed; do
     "$HOME/.local/bin/tn-net-test" relay "$medium" > "$out/$medium.jsonl"
-    python3 experiments/network/lab/check.py --relay "$medium" < "$out/$medium.jsonl"
+    python3 tests/netlab/workloads/check.py --relay "$medium" < "$out/$medium.jsonl"
 done
 ```
 
@@ -170,7 +170,7 @@ A screening success requires the final `replacement` event and exit status zero.
 set -eu
 out=$(mktemp -d)
 "$HOME/.local/bin/tn-net-test" screen-exit mixed > "$out/exit.jsonl"
-python3 experiments/network/lab/check.py --screen-exit mixed < "$out/exit.jsonl"
+python3 tests/netlab/workloads/check.py --screen-exit mixed < "$out/exit.jsonl"
 ```
 
 ## Use the guest consoles

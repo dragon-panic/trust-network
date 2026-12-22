@@ -10,8 +10,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "experiments/local-applications/media"))
-from reads import watch_reads
+from media.reads import watch_reads
 
 sys.path.insert(0, str(ROOT / "applications/tn-app/tests"))
 from terminal import Terminal

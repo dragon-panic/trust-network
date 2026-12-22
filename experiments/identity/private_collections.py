@@ -5,8 +5,8 @@ import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "network"))
-from local import Installation, require_offline
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests/fixtures"))
+from participants import Installation, require_offline
 
 
 def trial(root, bins):

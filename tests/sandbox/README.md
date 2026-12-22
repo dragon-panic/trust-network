@@ -4,7 +4,7 @@ The signing agent binds a Unix socket and checks the peer's UID, PID and executa
 
 ## Build once and run scenarios
 
-[Install the launcher](#install-a-trusted-copy) first. The installation commands include one build from a trusted checkout. To build another set of programs, repeat the following command. The [builder](build_spec.py) uses locked, offline Cargo builds without running the tests. The independent SDK client keeps its own lockfile and shares the temporary Cargo target with the applications and test runner. The compiler uses temporary directories under `target/debug/` and discards them when the build finishes.
+[Install the launcher](#install-a-trusted-copy) first. The installation commands include one build from a trusted checkout. To build another set of programs, repeat the following command. The [builder](build_spec.py) uses locked, offline Cargo builds without running the tests. The independent SDK client keeps its own lockfile and shares the host Cargo target `target/tn-ipc-cache/` with the applications and test runner. Use `--fresh` to bypass the cache and discard that build’s intermediates. You can remove the cache between builds without affecting published programs.
 
 ```sh
 python3 -B tests/sandbox/build_spec.py
@@ -37,9 +37,37 @@ The [media steps](../acceptance/media.rs) encode each film once per process, on 
 
 **Rebuild after editing Rust, manifests, lockfiles or embedded data.** Each explicit build replaces the whole set. A run checks that the files belong together. It cannot tell whether your source has changed. You can change feature files, runtime scripts, wallets, policy and other scenario inputs while keeping the same programs. The [design decision](../../docs/decisions/0054-offline-acceptance-programs.md) describes how the launcher pins them.
 
-The builder uses a development profile with debug assertions, disables incremental compilation and debug symbols, and sets optimization level 2 for the existing `curve25519-dalek` and `ed25519-dalek` dependencies. The source verification command `workspace` applies the two dependency optimizations and disables incremental output in its private Cargo home. It still builds from source and runs unit, integration, acceptance and documentation tests. Use `workspace --standard` for the unmodified Cargo test profile. Neither option changes the host profiles or registry.
+The builder uses a development profile with debug assertions, disables incremental compilation and debug symbols, and sets optimization level 2 for `curve25519-dalek`, `ed25519-dalek`, `sha2`, `digest` and `block-buffer`. The source verification command `workspace` applies the two dependency optimizations and disables incremental output in its private Cargo home. It still builds from source and runs unit, integration, acceptance and documentation tests. Use `workspace --standard` for the unmodified Cargo test profile. Neither option changes the host profiles or registry.
 
 The [device feature](../../features/network/devices.feature) runs the [signed note case](../../experiments/network/lab/note_fifo.py) with separate local homes. The extra executable, `note-reader`, keeps the same storage circuit open while the operator withdraws access. The focused run prints a `tn-note` record after both roles succeed. To compare it with QUIC, follow the [four-path trial](../netlab/README.md#read-a-note). Neither offline tier selection nor changing the virtual device requires rebuilding.
+
+## Check local applications
+
+Use the [Linux worker](../../applications/tn-app/linux/) and [media prerequisites](../../experiments/local-applications/media/README.md). Install the current launcher after reviewing its fixed file list. Prepare both sets once from the repository root.
+
+```sh
+python3 -B tests/sandbox/build_spec.py --apps
+"$HOME/.local/bin/tn-ipc-test" --timings apps
+"$HOME/.local/bin/tn-ipc-test" apps orders
+```
+
+Choose the smallest [group or check](applications.py) that covers the change. Groups are independent. Multiple names run in order, once per check. When a selection contains both versions, the longer check takes precedence for `matrix` and `story`, `orders-full` and `orders`, or `offline-full` and `offline`.
+
+| Arguments | Coverage |
+| --- | --- |
+| `apps` or `apps contracts` | `forms`, `player`, `editions` use real signed guests with scripted replies |
+| `apps installed` | `draft`, `images`, `releases`, `desktop`, `preferences`, `roundtrip` cover installation, recovery and the four Home and editor pairs |
+| `apps integration` | `notes`, `orders`, `publications` use local services, scoped agents and interrupted work |
+| `apps story` | Publish and withdraw one invitation, verify private access and play a one-second offline copy |
+| `apps matrix` | Repeat the service story for all four pairs with four-second media |
+| `apps distribution` or `apps economics` | Archive delivery and curation, or catalog and supplier comparisons |
+| `apps orders-full` | Five installed operations with cancellation and two lost replies |
+| `apps files`, `apps media`, `apps live` | Real expiry, decoder comparisons or live settlement |
+| `apps offline` | [Encrypted cache](../../experiments/local-applications/README.md#check-the-offline-screening), missing opening block, replay and completion after a seek |
+| `apps offline-full` | Finish all four replays, seek to ten seconds and time continuous playback of all 40 seconds |
+| `apps isolation`, `apps helpers`, `apps activity`, `apps compat` | Kernel policies, helper substitution, session ownership or independent host compatibility |
+
+The test host includes explicit interruption hooks. Its virtual-device presenter verifies its own sources and decoder. Each run uses private copies and only reviewed packages. Rebuild with `--apps` when compiled inputs, helper pins, the review list or packages change. A plain acceptance build updates only `spec`. See [ADR 0065](../../docs/decisions/0065-application-checks.md).
 
 ## Other checks
 
@@ -73,7 +101,8 @@ The optional `--baseline` check requires every recorded scenario, including repe
 | Measurement | Scope |
 | --- | --- |
 | Total | Elapsed guest time, including the isolation probe. Launcher startup and teardown fall outside it. |
-| Artifacts | Check read-only mounts, verify all ten executable digests and record the build ID for `spec`. |
+| Artifacts | Check read-only mounts, verify all file digests and record the build ID for `spec` or `apps`. |
+| Setup, application and teardown | Prepare private installations, time each named check including any service fixtures and clean up. Nested feature times are included in the check. |
 | Snapshot and build | Copy sources for `workspace`. Compile test targets with `--no-run` in timed source checks. |
 | Tests | Run the prebuilt harness or Cargo tests, including nested work. |
 | Executables | Time inside Cargo tests preparing application binaries and the outside client. |
@@ -103,5 +132,5 @@ When using Codex with restricted networking, give recurring approval only to the
 ## What a test can reach
 
 - The launcher starts a fresh network and PID namespace, clears the environment, closes extra descriptors and disconnects stdin. A [seccomp filter](https://man7.org/linux/man-pages/man3/seccomp_rule_add.3.html) permits only Unix socket creation and blocks io_uring. Even loopback TCP and UDP are unavailable.
-- The source trees, manifests and `/usr` are read-only. The `spec` command gets only the ten selected host executables and their manifest from `target/`. Other checks receive the read-only Cargo registry. The host home, Git metadata, agent settings, host `/tmp` and runtime directory are absent. Keep private files and live host sockets out of mounted trees. Read-only mounts can still expose existing contents.
+- The source trees, manifests and `/usr` are read-only. From `target/`, `spec` gets ten executables and a manifest. The separate `apps` set has sixteen executables, an approval file and a manifest. Other checks receive the read-only Cargo registry. The host home, Git metadata, agent settings, host `/tmp` and runtime directory are absent. Keep private files and live host sockets out of mounted trees. Read-only mounts can still expose existing contents.
 - The test workspace is `/work`. A private tmpfs at `/work/target` holds temporary files, homes and sockets. Both `TMPDIR` and the guest `/tmp` point into that tree. The tests use real processes, executable files and `/proc` inside this namespace. They cannot contact another installation through the host's abstract socket namespace.

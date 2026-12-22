@@ -1,0 +1,44 @@
+{
+  "kernel": "7.2.11-arch1-1",
+  "logical_cpus": 16,
+  "launches": 20,
+  "selections": 100,
+  "idle_seconds": 3,
+  "home_workers": 1,
+  "list_workers": 2,
+  "home_ms": {
+    "median": 49.5219,
+    "p95": 54.1127,
+    "maximum": 54.6848
+  },
+  "approved_list_ms": {
+    "median": 104.3603,
+    "p95": 110.054,
+    "maximum": 110.2517
+  },
+  "selection_ms": {
+    "median": 0.094,
+    "p95": 0.2732,
+    "maximum": 1.1555
+  },
+  "idle_cpu_percent": [
+    0.04303,
+    0.0,
+    0.0
+  ],
+  "home_peak_kib": {
+    "median": 21254.0,
+    "p95": 21604,
+    "maximum": 21688
+  },
+  "list_peak_kib": {
+    "median": 36516.0,
+    "p95": 36992,
+    "maximum": 37004
+  },
+  "idle_rss_kib": {
+    "median": 36516.0,
+    "p95": 36992,
+    "maximum": 37004
+  }
+}

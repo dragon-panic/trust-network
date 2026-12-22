@@ -1,4 +1,4 @@
-//! Management operations for independent collection keys.
+//! Agent operations for independent collection keys.
 use super::{Agent, Reply, Request};
 use crate::{
     Address, Credential,
@@ -46,6 +46,21 @@ impl Agent {
     /// Uses a verified manager and fresh local consent. The key stays in the agent.
     pub fn private(&self, domain: Domain, operation: Access) -> Result<Output> {
         match self.request(Request::Private { domain, operation })? {
+            Reply::Private(out) => Ok(out),
+            _ => anyhow::bail!("unexpected private collection reply"),
+        }
+    }
+}
+
+impl super::Persona {
+    /// Request one value operation under the selected subject and collection
+    /// policy. Rotation and copying remain manager operations.
+    pub fn private(&self, domain: Domain, operation: Access) -> Result<Output> {
+        match self.request(Request::PrivateAs {
+            handle: self.handle,
+            domain,
+            operation,
+        })? {
             Reply::Private(out) => Ok(out),
             _ => anyhow::bail!("unexpected private collection reply"),
         }

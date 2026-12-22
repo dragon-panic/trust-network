@@ -1,4 +1,5 @@
 //! Signed selections and local reading decisions. A reference carries no authority.
+mod operations;
 mod reader;
 use crate::{
     Address, Credential, Id, Result, Signed, Signer,
@@ -8,6 +9,7 @@ use crate::{
     },
 };
 use anyhow::{Context, ensure};
+pub use operations::*;
 pub use reader::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;

@@ -132,7 +132,7 @@ fn file_withdrawal(w: &mut World) -> Result<()> {
     let ids = lab.wallet("ids")?;
     let schema = "authorization/revoke/1";
     lab.session(&owner, &ids, "ids/2", |channel| {
-        let mut client = runtime::resource_client(lab, &ids, channel)?;
+        let mut client = service_host::resource_client(lab, &ids, channel)?;
         client.define(Definition {
             metadata: Default::default(),
             collection: evidence,

@@ -15,6 +15,6 @@ directory.workspace = true
 identity.workspace = true
 payment.workspace = true
 protocol.workspace = true
-runtime.workspace = true
+service-host.workspace = true
 serde_json.workspace = true
 store.workspace = true

@@ -1,4 +1,4 @@
-//! A small manager operation. Derive the actual IDS scope and exact read rights
+//! Derive the actual IDS scope and exact read rights
 //! from the selected collection, with no generic authority-signing API.
 use super::{AgentSigner, Request, verified};
 use crate::{
@@ -63,6 +63,36 @@ impl AgentSigner {
         };
         let reply = self.agent.request(Request::Reader {
             key: self.key.clone(),
+            details: Box::new(details),
+            previous: Some(Box::new(grant)),
+        })?;
+        verified(self.credential(), revoke, reply)
+    }
+}
+
+impl super::Persona {
+    /// Sign an item-only grant after the agent verifies ownership and scope.
+    pub fn grant_reader(&self, details: Reader) -> Result<Signed<Grant>> {
+        ensure!(details.item.is_some(), "item required");
+        let grant = details.grant()?;
+        let reply = self.request(Request::ReaderAs {
+            handle: self.handle,
+            details: Box::new(details),
+            previous: None,
+        })?;
+        verified(self.credential(), grant, reply)
+    }
+
+    pub fn withdraw_reader(&self, details: Reader, grant: Signed<Grant>) -> Result<Signed<Revoke>> {
+        ensure!(
+            details.item.is_some() && details.grant()? == grant.body,
+            "wrong item grant"
+        );
+        let revoke = Revoke {
+            grant: grant.reference()?,
+        };
+        let reply = self.request(Request::ReaderAs {
+            handle: self.handle,
             details: Box::new(details),
             previous: Some(Box::new(grant)),
         })?;

@@ -28,6 +28,7 @@ def check():
              for key, pkg in local.items()}
     layers = {key: (path.parts[0] if path.parts else "sdk") for key, path in paths.items()}
     # Test-only edges belong in the tests package. Also inspect optional and build edges.
+    by_id = {p["id"]: p["name"] for p in graph["packages"]}
     edges = {n["id"]: n["dependencies"] for n in graph["resolve"]["nodes"]}
     allowed = {
         "sdk": {"crates"},
@@ -40,7 +41,9 @@ def check():
     }
     failures = check_connections(ROOT)
     names = {p["name"] for p in local.values()}
-    required = {"trust-cas", "trust-archive-client", "trust-local-storage", "trust-custody", "tn-app",
+    providers = {"trust-transit", "trust-file-inspection", "trust-service-host"}
+    required = providers | {"trust-app-runtime",
+                "trust-cas", "trust-archive-client", "trust-local-storage", "trust-custody", "tn-app",
                 "trust-network", "trust-payment", "trust-identity", "trust-directory", "trust-record-directory",
                 "trust-circuit", "trust-swarm", "trust-share", "kerux", "trust-calculator", "tn", "tn-agent", "tn-node", "trust-backup", "trust-recovery"}
     if required - names:
@@ -56,6 +59,9 @@ def check():
             if dep in visited:
                 continue
             visited.add(dep)
+            if name in {"trust-app-runtime", "trust-network", "tn-app"} and by_id[dep] in {
+                    "wasmtime", "wasmi", "rav1d-safe", "sdl3", "sdl3-sys", "tn-worker", "tn-decode"}:
+                failures.append("embedded engine or media dependency " + " -> ".join(chain + [by_id[dep]]))
             if dep in local:
                 dest = local[dep]["name"]
                 chain = chain + [dest]
@@ -74,7 +80,9 @@ def check():
                     denied = True
                 if name in {"trust-network", "trust-recovery"} and dest == "trust-backup":
                     denied = True
-                if name == "trust-network" and dest in {"trust-store", "trust-local-storage"}:
+                if name in {"tn-app", "trust-app-runtime", "trust-network"} and dest in providers:
+                    denied = True
+                if name == "trust-network" and dest in {"trust-store", "trust-local-storage", "trust-app-runtime"}:
                     denied = True
                 if name == "tn-app" and layers[dep] not in {"sdk", "crates"}:
                     denied = True

@@ -1,0 +1,86 @@
+# Build a portable editor and caller
+
+Notes can write an invitation. Caller needs a reference to the accepted revision. Try refusing Caller’s read after agreeing to the save. The service should have one write, and Caller should still have no text.
+
+## Build outside the checkout
+
+Use the official Linux x86-64 Rust 1.89.0 toolchain with the `wasm32-unknown-unknown` standard library. The [guest kit](../../applications/guest-kit/) has its own Cargo workspace and lockfile. Copy it to a new location. These commands assume rustup and start at the repository root.
+
+```sh
+rustup toolchain install 1.89.0 --profile minimal --target wasm32-unknown-unknown
+kit=$(mktemp -d)/guest-kit
+cp -R applications/guest-kit "$kit"
+(
+  cd "$kit"
+  export RUSTUP_TOOLCHAIN=1.89.0
+  cargo fetch --locked
+  ./build.sh
+)
+```
+
+Skip the installation and fetch when the toolchain and dependencies are already available. The build itself runs offline. The [packer](../../applications/guest-kit/pack/src/main.rs) checks imports and prints the export, size and digest of each component. Expect `tn:host-trial/application@0.7.0`, zero imports, `target/notes.wasm` (53,031 bytes) and `target/caller.wasm` (54,987 bytes).
+
+## Follow one turn
+
+Open [the editor](../../applications/guest-kit/desktop/src/lib.rs) at the `notes` feature. The [WIT](../../applications/guest-kit/wit-host/host.wit) generates the Rust types and the `Guest` trait. The host supplies private state and one event to `step`. The result holds new private state, controls and at most one proposed effect.
+
+1. Open without an input. Notes draws text field 7 and Save button 9. A change to field 7 edits the private draft. Drawing the frame again costs zero service writes.
+2. Activate 9. Notes proposes `save-text` with the current text. A refusal keeps the text in the field. A successful reply carries a reference and makes Return button 10 available.
+3. Activate 10 inside a Create invocation. The host checks that the revision belongs to this request. [Caller](../../applications/guest-kit/desktop/src/publisher.rs) receives a fresh token and can ask to read using button 5. Refuse that read. The service still holds the revision.
+
+Inspect the [turn rules](../architecture/host-interface.md#one-turn) before adding a control. As a first change, give Save a different label and rebuild with `./build.sh notes`. Keep the ID unique within the frame. The changed bytes need a separate admission decision. The compatibility exercise below accepts only the original two releases.
+
+## Try the same components on both hosts
+
+Use Linux with libseccomp headers, Python 3.11 or later and the native build tools for [tn-app](tn-app.md#install-the-restricted-desktop-fixtures). Cache the main, [worker](../../applications/tn-app/linux/worker/Cargo.toml) and [experiment](../../experiments/local-applications/Cargo.toml) workspaces first. Run from the checkout with the unmodified kit build and the same `kit` variable.
+
+```sh
+trial=experiments/local-applications
+"$trial/build-desktop.sh"
+cargo build --locked --offline --release --target-dir target/tn-desktop \
+  --manifest-path "$trial/Cargo.toml" -p tn-compat
+python3 -B "$trial/compat/compare.py" target/tn-desktop/release --rebuilt "$kit/target"
+```
+
+The driver compares each component against the entire reviewed payload, attaches the original signed declaration and supplies the resulting package to both hosts. Each host checks admission independently. The [cases](../../applications/guest-kit/compat/cases.json) report outcome, accepted writes, content reads and whether Caller received a reference. Look for `withhold denied 1 0 True` and `roundtrip content 1 1 True`.
+
+Both implementations use Wasmtime with synthetic service data. The terminal host starts a separate restricted process. The comparison host runs in process. See the [Linux sandbox decision](../decisions/0060-application-sandbox.md) for the isolation requirements of a participant installation.
+
+## Install another editor
+
+Use a disposable [text installation](../../applications/tn-app/linux/) and keep its directory under the installer’s control. [Letter](../../tests/application-runtime/editor.py) builds in a temporary copy of the kit with a line count beside its draft. It has the same Create and Edit offers as Notes, a different component and a separate private state. Its test signing key is public. Only the installer can approve a package.
+
+With Rust 1.89.0 selected, reproduce the 57,607-byte component and the supplied signed package. The test compares every byte. The digest below identifies this exact reviewed example. Never use a digest supplied by an unknown attachment as an approval.
+
+```sh
+python3 -B tests/application-runtime/editor.py
+bin="$PWD/target/tn-installed"
+letter=tests/application-runtime/letter.tnapp
+digest=a700f44101a5294c1f9676da030989d68622437c9eea059cc4e3967c49be345b
+inbox=$(mktemp -d)
+"$bin/tn-app" releases inspect "$letter"
+"$bin/tn-app" releases receive "$letter" "$digest" "$inbox/letter.tnapp"
+"$bin/tn-app" releases list
+```
+
+Inspection checks the declared key, signature, interface, component length and digest. Receipt verifies a completed download against an independently selected digest and saves it to a new file. Neither command runs a component. The installed list still omits Letter. A local attachment can go through inspection directly.
+
+Review the declared actions, publisher and state format. In this disposable installation the following command admits the package for execution. Preview starts one restricted worker with empty state and no selected resource. It prints the initial controls, then closes the instance. Installing makes the editor available to other applications.
+
+```sh
+"$bin/tn-app" releases approve "$inbox/letter.tnapp" "$digest" application
+"$bin/tn-app" releases preview "$inbox/letter.tnapp"
+"$bin/tn-app" releases install "$inbox/letter.tnapp"
+"$bin/tn-app" releases list
+printf '%s\n' enter next enter next enter 'activate 1' \
+  next next next next next next enter 'change 7 Invitation' \
+  'activate 9' yes 'activate 10' yes 'activate 5' yes quit |
+  "$bin/tn-app" --demo --packages "$bin/packages" --library --line
+"$bin/tn-app" releases remove Letter
+```
+
+Look for **Letter (1 lines)**, **Reference returned** and one write and one read. The six moves skip the three choices each for Notes and Quill. Approval to return the reference lets Publisher request the read. Refusing the last prompt leaves its read count at zero.
+
+For an update, inspect the proposed package again, approve the new exact digest for the same role and install it. The old package stops matching as soon as the approval changes. An existing instance continues to own its private state. A new release starts separately and the next chooser requires a fresh selection. Removing an application withdraws its approval before removing the local package. A retained copy can no longer start a worker. Reinstalling the exact previous release gives access to its own drafts for the life of this desktop process.
+
+Run `python3 -B tests/application-runtime/releases.py "$bin"` against the original text installation to exercise the complete change in a scratch copy. The test submits packages directly to the worker, bypasses the host for refusal checks, and verifies that the host and worker binaries stay unchanged.

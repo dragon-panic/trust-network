@@ -84,23 +84,37 @@ static const char *programs[] = {
     "tn-recovery", "outside-client", "note-reader", "manifest.json"
 };
 
-static void bind_programs(char **args, size_t *n) {
+static const char *applications[] = {
+    "spec", "kerux", "trust-share", "tn", "tn-agent", "tn-node", "tn-app",
+    "tn-worker", "tn-decode", "tn-present", "tn-screen", "tn-source",
+    "tn-compat", "tn-present-display", "tn-present-fault", "tn-decode-compare",
+    "admissions.json", "manifest.json"
+};
+
+#define COUNT(array) (sizeof(array) / sizeof((array)[0]))
+
+static void bind_programs(char **args, size_t *n, int apps) {
+    const char **names = apps ? applications : programs;
+    size_t count = apps ? COUNT(applications) : COUNT(programs);
+    const char *folder = apps ? WORKSPACE "/target/debug/applications"
+                              : WORKSPACE "/target/debug/acceptance";
+    const char *build = apps ? "build_spec.py --apps" : "build_spec.py";
     struct open_how how = {
         .flags = O_DIRECTORY | O_RDONLY | O_CLOEXEC,
         .resolve = RESOLVE_NO_SYMLINKS,
     };
-    int dir = syscall(SYS_openat2, AT_FDCWD, WORKSPACE "/target/debug/acceptance", &how, sizeof(how));
+    int dir = syscall(SYS_openat2, AT_FDCWD, folder, &how, sizeof(how));
     if (dir < 0)
-        err(1, "open acceptance programs (run python3 tests/sandbox/build_spec.py)");
-    for (size_t i = 0; i < sizeof programs / sizeof programs[0]; ++i) {
-        int fd = openat(dir, programs[i], O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+        err(1, "open programs (run python3 tests/sandbox/%s)", build);
+    for (size_t i = 0; i < count; ++i) {
+        int fd = openat(dir, names[i], O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
         struct stat st;
         if (fd < 0 || fstat(fd, &st))
-            err(1, "open %s (run python3 tests/sandbox/build_spec.py)", programs[i]);
+            err(1, "open %s (run python3 tests/sandbox/%s)", names[i], build);
         if (!S_ISREG(st.st_mode) || st.st_uid != getuid() || (st.st_mode & 0022))
-            errx(1, "unsafe acceptance file %s", programs[i]);
+            errx(1, "unsafe acceptance file %s", names[i]);
         char *dest;
-        if (asprintf(&dest, "/work/target/bin/%s", programs[i]) < 0)
+        if (asprintf(&dest, "/work/target/bin/%s", names[i]) < 0)
             err(1, "format program path");
         args[(*n)++] = "--ro-bind-fd";
         args[(*n)++] = number(fd);
@@ -125,6 +139,7 @@ int main(int argc, char **argv) {
     while (first < argc && !strcmp(argv[first], "--timings"))
         ++first;
     int spec = first < argc && !strcmp(argv[first], "spec");
+    int apps = first < argc && !strcmp(argv[first], "apps");
     char *options[] = {
         "/usr/bin/bwrap", "--unshare-all", "--unshare-user", "--disable-userns",
         "--new-session", "--die-with-parent", "--cap-drop", "ALL",
@@ -147,11 +162,13 @@ int main(int argc, char **argv) {
         "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
     };
     size_t n = sizeof options / sizeof options[0];
-    char *args[sizeof options / sizeof options[0] + 3 * (sizeof programs / sizeof programs[0]) + 7 + 64];
+    // Allow for either program set, seven fixed arguments, selectors and NULL.
+    size_t max_files = COUNT(applications) > COUNT(programs) ? COUNT(applications) : COUNT(programs);
+    char *args[COUNT(options) + 3 * max_files + 7 + 64];
     for (size_t i = 0; i < n; ++i)
         args[i] = options[i];
-    if (spec) {
-        bind_programs(args, &n);
+    if (spec || apps) {
+        bind_programs(args, &n, apps);
     } else {
         args[n++] = "--ro-bind-fd";
         args[n++] = source(REGISTRY, 1);

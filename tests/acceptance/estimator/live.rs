@@ -177,7 +177,10 @@ fn orders(w: &mut World) -> Result<()> {
     let agent = with_decisions(root, &"yes\n".repeat(900))?;
     let payer = enroll(&ops)?;
     let supplier = Supplier::new(root, payer)?;
-    compare(&supplier)?;
+    // The batch quote benchmark belongs to the explicit estimator experiment.
+    if worker() {
+        compare(&supplier)?;
+    }
     let home = root.join("dispatch");
     let open = || Host::open(&home, payer, supplier.pin);
     let host = open()?;
@@ -287,13 +290,13 @@ fn orders(w: &mut World) -> Result<()> {
     )?;
     assert_eq!(
         run(&host, Action::Buy, 49, Some(cancelled.operation), 204)?.1,
-        Outcome::Failed
+        Outcome::Failed(ResultCode::Rejected)
     );
     let (expired, out) = run(&host, Action::Reserve, 2, None, 205)?;
     complete(out, ResultCode::Reserved)?;
     assert_eq!(
         run(&host, Action::Buy, 49, Some(expired.operation), 210)?.1,
-        Outcome::Failed
+        Outcome::Failed(ResultCode::Expired)
     );
     let interrupted = offer(&host, Action::Reserve, 2, None)?;
     authorize(root, &host, &interrupted, 211)?;
@@ -329,7 +332,7 @@ fn orders(w: &mut World) -> Result<()> {
     // The old catalog says 47. A lower approval cannot be silently raised.
     assert_eq!(
         run(&host, Action::Buy, 47, Some(held.operation), 213)?.1,
-        Outcome::Failed
+        Outcome::Failed(ResultCode::Rejected)
     );
     let buy = offer(&host, Action::Buy, 49, Some(held.operation))?;
     assert_eq!(

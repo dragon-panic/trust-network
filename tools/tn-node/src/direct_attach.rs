@@ -27,7 +27,7 @@ pub struct Attachment {
     pub peer: Address,
     pub control: Option<(
         std::sync::Arc<transport::link::Port>,
-        runtime::transit::management::Contact,
+        transit::management::Contact,
     )>,
     pub bind: Addresses,
     pub storage: Credential,

@@ -5,11 +5,11 @@ use super::Pins;
 use anyhow::{Context, Result, ensure};
 use client::local_operator::Request;
 use crypto::{Address, Wallet};
-use runtime::{
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use service_host::{
     Network,
     directory_host::{self, Enrollment},
 };
-use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use std::{
     fs::File,
     io::Read,

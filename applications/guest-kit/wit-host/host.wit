@@ -1,0 +1,219 @@
+package tn:host-trial@0.7.0;
+
+// See docs/architecture/host-interface.md for the rules for a turn.
+// The component exports one interface and imports no system services.
+interface application {
+    enum feature { intents, text, navigation, library, presentation, jobs, files, organize, recordings, screening, editions, reading, images, recipes, prices, orders }
+    record shortcut {
+        id: u32,
+        label: string,
+    }
+    record entry {
+        target: item,
+        label: string,
+    }
+    enum file-location { library, shares, local, received }
+    enum file-action {
+        browse, unlock, setup, library, shares, local, received,
+        next, previous, select, refresh, search, details, verify, download,
+        remove, play, import-file, folder, save, replace, retain, retry,
+        create-share, share, edit, withdraw, link, open-link, reindex, history,
+    }
+    record file-request {
+        action: file-action,
+        target: option<item>,
+    }
+    record file-page {
+        location: file-location,
+        offline: bool,
+        visitor: bool,
+        count: u32,
+        entries: list<entry>,
+        selected: option<item>,
+        status: string,
+    }
+    enum publication-form { single, set, ordered-list, feed }
+    variant citation-target { selected(item), address(string) }
+    record citation {
+        name: string,
+        target: citation-target,
+        following: bool,
+        include-review: bool,
+    }
+    record announcement {
+        id: string,
+        title: string,
+        summary: string,
+        references: list<citation>,
+    }
+    record selection {
+        destination: string,
+        expected: u64,
+        form: publication-form,
+        title: string,
+        description: string,
+        entries: list<announcement>,
+    }
+    record decision { address: string, expected: u64 }
+    record endorsement { address: string, text: string, public: bool }
+    variant edition-request {
+        submit(selection),
+        reconcile,
+        review(endorsement),
+        disclose(string),
+        release(decision),
+        suspend(decision),
+        seed(tuple<string, string>),
+    }
+    record lookup { address: string, directory: string, max-age: u64 }
+    record subscription {
+        collection: string,
+        address: string,
+        label: string,
+        notify: bool,
+        max-age: u64,
+    }
+    record refresh-request {
+        collection: string,
+        key: string,
+        public: bool,
+        directory: string,
+    }
+    record reading-mark {
+        collection: string,
+        key: string,
+        address: string,
+        entry-id: string,
+    }
+    variant reading-request {
+        direct(string),
+        public(lookup),
+        save(tuple<string, string>),
+        historical(string),
+        extract(string),
+        follow(subscription),
+        refresh(refresh-request),
+        mark(reading-mark),
+        reading-state(tuple<string, string>),
+        group,
+        page(u32),
+    }
+    enum verb { pick, create, edit, view }
+    enum access { reference, read, revise }
+
+    // The host issues a fresh token for one exact revision in one invocation.
+    record item {
+        token: u64,
+        schema: string,
+    }
+    record intent {
+        action: verb,
+        input: option<item>,
+        schema: string,
+        scope: access,
+    }
+    record start {
+        available: list<feature>,
+        request: option<intent>,
+        shortcuts: list<shortcut>,
+    }
+
+    record field {
+        id: u32,
+        label: string,
+        value: string,
+    }
+    variant control {
+        label(string),
+        text-field(field),
+        button(tuple<u32, string>),
+    }
+
+    record write {
+        previous: option<item>,
+        value: string,
+    }
+    enum screening-action { quote, admit, status, reconcile }
+    record screening-request {
+        action: screening-action,
+        target: item,
+    }
+    record rectangle {
+        left: u32,
+        top: u32,
+        width: u32,
+        height: u32,
+    }
+    record dimensions {
+        width: u32,
+        height: u32,
+        prior: option<rectangle>,
+    }
+    variant image-request {
+        select,
+        preview(rectangle),
+        save-recipe,
+        export-rendition,
+    }
+    record unit-price {
+        part: u32,
+        unit: u64,
+        valid-from: u64,
+        valid-until: u64,
+        revision: u64,
+        digest: string,
+    }
+    variant order-request {
+        stock(u32),
+        reserve(u32),
+        cancel,
+        purchase,
+        reconcile,
+    }
+    variant effect {
+        image(image-request),
+        price(u32),
+        order(order-request),
+        recordings,
+        screening(screening-request),
+        navigate(u32),
+        overview,
+        list-items,
+        files(file-request),
+        editions(edition-request),
+        reading(reading-request),
+        present(item),
+        start-job,
+        invoke(intent),
+        read-text(item),
+        save-text(write),
+        finish(option<item>),
+    }
+    enum refusal { unavailable, denied, cancelled, conflict, failed, indeterminate }
+    variant outcome {
+        image(dimensions),
+        price(unit-price),
+        stock(tuple<u32, u32>),
+        entries(list<entry>),
+        files(file-page),
+        completed(option<item>),
+        content(string),
+        refused(refusal),
+    }
+    variant event {
+        open(start),
+        change(tuple<u32, string>),
+        activate(u32),
+        reply(outcome),
+    }
+    record frame {
+        state: list<u8>,
+        controls: list<control>,
+        proposal: option<effect>,
+    }
+    step: func(state: list<u8>, input: event) -> result<frame, string>;
+}
+
+world sandbox {
+    export application;
+}

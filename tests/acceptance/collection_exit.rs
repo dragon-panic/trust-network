@@ -9,7 +9,7 @@ use kerux::media::{
     Edition, Segment,
     watchlist::{self, Entry},
 };
-use runtime::endpoint::pipe;
+use service_host::endpoint::pipe;
 use std::collections::BTreeMap;
 use trust_network::{
     Address, Id, Inventory, Signed, Statement, Wallet,

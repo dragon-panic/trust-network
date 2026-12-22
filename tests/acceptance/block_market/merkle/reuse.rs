@@ -174,8 +174,7 @@ fn shared_install(w: &mut World) -> Result<()> {
     enroll_supplier(ops)?;
     let (_service, credential) = start(ops)?;
     let mut seed = archive::open(&ops.authority, &ops.mira, credential)?;
-    let library =
-        include_bytes!("../../../../experiments/local-applications/wit-resources/resources.wit");
+    let library = include_bytes!("../../../../applications/guest-kit/wit-host/host.wit");
     let mut common = Objects::new();
     let share = part(library, &mut common)?;
     let (lib_pin, lib_record) = publish(ops, "interface", share.root, library, None)?;

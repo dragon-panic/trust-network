@@ -5,7 +5,7 @@ use super::{
 };
 use anyhow::{Result, ensure};
 use cucumber::{then, when};
-use runtime::{
+use service_host::{
     Network,
     directory_host::{self, Enrollment},
     endpoint::{self, pipe::Listener},

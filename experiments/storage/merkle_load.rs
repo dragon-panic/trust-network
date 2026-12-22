@@ -5,8 +5,8 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use cucumber::then;
-use runtime::directory_host::{self, Enrollment};
 use serde_json::json;
+use service_host::directory_host::{self, Enrollment};
 use std::{
     collections::BTreeMap,
     sync::{Barrier, Condvar, Mutex},

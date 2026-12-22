@@ -61,6 +61,41 @@ pub struct Photo {
     pub inline: BTreeMap<String, Vec<u8>>,
 }
 
+impl Photo {
+    pub fn check(&self) -> Result<()> {
+        ensure!(
+            self.width != 0
+                && self.height != 0
+                && self.pixels.len() == usize::from(self.width) * usize::from(self.height),
+            "invalid grayscale frame"
+        );
+        Ok(())
+    }
+
+    pub fn rendition(&self, crop: Rectangle) -> Result<Self> {
+        self.check()?;
+        crop.check(self.width.into(), self.height.into())?;
+        let pixels = self
+            .pixels
+            .chunks_exact(self.width as usize)
+            .skip(crop.top as usize)
+            .take(crop.height as usize)
+            .flat_map(|row| {
+                row.iter()
+                    .skip(crop.left as usize)
+                    .take(crop.width as usize)
+            })
+            .copied()
+            .collect();
+        Ok(Photo {
+            width: crop.width.try_into()?,
+            height: crop.height.try_into()?,
+            pixels,
+            inline: BTreeMap::new(),
+        })
+    }
+}
+
 struct Review {
     handle: Id,
     source: Exact,
@@ -138,12 +173,7 @@ impl Studio {
             anyhow::bail!("expected inline photo")
         };
         let photo: Photo = serde_json::from_slice(&data)?;
-        ensure!(
-            photo.width != 0
-                && photo.height != 0
-                && photo.pixels.len() == usize::from(photo.width) * usize::from(photo.height),
-            "invalid grayscale frame"
-        );
+        photo.check()?;
         let crop = if let Some(exact) = recipe {
             let saved = self.read(authority, owner, exact.item, RECIPE)?;
             exact.verify(&saved.record, saved.resolution.body.credential)?;
@@ -175,6 +205,10 @@ impl Studio {
             .filter(|r| r.handle == handle)
             .context("expired selection")
     }
+    pub fn original(&self, handle: Id) -> Result<&Photo> {
+        Ok(&self.reviewed(handle)?.photo)
+    }
+
     pub fn input(&self, handle: Id, manual: Option<Rectangle>) -> Result<Selection> {
         let r = self.reviewed(handle)?;
         let (_, handler) = self.active.context("editor closed")?;
@@ -244,25 +278,7 @@ impl Studio {
                 },
             ),
             Save::Rendition => {
-                let pixels = r
-                    .photo
-                    .pixels
-                    .chunks_exact(r.photo.width as usize)
-                    .skip(crop.top as usize)
-                    .take(crop.height as usize)
-                    .flat_map(|row| {
-                        row.iter()
-                            .skip(crop.left as usize)
-                            .take(crop.width as usize)
-                    })
-                    .copied()
-                    .collect();
-                let image = Photo {
-                    width: crop.width.try_into()?,
-                    height: crop.height.try_into()?,
-                    pixels,
-                    inline: BTreeMap::new(),
-                };
+                let image = r.photo.rendition(crop)?;
                 (PHOTO, Content::Value(serde_json::to_vec(&image)?))
             }
         };

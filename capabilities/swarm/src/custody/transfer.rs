@@ -1,7 +1,7 @@
 use super::*;
 use {
     crate::delivery::{Dispatch, FundedOrder, Parcel, Quote},
-    runtime::Network,
+    service_host::Network,
 };
 impl State {
     fn outstanding(&self, viewer: Id) -> u64 {

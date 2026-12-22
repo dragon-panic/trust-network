@@ -1,0 +1,18 @@
+tn-time {"phase": "probe", "ms": 21, "passed": true}
+tn-time {"phase": "artifacts", "ms": 98, "passed": true, "build_id": "a9fee1f2365e75a3"}
+tn-time {"phase": "setup", "ms": 48, "passed": true}
+tn-time {"phase": "application", "ms": 349, "passed": true, "check": "forms"}
+tn-time {"phase": "application", "ms": 2197, "passed": true, "check": "player"}
+tn-time {"phase": "application", "ms": 574, "passed": true, "check": "editions"}
+tn-time {"phase": "application", "ms": 606, "passed": true, "check": "draft"}
+tn-time {"phase": "application", "ms": 2094, "passed": true, "check": "images"}
+tn-time {"phase": "application", "ms": 2463, "passed": true, "check": "releases"}
+tn-time {"phase": "application", "ms": 1863, "passed": true, "check": "desktop"}
+tn-time {"phase": "application", "ms": 1627, "passed": true, "check": "preferences"}
+tn-time {"phase": "application", "ms": 4323, "passed": true, "check": "roundtrip"}
+tn-time {"phase": "application", "ms": 2960, "passed": true, "check": "notes"}
+tn-time {"phase": "application", "ms": 1867, "passed": true, "check": "orders"}
+tn-time {"phase": "application", "ms": 4291, "passed": true, "check": "publications"}
+tn-time {"phase": "application", "ms": 9605, "passed": true, "check": "story"}
+tn-time {"phase": "teardown", "ms": 10, "passed": true}
+tn-time {"phase": "total", "ms": 35007, "passed": true, "suite": "apps", "checks": ["forms", "player", "editions", "draft", "images", "releases", "desktop", "preferences", "roundtrip", "notes", "orders", "publications", "story"]}

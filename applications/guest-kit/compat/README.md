@@ -1,0 +1,15 @@
+# Independent host exercise
+
+Use only the synthetic inputs in this bundle. The host must admit the two inspected 1.0.0 releases and the exact `tn:host-trial@0.7.0` sandbox. The bundle contains their WIT, original components, reviewed JSON declarations and signed packages. Compare the supplied pins against a trusted checkout. Anyone can sign with this developer key.
+
+A package starts with the Ed25519 signature (64 bytes) and the unsigned little-endian declaration length (4 bytes). The signed message is ASCII `tn-local-fixture-v1`, a zero byte and that many JSON bytes. The declaration file adds a trailing newline. Check the pinned publisher, signature, declaration, release, component length, digest and world. Reject all imports. Bind the single application export. Neither reference host transforms the component before compilation.
+
+Use a fresh simulation for each entry in `cases.json`. The expected array gives the final observation, accepted writes, reads of text and whether a reference reached the caller. Use one private view per instance, fresh empty state on first open and the last validated state on each subsequent turn. Supply no shortcuts. Only an activation may propose an effect. Validate the complete frame and distinct control IDs before committing state. Never send a reply to a replaced or idle instance. Check the accepted text against the top-level text string.
+
+- **editor** and **caller** open Notes or Caller. Supply declared features from the supported set of intents and text. A **core-** prefix supplies neither. Reject a missing requirement before opening.
+- **create** activates Caller button 1. Check Create, no input, text/plain and requested read. Suspend Caller and open Notes with this request. **cancel** closes Notes and replies cancelled.
+- **type** replaces field 7. **redraw** presents the accepted view without another call. **save** and **deny-save** activate button 9. The initial save has no previous revision. Check support and approval before touching the service. On acceptance store the exact proposed text at the specified item and revision. Reply with an editor-local reference. **replay** tries the preceding activation and a late reply. Reject both.
+- **return** activates 10. Verify the revision belongs to this invocation and return a new caller-local reference. **read** and **deny-read** activate Caller button 5. Only an accepted read discloses text. **switch** discards both instances before return.
+- **lose** accepts a write but loses its reply. Keep the pending operation independently of the guest. **reconcile** finds the accepted revision before another dispatch.
+
+The headless host uses generated Wasmtime bindings in one process, a fresh bounded store per turn, no system imports and synthetic data only. It has no OS process boundary around compilation or execution. The terminal host uses separate restricted worker processes with independent timeouts and OS limits. The comparison covers the core editor and caller behavior. It gives no assurance about native browser, mobile or operating system isolation.

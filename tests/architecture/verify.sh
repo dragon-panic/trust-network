@@ -4,10 +4,10 @@ set -eu
 cd "$(dirname "$0")/../.."
 python3 tests/architecture/check.py
 python3 -B tests/architecture/test_connections.py
-for package in trust-network trust-identity trust-record-directory trust-payment trust-archive trust-archive-client trust-local-storage trust-custody trust-swarm trust-calculator trust-share kerux tn tn-agent tn-node trust-recovery; do
+for package in trust-network trust-app-runtime trust-transit trust-service-host trust-file-inspection trust-identity trust-record-directory trust-payment trust-archive trust-archive-client trust-local-storage trust-custody trust-swarm trust-calculator trust-share kerux tn tn-agent tn-node trust-recovery; do
     cargo build --locked --offline -p "$package"
 done
-cargo build --locked --offline -p tn-app --features files
+cargo build --locked --offline -p tn-app --features desktop
 cargo build --locked --offline --bin trust-share
 target=$(cargo metadata --locked --offline --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
 work=$(mktemp -d)

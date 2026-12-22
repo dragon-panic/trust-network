@@ -1,4 +1,5 @@
-use super::{Desktop, Event, Home, Overlay, PERSONAS, PLACES, Page};
+use super::activity::Transport;
+use super::{Desktop, Event, Home, Overlay, PLACES, Page};
 use crate::terminal::{Terminal, byte, sequence};
 
 use rustix::termios::{QueueSelector, tcflush, tcgetwinsize};
@@ -9,18 +10,25 @@ use std::{
 
 mod style;
 
-pub const USAGE: &str = "tn-app --desktop [--packages DIR] [--profile DIR] [--library [--film PATH SECONDS] [--test-provider] [--lose-reply] | --services FILE [--scripted-trial]] [--home sidebar|shortcuts|none|failed] [--line|--tui]";
+pub const USAGE: &str = "tn-app [--network NAME [--different | --guest LINK] [--offline] [--supplier ID] [--quota BYTES] | --demo] [--import FILE] [--export NEW_FILE] [--shortcut APP] [--packages DIR] [--profile DIR] [--film PATH SECONDS ... | --screenings DIR | --screening-service DIR] [--library [--test-provider] [--lose-reply]] [--home NAME|none|failed] [--line|--tui]";
 const SPLIT: usize = 72;
 const NAV: usize = 22;
 const LINE_WIDTH: usize = 120;
 
 pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
     let mut packages = None;
-    let mut profile = super::Profile::default();
+    let mut profile_path = None;
+    let mut network: Option<String> = None;
+    let mut different = false;
+    let mut files = super::files::Options::default();
+    let mut demo = false;
+    let mut shortcuts = Vec::new();
     let mut library = false;
-    let mut services: Option<std::path::PathBuf> = None;
-    let mut scripted = false;
-    let mut film = None;
+    let mut films = vec![];
+    let mut screenings: Option<std::path::PathBuf> = None;
+    let mut live = None;
+    let mut export = None;
+    let mut import = None;
     let mut jobs = false;
     let mut lose_reply = false;
     let mut home = None;
@@ -29,24 +37,70 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--profile") => {
-                profile = super::Profile::open(
-                    args.next().ok_or_else(|| io::Error::other(USAGE))?.into(),
-                )?
+                profile_path = Some(std::path::PathBuf::from(
+                    args.next().ok_or_else(|| io::Error::other(USAGE))?,
+                ))
             }
-            Some("--services") => {
-                services = Some(args.next().ok_or_else(|| io::Error::other(USAGE))?.into())
+            Some("--demo") => demo = true,
+            Some("--import") => {
+                import = Some(args.next().ok_or_else(|| io::Error::other(USAGE))?.into())
             }
-            Some("--film") => {
+            Some("--different") => different = true,
+            Some("--offline") => files.offline = true,
+            Some("--guest") => {
+                files.guest = Some(args.next().ok_or_else(|| io::Error::other(USAGE))?.into())
+            }
+            Some("--supplier") => files.suppliers.push(
+                args.next()
+                    .and_then(|s| s.to_str()?.parse().ok())
+                    .ok_or_else(|| io::Error::other(USAGE))?,
+            ),
+            Some("--quota") => {
+                files.quota = Some(
+                    args.next()
+                        .and_then(|s| s.to_str()?.parse().ok())
+                        .ok_or_else(|| io::Error::other(USAGE))?,
+                )
+            }
+            Some("--shortcut") => shortcuts.push(
+                args.next()
+                    .and_then(|s| s.into_string().ok())
+                    .ok_or_else(|| io::Error::other(USAGE))?,
+            ),
+            Some("--network") => {
+                network = Some(
+                    args.next()
+                        .and_then(|s| s.into_string().ok())
+                        .ok_or_else(|| io::Error::other(USAGE))?,
+                )
+            }
+            Some("--export") if export.is_none() => {
+                export = Some(std::path::PathBuf::from(
+                    args.next().ok_or_else(|| io::Error::other(USAGE))?,
+                ));
+            }
+            Some("--screening-service") if live.is_none() => {
+                live = Some(std::path::PathBuf::from(
+                    args.next().ok_or_else(|| io::Error::other(USAGE))?,
+                ));
+            }
+            Some("--screenings") if screenings.is_none() => {
+                screenings = Some(args.next().ok_or_else(|| io::Error::other(USAGE))?.into());
+            }
+            Some("--film") if films.len() < 9 => {
                 let path = args.next().ok_or_else(|| io::Error::other(USAGE))?;
                 let seconds = args
                     .next()
                     .and_then(|s| s.to_str()?.parse().ok())
                     .filter(|i| (1..=40).contains(i))
                     .ok_or_else(|| io::Error::other(USAGE))?;
-                film = Some(crate::media::Entry::local(path.into(), seconds, 1)?);
+                films.push(crate::media::Entry::local(
+                    path.into(),
+                    seconds,
+                    films.len() + 1,
+                )?);
             }
             Some("--test-provider") => jobs = true,
-            Some("--scripted-trial") => scripted = true,
             Some("--library") => library = true,
             Some("--lose-reply") => lose_reply = true,
             Some("--packages") => {
@@ -55,48 +109,125 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
             Some("--line") => keyboard = false,
             Some("--tui") if tty => keyboard = true,
             Some("--home") => {
-                home = Some(match args.next().as_ref().and_then(|s| s.to_str()) {
-                    Some("sidebar") => Home::Sidebar,
-                    Some("shortcuts") => Home::Shortcuts,
-                    Some("none") => Home::None,
-                    Some("failed") => Home::Failed,
-                    _ => return Err(io::Error::other(USAGE)),
-                })
+                home = Some(
+                    args.next()
+                        .and_then(|s| s.into_string().ok())
+                        .ok_or_else(|| io::Error::other(USAGE))?,
+                );
             }
             _ => return Err(io::Error::other(USAGE)),
         }
     }
-    if (jobs || film.is_some()) && (!library || packages.is_none()) {
+    if (import.is_some() || export.is_some()) && (demo || files.guest.is_some()) {
         return Err(io::Error::other(USAGE));
     }
-    if services.is_some()
-        && (packages.is_none() || library || lose_reply || (!keyboard && !scripted))
+    if demo && (jobs || !films.is_empty()) && (!library || packages.is_none())
+        || screenings.is_some() && (!films.is_empty() || demo)
+        || live.is_some()
+            && (screenings.is_some()
+                || !films.is_empty()
+                || demo
+                || network.is_some()
+                || files.offline)
     {
-        return Err(io::Error::other(
-            "Service trial needs --packages and a TUI or explicitly scripted trial",
-        ));
+        return Err(io::Error::other(USAGE));
     }
-    let _terminal = keyboard.then(Terminal::enter).transpose()?;
-    let mut desk = Desktop::installed(home.or(profile.home()).unwrap_or(Home::Sidebar), packages);
-    if let Some(path) = services {
-        desk.library.service =
-            Some(super::service::Service::open(&path).map_err(io::Error::other)?);
-        desk.text = true;
-        desk.switch(0, 1);
+    if demo
+        && (network.is_some()
+            || different
+            || !shortcuts.is_empty()
+            || files.offline
+            || files.guest.is_some()
+            || files.quota.is_some()
+            || !files.suppliers.is_empty())
+        || !demo && (library || jobs || lose_reply || home.as_deref() == Some("failed"))
+    {
+        return Err(io::Error::other(USAGE));
     }
+    let mut pins = vec![];
+    let (profile, work) = if demo {
+        (
+            profile_path
+                .map(super::Profile::open)
+                .transpose()?
+                .unwrap_or_default(),
+            None,
+        )
+    } else {
+        let base = std::env::var_os("TN_HOME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".tn")));
+        let path = match profile_path.as_ref() {
+            Some(path) => path.clone(),
+            None => base
+                .as_ref()
+                .ok_or_else(|| io::Error::other("Set TN_HOME or --profile"))?
+                .join("app-host/desktop"),
+        };
+        if network.is_some() && base.is_none() {
+            return Err(io::Error::other("Set TN_HOME or HOME"));
+        }
+        let base = base.unwrap_or_else(|| path.clone());
+        let profile = super::Profile::open(path.clone())?;
+        let work = super::work::Work::open(&path, &base, network.as_deref(), different, files)
+            .map_err(io::Error::other)?;
+
+        if packages.is_none() {
+            packages = Some(std::env::current_exe()?.with_file_name("packages"));
+        }
+        let installed = super::sandbox::discover(packages.as_deref().unwrap());
+        for name in shortcuts {
+            let app = installed
+                .iter()
+                .find(|a| a.pin.app == name && a.kind != super::Kind::Home)
+                .ok_or_else(|| io::Error::other("Unknown shortcut"))?;
+            pins.push(app.pin.clone());
+        }
+        if pins.len() > 32 {
+            return Err(io::Error::other("Too many shortcuts"));
+        }
+        (profile, Some(work))
+    };
+    let mut terminal = keyboard.then(Terminal::enter).transpose()?;
+    let home = if home.is_none()
+        && let Some(saved) = profile.home()
+    {
+        saved
+    } else {
+        Home::initial(packages.as_deref(), home.as_deref())
+    };
+    let mut desk = Desktop::installed(home, packages, work, pins);
+    if desk
+        .library
+        .work
+        .as_ref()
+        .and_then(|w| w.notes.as_ref())
+        .is_some_and(|n| n.pending())
+    {
+        desk.notice = "Unresolved write. F10 to reconcile save";
+    }
+    desk.export = export;
+    desk.import = import;
     desk.profile = profile;
-    desk.activity.film = film;
+    desk.activity.films = match screenings {
+        Some(path) => crate::media::catalog(path)?,
+        None => films,
+    };
+    desk.activity.screening = live
+        .map(crate::media::screening::Service::open)
+        .transpose()?;
     desk.activity.provider = jobs.then(Default::default);
     desk.library.lose_reply = lose_reply;
     desk.text |= library && desk.packages.is_some();
     let stdin = std::fs::File::from(rustix::io::dup(io::stdin())?);
-    let mut input = io::BufReader::new(stdin);
+    let mut input = io::BufReader::with_capacity(1, stdin);
     let palette = style::Palette::detect();
     let mut drawn = None;
     let mut dirty = true;
+    let mut wait = false;
     loop {
         dirty |= desk.poll();
-        dirty |= desk.activity.poll(&desk.page, &desk.history);
+        dirty |= desk.poll_playback();
         let size = if keyboard {
             dimensions()?
         } else {
@@ -141,6 +272,11 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
             drawn = Some(size);
             dirty = false;
         }
+        if wait && desk.activity.running() {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            continue;
+        }
+        wait = false;
         let event = if keyboard {
             let Some(key) = byte(80)? else { continue };
             let event = decode(key, prompt)?;
@@ -179,8 +315,12 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
         {
             continue;
         }
+        if matches!(event, Event::Wait) {
+            wait = true;
+            continue;
+        }
         if !desk.handle(event) {
-            if desk.text && !keyboard && desk.library.service.is_none() {
+            if desk.text && !keyboard && desk.library.work.is_none() {
                 println!(
                     "Simulation calls  list={} read={} write={} pending={}",
                     desk.library.lists,
@@ -190,6 +330,15 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
                 );
             }
             return Ok(());
+        }
+        if let Some((instance, request)) = desk.file_request.take() {
+            // Host-only selection and consent run in normal terminal mode.
+            drop(terminal.take());
+            desk.run_file_request(instance, request, keyboard);
+            if keyboard {
+                terminal = Some(Terminal::enter()?);
+                drawn = None;
+            }
         }
         dirty = true;
     }
@@ -241,7 +390,13 @@ fn read(input: &mut impl BufRead) -> io::Result<Event> {
                 }
             }
             "open-with" => OpenWith,
-            "stop" => StopPlayback,
+            "stop" => Playback(Transport::Stop),
+            "wait" => Wait,
+            "pause" => Playback(Transport::Pause),
+            "resume" => Playback(Transport::Resume),
+            value if value.starts_with("seek ") => value[5..]
+                .parse()
+                .map_or(Invalid, |s| Playback(Transport::Seek(s))),
             event @ ("disconnect" | "reconnect" | "expire") => Provider(event.into()),
             "redraw" => Redraw,
             "host" => Host,
@@ -273,7 +428,10 @@ fn decode(key: u8, prompt: bool) -> io::Result<Event> {
             b"A" | b"Z" => Previous,
             b"B" => Next,
             b"Q" | b"12~" => Navigation,
-            b"17~" => StopPlayback,
+            b"17~" => Playback(Transport::Stop),
+            b"18~" => Playback(Transport::Toggle),
+            b"19~" => Playback(Transport::Skip(-2)),
+            b"20~" => Playback(Transport::Skip(2)),
             b"21~" => Host,
             b"13~" | b"R" => OpenWith,
             _ => Invalid,
@@ -303,7 +461,7 @@ fn list(
 
 impl Page {
     fn lines(&self, focused: bool, height: usize) -> Vec<String> {
-        list(self.release, self.rows.iter(), self.focus, focused, height)
+        list(&self.release, self.rows.iter(), self.focus, focused, height)
     }
 }
 
@@ -312,7 +470,7 @@ impl Page {
 struct Layout {
     mode: &'static str,
     context: String,
-    release: &'static str,
+    release: String,
     navigation: Vec<String>,
     page: Vec<String>,
     hints: &'static str,
@@ -363,10 +521,15 @@ impl Desktop {
 
     fn layout(&self, (width, height): (usize, usize)) -> Layout {
         let h = height - 2;
-        let subject = PERSONAS[self.context.persona];
-        let place = PLACES[self.context.place];
-        let mode = if self.library.service.is_some() {
-            "Local IDS"
+        let (place, subject) = self.labels();
+        let mode = if let Some(work) = &self.library.work {
+            if work.files.as_ref().is_some_and(|f| f.options.offline) {
+                "Offline"
+            } else if work.files.is_some() {
+                "Personal"
+            } else {
+                "Private"
+            }
         } else {
             "Simulation"
         };
@@ -390,7 +553,13 @@ impl Desktop {
                 };
             }
             Some(Overlay::Menu(menu, focus)) => {
-                lines.extend(list(menu.title(), menu.entries().iter(), focus, true, h));
+                lines.extend(list(
+                    menu.title(),
+                    menu.entries(self).iter(),
+                    focus,
+                    true,
+                    h,
+                ));
                 footer = "Tab Focus  Enter Select  Esc Back  Ctrl-D Exit";
             }
             Some(Overlay::Overview { instance }) => {
@@ -420,7 +589,7 @@ impl Desktop {
         }
         let status = if self.overlay.is_none() {
             self.activity
-                .controls()
+                .controls(subject)
                 .or_else(|| (!self.notice.is_empty()).then(|| self.notice.into()))
         } else {
             None
@@ -428,11 +597,29 @@ impl Desktop {
         Layout {
             mode,
             context: format!("{place} / {subject}"),
-            release: self.page.release,
+            release: self.page.release.clone(),
             navigation,
             page: lines,
             hints: footer,
             status,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_input_consumes_a_whole_line_and_eof_quits() {
+        let mut bytes = b"activate 2 extra\n\xff\n".to_vec();
+        bytes.extend([b' '; 4097]);
+        bytes.extend(b"yes\nactivate 2\n");
+        let mut lines = &bytes[..];
+        for _ in 0..3 {
+            assert!(matches!(read(&mut lines).unwrap(), Event::Invalid));
+        }
+        assert!(matches!(read(&mut lines).unwrap(), Event::Activate(2)));
+        assert!(matches!(read(&mut lines).unwrap(), Event::Quit));
     }
 }

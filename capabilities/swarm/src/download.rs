@@ -3,7 +3,7 @@
 use super::{
     Provider,
     delivery::*,
-    service::{Link, Request, with_provider},
+    service::{Approved, Link, Request, contact},
     settlement,
 };
 use anyhow::{Context, Result, ensure};
@@ -18,7 +18,7 @@ use {
     circuit::Pattern,
     crypto::{Address, Credential, Id, Signed, Wallet},
     payment::{Posting, budget::Limit},
-    runtime::Network,
+    service_host::Network,
     store::{Aggregate, Stream},
     types::now,
 };
@@ -283,6 +283,7 @@ pub struct Download<'a, S = Wallet> {
     lab: &'a Network,
     viewer: &'a S,
     entry: &'a Path,
+    pub approved: Option<Approved<'a>>,
     dir: PathBuf,
     budget: Budget,
     log: Stream<Spend>,
@@ -368,6 +369,7 @@ impl<'a, S: crypto::Signer + Sync> Download<'a, S> {
             lab,
             viewer,
             entry,
+            approved: None,
             dir: dir.to_owned(),
             budget,
             log,
@@ -393,6 +395,7 @@ impl<'a, S: crypto::Signer + Sync> Download<'a, S> {
                 &state,
                 &t,
                 self.budget.purpose.map(|_| self.clearing_peer.as_slice()),
+                self.approved,
             )?;
             return Ok(true);
         }
@@ -420,7 +423,7 @@ impl<'a, S: crypto::Signer + Sync> Download<'a, S> {
     ) -> Result<()> {
         for p in peers {
             self.metrics.quote_queries.fetch_add(1, Relaxed);
-            let result = with_provider(self.lab, self.viewer, p, |c| {
+            let result = contact(self.lab, self.viewer, p, self.approved, |c| {
                 c.call::<_, Vec<Quote>>(
                     Pattern::Query,
                     &Request::Quotes {
@@ -457,9 +460,16 @@ impl<'a, S: crypto::Signer + Sync> Download<'a, S> {
             return Ok(());
         }
         let mut offers = BTreeMap::new();
-        let peers = super::suppliers(self.entry)?;
+        let current;
+        let peers = match self.approved {
+            Some(approved) => approved.offers,
+            None => {
+                current = super::suppliers(self.entry)?;
+                &current
+            }
+        };
         self.quotes(
-            &peers,
+            peers,
             &wanted.iter().copied().collect::<Vec<_>>(),
             &mut offers,
         )?;
@@ -487,19 +497,20 @@ impl<'a, S: crypto::Signer + Sync> Download<'a, S> {
                         if work.len() > 1 {
                             let host = work[0].1[0].1.clone();
                             let mut opened = false;
-                            let result = with_provider(self.lab, self.viewer, &host, |channel| {
-                                opened = true;
-                                for (a, offers) in &work {
-                                    let order = self.viewer.sign(Order {
-                                        ceiling: self.budget.cap,
-                                        session: self.budget.id,
-                                        quote: offers[0].2.clone(),
-                                    })?;
-                                    self.buy(&host, order, None, channel)
-                                        .with_context(|| format!("order for {a}"))?;
-                                }
-                                Ok(())
-                            });
+                            let result =
+                                contact(self.lab, self.viewer, &host, self.approved, |channel| {
+                                    opened = true;
+                                    for (a, offers) in &work {
+                                        let order = self.viewer.sign(Order {
+                                            ceiling: self.budget.cap,
+                                            session: self.budget.id,
+                                            quote: offers[0].2.clone(),
+                                        })?;
+                                        self.buy(&host, order, None, channel)
+                                            .with_context(|| format!("order for {a}"))?;
+                                    }
+                                    Ok(())
+                                });
                             if opened {
                                 return result;
                             }
@@ -546,7 +557,7 @@ impl<'a, S: crypto::Signer + Sync> Download<'a, S> {
             {
                 continue;
             }
-            match with_provider(self.lab, self.viewer, &p, |channel| {
+            match contact(self.lab, self.viewer, &p, self.approved, |channel| {
                 self.buy(&p, order, prior, channel)
             }) {
                 Ok(()) => return Ok(()),
@@ -688,12 +699,13 @@ fn file_verified(
     state: &Stream<Transfer>,
     t: &Transfer,
     peer: Option<&[std::ffi::OsString]>,
+    approved: Option<Approved<'_>>,
 ) -> Result<()> {
     let Some(e) = &t.evidence else { return Ok(()) };
     // Sending a receipt to the host and filing it for payment are independent.
     // A disconnected host cannot prevent us from paying for verified bytes.
     if !t.relayed
-        && with_provider(lab, viewer, &e.provider, |channel| {
+        && contact(lab, viewer, &e.provider, approved, |channel| {
             channel.call::<_, ()>(Pattern::Command, &Request::Acknowledge(e.ack.clone()))
         })
         .is_ok()
@@ -722,6 +734,18 @@ pub fn reconcile(
     dir: &Path,
     peer: &[std::ffi::OsString],
 ) -> Result<()> {
+    reconcile_with(lab, viewer, dir, peer, None)
+}
+
+/// Receipt relays respect the current disclosure decision even when the
+/// journal contains evidence from a previous, wider selection.
+pub fn reconcile_with(
+    lab: &Network,
+    viewer: &impl crypto::Signer,
+    dir: &Path,
+    peer: &[std::ffi::OsString],
+    approved: Option<Approved<'_>>,
+) -> Result<()> {
     let spend = Stream::<Spend>::new(dir.join("budget")).state()?;
     let budget = spend.budget.context("unknown spending session")?;
     ensure!(
@@ -731,7 +755,7 @@ pub fn reconcile(
     for (address, claims) in spend.claims {
         for claim in claims {
             let state = claim.journal(dir, address);
-            file_verified(lab, viewer, &state, &state.state()?, Some(peer))?;
+            file_verified(lab, viewer, &state, &state.state()?, Some(peer), approved)?;
         }
     }
     Ok(())

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use {
     crypto::{Address, Signed, Statement, Wallet},
     payment::{Funding, Posting},
-    runtime::Network,
+    service_host::Network,
 };
 pub fn terms(lab: &Network, profile: &Signed<Provider>, order: &Signed<Order>) -> Result<Funding> {
     profile.verify(profile.issuer)?;

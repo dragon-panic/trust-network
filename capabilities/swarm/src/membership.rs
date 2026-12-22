@@ -13,7 +13,7 @@ use {
     crypto::{Address, Credential, Id, Signed, Statement, Wallet},
     keydesk::Membership,
     payment::{Funding, Posting, Unit},
-    runtime::Network,
+    service_host::Network,
     store::load,
     types::now,
 };

@@ -12,7 +12,7 @@ use {
     circuit::Pattern,
     crypto::{Address, Id, Signed, Statement, Wallet, random},
     payment::{Funding, Payment, Posting, Ruling},
-    runtime::Network,
+    service_host::Network,
     store::{Aggregate, Stream},
     types::now,
 };

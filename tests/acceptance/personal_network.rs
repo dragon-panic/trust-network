@@ -333,7 +333,7 @@ use super::resource_operators::{FIRST, Operators, SECOND};
 use trust_network::{Descriptor, Wallet};
 
 fn advertise(ops: &Operators, host: &str, route: &Path) -> Result<()> {
-    let lab = runtime::Network::open(&ops.root.join(host))?;
+    let lab = service_host::Network::open(&ops.root.join(host))?;
     let owner = lab.wallet("ids")?;
     let ids = ops.locator(FIRST).ids;
     let data = identity::IdentityData::at(&ops.root.join(FIRST).join("providers"), ids);
@@ -342,7 +342,7 @@ fn advertise(ops: &Operators, host: &str, route: &Path) -> Result<()> {
             profile: "ids/2".into(),
             description: "Identity storage".into(),
         };
-        let provider = runtime::Network::open(&ops.root.join(FIRST))?.wallet("ids")?;
+        let provider = service_host::Network::open(&ops.root.join(FIRST))?.wallet("ids")?;
         data.publish(
             &provider,
             ops.network.credential(),
@@ -350,7 +350,7 @@ fn advertise(ops: &Operators, host: &str, route: &Path) -> Result<()> {
             |q| ops.authority.lookup(q),
         )?;
     }
-    runtime::directory_host::advertise(lab.authority()?, &owner, "ids/2", route)?;
+    service_host::directory_host::advertise(lab.authority()?, &owner, "ids/2", route)?;
     Ok(())
 }
 

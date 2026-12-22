@@ -6,7 +6,7 @@ use client::{
     local_operator::{Request, apply},
 };
 use protocol::{resolution::Registration, resources::transfer::Package};
-use runtime::{Network, directory_host};
+use service_host::{Network, directory_host};
 use std::{fs, path::Path};
 
 pub fn run(home: &Path, attachment: &Path, supplier: Option<crypto::Id>) -> Result<()> {

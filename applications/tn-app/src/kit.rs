@@ -1,5 +1,5 @@
-//! The local application trial's private package and public release link. Inspection
-//! verifies data. Only the host can authorize a specific installed fixture.
+//! Signed Archive bundles carry a complete portable release and its supporting assets.
+//! Verifying the distribution does not approve the executable.
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -16,13 +16,13 @@ use trust_network::{
 
 pub const SCHEMA: &str = "trial/app-release/1";
 pub const MAX_PACKAGE: usize = 2 * 1024 * 1024;
-pub const INTERFACE: &str = "tn:trial/photo@0.1.0";
+pub const INTERFACE: &str = "tn:host-trial@0.7.0";
 pub const SQUARE: &[u8] =
-    include_bytes!("../../../experiments/local-applications/fixtures/square-1.0.wasm");
+    include_bytes!("../../../experiments/local-applications/fixtures/square.tnapp");
 pub const V13: &[u8] =
-    include_bytes!("../../../experiments/local-applications/fixtures/crop-1.3.wasm");
+    include_bytes!("../../../experiments/local-applications/fixtures/crop-previous.tnapp");
 pub const V14: &[u8] =
-    include_bytes!("../../../experiments/local-applications/fixtures/crop-1.4.wasm");
+    include_bytes!("../../../experiments/local-applications/fixtures/crop.tnapp");
 
 #[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -58,12 +58,7 @@ impl Manifest {
 
 fn metadata(app: &str) -> (&'static str, &'static str, &'static str, &'static str) {
     if app == "Panels" {
-        (
-            "tn:trial/estimate@0.1.0",
-            "estimate/1",
-            "estimate/1 Calculate",
-            "parts",
-        )
+        (INTERFACE, "estimate/1", "estimate/1 Calculate", "parts")
     } else {
         (INTERFACE, "rectangle/1", "photography/1 Develop", "ramp")
     }
@@ -72,7 +67,7 @@ fn metadata(app: &str) -> (&'static str, &'static str, &'static str, &'static st
 fn declaration(app: &str, version: &str) -> Result<(&'static [u8], Vec<String>)> {
     if app == "Panels" && version == "1.0" {
         return Ok((
-            include_bytes!("../../../experiments/local-applications/fixtures/estimator-1.0.wasm"),
+            include_bytes!("../../../experiments/local-applications/fixtures/panels.tnapp"),
             vec![
                 "unit-price".into(),
                 "quantity".into(),
@@ -109,22 +104,15 @@ fn declaration(app: &str, version: &str) -> Result<(&'static [u8], Vec<String>)>
 
 pub struct Inspected<'a> {
     pub signed: Signed<Manifest>,
-    pub component: &'a [u8],
+    pub release: &'a [u8],
     pub digest: Address,
 }
 
 /// The direct-file and IDS paths share the same byte validator. No executable,
 /// host path, identity pin or ambient rights come from the package.
 pub fn inspect(bytes: &[u8], publisher: Credential) -> Result<Inspected<'_>> {
-    ensure!(
-        (8..=MAX_PACKAGE).contains(&bytes.len()) && &bytes[..4] == b"TNP1",
-        "invalid package"
-    );
-    let n = u32::from_be_bytes(bytes[4..8].try_into()?) as usize;
-    ensure!(n <= 16384 && n <= bytes.len() - 8, "oversized manifest");
-    let signed: Signed<Manifest> = serde_json::from_slice(&bytes[8..8 + n])?;
-    signed.verify(publisher)?;
-    let m = &signed.body;
+    let inspected = unpack(bytes, publisher)?;
+    let m = &inspected.signed.body;
     let (interface, state, action, asset) = metadata(&m.app);
     let (expected, features) = declaration(&m.app, &m.version)?;
     ensure!(
@@ -134,31 +122,59 @@ pub fn inspect(bytes: &[u8], publisher: Credential) -> Result<Inspected<'_>> {
             && m.capabilities == features,
         "unsupported declaration"
     );
+    ensure!(
+        inspected.release == expected && m.parts[2].name == asset,
+        "unapproved release"
+    );
+    Ok(inspected)
+}
+
+/// Authenticate a distributed bundle without deciding whether a release is admissible.
+pub fn unpack(bytes: &[u8], publisher: Credential) -> Result<Inspected<'_>> {
+    ensure!(
+        (8..=MAX_PACKAGE).contains(&bytes.len()) && &bytes[..4] == b"TNP1",
+        "invalid package"
+    );
+    let n = u32::from_be_bytes(bytes[4..8].try_into()?) as usize;
+    ensure!(n <= 16384 && n <= bytes.len() - 8, "oversized manifest");
+    let signed: Signed<Manifest> = serde_json::from_slice(&bytes[8..8 + n])?;
+    signed.verify(publisher)?;
+    let m = &signed.body;
+    ensure!(
+        m.interface == INTERFACE && m.parts.len() == 5,
+        "unsupported declaration"
+    );
     let mut rest = &bytes[8 + n..];
-    ensure!(m.parts.len() == 5, "invalid part count");
-    for (entry, name) in m
-        .parts
-        .iter()
-        .zip(["component", "interface", asset, "guide", "example"])
-    {
+    let mut release = &bytes[0..0];
+    let mut names = std::collections::BTreeSet::new();
+    for (i, entry) in m.parts.iter().enumerate() {
         ensure!(
-            entry.name == name && entry.payload.length <= rest.len() as u64,
+            !entry.name.is_empty()
+                && names.insert(&entry.name)
+                && entry.payload.length <= rest.len() as u64,
             "invalid package part"
         );
         let (part, next) = rest.split_at(entry.payload.length as usize);
         ensure!(
             entry.payload == Payload::of(part),
-            "wrong {name} digest or length"
+            "wrong part digest or length"
         );
-        if name == "component" {
-            ensure!(part == expected, "unapproved component");
+        if i == 0 {
+            ensure!(entry.name == "release", "missing portable release");
+            release = part;
+        } else if i == 1 {
+            ensure!(
+                entry.name == "interface"
+                    && part == include_bytes!("../../../applications/guest-kit/wit-host/host.wit"),
+                "wrong interface"
+            );
         }
         rest = next;
     }
     ensure!(rest.is_empty(), "trailing package bytes");
     Ok(Inspected {
         signed,
-        component: &bytes[8 + n..8 + n + expected.len()],
+        release,
         digest: Address::of(bytes),
     })
 }
@@ -209,7 +225,7 @@ impl PublicLink {
             &mut bytes,
         )?;
         ensure!(edition.verified(), "incomplete edition");
-        let checked = inspect(&bytes, publisher)?;
+        let checked = unpack(&bytes, publisher)?;
         let node = parent.context("missing package manifest")?;
         ensure!(
             node.joined()
@@ -268,13 +284,13 @@ impl Project {
     pub fn sample() -> Result<Self> {
         Self::editor(
             "Crop",
-            include_bytes!("../../../experiments/local-applications/crop/guide.md"),
+            include_bytes!("../../../applications/guest-kit/crop/guide.md"),
         )
     }
     pub fn square() -> Result<Self> {
         Self::editor(
             "Square",
-            include_bytes!("../../../experiments/local-applications/square/guide.md"),
+            include_bytes!("../../../applications/guest-kit/square/guide.md"),
         )
     }
     pub fn estimator() -> Result<Self> {
@@ -285,17 +301,13 @@ impl Project {
         let common = vec![
             pack(
                 "interface",
-                include_bytes!(
-                    "../../../experiments/local-applications/wit-estimator/estimate.wit"
-                )
-                .to_vec(),
+                include_bytes!("../../../applications/guest-kit/wit-host/host.wit").to_vec(),
                 &mut objects,
             )?,
             pack("parts", parts.into_bytes(), &mut objects)?,
             pack(
                 "guide",
-                include_bytes!("../../../experiments/local-applications/estimator/guide.md")
-                    .to_vec(),
+                include_bytes!("../../../applications/guest-kit/panels/guide.md").to_vec(),
                 &mut objects,
             )?,
             pack(
@@ -315,8 +327,7 @@ impl Project {
         let common = vec![
             pack(
                 "interface",
-                include_bytes!("../../../experiments/local-applications/wit-photo/photo.wit")
-                    .to_vec(),
+                include_bytes!("../../../applications/guest-kit/wit-host/host.wit").to_vec(),
                 &mut objects,
             )?,
             pack(
@@ -348,8 +359,8 @@ impl Project {
     ) -> Result<Release> {
         let (bytes, capabilities) = declaration(self.app, version)?;
         let mut objects = self.objects.clone();
-        let component = pack("component", bytes.to_vec(), &mut objects)?;
-        let parts = std::iter::once(&component).chain(&self.common);
+        let release = pack("release", bytes.to_vec(), &mut objects)?;
+        let parts = std::iter::once(&release).chain(&self.common);
         let (interface, state, action, _) = metadata(self.app);
         let signed = signer.sign(Manifest {
             app: self.app.into(),
@@ -440,32 +451,7 @@ pub(crate) fn assemble<'a>(
     })
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Rectangle {
-    pub left: u32,
-    pub top: u32,
-    pub width: u32,
-    pub height: u32,
-}
-impl Rectangle {
-    pub fn check(&self, width: u32, height: u32) -> Result<()> {
-        ensure!(
-            self.width != 0
-                && self.height != 0
-                && self
-                    .left
-                    .checked_add(self.width)
-                    .is_some_and(|x| x <= width)
-                && self
-                    .top
-                    .checked_add(self.height)
-                    .is_some_and(|y| y <= height),
-            "crop outside reviewed revision"
-        );
-        Ok(())
-    }
-}
+pub use app_runtime::selections::Rectangle;
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -570,7 +556,7 @@ mod tests {
             ["propose-save"]
         );
         assert_eq!(&old.signed.body.parts[1..], &new.signed.body.parts[1..]);
-        assert_ne!(old.component, new.component);
+        assert_ne!(old.release, new.release);
         for r in [&v13, &v14] {
             assert!(r.file.len() > MAX_VALUE_BYTES);
             let link: PublicLink = serde_json::from_slice(&serde_json::to_vec(&r.link)?)?;
@@ -580,7 +566,7 @@ mod tests {
             assert!(inspect(&bytes[..bytes.len() - 1], dev.credential()).is_err());
         }
         let mut unsupported = new.signed.body.clone();
-        unsupported.interface = "tn:trial/photo@9.9.9".into();
+        unsupported.interface = "tn:host-trial@9.9.9".into();
         let header = serde_json::to_vec(&dev.sign(unsupported)?)?;
         let mut tampered = v14.file.clone();
         let pos = 8 + u32::from_be_bytes(tampered[4..8].try_into()?) as usize;

@@ -2,14 +2,14 @@
 //! and signed registration applications before either side uses the link.
 use anyhow::{Context, Result, ensure};
 use client::routes::{Contact, Routes, Target};
-use runtime::{
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use service_host::{
     Network, directory_host,
     endpoint::{
         self,
         link::{Binding, Identity, Neighbor, Port, ServiceBinding},
     },
 };
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     fs,
     io::{self, Write},

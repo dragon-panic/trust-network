@@ -7,7 +7,7 @@ use {
     crypto::{Address, Credential, Id, Signed, Wallet},
     orders::OrderId,
     payment::{Funding, Instruction, Posting, Unit},
-    runtime::Network,
+    service_host::Network,
 };
 
 pub const CLAIM_WINDOW: u64 = 86400;

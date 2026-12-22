@@ -9,13 +9,13 @@ down = b"\x1b[B"
 up = b"\x1b[A"
 
 for home in ("none", "failed"):
-    with Terminal(sys.argv[1], "--desktop", "--home", home) as t:
+    with Terminal(sys.argv[1], "--demo", "--home", home) as t:
         t.frame(None, "F10 for settings")
         t.frame(host, "Host settings", "> Persona")
         t.frame(up, "> Exit")
         t.exit(b"\r")
 
-with Terminal(sys.argv[1], "--desktop") as t:
+with Terminal(sys.argv[1], "--demo") as t:
     t.frame(None, "Sidebar", "> Personal", "Workshop")
     t.frame(down, "> Networks")
     t.frame(b"\t", "> Jazz Club")

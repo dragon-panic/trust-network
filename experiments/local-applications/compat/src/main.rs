@@ -8,7 +8,7 @@ use wasmtime::{
     component::{Component, Linker},
 };
 
-wasmtime::component::bindgen!({path:"../wit-host",world:"sandbox"});
+wasmtime::component::bindgen!({path:"../../../applications/guest-kit/wit-host",world:"sandbox"});
 use exports::tn::host_trial::application::*;
 
 #[derive(Deserialize)]
@@ -52,7 +52,7 @@ fn inspect(
     }
     let d: Declaration = serde_json::from_slice(raw).map_err(|_| "manifest")?;
     let bytes = &data[end..];
-    if d.interface != "tn:host-trial@0.2.0"
+    if d.interface != "tn:host-trial@0.7.0"
         || d.world != "sandbox"
         || d.app != name
         || d.state != "private-1"
@@ -80,7 +80,7 @@ fn inspect(
     let ty = component.component_type();
     if ty.imports(engine).len() != 0
         || ty.exports(engine).map(|x| x.0).collect::<Vec<_>>()
-            != ["tn:host-trial/application@0.2.0"]
+            != ["tn:host-trial/application@0.7.0"]
     {
         return Err("interface");
     }

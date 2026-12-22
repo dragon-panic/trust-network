@@ -12,7 +12,7 @@ use {
     archive::Inventory,
     crypto::{Address, Credential, Id, Signed, Wallet},
     objects::unpack,
-    runtime::Network,
+    service_host::Network,
     store::atomic_write,
     transfer::archive_client::ArchiveClient,
     transport::Channel,

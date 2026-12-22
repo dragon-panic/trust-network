@@ -1,6 +1,6 @@
 # 0057. Run the reference desktop as an ordinary application
 
-Proposed on 2026-12-20.
+Accepted on 2026-12-21.
 
 A participant chooses a desktop to organize work and an editor to write letters. If the desktop alone can launch the editor, inspect the participant's keys or pass files between applications, replacing it means replacing the trusted part of the installation. If choosing an editor also grants it future reads, an innocent preference becomes a standing disclosure.
 
@@ -16,4 +16,4 @@ A participant chooses a desktop to organize work and an editor to write letters.
 
 An alternative desktop can be useful with a short list of participant-selected shortcuts. A more ambitious one must explain why it wants additional access. Replacing Home leaves other applications' private state and the participant's handler preferences in place. The host needs a usable recovery path and enough information to distinguish packages behind a single [agent client](0014-personas.md).
 
-This proposal concerns local composition. It leaves the existing runner fixtures, agent policy, service authorization, signed formats and worker admission rules in place. The [desktop companion](../trust-network-desktop.md) describes the experience. [ADR 0058](0058-portable-host-interface.md) addresses replacing the host itself. The [application platform trial](../../plans/application-platform.md) tests both choices.
+This decision concerns local composition. Agent policy, service authorization, signed formats and worker admission remain independent. The [desktop companion](../trust-network-desktop.md) describes the experience. [ADR 0058](0058-portable-host-interface.md) addresses replacing the host itself. The [desktop trial](../experiments/local-applications.md#signed-friday-editions) exercised both Homes with both editors against local services.

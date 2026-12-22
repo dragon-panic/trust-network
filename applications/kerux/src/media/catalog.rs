@@ -10,7 +10,7 @@ use std::{
 use {
     circuit::{Caller, Pattern},
     crypto::{Address, Credential, Signed, Wallet},
-    runtime::Network,
+    service_host::Network,
     store::{Aggregate, Stream},
     transfer::Reader,
     transport,
@@ -133,7 +133,7 @@ fn operator(lab: &Network, name: &str) -> Result<Wallet> {
 }
 pub fn serve(lab: &Network, name: &str, input: impl Read, output: impl Write) -> Result<()> {
     ensure!(ROLES.contains(&name), "unknown media catalog");
-    runtime::endpoint::serve(
+    service_host::endpoint::serve(
         lab,
         input,
         output,

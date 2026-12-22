@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory() as tmp:
     path = work / "film/film.webm"
     exe = work / "tn-present"
     sibling = work / "tn-decode"
-    shutil.copy(BIN / "tn-present", exe)
+    shutil.copy(ROOT / "target/tn-media/faults/release/tn-present", exe)
     shutil.copy(__file__, sibling)
     sibling.chmod(0o700)
     desktop = ROOT / "target/tn-media/desktop/release/tn-present"

@@ -124,7 +124,7 @@ fn trial(w: &mut World, trial: Trial) -> Result<()> {
     if depth > 0 {
         // Lee has no circuit to the original supplier, X, or any tracker.
         // Z alone arranges the upstream delivery.
-        use runtime::directory_host::{Enrollment, enroll};
+        use service_host::directory_host::{Enrollment, enroll};
         use trust_network::resolution::Registration;
         enroll(
             &root.join("network"),

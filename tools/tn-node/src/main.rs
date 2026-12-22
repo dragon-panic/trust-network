@@ -14,8 +14,8 @@ mod trade;
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
 use crypto::Wallet;
-use runtime::{Network, directory_host};
 use serde_json::{Value, json};
+use service_host::{Network, directory_host};
 use setup::Pins;
 use std::{
     env, fs,

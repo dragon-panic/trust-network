@@ -21,6 +21,9 @@ pub enum Operation {
     Backup,
     Transfer,
     Reader,
+    ItemReader,
+    PrivateInit,
+    PrivateValue,
     Private,
     List,
     Lock,
@@ -76,16 +79,35 @@ impl Rule {
         (s.network.is_none()
             || matches!(
                 self.operation,
-                Connect | Register | Rotate | Private | Vault | Store | Reveal
+                Connect
+                    | Register
+                    | Rotate
+                    | Private
+                    | PrivateValue
+                    | PrivateInit
+                    | Vault
+                    | Store
+                    | Reveal
             ))
             && (s.service.is_none()
-                || matches!(self.operation, Connect | Reader | Retain | Delivery))
+                || matches!(
+                    self.operation,
+                    Connect | Reader | ItemReader | Retain | Delivery
+                ))
             && (s.collection.is_none()
                 || matches!(
                     self.operation,
-                    Record | Private | Reader | Vault | Store | Reveal
+                    Record
+                        | Private
+                        | PrivateValue
+                        | PrivateInit
+                        | Reader
+                        | ItemReader
+                        | Vault
+                        | Store
+                        | Reveal
                 ))
-            && (s.schema.is_none() || matches!(self.operation, Record | Schema))
+            && (s.schema.is_none() || matches!(self.operation, Record | Schema | PrivateValue))
     }
     fn names(&self, identity: &str, key: &str) -> bool {
         self.scope.identity.as_deref().is_none_or(|i| i == identity)
@@ -94,7 +116,7 @@ impl Rule {
     fn signing(&self) -> bool {
         matches!(
             self.operation,
-            Connect | Register | Rotate | Record | Schema | Audit
+            Connect | Register | Rotate | Record | Schema | Audit | PrivateValue | ItemReader
         )
     }
     fn matches(&self, op: Operation, identity: &str, key: &str, target: &Target) -> bool {
@@ -128,6 +150,111 @@ pub struct Application {
     executable: Option<File>,
 }
 impl Application {
+    fn desktop() -> Result<Self> {
+        Ok(Self {
+            name: "tn-app".into(),
+            manager: false,
+            interactive: true,
+            program: env::current_exe()?.with_file_name("tn-app"),
+            confirm_connect: false,
+            allow: vec![
+                Rule {
+                    operation: Connect,
+                    scope: Scope::default(),
+                },
+                Rule {
+                    operation: Record,
+                    scope: Scope {
+                        schema: Some("personal/note/1".into()),
+                        collection: Some(
+                            Id::for_obligation(trust_network::Address::of(b"notes")).to_string(),
+                        ),
+                        ..Scope::default()
+                    },
+                },
+            ],
+            executable: None,
+        })
+    }
+
+    fn scoped_value(&mut self, operation: Operation, collection: Option<Id>, schema: &str) {
+        self.allow.push(Rule {
+            operation,
+            scope: Scope {
+                collection: collection.map(|id| id.to_string()),
+                schema: Some(schema.into()),
+                ..Scope::default()
+            },
+        });
+    }
+
+    fn enable_orders(&mut self) {
+        self.scoped_value(
+            Record,
+            Some(Id::for_obligation(trust_network::Address::of(b"orders"))),
+            "trial/parts-operation/1",
+        );
+    }
+
+    fn enable_publications(&mut self) {
+        // A named publication can live outside the well-known home collection.
+        self.scoped_value(Record, None, trust_network::publications::SCHEMA);
+        self.scoped_value(
+            Record,
+            Some(Id::for_obligation(trust_network::Address::of(
+                b"tn-reviews",
+            ))),
+            trust_network::publications::REVIEW,
+        );
+    }
+
+    fn enable_reading(&mut self, collection: Id) {
+        use trust_network::publications::{FOLLOW, READING, VIEW};
+        for schema in [FOLLOW, READING, VIEW] {
+            self.scoped_value(PrivateValue, Some(collection), schema);
+        }
+        self.scoped_value(
+            Record,
+            Some(collection),
+            trust_network::resources::private::SCHEMA,
+        );
+    }
+
+    fn enable_files(&mut self) {
+        let mut grant = |operation, collection: &str, schema: Option<&str>| {
+            self.allow.push(Rule {
+                operation,
+                scope: Scope {
+                    collection: Some(
+                        Id::for_obligation(trust_network::Address::of(collection.as_bytes()))
+                            .to_string(),
+                    ),
+                    schema: schema.map(str::to_owned),
+                    ..Scope::default()
+                },
+            });
+        };
+        let keys = "personal/library-keys/1";
+        grant(PrivateInit, keys, None);
+        grant(PrivateValue, keys, Some("personal/library-key/1"));
+        grant(
+            Record,
+            keys,
+            Some(trust_network::resources::private::SCHEMA),
+        );
+        for schema in [
+            "personal/file-entry/1",
+            "personal/sealed-webm/1",
+            "personal/sealed-pdf/1",
+            "personal/sealed-text/1",
+            "personal/sealed-file/1",
+        ] {
+            grant(Record, "personal/library/1", Some(schema));
+        }
+        grant(ItemReader, "personal/shares/1", None);
+        grant(Record, "personal/shares/1", Some("personal/share/1"));
+    }
+
     pub fn allows(&self, op: Operation, identity: &str, key: &str, target: &Target) -> bool {
         self.allow
             .iter()
@@ -203,9 +330,20 @@ pub struct Policy {
 }
 impl Policy {
     pub fn load(path: Option<&Path>) -> Result<Self> {
-        Self::for_console(path, false)
+        Self::for_console(path, false, false, false, false, None)
     }
-    pub fn for_console(path: Option<&Path>, files: bool) -> Result<Self> {
+    pub fn for_console(
+        path: Option<&Path>,
+        files: bool,
+        desktop: bool,
+        publications: bool,
+        orders: bool,
+        reading_collection: Option<Id>,
+    ) -> Result<Self> {
+        ensure!(
+            desktop || (!orders && !files && !publications && reading_collection.is_none()),
+            "select a desktop persona"
+        );
         let mut policy = if let Some(path) = path {
             serde_json::from_reader(File::open(path)?)?
         } else {
@@ -231,26 +369,22 @@ impl Policy {
                 external: vec![],
             }
         };
-        if files {
-            ensure!(
-                path.is_none(),
-                "configure tn-app explicitly with a custom policy"
-            );
-            policy.applications.push(Application {
-                name: "tn-app".into(),
-                manager: true,
-                interactive: false,
-                program: env::current_exe()?.with_file_name("tn-app"),
-                confirm_connect: false,
-                allow: [List, Connect, Private, Reader, Record]
-                    .into_iter()
-                    .map(|operation| Rule {
-                        operation,
-                        scope: Scope::default(),
-                    })
-                    .collect(),
-                executable: None,
-            });
+        if desktop {
+            ensure!(path.is_none(), "choose one desktop policy");
+            let mut app = Application::desktop()?;
+            if files {
+                app.enable_files();
+            }
+            if orders {
+                app.enable_orders();
+            }
+            if publications {
+                app.enable_publications();
+            }
+            if let Some(collection) = reading_collection {
+                app.enable_reading(collection);
+            }
+            policy.applications.push(app);
         }
         let mut seen = std::collections::HashSet::new();
         let mut names = std::collections::HashSet::new();
@@ -307,5 +441,158 @@ impl Policy {
                 })
             })
             .context("application denied")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use trust_network::resources::Collection;
+
+    #[test]
+    fn file_access_is_limited_to_the_key_library_and_item_shares() -> Result<()> {
+        let mut app = Application::desktop()?;
+        let subject = Id::new()?;
+        let collection = |name| Some(Collection::named(subject, name).collection);
+        let mut target = Target {
+            collection: collection("personal/library-keys/1"),
+            schema: Some("personal/library-key/1"),
+            ..Default::default()
+        };
+        assert!(!app.allows(PrivateValue, "mira", "initial", &target));
+        app.enable_files();
+        assert!(!app.manager);
+        assert!(app.allows(PrivateValue, "mira", "initial", &target));
+        assert!(!app.allows(Private, "mira", "initial", &target));
+        target.schema = Some("other");
+        assert!(!app.allows(PrivateValue, "mira", "initial", &target));
+        target.collection = collection("personal/library/1");
+        assert!(!app.allows(ItemReader, "mira", "initial", &target));
+        target.collection = collection("personal/shares/1");
+        assert!(app.allows(ItemReader, "mira", "initial", &target));
+        for op in [List, Backup, Reader, Private, Transfer, Record] {
+            assert!(!app.allows(op, "mira", "initial", &target));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn reading_is_independent_of_publishing_and_collection_management() -> Result<()> {
+        use trust_network::publications::{FOLLOW, READING, REVIEW, SCHEMA, VIEW};
+        let mut app = Application::desktop()?;
+        let owner = Id::new()?;
+        let reading = Id::new()?;
+        let other = Id::new()?;
+        let reviews = Collection::named(owner, "tn-reviews").collection;
+        let allows = |a: &Application, op, id, schema| {
+            a.allows(
+                op,
+                "jo",
+                "initial",
+                &Target {
+                    collection: Some(id),
+                    schema: Some(schema),
+                    ..Default::default()
+                },
+            )
+        };
+        assert!(!allows(&app, PrivateValue, reading, FOLLOW));
+        app.enable_reading(reading);
+        for schema in [FOLLOW, READING, VIEW] {
+            assert!(allows(&app, PrivateValue, reading, schema));
+            assert!(!allows(&app, PrivateValue, other, schema));
+        }
+        assert!(allows(
+            &app,
+            Record,
+            reading,
+            trust_network::resources::private::SCHEMA
+        ));
+        assert!(!allows(
+            &app,
+            Record,
+            other,
+            trust_network::resources::private::SCHEMA
+        ));
+        assert!(!allows(
+            &app,
+            PrivateValue,
+            reading,
+            "personal/library-key/1"
+        ));
+        assert!(!allows(&app, Record, other, SCHEMA));
+        assert!(!allows(&app, Record, reviews, REVIEW));
+        app.enable_publications();
+        assert!(allows(&app, Record, other, SCHEMA));
+        assert!(allows(&app, Record, reviews, REVIEW));
+        assert!(!allows(&app, Record, other, REVIEW));
+        assert!(!app.manager && app.interactive);
+        for op in [
+            List,
+            Backup,
+            Reader,
+            Private,
+            PrivateInit,
+            Transfer,
+            ItemReader,
+        ] {
+            assert!(!allows(&app, op, reading, FOLLOW));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn order_policy_is_limited_to_the_order_schema_and_collection() -> Result<()> {
+        let mut app = Application::desktop()?;
+        let owner = Id::new()?;
+        let permits = |app: &Application, collection: &str, schema: &str| {
+            app.allows(
+                Record,
+                "jo",
+                "initial",
+                &Target {
+                    collection: Some(Collection::named(owner, collection).collection),
+                    schema: Some(schema),
+                    ..Default::default()
+                },
+            )
+        };
+        let order = "trial/parts-operation/1";
+        assert!(!permits(&app, "orders", order));
+        app.enable_orders();
+        assert!(permits(&app, "orders", order));
+        assert!(!permits(&app, "notes", order));
+        assert!(!permits(&app, "orders", "personal/note/1"));
+        assert!(!app.manager);
+        Ok(())
+    }
+
+    #[test]
+    fn desktop_can_request_note_signatures_without_manager_access() -> Result<()> {
+        let app = Application::desktop()?;
+        assert!(!app.manager && app.interactive);
+        let subject = Id::new()?;
+        let allows = |op, name: &str, schema: &str| {
+            app.allows(
+                op,
+                "mira",
+                "initial",
+                &Target {
+                    collection: Some(Collection::named(subject, name).collection),
+                    schema: Some(schema),
+                    ..Default::default()
+                },
+            )
+        };
+        assert!(allows(Record, "notes", "personal/note/1"));
+        assert!(!allows(Record, "other", "personal/note/1"));
+        assert!(!allows(Record, "notes", "tn/publication/1"));
+        assert!(!app.allows(Record, "mira", "initial", &Target::default()));
+        for op in [
+            List, Vault, Backup, Reader, Private, Register, Transfer, Audit,
+        ] {
+            assert!(!allows(op, "notes", "personal/note/1"));
+        }
+        Ok(())
     }
 }

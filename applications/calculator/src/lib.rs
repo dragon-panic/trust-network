@@ -2,7 +2,7 @@
 use anyhow::{Context, Result, ensure};
 use circuit::{Caller, Pattern};
 use crypto::Wallet;
-use runtime::Network;
+use service_host::Network;
 pub fn add(network: &Network, actor: &Wallet, a: i64, b: i64) -> Result<i64> {
     let service = network.wallet("calculator")?;
     ensure!(

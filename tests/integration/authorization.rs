@@ -63,8 +63,21 @@ fn each_bundled_service_has_a_permission_vocabulary() -> Result<()> {
                 assert!(profiles::find(profiles::IDS).is_some());
                 continue;
             }
-            "runner" => "file-inspection",
-            "runtime" => "kerux/directory",
+            "file-inspection" => {
+                assert_eq!(
+                    profiles::for_role("runner").unwrap().name,
+                    "file-inspection/1"
+                );
+                service
+            }
+            "service-host" => "kerux/directory",
+            // Live transit authorizes a path under a signed budget. It adds
+            // no hosted endpoint or permission on the queued relay service.
+            "transit" => {
+                assert_eq!(transit::budget::Delegation::SCHEMA, "tn/transit-budget/1");
+                assert!(profiles::for_role(service).is_none());
+                continue;
+            }
             other => other,
         };
         assert!(

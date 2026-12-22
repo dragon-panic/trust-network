@@ -14,7 +14,7 @@ use std::{
 use {
     circuit::Pattern,
     crypto::{Address, Signed, Wallet},
-    runtime::Network,
+    service_host::Network,
     store::load,
     transport::with_channel,
     transport::{self, Channel},
@@ -45,7 +45,7 @@ pub enum Request {
 }
 pub fn serve(lab: &Network, dir: &Path, input: impl Read, output: impl Write) -> Result<()> {
     let profile = super::offer(&dir.join("offer.json"))?;
-    runtime::endpoint::serve_endpoint(
+    service_host::endpoint::serve_endpoint(
         lab,
         input,
         output,
@@ -134,12 +134,38 @@ impl Link<'_> {
         }
     }
 }
+/// A local operator can provide its own custody endpoint executable and
+/// freeze the list of signed offers for the lifetime of a single consent.
+#[derive(Clone, Copy)]
+pub struct Approved<'a> {
+    pub program: &'a std::ffi::OsStr,
+    pub offers: &'a [Signed<Provider>],
+}
 pub fn with_provider<T>(
     lab: &Network,
     actor: &impl crypto::Signer,
     profile: &Signed<Provider>,
     operation: impl FnOnce(&mut Link<'_>) -> Result<T>,
 ) -> Result<T> {
+    contact(lab, actor, profile, None, operation)
+}
+pub(crate) fn contact<T>(
+    lab: &Network,
+    actor: &impl crypto::Signer,
+    profile: &Signed<Provider>,
+    approved: Option<Approved<'_>>,
+    operation: impl FnOnce(&mut Link<'_>) -> Result<T>,
+) -> Result<T> {
+    if let Some(selection) = approved {
+        let id = profile.reference()?;
+        ensure!(
+            selection
+                .offers
+                .iter()
+                .any(|p| p.reference().ok() == Some(id)),
+            "supplier outside approved selection"
+        );
+    }
     profile.verify(profile.issuer)?;
     if lab.access.is_some() {
         return operation(&mut Link::Routed(lab.channel(
@@ -149,9 +175,12 @@ pub fn with_provider<T>(
         )?));
     }
     let peer = [
-        std::env::current_exe()?
-            .with_file_name("trust-share")
-            .into_os_string(),
+        match approved {
+            Some(selection) => selection.program.to_owned(),
+            None => std::env::current_exe()?
+                .with_file_name("trust-share")
+                .into_os_string(),
+        },
         OsString::from("swarm"),
         OsString::from("serve"),
         lab.path.clone().into_os_string(),

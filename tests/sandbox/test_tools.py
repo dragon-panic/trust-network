@@ -3,12 +3,15 @@ import argparse
 import io
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
+import applications
+import build_apps
 import build_spec
 import run
 from timings import compare, summarize
@@ -30,6 +33,113 @@ class ProgramTests(unittest.TestCase):
                     build_spec.build(dest)
             self.assertEqual(list(dest.parent.iterdir()), [dest])
             self.assertEqual((dest / "spec").read_bytes(), b"runner")
+
+    def test_cached_target_can_be_reused_or_bypassed(self):
+        targets = []
+
+        def compile_stub(target):
+            targets.append(target)
+            (target / "spec").write_bytes(b"one")
+            return {"spec": target / "spec"}
+
+        with tempfile.TemporaryDirectory() as root, patch.object(build_spec, "compile_programs", compile_stub):
+            dest = Path(root, "debug/acceptance")
+            build_spec.build(dest, cached=True)
+            build_spec.build(dest, cached=True)
+            build_spec.build(dest, cached=False)
+            self.assertEqual(targets[0], targets[1])
+            self.assertTrue(targets[0].is_dir())
+            self.assertFalse(targets[2].exists())
+            self.assertFalse((targets[0] / "spec").samefile(dest / "spec"))
+
+    def test_launcher_pins_both_exact_inventories(self):
+        code = Path(__file__).with_name("launcher.c").read_text()
+        for name, expected in [
+                ("programs", (*build_spec.PROGRAMS, "spec", "outside-client", "note-reader")),
+                ("applications", build_apps.PROGRAMS)]:
+            block = code.split(f"char *{name}[] = {{", 1)[1].split("}", 1)[0]
+            self.assertCountEqual(re.findall(r'"([^"]+)"', block), [*expected, "manifest.json"])
+        with self.assertRaisesRegex(RuntimeError, "inventory"):
+            run.verify_programs(Path("."), build_apps.PROGRAMS, {})
+
+    def test_install_stages_inventory_and_only_reviewed_packages(self):
+        installer = build_apps.install
+        with tempfile.TemporaryDirectory() as root:
+            out = Path(root)
+            for name in ("tn-app", "tn-worker"):
+                (out / name).write_bytes(name.encode())
+            home = out / "clean" / "text"
+            with patch.object(installer, "build", return_value=(out, {})):
+                with patch.object(installer, "FIXTURES", out), self.assertRaisesRegex(ValueError, "Missing"):
+                    installer.install(home, out, None)
+                self.assertFalse(home.exists())
+                installer.install(home, out, None)
+            inventory = home / "admissions.json"
+            self.assertEqual(inventory.read_bytes(), (installer.LINUX / "reviewed.json").read_bytes())
+            self.assertFalse(inventory.stat().st_mode & 0o222)
+            self.assertCountEqual(
+                (installer.sha256(path) for path in (home / "packages").iterdir()),
+                (record["sha256"] for record in json.loads(inventory.read_bytes())),
+            )
+            self.assertTrue((home / "tn-worker").stat().st_mode & 0o100)
+            self.assertFalse((home / "tn-present").exists())
+
+    def test_presenter_and_host_pin_the_selected_helpers(self):
+        with tempfile.TemporaryDirectory() as root:
+            target = Path(root)
+            release = target / "release"
+            release.mkdir()
+            examples = target / "ipc/examples"
+            examples.mkdir(parents=True)
+            for name in ["tn-source", "tn-screen"]:
+                (examples / name).write_text(name)
+            captured = {}
+
+            def fake_build(target, manifest, *args, pins=None):
+                name = args[1]
+                variant = args[-1]
+                (release / name).write_text(name + variant)
+                if name == "tn-present":
+                    captured[variant] = dict(pins or {})
+
+            with patch.object(build_apps.install, "cargo", fake_build), patch.object(subprocess, "run") as cargo:
+                programs = {name: target / name for name in (*build_spec.PROGRAMS, "spec")}
+                files = build_apps.compile_apps(target, target, programs, [])
+            host = cargo.call_args.kwargs["env"]
+            for name, role in [("tn-screen", "SCREEN"), ("tn-source", "SOURCE"),
+                               ("tn-decode", "DECODER"), ("tn-present", "PRESENTER"),
+                               ("tn-worker", "WORKER")]:
+                key = f"TN_{role}_SHA256"
+                self.assertEqual(host[key], build_apps.install.sha256(files[name]))
+                if role in ("SCREEN", "SOURCE", "DECODER"):
+                    self.assertEqual(captured["headless"][key], host[key])
+            self.assertFalse(captured["headless,test-helpers"])
+            self.assertNotEqual(files["tn-present-fault"].read_bytes(), files["tn-present"].read_bytes())
+
+    def test_app_default_and_overlapping_selections(self):
+        self.assertEqual(applications.selection([]), ["forms", "player", "editions"])
+        checks = applications.selection(["story", "forms", "integration", "matrix", "forms", "orders-full"])
+        self.assertEqual(checks, ["forms", "notes", "publications", "matrix", "orders-full"])
+        self.assertEqual(applications.selection(["offline", "offline-full"]), ["offline-full"])
+        self.assertEqual(applications.selection(["offline-full", "offline"]), ["offline-full"])
+        for script, *_ in applications.CHECKS.values():
+            self.assertTrue((Path(__file__).resolve().parents[2] / script).is_file(), script)
+        with patch.object(run, "execute") as execute, patch("sys.stderr", io.StringIO()):
+            for bad in ["../script.py", "unknown", "--system", "--jobs=2"]:
+                with patch("sys.argv", ["run.py", "apps", bad]), self.assertRaises(SystemExit):
+                    run.main()
+            execute.assert_not_called()
+
+    def test_app_checks_start_only_after_artifact_verification(self):
+        args = argparse.Namespace(suite="apps", checks=["forms"])
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {
+            "TMPDIR": root, "CARGO_HOME": root, "HOME": root,
+        }), patch.object(run, "verify") as probe, patch.object(applications, "execute") as start, \
+                patch.object(run, "check_programs", side_effect=RuntimeError("mixed")):
+            with self.assertRaisesRegex(RuntimeError, "mixed"):
+                run.execute(args)
+            probe.assert_called_once_with(prebuilt=True)
+            start.assert_not_called()
 
     def test_publishing_keeps_existing_readers_and_detects_mixed_files(self):
         with tempfile.TemporaryDirectory() as root:
@@ -205,6 +315,23 @@ class ReportTests(unittest.TestCase):
         self.assertIn("2 workers", result)
         with self.assertRaisesRegex(ValueError, "missing feature results"):
             summarize(self.log[:-1] + log[-1:])
+
+    def test_app_timings_require_each_selected_check_once(self):
+        log = self.log[:3] + ["tn-time " + json.dumps(dict(ms=12, passed=True, **row)) for row in [
+            dict(phase="setup"), dict(phase="application", check="forms"),
+            dict(phase="teardown"), dict(phase="total", suite="apps", checks=["forms"]),
+        ]]
+        report, failed = summarize(log)
+        self.assertFalse(failed)
+        self.assertIn("0.012 s  forms", report)
+        for row in ("setup", "application", "teardown"):
+            with self.assertRaises(ValueError):
+                summarize([line for line in log if row not in line])
+        for extra in [log[4], 'tn-time {"phase":"build","ms":1,"passed":true}', self.log[3]]:
+            with self.assertRaises(ValueError):
+                summarize(log[:-2] + [extra] + log[-2:])
+        log[4] = log[4].replace("true", "false")
+        self.assertTrue(summarize(log)[1])
 
     def test_reject_build_during_spec(self):
         self.log.insert(1, 'tn-time {"phase":"build","ms":0,"passed":true}')

@@ -12,9 +12,10 @@ For socket-dependent checks, use the launchers installed for this checkout. Invo
 
 ### Offline acceptance
 
-The [IPC launcher](tests/sandbox/README.md) allows Unix sockets and blocks IP traffic. Each `spec` run verifies the executables against their manifest. It cannot detect source edits.
+The [IPC launcher](tests/sandbox/README.md) allows Unix sockets and blocks IP traffic. Each `spec` or `apps` run verifies the executables against their manifest. It cannot detect source edits.
 
 - Run `python3 -B tests/sandbox/build_spec.py` once if the programs are missing or after changing Rust (including test steps), manifests, lockfiles or embedded data.
+- For [local application checks](tests/sandbox/README.md#check-local-applications), add `--apps` to that build and start with `apps` or the affected named check. Rebuild with `--apps` after changing reviewed packages or helper inputs.
 - Reuse the same programs when changing feature files, runtime scripts, configuration or test inputs.
 
 Use the [check selection table](CONTRIBUTING.md#choose-checks) for feature paths, offline tiers, architecture, experiments and workspace checks. Default to `spec --development` while editing. To [measure a run](tests/sandbox/README.md#measure-a-run), put `--timings` before the suite.

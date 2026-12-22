@@ -1,14 +1,14 @@
 //! Local dispatch never contacts a service. A preference is only a release pin.
 use super::{
     Context, Home,
-    sandbox::{self, Declaration, Intent},
+    sandbox::{Declaration, Inspected, Intent},
 };
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Write},
     os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
-    path::{Path, PathBuf},
+    path::PathBuf,
 };
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -27,7 +27,7 @@ impl Context {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Pin {
     pub app: String,
     publisher: [u8; 32],
@@ -35,13 +35,13 @@ pub struct Pin {
     digest: [u8; 32],
 }
 
-impl From<&Declaration> for Pin {
-    fn from(d: &Declaration) -> Self {
+impl Pin {
+    pub fn new(d: &Declaration, digest: [u8; 32]) -> Self {
         Self {
             app: d.app.clone(),
             publisher: d.publisher,
             release: d.release.clone(),
-            digest: d.sha256,
+            digest,
         }
     }
 }
@@ -52,7 +52,15 @@ impl Pin {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect::<String>();
-        format!("{} {} {digest}", self.app, self.release)
+        format!(
+            "{} {} {digest} / publisher {:02x}{:02x}{:02x}{:02x}",
+            self.app,
+            self.release,
+            self.publisher[0],
+            self.publisher[1],
+            self.publisher[2],
+            self.publisher[3]
+        )
     }
 }
 
@@ -113,25 +121,18 @@ impl Action {
 
 #[derive(Clone)]
 pub struct Candidate {
-    pub name: &'static str,
     pub pin: Pin,
     pub missing: Vec<String>,
 }
 
 impl Candidate {
-    pub fn matches(
-        dir: &Path,
-        name: &'static str,
-        action: &Action,
-        features: &[&str],
-    ) -> Option<Self> {
-        let (d, _) = sandbox::inspect(dir, name).ok()?;
+    pub fn matches(app: Inspected, action: &Action, features: &[&str]) -> Option<Self> {
+        let d = app.declaration;
         if !action.accepts(&d) || d.features.iter().any(|f| !features.contains(&f.as_str())) {
             return None;
         }
         Some(Self {
-            name,
-            pin: Pin::from(&d),
+            pin: app.pin,
             missing: d
                 .optional
                 .into_iter()
@@ -163,9 +164,15 @@ pub struct Profile {
 }
 
 impl Profile {
+    pub(super) fn directory(&self) -> Option<&std::path::Path> {
+        self.dir.as_deref()
+    }
     pub fn open(dir: PathBuf) -> io::Result<Self> {
         if !dir.try_exists()? {
-            fs::DirBuilder::new().mode(0o700).create(&dir)?;
+            fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(&dir)?;
         }
         let meta = dir.symlink_metadata()?;
         if !meta.is_dir() || meta.permissions().mode() & 0o077 != 0 {
@@ -217,12 +224,19 @@ impl Profile {
     }
 
     pub fn home(&self) -> Option<Home> {
-        self.stored.home
+        self.stored.home.clone()
     }
     pub fn set_home(&mut self, home: Home) -> io::Result<()> {
         self.update(|p| p.home = Some(home))
     }
 
+    pub fn defaults_for(&self, context: &Principal) -> impl Iterator<Item = (&Action, &Pin)> {
+        self.stored
+            .defaults
+            .iter()
+            .filter(move |d| &d.context == context)
+            .map(|d| (&d.action, &d.handler))
+    }
     pub fn default_for(&self, context: &Principal, action: &Action) -> Option<&Pin> {
         self.stored
             .defaults
@@ -299,12 +313,12 @@ mod tests {
         let context = Context::default();
         let mut profile = Profile::default();
         let mut service = Library::default();
-        let notes = service.notes(context);
+        let notes = service.notes(context).unwrap();
         let action = Action {
             verb: Verb::Edit,
             schema: "text/plain".into(),
         };
-        let pin = Pin::from(&declaration());
+        let pin = Pin::new(&declaration(), [42; 32]);
         profile
             .remember(context.principal(), action.clone(), Some(pin.clone()))
             .unwrap();
@@ -366,6 +380,6 @@ mod tests {
             .remember(context.principal(), action.clone(), None)
             .unwrap();
         assert!(profile.default_for(&context.principal(), &action).is_none());
-        assert_eq!(service.notes(context), notes);
+        assert_eq!(service.notes(context).unwrap(), notes);
     }
 }

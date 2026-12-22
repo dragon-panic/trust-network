@@ -96,7 +96,7 @@ pub enum Outcome {
     Denied,
     Unavailable,
     Pending,
-    Failed,
+    Failed(ResultCode),
     Completed(Signed<Receipt>),
     Uncertain,
 }
@@ -300,7 +300,7 @@ impl Host {
     }
     fn outcome(receipt: Signed<Receipt>) -> Outcome {
         match receipt.body.result {
-            ResultCode::Rejected | ResultCode::Expired => Outcome::Failed,
+            ResultCode::Rejected | ResultCode::Expired => Outcome::Failed(receipt.body.result),
             _ => Outcome::Completed(receipt),
         }
     }

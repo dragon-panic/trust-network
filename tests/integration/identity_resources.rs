@@ -284,7 +284,7 @@ fn snapshot_pages_and_notices_follow_only_the_selected_history() -> Result<()> {
         })
     };
     let cursor = lab.session(&owner, &host, "ids/2", |c| {
-        let mut client = runtime::resource_client(&lab, &host, c)?;
+        let mut client = service_host::resource_client(&lab, &host, c)?;
         client.define(Definition {
             metadata: Default::default(),
             collection: list,
@@ -319,7 +319,7 @@ fn snapshot_pages_and_notices_follow_only_the_selected_history() -> Result<()> {
     })?;
     let lab = lab::Lab::open(&path)?;
     lab.session(&owner, &host, "ids/2", |c| {
-        let mut client = runtime::resource_client(&lab, &host, c)?;
+        let mut client = service_host::resource_client(&lab, &host, c)?;
         let notices = client.poll(all, cursor)?.notices;
         assert_eq!(notices[0].item, first);
         assert_eq!(notices[1].item, last);
@@ -374,7 +374,7 @@ fn authorized_feed_continues_after_recovery_without_resigning_old_values() -> Re
     };
     let signed = old.sign(record(1))?;
     lab.session(&old, &provider, "ids/2", |c| {
-        let mut client = runtime::resource_client(&lab, &provider, c)?;
+        let mut client = service_host::resource_client(&lab, &provider, c)?;
         client.define(Definition {
             metadata: Default::default(),
             collection,
@@ -396,7 +396,7 @@ fn authorized_feed_continues_after_recovery_without_resigning_old_values() -> Re
         Ok(())
     })?;
     lab.session(&society, &provider, "ids/2", |c| {
-        let mut client = runtime::resource_client(&lab, &provider, c)?;
+        let mut client = service_host::resource_client(&lab, &provider, c)?;
         let snapshot = client.snapshot(target)?;
         let change = KeyChange {
             network: admin.id(),
@@ -413,7 +413,7 @@ fn authorized_feed_continues_after_recovery_without_resigning_old_values() -> Re
         )?;
         assert_eq!(client.read(item, schema)?.record, signed);
         lab.session(&new, &provider, "ids/2", |c| {
-            runtime::resource_client(&lab, &provider, c)?.submit(1, new.sign(record(2))?)?;
+            service_host::resource_client(&lab, &provider, c)?.submit(1, new.sign(record(2))?)?;
             Ok(())
         })?;
         let batch = client.poll(target, snapshot.cursor)?;
@@ -471,7 +471,7 @@ fn python_and_sdk_agree_on_the_attachment_and_its_scope() -> Result<()> {
 
 #[test]
 fn python_and_rust_verify_the_same_grant_installation_and_bill() -> Result<()> {
-    use runtime::transit::{
+    use transit::{
         FinalUsage,
         budget::Delegation,
         carrier::{Allocation, Installation},

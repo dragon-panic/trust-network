@@ -39,7 +39,9 @@ fn call(lab: &Lab, request: Request) -> Result<Reply> {
         "ids",
         request.pattern(),
         &request,
-        |provider, caller, message| runtime::endpoint::resources(lab, provider, caller, message),
+        |provider, caller, message| {
+            service_host::endpoint::resources(lab, provider, caller, message)
+        },
     )
 }
 
@@ -66,7 +68,7 @@ pub(super) fn prepare(w: &mut World, revisions: u64) -> Result<()> {
     }
     let provider = lab.wallet("ids")?;
     lab.session(&owner, &provider, "ids/2", |c| {
-        let mut client = runtime::resource_client(lab, &provider, c)?;
+        let mut client = service_host::resource_client(lab, &provider, c)?;
         client.define(Definition {
             metadata: Default::default(),
             collection: target,
@@ -94,7 +96,7 @@ fn submission(lab: &Lab, record: Signed<Record>) -> Result<Request> {
 fn list(lab: &Lab, after: Option<Address>) -> Result<Page> {
     let provider = lab.wallet("ids")?;
     lab.session(&lab.wallet("mira")?, &provider, "ids/2", |c| {
-        runtime::resource_client(lab, &provider, c)?.list(Query {
+        service_host::resource_client(lab, &provider, c)?.list(Query {
             linked_to: None,
             collection: collection(lab)?,
             schema: Some(Entry::SCHEMA.into()),
@@ -193,7 +195,7 @@ fn lose(w: &mut World) -> Result<()> {
             let frame = c.request(Pattern::Command, &submission(lab, edit.clone())?)?;
             ready.wait();
             let _lost = c.dispatch(&frame, |caller, request| {
-                runtime::endpoint::resources(lab, &provider, caller, request)
+                service_host::endpoint::resources(lab, &provider, caller, request)
             })?;
             Ok(())
         })
@@ -410,7 +412,7 @@ fn rotate_open(w: &mut World) -> Result<()> {
     let provider = lab.wallet("ids")?;
     let entry = &w.resources.entries[0];
     lab.session(&old, &provider, "ids/2", |c| {
-        let mut client = runtime::resource_client(lab, &provider, c)?;
+        let mut client = service_host::resource_client(lab, &provider, c)?;
         let item = collection(lab)?.item(entry.edition);
         client.read(item, Entry::SCHEMA)?;
         lab.rotate(&old, &new)?;
@@ -418,7 +420,7 @@ fn rotate_open(w: &mut World) -> Result<()> {
         let failure = client.submit(1, edit.clone()).unwrap_err();
         assert!(failure.to_string().contains("credential changed"));
         lab.session(&new, &provider, "ids/2", |fresh| {
-            let mut client = runtime::resource_client(lab, &provider, fresh)?;
+            let mut client = service_host::resource_client(lab, &provider, fresh)?;
             assert!(client.submit(1, edit).is_err());
             Ok(())
         })
@@ -437,7 +439,8 @@ fn intact(w: &mut World) -> Result<()> {
         &provider,
         "ids/2",
         |c| {
-            let stored = runtime::resource_client(lab, &provider, c)?.read(item, Entry::SCHEMA)?;
+            let stored =
+                service_host::resource_client(lab, &provider, c)?.read(item, Entry::SCHEMA)?;
             assert_eq!(stored.record.body.revision, 1);
             assert_eq!(Entry::decode(&stored)?, w.resources.entries[0]);
             Ok(())
@@ -481,7 +484,7 @@ fn fill_page(w: &mut World) -> Result<()> {
     let provider = lab.wallet("ids")?;
     let collection = collection(lab)?;
     lab.session(&owner, &provider, "ids/2", |c| {
-        let mut client = runtime::resource_client(lab, &provider, c)?;
+        let mut client = service_host::resource_client(lab, &provider, c)?;
         client.define(Definition {
             metadata: Default::default(),
             collection,

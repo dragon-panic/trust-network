@@ -19,7 +19,8 @@ directory.workspace = true
 identity.workspace = true
 rustix = { workspace = true, features = ["process"] }
 protocol.workspace = true
-runtime.workspace = true
+service-host.workspace = true
+transit.workspace = true
 records.workspace = true
 serde.workspace = true
 serde_json.workspace = true

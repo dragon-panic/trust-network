@@ -7,8 +7,8 @@ use super::{
 };
 use anyhow::{Result, ensure};
 use cucumber::then;
-use runtime::directory_host::{self, Enrollment};
 use serde_json::json;
+use service_host::directory_host::{self, Enrollment};
 use std::{
     collections::BTreeMap,
     fs,
@@ -65,7 +65,7 @@ pub(super) fn publish(
         },
     )?;
     let index = root.root;
-    let lab = runtime::Network::open(&ops.root.join(FIRST))?;
+    let lab = service_host::Network::open(&ops.root.join(FIRST))?;
     let host = lab.wallet("ids")?;
     identity::collections::Collections::new(&lab.providers, &host, ops.network.credential())
         .set_source(

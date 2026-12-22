@@ -1,6 +1,23 @@
-# Faster feedback on service recovery and full system checks
+# Faster feedback on applications, service recovery and full system checks
 
-**Proposal, 20 December 2026.** The [current tests](../tests/sandbox/README.md) use the installed launchers. These experiments would extend their coverage or move expensive work off the development machine. No host changes are needed for the quick suite.
+## Local application testing
+
+Implemented 21 December 2026. The [check selection guide](../tests/sandbox/README.md#check-local-applications) describes the commands. The later proposals in this plan remain independent.
+
+**Goal.** A form edit should return feedback in seconds. A developer investigating settlement or real playback should be able to select those trials explicitly. Keep source verification, kernel enforcement, signed package inspection, independent clients and real service failures available.
+
+| Work | Verification |
+| --- | --- |
+| [x] Separate compilation from execution. Retain Cargo output only on the host, pin fixed inventories, verify every digest and use private installations. | The first application build took 150 s. An unchanged rebuild took 0.78 s on the final set. A rebuild during the four-pair trial left all four installations working. |
+| [x] Profile repeated startup. Optimize the signature and hashing libraries only in the IPC profile. | The installed group took 74 s before the hashing change and 13 s afterwards. Helper substitution and policy checks still passed. |
+| [x] Exercise signed guests with scripted prices, refusals, stale replies, recipes, selections and playback results. | The default group took 3.3 s against a 10 s budget. No supplier, wall-clock expiry or film playback is required. |
+| [x] Keep consent and recovery at the desktop boundary. Check permission rules and provider journals in the service tests. | Installed checks took 13.2 s against 30 s. Three service integrations took 9.4 s against 60 s. A changed price produced no order. Reopening after a lost reply recovered one purchase. |
+| [x] Separate supplier comparisons and payment mandates from everyday application work. | The service journal verified nine receipts. The independent [mandate](../features/services/voluntary_support.feature) posted once across retries and two cancelled months. Explicit distribution and economics checks passed in 20.7 s combined. |
+| [x] Exercise every Home and editor pair with scripted replies. Use one real invitation and a one-second film for routine cross-service verification. | The short story took 10 s against 120 s. The four-pair service matrix took 89 s. Full Files, decoder, live and cached screening trials also passed. |
+| [x] Separate the continuous screening from ordinary cache checks. | `apps offline` took 7.894 s with two cuts, four replay starts and one completion after seeking. `apps offline-full` retains the 40-second device timing check. |
+| [x] Report checked artifacts, setup, each check, teardown and total. Keep slow checks discoverable and test the selector. | The [timing log](../experiments/sandbox/applications.txt) contains 13 checks in 35.007 s. All 23 [tool tests](../tests/sandbox/test_tools.py) passed. |
+
+These budgets guide review. Keep long real observations available for the behavior that depends on them. The [measurements](../docs/experiments/offline-tests.md#local-application-checks) separate the host build, per-check time and wall time. Repeat after a toolchain or fixture change. The independent workspace and network runs remain separate.
 
 ## Decide whether a shared clock across processes is useful
 

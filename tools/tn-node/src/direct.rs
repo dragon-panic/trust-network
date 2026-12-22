@@ -9,9 +9,10 @@ use anyhow::{Context, Result, ensure};
 use client::direct::{ATTACH, Addresses, PROFILE, Peer, Published, READER, ReaderAccess, Service};
 use crypto::{Address, Id, Signed, Wallet};
 use protocol::profiles;
-use runtime::{Network, directory_host, transit::management};
 use serde::{Deserialize, Serialize};
+use service_host::{Network, directory_host};
 use std::{path::Path, sync::Arc, thread, time::Duration};
+use transit::management;
 use transport::link::{Identity, Neighbor, Port, ServiceBinding};
 
 #[derive(Deserialize)]

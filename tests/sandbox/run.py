@@ -38,7 +38,7 @@ INTEGRATION = [
         "applications/tn", "network/devices", "services/archive_resources",
         "applications/file_sharing", "applications/personal_network",
         "services/accounts", "services/archive", "applications/publications",
-        "network/public_placement", "services/identity_resources",
+        "network/public_placement", "services/identity_resources", "services/voluntary_support",
     )
 ] + QUICK
 
@@ -107,7 +107,10 @@ def measure(phase, **details):
 
 
 def main():
-    parser = argparse.ArgumentParser(allow_abbrev=False)
+    from applications import GROUPS, CHECKS, selection
+    parser = argparse.ArgumentParser(
+        allow_abbrev=False, epilog="apps accepts groups (" + ", ".join(GROUPS) +
+        ") and checks (" + ", ".join(CHECKS) + "). Default group is contracts.")
     parser.add_argument("--timings", action="store_true",
                         help="time build and tests on stderr, running scenarios one at a time")
     tiers = parser.add_mutually_exclusive_group()
@@ -122,7 +125,7 @@ def main():
     parser.add_argument("--standard", action="store_true",
                         help="use unmodified Cargo profiles for workspace")
     parser.add_argument("suite", nargs="?", default="ipc",
-                        choices=["probe", "ipc", "architecture", "workspace", "spec", "experiment"])
+                        choices=["probe", "ipc", "architecture", "workspace", "spec", "experiment", "apps"])
     parser.add_argument("paths", nargs="*", type=Path)
     args = parser.parse_intermixed_args()
     if args.standard and args.suite != "workspace":
@@ -141,6 +144,12 @@ def main():
         args.paths = all_features()
         if not args.paths:
             parser.error("no features found")
+    if args.suite == "apps":
+        try:
+            args.checks = selection([str(p) for p in args.paths])
+        except ValueError as error:
+            parser.error(str(error))
+        args.paths = []
     if args.paths and args.suite not in ("spec", "experiment"):
         parser.error("only spec and experiment take paths")
     if args.suite == "experiment" and not args.paths:
@@ -152,6 +161,8 @@ def main():
     if args.timings:
         os.environ["TN_TEST_TIMINGS"] = "1"
     options = {}
+    if args.suite == "apps":
+        options["checks"] = args.checks
     if args.suite == "workspace":
         options["standard"] = args.standard
     if args.suite == "spec":
@@ -160,8 +171,7 @@ def main():
         execute(args)
 
 
-def check_programs(directory):
-    files = [*PROGRAMS, "outside-client", "note-reader", "spec"]
+def check_programs(directory, files=(*PROGRAMS, "outside-client", "note-reader", "spec"), label="Acceptance"):
     for name in [*files, "manifest.json"]:
         path = directory / name
         if not path.is_mount() or not os.statvfs(path).f_flag & os.ST_RDONLY:
@@ -169,22 +179,32 @@ def check_programs(directory):
     manifest = (directory / "manifest.json").read_bytes()
     verify_programs(directory, files, json.loads(manifest))
     build_id = hashlib.sha256(manifest).hexdigest()[:16]
-    print("Acceptance build", build_id, flush=True)
+    print(label, "build", build_id, flush=True)
     return build_id
 
 
 def verify_programs(directory, files, manifest):
+    if set(manifest) != set(files):
+        raise RuntimeError("unexpected program inventory")
     for name in files:
         with (directory / name).open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != manifest.get(name):
-                raise RuntimeError(f"mixed or incomplete build at {name}, run build_spec.py")
+                raise RuntimeError(f"mixed or incomplete build at {name}, rebuild the selected suite")
 
 
 def execute(args):
     for key in ["TMPDIR", "CARGO_HOME", "HOME"]:
         Path(os.environ[key]).mkdir(mode=0o700, exist_ok=True)
     with measure("probe"):
-        verify(prebuilt=args.suite == "spec")
+        verify(prebuilt=args.suite in ("spec", "apps"))
+    if args.suite == "apps":
+        import applications
+        from build_apps import PROGRAMS as APP_PROGRAMS
+        directory = Path("/work/target/bin")
+        with measure("artifacts") as details:
+            details["build_id"] = check_programs(directory, APP_PROGRAMS, "Application")
+        applications.execute(directory, args.checks, measure)
+        return
     if args.suite == "spec":
         directory = Path("/work/target/bin")
         with measure("artifacts") as details:

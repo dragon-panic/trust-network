@@ -1,18 +1,14 @@
 //! Use the same host for the scripted contract test and the restricted
 //! component experiment. Only the origin of the proposed rectangle differs.
 use crate::{
-    World, binary,
+    World,
     resource_operators::{FIRST, Operators},
     tn::tn,
 };
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use cucumber::then;
 use serde_json::json;
-use std::{
-    fs,
-    io::Write,
-    process::{Command, Stdio},
-};
+use std::fs;
 use tn_app::{
     kit::{self, Project, Rectangle, Selection},
     studio::{DEFINITION, Handler, PHOTO, Photo, RECIPE, Save, Studio},
@@ -69,20 +65,15 @@ fn install(ops: &Operators, name: &str, project: Project, version: &str) -> Resu
         },
     )?;
     let home = ops.root.join(name);
-    fs::create_dir(&home)?;
-    store::save(&home.join("publisher"), &developer.credential())?;
-    fs::write(home.join("release"), &r.file)?;
-    let mut child = Command::new(binary("tn-app"))
-        .current_dir(&home)
-        .env_clear()
-        .args(["--photo", "install", "publisher", "release", "installed"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .spawn()?;
-    child.stdin.take().unwrap().write_all(b"yes\n")?;
-    ensure!(child.wait()?.success(), "installation failed");
+    crate::portable::install(
+        &home,
+        &r.file,
+        developer.credential(),
+        std::env::var("TN_PHOTO_TRIAL").as_deref() == Ok("1"),
+        true,
+    )?;
     let pkg = kit::inspect(&r.file, developer.credential())?;
-    let approval = store::load(&home.join("installed/approval"))?;
+    let approval = store::load(&home.join("approval"))?;
     assert!(Handler::find(&pkg, &approval, &[RECIPE]).is_none());
     Handler::find(&pkg, &approval, &[PHOTO]).ok_or_else(|| anyhow::anyhow!("missing photo handler"))
 }
@@ -90,28 +81,20 @@ fn install(ops: &Operators, name: &str, project: Project, version: &str) -> Resu
 fn develop(
     ops: &Operators,
     name: &str,
+    photo: &Photo,
     input: Selection,
     expected: Rectangle,
 ) -> Result<Rectangle> {
     if std::env::var("TN_PHOTO_TRIAL").as_deref() != Ok("1") {
         return Ok(expected);
     }
-    let mut child = Command::new(binary("tn-app"))
-        .current_dir(ops.root.join(name))
-        .env_clear()
-        .args(["--photo", "develop", "publisher", "installed"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()?;
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(&serde_json::to_vec(&input)?)?;
-    let out = child.wait_with_output()?;
-    ensure!(out.status.success(), "worker declined");
-    let text = String::from_utf8(out.stdout)?;
-    let crop: Rectangle = serde_json::from_str(text.lines().last().unwrap())?;
+    let (crop, _) = crate::portable::develop(
+        &ops.root.join(name),
+        if name == "crop" { "Crop" } else { "Square" },
+        photo,
+        input.prior,
+        input.manual,
+    )?;
     assert_eq!(crop, expected);
     Ok(crop)
 }
@@ -154,7 +137,13 @@ fn studio(w: &mut World) -> Result<()> {
         )
         .is_err()
     );
-    let proposed = develop(&ops, "crop", host.input(h, Some(rect))?, rect)?;
+    let proposed = develop(
+        &ops,
+        "crop",
+        host.original(h)?,
+        host.input(h, Some(rect))?,
+        rect,
+    )?;
     host.propose(h, proposed)?;
     let preview = host.preview(h)?;
     let original = host.save(a, owner, h, first, Save::Recipe, true)?;
@@ -174,7 +163,10 @@ fn studio(w: &mut World) -> Result<()> {
         width: 48,
         height: 48,
     };
-    host.propose(h, develop(&ops, "square", input, centered)?)?;
+    host.propose(
+        h,
+        develop(&ops, "square", host.original(h)?, input, centered)?,
+    )?;
     let changed = host.preview(h)?;
     assert_ne!(changed, preview);
     let revised = host.save(a, owner, h, second, Save::Recipe, true)?;

@@ -26,7 +26,7 @@ pub struct Key {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 /// Management calls use fresh connections. A persona connection carries
-/// Choose, Activate, then any number of SignAs requests until disconnect.
+/// Choose, Activate, then handle-scoped requests until disconnect.
 /// Only the agent can decide whether that statement is supported.
 pub enum Request {
     Secrets {
@@ -59,6 +59,19 @@ pub enum Request {
     },
     Activate {
         recognized: Option<Credential>,
+    },
+    Check {
+        handle: Id,
+    },
+    ReaderAs {
+        handle: Id,
+        details: Box<reader::Reader>,
+        previous: Option<Box<Signed<crate::authorization::Grant>>>,
+    },
+    PrivateAs {
+        handle: Id,
+        domain: private::Domain,
+        operation: private::Access,
     },
     SignAs {
         handle: Id,
@@ -305,6 +318,24 @@ pub struct Persona {
 }
 
 impl Persona {
+    fn request(&self, request: Request) -> Result<Reply> {
+        let mut stream = self
+            .stream
+            .lock()
+            .map_err(|_| anyhow::anyhow!("agent connection failed"))?;
+        exchange(&mut stream, request)
+    }
+
+    /// Recheck the live selection before using local data after a prompt.
+    pub fn check(&self) -> Result<()> {
+        ensure!(
+            matches!(self.request(Request::Check { handle: self.handle })?,
+                         Reply::Selected(id) if id == self.id()),
+            "no active persona"
+        );
+        Ok(())
+    }
+
     pub fn close(self) -> Result<()> {
         self.stream
             .into_inner()
@@ -319,18 +350,11 @@ impl Signer for Persona {
         self.credential
     }
     fn sign<T: Statement>(&self, body: T) -> Result<Signed<T>> {
-        let mut stream = self
-            .stream
-            .lock()
-            .map_err(|_| anyhow::anyhow!("agent connection failed"))?;
-        let reply = exchange(
-            &mut stream,
-            Request::SignAs {
-                handle: self.handle,
-                schema: T::SCHEMA.into(),
-                body: serde_json::to_string(&body)?,
-            },
-        )?;
+        let reply = self.request(Request::SignAs {
+            handle: self.handle,
+            schema: T::SCHEMA.into(),
+            body: serde_json::to_string(&body)?,
+        })?;
         verified(self.credential, body, reply)
     }
 }

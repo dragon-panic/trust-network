@@ -60,9 +60,21 @@ enum Command {
         /// Application and external signer policy. Defaults to the sibling tn executable.
         #[arg(long)]
         policy: Option<PathBuf>,
-        /// Also trust the sibling tn-app as the private Files and Viewer host.
-        #[arg(long, conflicts_with = "policy")]
+        /// Add file access for the selected desktop persona.
+        #[arg(long, requires = "desktop")]
         files: bool,
+        /// Offer the sibling desktop a selected persona for notes.
+        #[arg(long, conflicts_with = "policy")]
+        desktop: bool,
+        /// Allow signatures on publication and review records.
+        #[arg(long, requires = "desktop")]
+        publications: bool,
+        /// Allow the selected persona to sign individually approved parts orders.
+        #[arg(long, requires = "desktop")]
+        orders: bool,
+        /// Allow private follows and reading state in this dedicated collection.
+        #[arg(long, requires = "desktop")]
+        reading_collection: Option<trust_network::Id>,
         #[arg(long,default_value_t=900,value_parser=clap::value_parser!(u64).range(1..=86400))]
         idle_seconds: u64,
     },
@@ -96,14 +108,15 @@ fn action(request: &Request) -> &'static str {
         Request::Backup(_) => "backup",
         Request::Retention { .. } => "retain",
         Request::Transfer(_) => "transfer",
-        Request::Reader { previous, .. } => {
+        Request::Reader { previous, .. } | Request::ReaderAs { previous, .. } => {
             if previous.is_some() {
                 "withdraw"
             } else {
                 "grant"
             }
         }
-        Request::Private { .. } => "private",
+        Request::Private { .. } | Request::PrivateAs { .. } => "private",
+        Request::Check { .. } => "check",
         Request::Applications => "applications",
         Request::Manage { .. } => "manage",
         Request::Choose { .. } => "choose",
@@ -283,7 +296,9 @@ fn serve(
             }
             expires = Instant::now() + idle;
         }
-        if let (Ok(Reply::Selected(subject)), Some(app)) = (&result, peer) {
+        if operation == "choose"
+            && let (Ok(Reply::Selected(subject)), Some(app)) = (&result, peer)
+        {
             clients.retain(|(_, a)| a.application != app.name || a.subject == *subject);
         }
         if let Some(name) = invalidate {
@@ -351,9 +366,20 @@ fn main() -> Result<()> {
         Command::Serve {
             policy,
             files,
+            desktop,
+            publications,
+            orders,
+            reading_collection,
             idle_seconds,
         } => {
-            let policy = Policy::for_console(policy.as_deref(), files)?;
+            let policy = Policy::for_console(
+                policy.as_deref(),
+                files,
+                desktop,
+                publications,
+                orders,
+                reading_collection,
+            )?;
             let vault = Vault::unlock(path, &console.password("Passphrase > ")?)?;
             serve(
                 &home,

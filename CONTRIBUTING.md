@@ -79,11 +79,15 @@ The launcher checks the program manifest. It cannot detect source edits. Reuse t
 | `spec --development` | Short feedback, including tracker recovery with synthetic time |
 | `spec --integration` | Process boundaries, permissions, restarts and expiry |
 | `spec --system` | All offline features, including real-time recovery, media and large transfers |
+| `apps` | Signed components with scripted replies |
+| `apps installed` | Desktop, installation, private drafts and all four Home and editor pairs |
+| `apps integration` | Real note, parts and publication services |
+| `apps story` | One invitation across two independent installations |
 | `architecture` | Dependency direction, independent client and agent policy |
 | `experiment experiments/network/local.py` | Unattended script with a fresh workspace build |
 | `workspace` | Independent source build, Cargo tests and doctests |
 
-Only `spec` uses the prebuilt set. See [timing reports](tests/sandbox/README.md#measure-a-run) for measuring a run. For UDP and QUIC use the [network launcher](tests/netlab/README.md). The `probe mixed` command checks TAP, veth and TUN wiring. Run the relevant workload for a protocol change.
+For [local applications](tests/sandbox/README.md#check-local-applications), prepare both sets with `python3 -B tests/sandbox/build_spec.py --apps`. The application groups are independent. Use individual checks such as `apps orders` for a single change. See [timing reports](tests/sandbox/README.md#measure-a-run) for measuring a run. For UDP and QUIC use the [network launcher](tests/netlab/README.md). The `probe mixed` command checks TAP, veth and TUN wiring. Run the relevant workload for a protocol change.
 
 ## Keep the project self-contained
 

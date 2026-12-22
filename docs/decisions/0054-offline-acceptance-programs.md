@@ -6,6 +6,8 @@ Accepted on 2026-12-19.
 
 The [offline launcher](../../tests/sandbox/README.md) discards participant homes, sockets and test writes after each run. Discarding all Cargo output with them made two different scenario selections pay for much of the same compilation. Mounting a writable host target tree would let test code change programs later executed outside the sandbox.
 
+[ADR 0065](0065-application-checks.md) changes the default retention of intermediate output and adds a separate application inventory.
+
 ## Decisions
 
 - Keep compilation separate from the launcher's `spec` command. The [builder](../../tests/sandbox/build_spec.py) produces the Cucumber runner, seven applications and the independently resolved SDK client with locked, offline Cargo builds. Discard intermediate build output.

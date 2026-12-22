@@ -44,7 +44,7 @@ The value travels as bytes inside the [signed record](../protocols/authorization
 
 ## Open a collection
 
-Use `kerux serve-ids NETWORK_HOME` as a subprocess endpoint for `with_channel`. Select the IDS credential from the trusted lab attachment and pass the channel, network credential and provider credential to [`resource_channel`](../../crates/trust-client/src/resources.rs). The [runtime](../../services/runtime/src/endpoint.rs) checks the authenticated caller, addressed provider and interaction pattern. The service obtains fresh recognition for the owner and the exact assignment. A stale provider or placement revision cannot redirect a submission.
+Use `kerux serve-ids NETWORK_HOME` as a subprocess endpoint for `with_channel`. Select the IDS credential from the trusted lab attachment and pass the channel, network credential and provider credential to [`resource_channel`](../../crates/trust-client/src/resources.rs). The [Service Host](../../services/service-host/src/endpoint.rs) checks the authenticated caller, addressed provider and interaction pattern. The service obtains fresh recognition for the owner and the exact assignment. A stale provider or placement revision cannot redirect a submission.
 
 | SDK call | Decision |
 | --- | --- |

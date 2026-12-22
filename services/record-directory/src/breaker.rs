@@ -92,7 +92,7 @@ impl Breakers {
         if !probe.is_empty() {
             cost::count("mirror", "probe", 1);
         }
-        let result = runtime::endpoint::with_timeout(Duration::from_secs(15), read);
+        let result = service_host::endpoint::with_timeout(Duration::from_secs(15), read);
         let now = types::now()?;
         let mut state = self.0.lock().unwrap();
         let jitter = u64::from(super::routing::node(operator).as_bytes()[0] % 3);

@@ -342,6 +342,22 @@ pub struct History {
 }
 
 impl History {
+    /// Import checkpoints from another private history for this network.
+    /// Keep the newer mark for each authority. Equal versions must agree.
+    pub fn merge(&mut self, other: &Self) -> Result<()> {
+        let mut merged = self.clone();
+        for (key, mark) in &other.marks {
+            if let Some(local) = merged.marks.get(key)
+                && (local.generation, local.revision) > (mark.generation, mark.revision)
+            {
+                continue;
+            }
+            merged.record(key.parse()?, mark.clone())?;
+        }
+        *self = merged;
+        Ok(())
+    }
+
     fn record(&mut self, key: Address, mark: Mark) -> Result<()> {
         let key = key.to_string();
         if let Some(old) = self.marks.get(&key) {
@@ -489,6 +505,37 @@ impl Busy {
                 && busy.retry - busy.issued <= 60,
             "unrelated or expired overload"
         );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn moving_a_reader_preserves_newer_marks_and_rejects_conflicts_atomically() -> Result<()> {
+        let checkpoint = |generation, revision, bytes: &[u8]| Mark {
+            generation,
+            revision,
+            digest: Address::of(bytes),
+        };
+        let release = Address::of(b"release");
+        let credential = Address::of(b"credential");
+        let mut local = History::default();
+        local.record(release, checkpoint(1, 5, b"suspended"))?;
+        local.record(credential, checkpoint(1, 3, b"old"))?;
+        let mut other = History::default();
+        other.record(release, checkpoint(1, 4, b"public"))?;
+        other.record(credential, checkpoint(2, 1, b"rotated"))?;
+        local.merge(&other)?;
+        assert_eq!(local.marks[&release.to_string()].revision, 5);
+        assert_eq!(local.marks[&credential.to_string()].generation, 2);
+        other.record(release, checkpoint(1, 5, b"restored"))?;
+        other.record(credential, checkpoint(2, 2, b"another"))?;
+        let before = local.clone();
+        assert!(local.merge(&other).is_err());
+        assert_eq!(local, before);
         Ok(())
     }
 }

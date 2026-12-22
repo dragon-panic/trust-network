@@ -1,7 +1,6 @@
 """Exercise the signed Files and Viewer releases over local IPC."""
 from pathlib import Path
-import shutil
-import subprocess
+import os
 import sys
 import tempfile
 
@@ -11,21 +10,19 @@ BIN = ROOT / "target/debug"
 sys.path.insert(0, str(HERE.parent / "network"))
 from local import require_offline
 from files_trial import trial
+sys.path.insert(0, str(ROOT / "applications/tn-app/linux"))
+import install
 
 
 def build():
-    for manifest, package, features in [(ROOT, "tn-app", "files"),
-                                        (HERE, "tn-worker", "restricted"),
-                                        (HERE / "media", "tn-decode", "headless")]:
-        subprocess.run(["cargo", "build", "--offline", "--locked", "--manifest-path",
-                        manifest / "Cargo.toml", "--target-dir", BIN.parent,
-                        "-p", package, "--features", features,
-                        *(["--release"] if package == "tn-worker" else [])], check=True)
-    shutil.copy(BIN.parent / "release/tn-worker", BIN / "tn-worker")
+    _, pins = install.build(BIN.parent, playback="headless", debug=True)
+    # The acceptance harness can rebuild tn-app while preparing other programs.
+    os.environ.update(pins)
 
 
 if __name__ == "__main__":
     require_offline()
-    build()
+    if "TN_APP_BIN" not in os.environ:
+        build()
     with tempfile.TemporaryDirectory() as folder:
         trial(Path(folder), BIN, HERE)

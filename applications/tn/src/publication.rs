@@ -8,9 +8,11 @@ use clap::Subcommand;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use trust_network::{
-    Address, Id, Signer, profiles,
-    public::{Evidence, History, Proof, Scope},
-    publications::{self, Document, FOLLOW, Follow, Review, SCHEMA},
+    Address, Id, profiles,
+    public::{History, Proof},
+    publications::{
+        self, Client, Document, FOLLOW, Follow, Review, SCHEMA, copy_public, pending_seed,
+    },
     resources::{Link, address::ResourceAddress},
 };
 
@@ -100,6 +102,15 @@ pub enum Action {
     },
 }
 
+impl Session {
+    fn publications(&self) -> Client<'_, trust_network::agent::AgentSigner> {
+        Client {
+            network: &self.network,
+            signer: &self.signer,
+        }
+    }
+}
+
 pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
     let (pin, _) = home.context(ctx)?;
     let network = pin.issuer.id;
@@ -144,7 +155,7 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
                 },
             }
             .to_string();
-            let digest = Address::of(&serde_json::to_vec(&(pin.issuer, &draft.record))?);
+            let digest = draft.approval(pin.issuer)?;
             let Some(approved) = approve else {
                 return Ok(
                     json!({"address":uri,"revision":draft.record.revision,"document":document,"stream":draft.stream.is_some(),"approve":digest.to_string()}),
@@ -152,18 +163,7 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
             };
             ensure!(approved == digest, "publication changed, preview again");
             let s = session()?;
-            let mut route = s.network.open_collection(&s.signer, item.collection)?;
-            let revision = route.revision();
-            let mut client = route.client();
-            client
-                .describe(item.collection)?
-                .context("undefined publication collection")?
-                .check_record(&draft.record)?;
-            let signed = s.signer.sign(draft.record)?;
-            let accepted = match draft.stream {
-                Some(bytes) => client.submit_data(revision, signed, bytes.as_slice())?,
-                None => client.submit(revision, signed)?,
-            };
+            let accepted = s.publications().submit(draft, approved, |_, _| Ok(()))?;
             Ok(
                 json!({"address":uri,"revision":accepted.revision,"exact":s.uri(Link::Revision(accepted))}),
             )
@@ -171,22 +171,13 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
         Action::Disclose { address, approve } => {
             let s = session()?;
             let collection = s.reference(&address)?.item().collection;
-            ensure!(collection.subject == pin.subject, "wrong publication owner");
-            let route = s.network.open_collection(&s.signer, collection)?;
-            let assignment = route
-                .resolution()
-                .body
-                .assignment
-                .clone()
-                .context("missing placement")?;
-            let digest = Address::of(&serde_json::to_vec(&(pin.issuer, collection, &assignment))?);
             let Some(approved) = approve else {
+                let (assignment, digest) = s.publications().placement(collection)?;
                 return Ok(
                     json!({"subject":pin.subject.to_string(),"placement":assignment,"approve":digest.to_string()}),
                 );
             };
-            ensure!(digest == approved, "placement changed, preview again");
-            s.network.disclose_placement(&s.signer, assignment)?;
+            s.publications().disclose(collection, approved)?;
             Ok(json!({"disclosed":address}))
         }
         Action::Release { exact, expected } => {
@@ -199,21 +190,7 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
                 item: edition.item,
                 schema: SCHEMA.into(),
             };
-            let stored = s.read(&exact, Some(SCHEMA))?;
-            Document::open(
-                network,
-                &Link::Revision(edition.clone()),
-                stored.resolution.body.credential,
-                &stored.record,
-                |_| anyhow::bail!("release streams with root-bound material through the SDK"),
-            )?;
-            let release = trust_network::public::Release {
-                pin: edition,
-                material: None,
-            };
-            let proof = s
-                .network
-                .change_release(&s.signer, &link, expected, Some(release))?;
+            let proof = s.publications().release(edition, expected)?;
             Ok(json!({"address":s.uri(link),"sequence":proof.observation.body.sequence}))
         }
         Action::Suspend { address, expected } => {
@@ -296,16 +273,12 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
             let current = public_read(&s, &target, None, 0)?;
             let sequence = current.observation.body.sequence;
             let proof = if path.try_exists()? {
-                pending(load(&path)?, current, pin.issuer, &target, now()?)?
+                pending_seed(load(&path)?, current, pin.issuer, &target, now()?)?
             } else {
                 current
             };
             save(&path, &proof, true)?;
-            let peer = s.network.locate(directory, profiles::DIRECTORY)?.credential;
-            let hash = s
-                .network
-                .directory(&s.signer, peer)?
-                .seed(Evidence::Edition(Box::new(proof)))?;
+            let hash = s.publications().seed(directory, proof)?;
             std::fs::remove_file(path)?;
             std::fs::File::open(outbox)?.sync_all()?;
             Ok(
@@ -365,21 +338,7 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
             let target = s.reference(&address)?;
             ensure!(target.schema() == SCHEMA, "expected publication");
             let item = target.item();
-            let mut route = s.network.open_collection(&s.signer, item.collection)?;
-            let mut client = route.client();
-            let mut reader = client.open_item(item, SCHEMA)?;
-            let stored = reader.metadata().clone();
-            let (edition, document) = Document::open(
-                network,
-                &target,
-                stored.resolution.body.credential,
-                &stored.record,
-                |_| {
-                    let mut bytes = vec![];
-                    reader.copy(&(), &mut bytes)?;
-                    Ok(bytes)
-                },
-            )?;
+            let (edition, document) = s.publications().open(&target)?;
             Ok(
                 json!({"publisher":item.collection.subject.to_string(),"exact":s.uri(Link::Revision(edition)),"document":document}),
             )
@@ -454,22 +413,7 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
                     anyhow::bail!("use the SDK with an approved Archive")
                 })?
             } else {
-                let mut route = s
-                    .network
-                    .open_collection(&s.signer, follow.source.collection)?;
-                let mut client = route.client();
-                let mut reader = client.open_item(follow.source, SCHEMA)?;
-                let stored = reader.metadata().clone();
-                follow.refresh(
-                    network,
-                    stored.resolution.body.credential,
-                    &stored.record,
-                    |_| {
-                        let mut bytes = vec![];
-                        reader.copy(&(), &mut bytes)?;
-                        Ok(bytes)
-                    },
-                )?
+                s.publications().refresh(&mut follow)?
             };
             if prior != follow {
                 private::run(
@@ -498,17 +442,9 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
 /// Keep rollback state outside the replaceable Directory and its cursors.
 /// Merge under a local lock so concurrent commands cannot undo a withdrawal.
 fn public_read(s: &Session, target: &Link, directory: Option<Id>, max_age: u64) -> Result<Proof> {
-    let scope = Scope::Edition(target.item(), target.schema().to_owned());
-    let evidence = if let Some(id) = directory {
-        let peer = s.network.locate(id, profiles::DIRECTORY)?.credential;
-        s.network.directory(&s.signer, peer)?.discover(
-            scope.clone(),
-            max_age,
-            &mut History::default(),
-        )?
-    } else {
-        Evidence::Edition(Box::new(s.network.public_copy(&s.signer, target)?))
-    };
+    let observation = s
+        .publications()
+        .observe(target, directory.map(|id| (id, max_age)))?;
     private_dir(&s.dir)?;
     let _lock = lock_file(&s.dir.join(".public.lock"))?;
     let path = s.dir.join("public-history");
@@ -517,23 +453,9 @@ fn public_read(s: &Session, target: &Link, directory: Option<Id>, max_age: u64) 
     } else {
         History::default()
     };
-    let now = now()?;
-    history.accept(
-        s.network.issuer,
-        &scope,
-        &evidence,
-        now,
-        if directory.is_some() {
-            max_age
-        } else {
-            trust_network::public::WINDOW
-        },
-    )?;
+    let proof = observation.accept(&mut history, now()?)?;
     save(&path, &history, true)?;
-    let Evidence::Edition(proof) = evidence else {
-        anyhow::bail!("expected public edition")
-    };
-    Ok(*proof)
+    Ok(proof)
 }
 
 fn lock_file(path: &std::path::Path) -> Result<std::fs::File> {
@@ -552,107 +474,4 @@ fn now() -> Result<u64> {
     Ok(std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs())
-}
-
-// Reuse the original signed bundle after a lost acknowledgment. A newer
-// decision, rotation, move or expired observation needs a fresh bundle.
-fn pending(
-    old: Proof,
-    current: Proof,
-    issuer: trust_network::Credential,
-    target: &Link,
-    now: u64,
-) -> Result<Proof> {
-    use trust_network::public::{Reliance, WINDOW};
-    let prior = &old.observation.body;
-    let latest = &current.observation.body;
-    if old.route.body.revision == current.route.body.revision
-        && old.route.body.credential == current.route.body.credential
-        && old.route.body.assignment == current.route.body.assignment
-        && prior.sequence == latest.sequence
-        && prior.release == latest.release
-        && old
-            .verify(
-                issuer,
-                target,
-                Reliance::Cached {
-                    now,
-                    max_age: WINDOW,
-                },
-            )
-            .is_ok()
-    {
-        return Ok(old);
-    }
-    Ok(current)
-}
-
-fn copy_public(
-    network: trust_network::Credential,
-    pin: &trust_network::resources::Exact,
-    proof: &Proof,
-    fetch: impl FnMut(Address) -> Result<Vec<u8>>,
-    mut sink: impl std::io::Write,
-) -> Result<()> {
-    use trust_network::{
-        public::{Reliance, edition},
-        resources::Content,
-    };
-    proof.verify(network, &Link::Revision(pin.clone()), Reliance::Historical)?;
-    match &proof
-        .accepted
-        .as_ref()
-        .context("missing public release")?
-        .record
-        .body
-        .content
-    {
-        Content::MerkleV1 { .. } => {
-            edition(network, pin, proof)?.copy(fetch, sink)?;
-        }
-        Content::Document { value, .. } | Content::Value(value) => sink.write_all(value)?,
-        _ => anyhow::bail!("unsupported public copy"),
-    }
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use trust_network::Wallet;
-
-    #[test]
-    fn retry_the_identical_seed_until_expiry_or_a_new_decision() -> Result<()> {
-        let fixture: Value =
-            serde_json::from_str(include_str!("../../../interop/publications.json"))?;
-        let prior: Proof = serde_json::from_value(fixture["proof"].clone())?;
-        let network = prior.route.issuer;
-        let target = publications::select(network.id, fixture["home"].as_str().unwrap())?;
-        let key = |id: Id, seed: u8| {
-            Wallet::from_json(&serde_json::to_vec(&json!({"id":id,"seed":vec![seed;32]}))?)
-        };
-        let irs = key(network.id, 5)?;
-        let ids = key(prior.observation.issuer.id, 6)?;
-        let mut next = prior.clone();
-        let mut route = next.route.body;
-        route.observed += 10;
-        route.expires += 10;
-        route.challenge = Id::new()?;
-        let mut decision = next.observation.body;
-        decision.observed += 10;
-        decision.expires += 10;
-        decision.challenge = route.challenge;
-        next.route = irs.sign(route)?;
-        next.observation = ids.sign(decision.clone())?;
-        let retry =
-            |current: &Proof, t| pending(prior.clone(), current.clone(), network, &target, t);
-        assert_eq!(retry(&next, 1020)?, prior);
-        assert_eq!(retry(&next, 1300)?, next);
-        decision.release = None;
-        decision.sequence += 1;
-        next.observation = ids.sign(decision)?;
-        next.accepted = None;
-        assert_eq!(retry(&next, 1020)?, next);
-        Ok(())
-    }
 }

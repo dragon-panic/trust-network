@@ -1,7 +1,10 @@
 """End-to-end acceptance with finite console decisions in disposable homes."""
 from contextlib import contextmanager
 import json
+import re
+import termios
 import os
+from pathlib import Path
 import pty
 import select
 import signal
@@ -36,22 +39,53 @@ def serve(app, args, answers, stop):
                     proc.wait()
 
 
+# Button numbers are fixture-specific. Host answers never enter the guest.
+ACTIONS = ("unlock setup library shares local received next previous refresh search "
+           "details check download remove play import folder save replace retain retry "
+           "new share edit stop link open reindex history").split()
+
+
+def activate(command):
+    if command.startswith("select "):
+        return f"activate {99 + int(command.split()[1])}"
+    if command in ACTIONS:
+        return f"activate {1 + ACTIONS.index(command)}"
+    return command
+
+
+def desktop(app, here, supplier, persona, release, *options):
+    if persona != "visitor":
+        binding = app.tn("app", "show", "tn-app")
+        assert not binding["manager"]
+        if persona not in binding["personas"]:
+            app.tn("app", "bind", "tn-app", persona)
+        if app.tn("app", "show", "tn-app")["active"] != persona:
+            app.tn("app", "use", "tn-app", persona)
+    return ["tn-app", "--network", "home", "--packages", here / "fixtures",
+            "--shortcut", release.title(), "--supplier", supplier, *options]
+
+
 def trial(root, bins, here):
     home = Installation(root, bins)
     home.tn("init", "--network", "home", "--console-stdin", data=home.password * 2)
     operator = serve(home, ["tn", "start", "--archive", "--records"], b"yes\n"*160, ["stop"])
 
     def agent(app):
-        return serve(app, ["tn-agent", "serve", "--files"],
+        return serve(app, ["tn-agent", "serve", "--desktop", "--files"],
                      app.password + b"yes\n"*500, ["agent", "lock"])
 
     def run(app, persona, commands, *options, release="files", errors=False):
-        proc = subprocess.run(["tn-app", f"--{release}", here / "fixtures" / f"{release}.tnapp",
-                               "--line", "--supplier", supplier, "--persona", persona, *options],
-                              env=app.env, input=("yes\n" + commands + "quit\n").encode(),
-                              cwd=root, capture_output=True, timeout=80)
+        start = "setup" if "--setup" in options else "unlock"
+        flags = [option for option in options if option != "--setup"]
+        if persona == "visitor":
+            assert commands in ("1\nyes\n", "1\n")
+            commands = "check\nyes\n" if "--offline" in flags else "download\nyes\nyes\n"
+        events = ["enter", activate(start), "yes", *map(activate, commands.splitlines()), "quit", ""]
+        proc = subprocess.run(desktop(app, here, supplier, persona, release, *flags, "--line"),
+                              env=app.env, input="\n".join(events).encode(), cwd=root,
+                              capture_output=True, timeout=90)
         output = proc.stdout.decode()
-        assert not proc.returncode and (errors or "Unavailable" not in output), (
+        assert not proc.returncode and (errors or ("Unavailable" not in output and "No matching control" not in output and "Expired or invalid control" not in output)), (
             output[-5500:], proc.stderr.decode()[-800:])
         return output
 
@@ -67,11 +101,14 @@ def trial(root, bins, here):
             home.tn("persona", "create", name)
             people[name] = home.tn("network", "enroll", name, "--network", "home")["subject"]
             run(home, name, "yes\n", "--setup")
-        print("Private libraries ready", flush=True)
+        # Offline use needs a locally authorized key record for this release.
+        missing = run(home, "lee", "", "--offline", release="viewer", errors=True)
+        assert "no offline key authorization" in missing, missing
+        print("Private libraries ready, missing offline authorization denied", flush=True)
         path = root / "letter.txt"
         path.write_text("Meet at the orchard")
         output = run(home, "mira", f"library\nimport\n{path}\n\n\n\nyes\nno\nlibrary\n", errors=True)
-        assert "declined" in output and "Draft" in output and "No entries" in output.split("Private IDS")[-1], output
+        assert "declined" in output and "Draft" in output and "Files / Private IDS    0 entries" in output.split("Draft")[-1], output
         print("Declined IDS save left a local draft", flush=True)
         link = root / "read.link"
         publication = f"share\nOrchard\nA letter\nfruit\n{people['jo']}\n\nyes\nyes\n"
@@ -83,6 +120,8 @@ def trial(root, bins, here):
         assert "unsupported format" in run(home, "mira", "play\nyes\n", release="viewer", errors=True)
         open_link = f"received\nopen\n{link}\nyes\n"
         assert "Unavailable" in run(home, "lee", open_link, errors=True)
+        limited = run(home, "jo", open_link + "download\nyes\nyes\n", "--quota", "0", errors=True)
+        assert "insufficient offline quota" in limited and "Download verified" not in limited, limited
         output = run(home, "jo", open_link + "download\nyes\nyes\nlocal\n")
         assert "Download verified" in output and "Saved r1" in output, output
         saved = run(home, "jo", "local\nsave\nyes\nyes\n")
@@ -111,7 +150,7 @@ def trial(root, bins, here):
             assert "exact revision unavailable" in run(home, "jo", f"received\nopen\n{exact}\nyes\n", errors=True)
             output = run(other, "mira", "download\n1\nyes\nyes\nlocal\ncheck\nyes\nremove\nyes\nshares\n")
             assert "Download verified" in output and "Saved r2" in output
-            assert "Plums   r2" in output.split("Shared by me")[-1] and "0 saved" in output.split("Shared by me")[-1]
+            assert "Plums   r2" in output.split("Files / Shared by me")[-1] and "0 saved" in output.split("Files / Shared by me")[-1]
             assert "Plums   r2" in run(home, "mira", "refresh\n")
             print("New installation edited the publication and removed only its own download", flush=True)
             film = root / "film"
@@ -128,15 +167,29 @@ def trial(root, bins, here):
             assert "Private link saved" in shared
             totals = [traffic()]
             for app in (home, home, other):
-                output = run(app, "lee", "play\nyes\n4\nyes\n", release="viewer")
-                assert "Playing verified recording" in output and "Playback complete" in output, output
+                output = run(app, "lee", "play\nyes\n4\nyes\nwait\n", release="viewer")
+                assert "Playing Verified recording" in output and "Playback complete" in output, output
                 totals.append(traffic())
             changes = [b-a for a,b in zip(totals, totals[1:])]
             assert changes[0] == changes[2] > 0 and changes[1] == 0, changes
             print("Cold, warm and independent player delivery bytes", changes, flush=True)
             assert "declined" in run(home, "lee", "play\nno\n", release="viewer", errors=True)
             assert traffic() == totals[-1]
-            watch = f"received\nopen\n{film_link}\nyes\nplay\nyes\n4\nyes\n"
+            # The picker exits before Viewer opens. Neither the chooser nor
+            # returning a reference authorizes a byte read.
+            for route in (["enter", "activate 1", "yes", "activate 3", "activate 91"],
+                          ["next", "next", "enter", "activate 100", "yes", "activate 2"],
+                          ["next", "next", "enter", "activate 101", "enter", "activate 1",
+                           "yes", "activate 90", "yes", "activate 2"]):
+                events = [*route, "enter", "activate 1", "yes", "activate 15", "no", "quit", ""]
+                proc = subprocess.run(desktop(home, here, supplier, "lee", "files", "--line"),
+                                      env=home.env, input="\n".join(events), cwd=root,
+                                      capture_output=True, timeout=90, check=True, text=True)
+                assert "selected file " in proc.stdout and "only" in proc.stdout, proc.stdout[-3800:]
+                assert "Read private film.webm r1" in proc.stdout and "declined" in proc.stdout, proc.stdout[-3800:]
+                assert traffic() == totals[-1]
+            print("Files, Resources and a closed picker delivered one exact reference", flush=True)
+            watch = f"received\nopen\n{film_link}\nyes\nplay\nyes\n4\nyes\nwait\n"
             assert "Playback complete" in run(home, "jo", watch, release="viewer")
             assert traffic() == totals[-1]
             output = run(home, "lee", "local\n", release="viewer")
@@ -162,7 +215,7 @@ def trial(root, bins, here):
         batch = root / "batch.link"
         run(home, "mira", f"link\nfollowing\n{batch}\nyes\n")
         selected = run(home, "jo", f"received\nopen\n{batch}\nyes\nselect 2\ndownload\nyes\nyes\nlocal\n")
-        assert "Download verified" in selected and "2 entries" in selected.split("Local files")[-1]
+        assert "Download verified" in selected and "2 entries" in selected.split("Files / Local files")[-1]
         print("Ordered collection reused a duplicate stream", flush=True)
         expires = root / "expires.link"
         run(home, "jo", "library\nshare\nShort\n\n\nanyone\n25\nyes\nyes\n"
@@ -224,7 +277,7 @@ def trial(root, bins, here):
         # by title, tag and member while every Archive process is stopped.
         (other.home / "app-host").rename(other.home / "previous-host")
         output = run(other, "mira", "reindex\nsearch\nwinter\nsearch\nfruit\nsearch\none.txt\n")
-        assert all("Winter   r2" in page for page in output.split("Shared by me")[-3:]), output
+        assert all("Winter   r2" in page for page in output.split("Files / Shared by me")[-3:]), output
         assert "Winter" not in run(other, "jo", "reindex\nsearch\nwinter\n")
         print("Archive offline during share edit, direct private save and clean index rebuild", flush=True)
     with serve(home, ["tn", "start", "--archive"], b"yes\n"*60, ["stop"]) as ready, agent(home):
@@ -235,11 +288,8 @@ def trial(root, bins, here):
         assert "Retention confirmed" in output and "Accepted share revision 1" in output, output
         print("Approved independent retention before publication", flush=True)
         time.sleep(max(0, 27-(time.monotonic()-issued)))
-        refused = subprocess.run(["tn-app", "--files", here / "fixtures/files.tnapp",
-                                  "--guest", expires, "--supplier", supplier],
-                                 env=guest.env, cwd=root, input=b"yes\n1\nyes\n",
-                                 capture_output=True, timeout=20)
-        assert refused.returncode and b"Download verified" not in refused.stdout, refused
+        refused = run(guest, "visitor", "1\nyes\n", "--guest", expires, errors=True)
+        assert "Unavailable" in refused and "Download verified" not in refused, refused
         print("Transferable link expired before first redemption", flush=True)
         # Reuse the same host controls in a real terminal. A new audience must
         # require a new key release even with the first link already on disk.
@@ -252,7 +302,7 @@ def trial(root, bins, here):
         acquired = terminal(home, here, supplier, "jo", [
             ("received",), ("open", rotate, "yes"), ("download", "yes", "yes"),
             ("local",), ("search", "direct.txt"), ("check", "yes"), ("remove", "yes")])
-        assert b"Download verified" in acquired
+        assert b"Download verified" in acquired and b"Local copy removed" in acquired
         fresh = root / "new-reader.link"
         changed = terminal(home, here, supplier, "mira", [
             ("reindex",), ("search", "pear"),
@@ -264,7 +314,15 @@ def trial(root, bins, here):
         terminal(home, here, supplier, "mira", [("search", "pear"), ("stop", "yes")])
         assert "Unavailable" in run(home, "lee", f"received\nopen\n{fresh}\nyes\n", errors=True)
         print("Terminal publication, single download, key rotation and stop passed", flush=True)
-    assert "Verified offline r1" in run(guest, "visitor", "1\n", "--guest", forward, "--offline")
+    key = guest.home / "app-host/installation"
+    key.rename(root / "saved-key")
+    try:
+        lost = run(guest, "visitor", "1\n", "--guest", forward, "--offline", errors=True)
+        assert "missing installation key" in lost and "Available · verified" not in lost, lost
+    finally:
+        (root / "saved-key").rename(key)
+    saved = run(guest, "visitor", "1\n", "--guest", forward, "--offline")
+    assert "Saved r1" in saved and "Available · verified" in saved, saved
     with agent(home):
         assert "Winter   offline r2" in run(home, "mira", "shares\nsearch\nwinter\n", "--offline")
         output = run(home, "jo", "details\ncheck\nyes\n", "--offline")
@@ -272,76 +330,111 @@ def trial(root, bins, here):
         print("Withdrawal blocked following link and preserved existing downloads", flush=True)
 
 
-def keyboard(home, here, supplier, root):
-    master, slave = pty.openpty()
-    def until(marker):
-        data = b""
-        end = time.monotonic() + 20
-        while marker not in data:
-            left = end - time.monotonic()
-            assert left > 0 and select.select([master], [], [], left)[0], (marker, data[-300:])
-            data += os.read(master, 4096)
+LABEL = dict(library="Private IDS", shares="Shared by me", local="Local files",
+             received="Received", check="Verify", stop="Stop sharing", open="Open link",
+             link="Save link", reindex="Rebuild index", edit="Edit share", remove="Remove local copy")
+
+
+class Keyboard:
+    def __init__(self, app, here, supplier, persona):
+        self.master, slave = pty.openpty()
+        termios.tcsetwinsize(slave, (52, 180))
+        command = desktop(app, here, supplier, persona, "files", "--tui")
+        self.child = subprocess.Popen(command, env=dict(app.env, NO_COLOR="1"), cwd=app.root,
+                                      stdin=slave, stdout=slave, stderr=slave)
+        os.close(slave)
+        self.buffer = b""
+
+    def until(self, marker):
+        end = time.monotonic() + 40
+        while marker not in self.buffer:
+            wait = end - time.monotonic()
+            assert wait > 0 and select.select([self.master], [], [], wait)[0], (marker, self.buffer[-800:])
+            self.buffer += os.read(self.master, 16384)
+        data, _, self.buffer = self.buffer.partition(marker)
         return data
 
+    def frame(self, key=b""):
+        if key:
+            os.write(self.master, key)
+        raw = self.until(b"\x1b[52;1H") + self.until(b"\x1b[K\x1b[0m")
+        self.screen = re.sub(rb"\x1b\[[?;0-9]*[A-Za-z]", b"", raw)
+        return self.screen
+
+    def select(self, action):
+        marker = b"> " + LABEL.get(action, action.title()).encode()
+        for _ in range(40):
+            if re.search(re.escape(marker) + rb"(?![A-Za-z])", self.screen):
+                os.write(self.master, b"\r")
+                return
+            self.frame(b"\t")
+        raise AssertionError((action, self.screen[:2400]))
+
+    def start(self):
+        self.frame()
+        assert b"Open library" in self.frame(b"\r")
+        os.write(self.master, b"\r")
+        self.until(b"[yes/no]")
+        return self.frame(b"yes\n")
+
+    def answer(self, *args):
+        for arg in args:
+            self.until(b" > ")
+            os.write(self.master, os.fsencode(str(arg)) + b"\n")
+
+    def review(self):
+        receipt = self.until(b"Press Enter to return to the desktop > ")
+        return receipt + self.frame(b"\n")
+
+    def close(self):
+        self.child.kill()
+        self.child.wait()
+        os.close(self.master)
+
+
+def keyboard(home, here, supplier, root):
     link = root / "denied.link"
-    with subprocess.Popen(["tn-app", "--files", here / "fixtures/files.tnapp", "--tui",
-                           "--supplier", supplier, "--persona", "mira"], cwd=root,
-                          env=home.env, stdin=slave, stdout=slave, stderr=slave) as proc:
-        try:
-            until(b"[yes/no]")
-            os.write(master, b"yes\n")
-            assert b"Plums" in until(b"q quit")
-            os.write(master, b"l")
-            assert b"Private IDS" in until(b"q quit")
-            os.write(master, b"s")
-            until(b"q quit")
-            os.write(master, b":")
-            until(b"Command >")
-            os.write(master, b"link\nfollowing\n" + os.fsencode(link) + b"\n")
-            until(b"[yes/no]")
-            child, = (root / f"/proc/{proc.pid}/task/{proc.pid}/children").read_text().split()
-            os.kill(int(child), signal.SIGKILL)
-            time.sleep(0.05)
-            os.write(master, b"yes\n")
-            assert proc.wait(timeout=5) and not link.exists()
-            print("Keyboard selection and worker loss during key release passed", flush=True)
-        finally:
-            proc.kill()
-            os.close(master)
-            os.close(slave)
+    t = Keyboard(home, here, supplier, "mira")
+    try:
+        assert b"Plums" in t.start()
+        t.select("library")
+        assert b"Private IDS" in t.frame()
+        t.select("shares")
+        t.frame()
+        t.select("link")
+        t.answer("following", link)
+        t.until(b"[yes/no]")
+        children = Path(f"/proc/{t.child.pid}/task/{t.child.pid}/children").read_text().split()
+        assert len(children) == 2, children
+        os.kill(int(children[-1]), signal.SIGKILL)
+        time.sleep(0.05)
+        os.write(t.master, b"yes\n")
+        t.review()
+        assert not link.exists()
+        assert b"Host settings" in t.frame(b"\x1b[21~")
+        os.write(t.master, b"\x04")
+        assert t.child.wait(timeout=10) == 0 and not link.exists()
+        print("Keyboard selection and worker loss during key release passed", flush=True)
+    finally:
+        t.close()
 
 
 def terminal(app, here, supplier, persona, actions):
-    """Enter private prompt answers only after the host leaves raw mode."""
-    master, slave = pty.openpty()
-
-    def until(marker):
-        end = time.monotonic() + 40
-        data = b""
-        while marker not in data:
-            wait = end - time.monotonic()
-            assert wait > 0 and select.select([master], [], [], wait)[0], (marker, data[-600:])
-            data += os.read(master, 4096)
-        return data
-
-    command = ["tn-app", "--files", here / "fixtures/files.tnapp", "--tui",
-               "--persona", persona, "--supplier", supplier]
-    with subprocess.Popen(command, env=app.env, cwd=app.root, stdin=slave, stdout=slave, stderr=slave) as proc:
-        try:
-            until(b"[yes/no]")
-            os.write(master, b"yes\n")
-            log = until(b"q quit")
-            for action, *args in actions:
-                os.write(master, b":")
-                until(b"Command >")
-                os.write(master, ("\n".join(map(str, [action, *args])) + "\n").encode())
-                page = until(b"q quit")
-                assert b"Unavailable" not in page, (action, page[-1000:])
+    t = Keyboard(app, here, supplier, persona)
+    try:
+        log = t.start()
+        for action, *args in actions:
+            try:
+                t.select(action)
+                t.answer(*args)
+                page = (t.frame() if action in ("library", "search", "reindex", "received", "local")
+                        else t.review())
+                assert b"Unavailable" not in page, page[:1500]
                 log += page
-            os.write(master, b"q")
-            assert proc.wait(timeout=10) == 0
-            return log
-        finally:
-            proc.kill()
-            os.close(master)
-            os.close(slave)
+            except AssertionError as error:
+                raise AssertionError(f"{persona} could not complete {action}") from error
+        os.write(t.master, b"\x04")
+        assert t.child.wait(timeout=10) == 0
+        return log
+    finally:
+        t.close()

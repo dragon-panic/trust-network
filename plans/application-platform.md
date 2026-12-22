@@ -1,6 +1,8 @@
 # Portable application platform
 
-**Implementation plan · 20 December 2026** · [Desktop design](../docs/trust-network-desktop.md) · [Host contract](../docs/research/host-interface.md) · [Browser walkthroughs](desktop.md)
+**Implementation plan · 20 December 2026** · [Desktop design](../docs/trust-network-desktop.md) · [Host contract](../docs/architecture/host-interface.md) · [Browser walkthroughs](desktop.md)
+
+The trial is complete. See the [application consolidation handoff](application-consolidation.md#verification-and-handoff) for the installed desktop.
 
 ## Implementation instructions
 
@@ -13,7 +15,7 @@ Implement and verify all [four deliverables](#four-deliverables). Keep the [brow
 
 ## Where to start
 
-The [offline prototype](../site/desktop/index.html) is available for design review. Its [separate plan](desktop.md) covers the click-through and usability exercises. For the implemented trial, [install the terminal host](../docs/applications/tn-app.md#install-the-restricted-desktop-fixtures), inspect [WIT 0.2.0](../experiments/local-applications/wit-host/host.wit) or read the [verification record](#verification-and-handoff).
+The [offline prototype](../site/desktop/index.html) is available for design review. Its [separate plan](desktop.md) covers the click-through and usability exercises. For the implemented trial, [install the terminal host](../docs/applications/tn-app.md#install-the-restricted-desktop-fixtures), inspect the [current WIT](../applications/guest-kit/wit-host/host.wit) or read the [verification record](#verification-and-handoff).
 
 Read the [documentation map](../docs/README.md) and [contributor guide](../CONTRIBUTING.md). Ground the work in the [network design](../docs/trust-network-design.md), [desktop companion](../docs/trust-network-desktop.md) and the following decisions.
 
@@ -35,7 +37,7 @@ Write the invitation to Friday's screening as Nightingale, add the trio's record
 
 The reference experience consists of a Home application, a resource browser, Notes and Publisher. A desktop author can supply any subset. The host must still work when none of our packages is selected. Keep the [existing Files and Viewer exercise](../docs/applications/files.md) runnable throughout.
 
-Then replace the host. Hand an independent implementer the [draft contract](../docs/research/host-interface.md), WIT, release declaration, same editor and caller components, fixtures and expected observations. They should be able to reproduce the editor interaction without importing our runner. Test this early enough to change the contract before building service integrations.
+Then replace the host. Hand an independent implementer the [draft contract](../docs/architecture/host-interface.md), WIT, release declaration, same editor and caller components, fixtures and expected observations. They should be able to reproduce the editor interaction without importing our runner. Test this early enough to change the contract before building service integrations.
 
 ## Reference terminal experience
 
@@ -65,11 +67,11 @@ In the proposed desktop mode, F2 collapses or recalls navigation. On narrow term
 
 ## Existing code to reuse
 
-- The [terminal loop](../applications/tn-app/src/terminal.rs), [renderers](../applications/tn-app/src/render.rs) and [host](../applications/tn-app/src/host.rs) already exercise focused selection, redraw, line input and expiring approvals. The simulation cancels playback on a list switch.
-- The [restricted worker](../experiments/local-applications/worker/) accepts known developer fixtures. The [resource host](../applications/tn-app/src/desk.rs) and [photo experiment](../applications/tn-app/src/studio.rs) supply examples of opaque references, action proposals and handler selection. They have different private interfaces.
+- The [terminal loop](../applications/tn-app/src/terminal.rs), [console](../applications/tn-app/src/desktop/console.rs) and [host](../applications/tn-app/src/desktop.rs) exercise focused selection, redraw, line input and expiring approvals. The [session owner](../applications/tn-app/src/desktop/activity.rs) stops playback on worker loss.
+- The [restricted worker](../applications/tn-app/linux/worker/) accepts known developer fixtures. The [resource host](../applications/tn-app/src/desktop/files/) and [photo experiment](../applications/tn-app/src/studio.rs) supply examples of opaque references, action proposals and handler selection. They have different private interfaces.
 - The [participant client](../applications/tn/src/actions.rs) matches known actions. Its [preferences](../applications/tn/src/preferences.rs) and [publication commands](../applications/tn/src/publication.rs) exercise existing service operations. Respect the [workspace dependency checks](../tests/architecture/check.py). Use the SDK from trusted adapters. Keep CLI internals, operator setup and provider implementations out of guests and the runner.
 
-Start in `applications/tn-app` behind an optional desktop mode with TUI and repeatable line input. Share the [published trial interface](../experiments/local-applications/wit-host/host.wit) with other hosts. Keep terminal commands, worker framing and engine configuration private to each implementation. Preserve the current trust assumptions for installed binaries, test publishers and exact component admission. A signature by itself never admits new code.
+Start in `applications/tn-app` behind an optional desktop mode with TUI and repeatable line input. Share the [published trial interface](../applications/guest-kit/wit-host/host.wit) with other hosts. Keep terminal commands, worker framing and engine configuration private to each implementation. Preserve the current trust assumptions for installed binaries, test publishers and exact component admission. A signature by itself never admits new code.
 
 ## Build sequence
 
@@ -96,15 +98,15 @@ The next step was to run Home and Notes in restricted workers.
 
 ### 2. Run ordinary applications under one contract
 
-- [x] Generate bindings for the [sandbox world](../experiments/local-applications/wit-host/host.wit). Implement the [turn rules](../docs/research/host-interface.md#one-turn) against labels, text fields and buttons. Map guest control IDs to host-owned frame generations. Validate activation against the last accepted view. Escape terminal control characters. Replay one editor trace through line mode and TUI.
+- [x] Generate bindings for the [sandbox world](../applications/guest-kit/wit-host/host.wit). Implement the [turn rules](../docs/architecture/host-interface.md#one-turn) against labels, text fields and buttons. Map guest control IDs to host-owned frame generations. Validate activation against the last accepted view. Escape terminal control characters. Replay one editor trace through line mode and TUI.
 - [x] Define a declaration for the inspected release, interface and state versions, actions offered, accepted types, result types and capabilities requested. Keep admission separate from authority. Apply the same worker policy, import restrictions, time, memory, output and storage limits to Home and other components.
 - [x] Specify a versioned navigation extension for shortcuts, section selection and focus before building the sidebar and a shortcut list as two signed test components. Apply the same selection rules to both. The host owns composition. Neither guest sees the other application's state, rendered contents or input. Keep a host fallback for missing or incompatible packages.
 
 **Exit test.** Switch Home in settings. Repeat with the reference package absent from the installation. Reject an unsupported import, malformed view or expired control. Stop a stalled component without losing the last committed work or giving a replacement its handles.
 
-**Exit evidence · 20 December 2026.** [Trial 0.2.0](../docs/research/host-interface.md#release-declarations-and-navigation) adds typed shortcuts and reserves optional effects. `experiments/local-applications/rebuild-desktop.sh` under Rust 1.89.0 matched the three pinned 1.0.0 components and signatures. The packer reported zero imports. `experiments/local-applications/build-desktop.sh` followed by `python3 -B experiments/local-applications/desktop_check.py target/tn-desktop/release` passed. Both Homes reached Notes. Removing Sidebar and changing the signature, declaration or component each left the host usable. The line and pseudo-terminal traces kept “Friday at six” on an unavailable save. A stopped Notes worker timed out and a new process recovered the draft. Killing Home left Notes open. No service calls or service handles were involved.
+**Exit evidence · 20 December 2026.** [Trial 0.2.0](../docs/architecture/host-interface.md#release-declarations-and-navigation) adds typed shortcuts and reserves optional effects. `experiments/local-applications/rebuild-desktop.sh` under Rust 1.89.0 matched the three pinned 1.0.0 components and signatures. The packer reported zero imports. `experiments/local-applications/build-desktop.sh` followed by `python3 -B experiments/local-applications/desktop_check.py target/tn-desktop/release` passed. Both Homes reached Notes. Removing Sidebar and changing the signature, declaration or component each left the host usable. The line and pseudo-terminal traces kept “Friday at six” on an unavailable save. A stopped Notes worker timed out and a new process recovered the draft. Killing Home left Notes open. No service calls or service handles were involved.
 
-`cargo test --locked --offline -p tn-app --features desktop` passed 16 checks including invalid frames. `cargo test --manifest-path experiments/local-applications/Cargo.toml --target-dir target/tn-files --release --locked --offline -p tn-worker --features restricted` passed four runtime checks including import refusal.
+`cargo test --locked --offline -p tn-app --features desktop` passed 16 checks including invalid frames. `cargo test --manifest-path applications/tn-app/linux/worker/Cargo.toml --target-dir target/tn-files --release --locked --offline -p tn-worker --features restricted` passed four runtime checks including import refusal.
 
 The next step was to check that choosing a handler confers no permission.
 
@@ -146,7 +148,7 @@ The next step was to repeat the editor trace on an independent host.
 
 - [x] Publish a reproducible test bundle with the exact WIT, inspected declarations, pinned guest components, synthetic service responses, input events and expected observations. Include a small caller that only requests text creation so the second host needs neither Home nor publication support.
 - [x] Build a minimal second host, preferably a browser implementation to exercise a different input model. Keep it separate from the HTML prototype in `site/desktop/`. Use generated bindings or an independently checked adapter. Implement admission, input validation, permission decisions, result routing and recovery independently of the Rust host. Record any transformation from the original guest bytes. Give it synthetic data only.
-- [x] Run the [compatibility cases](../docs/research/host-interface.md#a-small-compatibility-test) on both implementations. Compare accepted text, revision, disclosures, refusal outcomes and service call counts. Exercise missing optional and required features, stale references and suspension during a save. Resolve differences in the shared contract and rerun both hosts.
+- [x] Run the [compatibility cases](../docs/architecture/host-interface.md#a-small-compatibility-test) on both implementations. Compare accepted text, revision, disclosures, refusal outcomes and service call counts. Exercise missing optional and required features, stale references and suspension during a save. Resolve differences in the shared contract and rerun both hosts.
 
 **Exit test.** The same caller and editor complete the same authorized round trip on two hosts. No guest branches on host identity. Report feature coverage and isolation evidence separately. Two renderers of one host count as one implementation. Electron, iOS and Android authors should be able to run the same bundle without adopting a terminal UI.
 
@@ -216,7 +218,7 @@ The [trial report](../docs/experiments/local-applications.md#portable-desktop-tr
 ```sh
 /home/dragon/.local/bin/tn-ipc-test architecture
 /home/dragon/.local/bin/tn-ipc-test spec --integration --jobs 2
-/home/dragon/.local/bin/tn-ipc-test experiment experiments/local-applications/desktop_services.py experiments/local-applications/files.py
+/home/dragon/.local/bin/tn-ipc-test experiment experiments/local-applications/publications.py experiments/local-applications/combined.py experiments/local-applications/files.py
 ```
 
 **Experience reference.** Checked local links and anchors in the checkout and source archive. Automated browser walkthroughs on the unchanged prototype exercised 24 destinations, keyboard navigation, a persona draft, scene links, playback and transfer at widths from 320 to 1440 pixels. The browser used simulated data. Human usability sessions and browser or mobile execution of the Wasm bundle remain untested.

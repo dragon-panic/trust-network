@@ -1,5 +1,5 @@
 //! The host alone emits terminal sequences. Measure and clip plain cells first.
-use super::{Desktop, PERSONAS, printable, visible};
+use super::{Desktop, printable, visible};
 use std::{env, fmt::Write};
 
 #[derive(Clone, Copy)]
@@ -232,7 +232,7 @@ impl Desktop {
         let brand = if split { nav } else { 17 };
         if self.overlay.is_none() {
             if self.page.release == "Host" && nav < width {
-                let subject = PERSONAS[self.context.persona];
+                let subject = self.labels().1;
                 let guide = if self.navigating {
                     [
                         "Choose a place or a section.",
@@ -299,7 +299,7 @@ mod tests {
 
     #[test]
     fn only_the_focused_pane_gets_a_highlight_and_text_cannot_style_it() {
-        let mut desk = Desktop::new(Home::Sidebar);
+        let mut desk = Desktop::new(Home::Demo("Sidebar".into()));
         desk.handle(Event::Enter);
         desk.handle(Event::Enter);
         desk.page.rows[0] = "Note\x1b[2J\r\n".into();
@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn approval_padding_never_hides_the_last_reviewed_character() {
-        let mut desk = Desktop::new(Home::Sidebar);
+        let mut desk = Desktop::new(Home::Demo("Sidebar".into()));
         for _ in 0..3 {
             desk.handle(Event::Enter);
         }

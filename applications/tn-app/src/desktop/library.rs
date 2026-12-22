@@ -1,4 +1,4 @@
-//! The simulated service owns revisions. Only the host sees its keys.
+//! The host resolves one-use permissions against the current adapter.
 use super::{Context, policy::Pin};
 use std::collections::HashMap;
 
@@ -29,8 +29,8 @@ impl Operation {
 
 #[derive(Default)]
 pub struct Library {
+    pub work: Option<super::work::Work>,
     text: HashMap<Revision, String>,
-    pub service: Option<super::service::Service>,
     pub reads: u64,
     pub writes: u64,
     pub lists: u64,
@@ -39,9 +39,18 @@ pub struct Library {
 }
 
 impl Library {
-    pub fn notes(&mut self, owner: Context) -> Vec<Revision> {
+    pub fn open(work: Option<super::work::Work>) -> Self {
+        Self {
+            work,
+            ..Self::default()
+        }
+    }
+    pub fn notes(&mut self, owner: Context) -> Option<Vec<Revision>> {
         self.lists += 1;
-        if self.service.is_none() {
+        if let Some(work) = &mut self.work {
+            return work.notes.as_mut().and_then(|notes| notes.list().ok());
+        }
+        {
             for (id, value) in [(1, "Friday at six"), (2, "Sunday rehearsal")] {
                 let item = Revision {
                     owner,
@@ -60,7 +69,7 @@ impl Library {
             .collect();
         items.sort_by_key(|r| (r.id, std::cmp::Reverse(r.version)));
         items.dedup_by_key(|r| r.id);
-        items
+        Some(items)
     }
 
     pub fn save(
@@ -75,6 +84,18 @@ impl Library {
             || current.resource.schema != "text/plain"
         {
             return Err("Denied");
+        }
+        if let Some(work) = &mut self.work {
+            let notes = work.notes.as_mut().ok_or("Unavailable")?;
+            let saved = notes.write(current, &value).map_err(|_| {
+                if notes.pending() {
+                    "Indeterminate"
+                } else {
+                    "Failed"
+                }
+            })?;
+            self.writes += 1;
+            return Ok(saved);
         }
         if self
             .unknown
@@ -101,18 +122,6 @@ impl Library {
         if self.text.contains_key(&next) {
             return Err("Conflict");
         }
-        if let Some(s) = &mut self.service {
-            if current.context != super::service::SIGNING || next.id != 3 {
-                return Err("Denied");
-            }
-            s.write(current.resource.version, &value).map_err(|_| {
-                if s.pending() {
-                    "Indeterminate"
-                } else {
-                    "Failed"
-                }
-            })?;
-        }
         self.writes += 1;
         self.text.insert(next.clone(), value);
         if std::mem::take(&mut self.lose_reply) {
@@ -130,6 +139,15 @@ impl Library {
         self.unknown.take()
     }
     pub fn contains(&self, r: &Revision) -> bool {
+        if let Some(work) = &self.work {
+            if r.schema == super::files::SCHEMA {
+                return work
+                    .files
+                    .as_ref()
+                    .is_some_and(|files| files.resolve(r).is_some());
+            }
+            return work.notes.as_ref().is_some_and(|notes| notes.contains(r));
+        }
         self.text.contains_key(r)
     }
 
@@ -141,8 +159,8 @@ impl Library {
             return None;
         }
         self.reads += 1;
-        if let Some(s) = &self.service {
-            return s.read(&current.resource).ok();
+        if let Some(work) = &self.work {
+            return work.notes.as_ref()?.read(&current.resource).ok();
         }
         self.text.get(&current.resource).cloned()
     }

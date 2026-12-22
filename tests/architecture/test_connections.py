@@ -11,7 +11,7 @@ class Connections(unittest.TestCase):
             root = Path(work, "target/checkout")
             fixture = root / "tests/acceptance/collection_exit.rs"
             fixture.parent.mkdir(parents=True)
-            approved = "use runtime::endpoint::pipe; fn test() { pipe::connect(p); }"
+            approved = "use service_host::endpoint::pipe; fn test() { pipe::connect(p); }"
             fixture.write_text(approved)
             self.assertEqual(check_connections(root), [])
             fixture.write_text("use transport::pipe as p; fn test() { p::connect(path); }")

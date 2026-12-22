@@ -1,0 +1,19 @@
+[package]
+name = "trust-service-host"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+circuit.workspace = true
+client.workspace = true
+cost.workspace = true
+crypto.workspace = true
+directory.workspace = true
+identity.workspace = true
+protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+store.workspace = true
+transport.workspace = true

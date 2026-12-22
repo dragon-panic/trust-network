@@ -1,0 +1,258 @@
+//! Build a selection from arbitrary addresses and one-use picker results.
+//! Entry IDs and citation names are independent of their display order.
+use super::{fields::*, *};
+
+const LABELS: &[&str] = &[
+    "Destination (home or stable address)",
+    "Expected revision",
+    "Form (single, set, ordered_list, feed)",
+    "Title",
+    "Description",
+    "Entry ID",
+    "Entry title",
+    "Summary",
+    "Reference name",
+    "Target address",
+    "Link (as given or follow)",
+    "Attach signed review (yes/no)",
+    "Public decision address",
+    "Expected release sequence",
+    "Directory GUID",
+    "Review text",
+];
+const WIDTH: usize = 9;
+const FILE: &str = "tn/sealed-file";
+
+fn collect(fields: &[String]) -> Result<Selection, String> {
+    let mut entries = Vec::<Announcement>::new();
+    for row in fields[LABELS.len()..].chunks_exact(WIDTH) {
+        let target = if row[7].is_empty() {
+            CitationTarget::Address(row[4].clone())
+        } else {
+            CitationTarget::Selected(Item {
+                schema: row[7].clone(),
+                token: row[8].parse().map_err(|_| "Choose the item again")?,
+            })
+        };
+        let reference = Citation {
+            name: row[3].clone(),
+            target,
+            following: row[5] == "follow",
+            include_review: row[6] == "yes",
+        };
+        if let Some(entry) = entries.iter_mut().find(|e| e.id == row[0]) {
+            entry.references.push(reference);
+        } else {
+            entries.push(Announcement {
+                id: row[0].clone(),
+                title: row[1].clone(),
+                summary: row[2].clone(),
+                references: vec![reference],
+            });
+        }
+    }
+    Ok(Selection {
+        destination: fields[0].clone(),
+        expected: fields[1].parse().map_err(|_| "Enter expected revision")?,
+        form: match fields[2].as_str() {
+            "single" => PublicationForm::Single,
+            "set" => PublicationForm::Set,
+            "ordered_list" => PublicationForm::OrderedList,
+            "feed" => PublicationForm::Feed,
+            _ => return Err("Choose a document form".into()),
+        },
+        title: fields[3].clone(),
+        description: fields[4].clone(),
+        entries,
+    })
+}
+
+fn append(fields: &mut Vec<String>, item: Option<Item>) -> Result<(), String> {
+    if fields[5].is_empty() || fields[8].is_empty() || (item.is_none() && fields[9].is_empty()) {
+        return Err("Supply entry ID, reference name and a target".into());
+    }
+    if !matches!(fields[10].as_str(), "as given" | "follow")
+        || !matches!(fields[11].as_str(), "yes" | "no")
+    {
+        return Err("Check link and review choices".into());
+    }
+    let rows = &fields[LABELS.len()..];
+    if rows.len() >= 9 * WIDTH {
+        return Err("This editor accepts nine references".into());
+    }
+    if rows
+        .chunks_exact(WIDTH)
+        .any(|r| r[0] == fields[5] && r[3] == fields[8])
+    {
+        return Err("Use a distinct reference name or remove the old reference".into());
+    }
+    let mut row = fields[5..=11].to_vec();
+    if let Some(item) = item {
+        row[4].clear();
+        row.extend([item.schema, item.token.to_string()]);
+    } else {
+        row.extend([String::new(), String::new()]);
+    }
+    fields.extend(row);
+    Ok(())
+}
+
+fn propose(id: u32, f: &mut Vec<String>) -> Result<Option<Effect>, String> {
+    let decision = || -> Result<Decision, String> {
+        Ok(Decision {
+            address: f[12].clone(),
+            expected: f[13].parse().map_err(|_| "Enter the release sequence")?,
+        })
+    };
+    let request = match id {
+        1 | 2 | 4 => {
+            if f[5].is_empty() || f[8].is_empty() {
+                return Err("Enter an entry ID and reference name first".into());
+            }
+            return Ok(Some(Effect::Invoke(Intent {
+                action: if id == 1 { Verb::Create } else { Verb::Pick },
+                input: None,
+                schema: if id == 2 { FILE } else { "text/plain" }.into(),
+                scope: if id == 2 {
+                    Access::Reference
+                } else {
+                    Access::Read
+                },
+            })));
+        }
+        3 => {
+            append(f, None)?;
+            return Ok(None);
+        }
+        5 => {
+            let row = f[LABELS.len()..]
+                .chunks_exact(WIDTH)
+                .rev()
+                .find(|r| r[7] == "text/plain")
+                .ok_or("Choose text first")?;
+            return Ok(Some(Effect::ReadText(Item {
+                token: row[8].parse().map_err(|_| "Choose text again")?,
+                schema: row[7].clone(),
+            })));
+        }
+        6 => EditionRequest::Submit(collect(f)?),
+        7 => EditionRequest::Reconcile,
+        8 => EditionRequest::Disclose(f[0].clone()),
+        9 => EditionRequest::Release(decision()?),
+        10 => EditionRequest::Suspend(decision()?),
+        11 => EditionRequest::Seed((f[12].clone(), f[14].clone())),
+        12 | 13 => EditionRequest::Review(Endorsement {
+            address: f[9].clone(),
+            text: f[15].clone(),
+            public: id == 12,
+        }),
+        200..=208 => {
+            let start = LABELS.len() + (id - 200) as usize * WIDTH;
+            if start + WIDTH <= f.len() {
+                f.drain(start..start + WIDTH);
+            }
+            return Ok(None);
+        }
+        _ => return Err("Unknown control".into()),
+    };
+    Ok(Some(Effect::Editions(request)))
+}
+
+pub fn step(state: Vec<u8>, input: Event) -> Result<Frame, String> {
+    let mut f = load(&state)?;
+    if f.is_empty() {
+        f = vec![String::new(); LABELS.len()];
+        for (index, value) in [
+            (0, "home"),
+            (1, "0"),
+            (2, "feed"),
+            (5, "entry-1"),
+            (8, "item"),
+            (10, "as given"),
+            (11, "no"),
+            (13, "0"),
+        ] {
+            f[index] = value.into();
+        }
+    }
+    if f.len() < LABELS.len() || !(f.len() - LABELS.len()).is_multiple_of(WIDTH) {
+        return Err("bad draft".into());
+    }
+    let mut message = String::new();
+    let mut proposal = None;
+    match input {
+        Event::Open(_) => {
+            for row in f[LABELS.len()..].chunks_exact_mut(WIDTH) {
+                row[8].clear();
+            }
+        }
+        Event::Change((id, value)) => f[id as usize - 100] = value,
+        Event::Activate(99) => (),
+        Event::Activate(id) => match propose(id, &mut f) {
+            Ok(effect) => proposal = effect,
+            Err(e) => message = e,
+        },
+        Event::Reply(Outcome::Completed(Some(item))) => match append(&mut f, Some(item)) {
+            Ok(()) => message = "Reference received".into(),
+            Err(e) => message = e,
+        },
+        Event::Reply(Outcome::Content(text)) => message = text,
+        Event::Reply(Outcome::Refused(reason)) => message = format!("{reason:?}"),
+        _ => return Err("invalid reply".into()),
+    }
+    if proposal.is_some() {
+        // No input is accepted until the host answers. Do not rebuild the
+        // entire editing surface while lowering a large streamed selection.
+        return Ok(Frame {
+            state,
+            controls: vec![Control::Label("Awaiting host".into())],
+            proposal,
+        });
+    }
+    let saved = match save(&f) {
+        Ok(s) => s,
+        Err(_) => {
+            f = load(&state)?;
+            message = "Draft full. Previous version retained".into();
+            state
+        }
+    };
+    let mut controls = form(LABELS, &f);
+    controls.extend([
+        button(1, "Write text"),
+        button(4, "Choose text"),
+        button(2, "Choose from Files"),
+        button(3, "Add target address"),
+        button(5, "Read selected text"),
+        button(6, "Preview edition"),
+        button(7, "Reconcile submission"),
+        button(8, "Disclose placement"),
+        button(9, "Release or restore exact edition"),
+        button(10, "Suspend release"),
+        button(11, "Seed Directory"),
+        button(12, "Review public target"),
+        button(13, "Review direct target"),
+    ]);
+    for (i, row) in f[LABELS.len()..].chunks_exact(WIDTH).enumerate() {
+        let target = if row[7].is_empty() {
+            "address"
+        } else if row[8].is_empty() {
+            "expired selection"
+        } else {
+            &row[7]
+        };
+        controls.push(button(
+            200 + i as u32,
+            &format!("Remove {:.48} / {:.48} ({target})", row[0], row[3]),
+        ));
+    }
+    if !message.is_empty() {
+        result(&mut controls, &message);
+        controls.push(button(99, "Back to form"));
+    }
+    Ok(Frame {
+        state: saved,
+        controls,
+        proposal,
+    })
+}

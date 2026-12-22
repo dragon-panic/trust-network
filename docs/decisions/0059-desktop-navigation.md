@@ -1,6 +1,6 @@
 # 0059. Bind navigation to the host's selected shortcuts
 
-Accepted for the trial on 2026-12-20.
+Accepted on 2026-12-21 following the 2026-12-20 trial.
 
 A Home can label and order its buttons differently from another Home. Using a button number to dispatch an application would give a replacement the wrong destination. Supplying page state to draw the sidebar would disclose a draft before the author chose to share it.
 
@@ -8,7 +8,7 @@ A Home can label and order its buttons differently from another Home. Using a bu
 
 The [host](../../applications/tn-app/src/desktop.rs) supplies a list of selected shortcuts to a navigation instance. It accepts a navigation proposal only from a current activation in that instance and resolves the supplied shortcut in the live context. It keeps control IDs local to a frame. Return acknowledgement or refusal to the navigation view. Never return the destination's contents.
 
-Use the [versioned trial world](../../experiments/local-applications/wit-host/host.wit) for the additional types. A change to a WIT variant changes the generated binding even for a guest that ignores the new case. Negotiate optional operations within this version. Keep the [admission and prompt rules](0030-local-application-authority.md) for all components.
+Use the [versioned trial world](../../applications/guest-kit/wit-host/host.wit) for the additional types. A change to a WIT variant changes the generated binding even for a guest that ignores the new case. Negotiate optional operations within this version. Keep the [admission and prompt rules](0030-local-application-authority.md) for all components.
 
 ## Consequences
 

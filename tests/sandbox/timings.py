@@ -10,6 +10,7 @@ def summarize(lines, limit=10, *, coverage=None):
     counts = Counter()
     features = Counter()
     scenarios = []
+    applications = []
     observed = 0
     build_id = None
     end = None
@@ -29,6 +30,8 @@ def summarize(lines, limit=10, *, coverage=None):
             failed |= row["passed"] is not True
         if phase == "artifacts":
             build_id = row.get("build_id")
+        if phase == "application":
+            applications.append((row["check"], ms))
         if phase == "scenario":
             features[row["feature"]] += ms
             scenarios.append(row)
@@ -54,6 +57,15 @@ def summarize(lines, limit=10, *, coverage=None):
             required.add("architecture")
         if suite in ("workspace", "ipc", "experiment"):
             required.add("build")
+        if suite == "apps":
+            required.update(("artifacts", "setup", "teardown"))
+            names = [name for name, _ in applications]
+            if not names or len(set(names)) != len(names) or names != end.get("checks"):
+                raise ValueError("missing or duplicate application timings")
+            if observed or sum(features.values()) > totals["acceptance"]:
+                raise ValueError("incomplete nested acceptance timings")
+            if counts["executables"] or counts["build"]:
+                raise ValueError("unexpected build in application runtime")
         if suite == "spec":
             required.add("artifacts")
             if end.get("features") and end["features"] != counts["tests"]:
@@ -71,20 +83,26 @@ def summarize(lines, limit=10, *, coverage=None):
                 raise ValueError("incomplete acceptance timings")
             if observed or sum(features.values()) > totals["acceptance"]:
                 raise ValueError("overlapping or incomplete scenario timings")
-    report = [f"{end['suite']}   {end['ms'] / 1000:.3f} s   "
-              f"{'failed' if failed else 'passed'}   {len(scenarios)} scenarios"]
+    count = f"{len(applications)} checks" if suite == "apps" else f"{len(scenarios)} scenarios"
+    report = [f"{suite}   {end['ms'] / 1000:.3f} s   "
+              f"{'failed' if failed else 'passed'}   {count}"]
     if end.get("tier"):
         report.append(f"{end['tier']} tier   {len(features)} features")
     if build_id:
-        report.append(f"Acceptance build {build_id}")
+        label = "Application" if suite == "apps" else "Acceptance"
+        report.append(f"{label} build {build_id}")
     parallel = end.get("jobs", 1) > 1
     if parallel:
         report.append(f"{end['jobs']} workers   tests and acceptance sum elapsed worker time")
     for name in ("probe", "snapshot", "artifacts", "build", "architecture",
-                 "tests", "executables", "acceptance", "experiment"):
+                 "setup", "application", "teardown", "tests", "executables", "acceptance", "experiment"):
         if name in totals:
             indent = "  " if name in ("executables", "acceptance") else ""
             report.append(f"{totals[name] / 1000:10.3f} s  {indent}{name}")
+    if applications:
+        report.append("\nApplication checks including their private fixtures")
+        for name, ms in sorted(applications, key=lambda item: -item[1])[:limit]:
+            report.append(f"{ms / 1000:10.3f} s  {name}")
     if scenarios:
         report.append("\nSlowest features by combined scenario time")
         for name, ms in features.most_common(limit):

@@ -7,7 +7,7 @@ use kerux::media::{
 };
 use protocol::authorization::{Grant, Revoke, Rights};
 use protocol::resources::{Definition, MAX_PAGE, Query, Stored, Target};
-use runtime::Network;
+use service_host::Network;
 use std::path::PathBuf;
 
 #[derive(Subcommand)]
@@ -72,7 +72,7 @@ impl Action {
             "watchlist is not hosted by the local IDS"
         );
         lab.session(&owner, &provider, "ids/2", |circuit| {
-            let mut client = runtime::resource_client(lab, &provider, circuit)?;
+            let mut client = service_host::resource_client(lab, &provider, circuit)?;
             match self {
                 Self::Save {
                     edition,

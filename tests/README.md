@@ -6,6 +6,8 @@ To run the agent and participant tests with TCP and UDP disabled, use the [offli
 
 Before using `spec`, [build the acceptance programs](sandbox/README.md#build-once-and-run-scenarios) with `python3 -B tests/sandbox/build_spec.py`. Repeat the build after changing compiled inputs. Select an offline tier with `~/.local/bin/tn-ipc-test spec --development`, `spec --integration` or `spec --system`. Each includes the smaller selections. Development exercises [tracker decisions](../features/services/tracker_time.feature) on a controlled clock. Integration adds real processes, restarts and short expiry checks. System discovers every feature, including real tracker recovery, large transfers and media. Plain `spec` runs all features in one process. Use the [timing report](sandbox/README.md#measure-a-run) to separate compilation from each scenario.
 
+For restricted Wasm and playback, follow the [installed helper checks](application-runtime/). They cover separate Linux policies, descriptor closure, missing helpers, stalled calls and loss of a running presenter.
+
 For UDP probes, signed reads, QUIC relays, workshop screenings, shared budgets and contention across disposable Linux network namespaces, use the separate [virtual network lab](netlab/README.md).
 
 The [acceptance harness](acceptance/main.rs) runs `trust-share`, `kerux`, `tn`, `tn-app`, `tn-node`, `tn-agent` and `tn-recovery` offline. It discovers [features](../features) recursively. A scenario gets its own temporary directory. Participant scenarios need Linux Unix sockets and access to peer executable metadata in `/proc`. Run `tests/architecture/verify.sh` for the [agent custody and policy checks](architecture/agent.py). Missing step definitions fail the run. To run a package’s linked scenario file, pass its repository-relative path after `--input`.
@@ -88,7 +90,7 @@ Use the [offline IPC launcher](sandbox/README.md) for the six [transit scenarios
 
 ```sh
 ~/.local/bin/tn-ipc-test spec features/network/transit.feature
-cargo test --offline --locked -p trust-runtime --lib transit
+cargo test --offline --locked -p trust-transit --lib
 cargo test --offline --locked -p trust-transport --lib link::
 cargo test --offline --locked -p trust-tests --test identity_resources
 python3 -B experiments/network/lab/test_lab.py

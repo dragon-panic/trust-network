@@ -4,9 +4,24 @@
 
 These are proposed trials. The thresholds are decision rules for a pilot, not measured results. Start with synthetic records and test credits. Preserve fixtures, implementation versions, counts of manual decisions, developer hours, wall time, transferred bytes, failed attempts and repair time. Report failed cases alongside successful runs. Keep accepted findings in [experiments](../experiments/) and record any lasting architectural constraint separately.
 
+## Different ways to present the same application
+
+These are design targets. Each implementation must document the actual runtime, component loading path, trust assumptions and supported features.
+
+| Host | How someone edits and saves the invitation | What to exercise |
+| --- | --- | --- |
+| Line CLI | Name a field, replace its value and activate a numbered button. | Reproducible transcripts and an explicit policy for noninteractive decisions. |
+| Full-screen TUI | Focus the field, type, tab to Save and press Enter. | Resizing, focus, Back and a trusted prompt outside guest input. |
+| Electron | Use a desktop form and a host-owned chooser. | Keep native integration behind the host. Guest text cannot become script or privileged input. |
+| Browser | Render controls in a page and run the component through a compatible adapter. | Verify the mapping from the admitted component to any generated code. Test page reload and missing storage. |
+| iOS | Use a native form, a sheet for selection and a visible way to cancel. | Test suspension between approval and reply, and refuse unsupported loading or execution modes. |
+| Android | Use native controls and a picker, then return to the initiating task. | Test activity recreation, Back and stale results after a persona change. |
+
+A new renderer on the reference host is useful. A second host independently implements admission, state transitions, permissions and result routing. Both can use generated WIT bindings. Neither package format compatibility nor matching screens prove equivalent isolation.
+
 ## One component, two runners
 
-Start with the [portable editor cases](host-interface.md#a-small-compatibility-test). Use separate host implementations with the same admitted guest. The estimator below tests a richer domain operation beyond that core.
+Start with the [portable editor cases](../architecture/host-interface.md#a-small-compatibility-test). Use separate host implementations with the same admitted guest. The estimator below tests a richer domain operation beyond that core.
 
 **Question.** Can a developer implement one [estimating app](README.md#how-to-build-an-app) and use it in two independent hosts without learning TN transport, key management or presentation internals?
 

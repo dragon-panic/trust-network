@@ -4,7 +4,7 @@
 
 The [local application plan](../../plans/local-applications.md) uses Kerux to test a generic terminal list and local video playback. It includes a screen mockup, separate Wasm and decoder boundaries, and acceptance tests. The estimator below illustrates a later form-based application.
 
-The [personal desktop proposal](../trust-network-desktop.md) applies this contract to Home itself. The [application platform plan](../../plans/application-platform.md) tests two desktops and two editors, then repeats the editor interaction on an independent host. The [draft host interface](host-interface.md) describes what implementers need to agree on across command-line, terminal, Electron, browser, iOS and Android hosts.
+The [reference desktop](../trust-network-desktop.md) runs Home as an ordinary application. The [platform trial](../experiments/local-applications.md#portable-desktop-trial) covered two Homes and two editors, then repeated the editor interaction on an independent host. Start with the [pre-release host contract](../architecture/host-interface.md) and the [Linux application sandbox](../decisions/0060-application-sandbox.md) for implementation. The alternatives below remain research.
 
 ## Executive summary
 
@@ -112,7 +112,7 @@ The same mechanism can offer a viewer for query results or a dashboard for subsc
 
 ## How to build an app
 
-Use the [WebAssembly Component Model and WIT](https://component-model.bytecodealliance.org/design/wit.html) to describe the local interface. A WIT **world** names the functions a component imports and exports. The following illustrative world explores a specialized estimator. For the portable text and intent trial, use the [shared world](../../experiments/local-applications/wit-host/host.wit) and [turn rules](host-interface.md#one-turn).
+Use the [WebAssembly Component Model and WIT](https://component-model.bytecodealliance.org/design/wit.html) to describe the local interface. A WIT **world** names the functions a component imports and exports. The following illustrative world explores a specialized estimator. For the portable text and intent trial, use the [shared world](../../applications/guest-kit/wit-host/host.wit) and [turn rules](../architecture/host-interface.md#one-turn).
 
 ```wit
 package example:local-app@0.1.0;
@@ -309,7 +309,7 @@ A new profile can introduce a vocabulary without forcing every participant to im
 
 ### 3. Execution and capability interfaces
 
-Place the broker in an application using the [public SDK](../../src/lib.rs), consistent with the [workspace boundary](../decisions/0001-workspace.md). The existing [runner](../../services/runner/README.md) decides paid file inspections. It is a service provider. A general guest host would have different duties.
+Place the broker in an application using the [public SDK](../../src/lib.rs), consistent with the [workspace boundary](../decisions/0001-workspace.md). The existing [runner](../../services/file-inspection/README.md) decides paid file inspections. It is a service provider. A general guest host would have different duties.
 
 Separate publisher, exact release, installed instance, participant persona and any remote delegate. A local instance can be just a private identifier. Enroll a service identity when another party needs to recognize its decisions independently. [Persona selection](../decisions/0014-personas.md) binds to a local program. If two guests run under that program the agent sees the broker. A guest must receive only its operation-specific handles. Do not pass through the broker's agent connection or an already introduced circuit. [Execution design and WIT example](technology.md#execution-and-authority)
 

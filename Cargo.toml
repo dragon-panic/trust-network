@@ -1,4 +1,5 @@
 [workspace]
+exclude = ["applications/guest-kit"]
 resolver = "3"
 members = ["crates/*", "services/*", "capabilities/*", "applications/*", "tools/*", "tests"]
 default-members = [".", "crates/*", "services/*", "capabilities/*", "applications/*", "tools/*", "tests"]
@@ -29,6 +30,7 @@ cucumber = "0.22"
 futures = "0.3"
 futures-util = { version = "0.3", default-features = false }
 
+app-runtime = { package = "trust-app-runtime", path = "crates/trust-app-runtime" }
 arbitration = { package = "trust-arbitration", path = "services/arbitration" }
 archive = { package = "trust-archive", path = "services/archive" }
 market = { package = "trust-archive-client", path = "crates/trust-archive-client" }
@@ -63,8 +65,9 @@ protocol = { package = "trust-protocol", path = "crates/trust-protocol" }
 records = { package = "trust-record-directory", path = "services/record-directory" }
 relay = { package = "trust-relay", path = "services/relay" }
 reputation = { package = "trust-reputation", path = "services/reputation" }
-runner = { package = "trust-runner", path = "services/runner" }
-runtime = { package = "trust-runtime", path = "services/runtime" }
+file-inspection = { package = "trust-file-inspection", path = "services/file-inspection" }
+transit = { package = "trust-transit", path = "services/transit" }
+service-host = { package = "trust-service-host", path = "services/service-host" }
 screening = { package = "trust-metering", path = "services/metering" }
 standing = { package = "trust-standing", path = "services/standing" }
 store = { package = "trust-store", path = "crates/trust-store" }

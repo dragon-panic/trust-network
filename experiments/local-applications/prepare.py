@@ -17,7 +17,7 @@ def command(root, name, *args):
     return subprocess.check_output([BIN / name, *args], cwd=root)
 
 
-def prepare(root, library):
+def prepare(root, library, *, live=False, indexed_cuts=20):
     """Use only a fresh lab. Keep the lab and all signing keys outside the library."""
     library = library.resolve()
     library.mkdir(mode=0o700)
@@ -39,8 +39,11 @@ def prepare(root, library):
     (library / "viewer").write_text("jo")
     for index, (title, script) in enumerate([("Night screening", "kerux-indexed-film.sh"),
                                              ("The ferry", "kerux-fixture.sh")], 1):
+        if live and index == 1:
+            continue
         source = root / f"source{index}"
-        subprocess.run(["sh", ROOT / "experiments/kerux" / script, source], check=True)
+        options = [str(indexed_cuts)] if index == 1 else []
+        subprocess.run(["sh", ROOT / "experiments/kerux" / script, source, *options], check=True)
         folder = library / str(index)
         folder.mkdir(mode=0o700)
         staging = root / f"staging{index}"
@@ -60,6 +63,8 @@ def prepare(root, library):
             terms += ["--custody", offer, agreement, receipt]
         access = f"offer{index}"
         kerux("offer", "village", staging, access, "--credits", "100", *terms)
+        if live:
+            return
         kerux("buy", "village", WALLET, access, folder / "pass", "--max-credits", "100")
         kerux("member-share", "village", WALLET, folder / "pass", folder / "share")
         # Local handoff of ciphertext. No paid network delivery in this trial.

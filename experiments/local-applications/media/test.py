@@ -1,4 +1,5 @@
 """Offline trial of the decoder, SDL virtual devices and both terminal paths."""
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -6,20 +7,21 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 OUT = ROOT / "target/tn-media"
-
-
-def build(directory, package, features, target=OUT):
-    command = ["cargo", "build", "--release", "--offline", "--locked",
-               "--manifest-path", directory / "Cargo.toml", "-p", package,
-               "--target-dir", target, "--features", features]
-    subprocess.run(command, check=True, cwd=ROOT)
-
+sys.path.insert(0, str(ROOT / "applications/tn-app/linux"))
+import install
 
 if __name__ == "__main__":
-    build(HERE, "tn-decode", "display", OUT / "desktop")
-    build(HERE, "tn-decode", "headless")
-    build(HERE, "tn-decode", "compare", OUT / "compare")
-    build(ROOT, "tn-app", "media")
-    build(HERE.parent, "tn-worker", "restricted")
-    for script in ["verify.py", "presentation.py", "host.py"]:
+    if "TN_APP_BIN" not in os.environ:
+        media = install.LINUX / "media"
+        desktop = OUT / "desktop"
+        install.cargo(desktop, media, "--bin", "tn-decode")
+        install.cargo(desktop, media, "--bin", "tn-present", "--features", "display",
+                      pins={"TN_DECODER_SHA256": install.sha256(desktop / "release/tn-decode")})
+        install.cargo(OUT / "compare", media, "--features", "compare")
+        install.build(OUT, playback="headless")
+        # The malformed-output checks substitute a script for the decoder.
+        install.cargo(OUT / "faults", media, "--features", "headless,test-helpers")
+    for script in ["verify.py", "presentation.py"]:
         subprocess.run([sys.executable, HERE / script], check=True, cwd=ROOT, timeout=120)
+    subprocess.run([sys.executable, HERE / "desktop.py", OUT / "release"], check=True,
+                   cwd=ROOT, timeout=90)

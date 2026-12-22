@@ -11,7 +11,7 @@ packages = Path(__file__).resolve().parent / "fixtures"
 
 def session(profile, events):
     result = subprocess.run(
-        [app, "--desktop", "--packages", packages, "--profile", profile,
+        [app, "--demo", "--packages", packages, "--profile", profile,
          "--library", "--line"], input=events + "quit\n", text=True,
         capture_output=True, check=True, timeout=15)
     return result.stdout

@@ -225,7 +225,21 @@ Use [recovery setup](recovery.md#create-the-kit) through a trusted controlling t
 
 ## Files and Viewer
 
-For the [personal file workflow](files.md) run `tn-agent serve --files`. This adds the trusted sibling `tn-app` as a manager with `list`, `connect`, `private`, `reader` and `record`. Both signed components run in separate restricted workers. Verify the persona and authority on the host and agent consoles. For a custom policy omit `--files` and configure the executable explicitly.
+For [desktop notes](tn-app.md#save-a-note-on-a-network) run `tn-agent serve --desktop`. The sibling `tn-app` receives a connection-scoped persona and may request connections and signatures on `personal/note/1` records in `notes`. The agent asks before signing. This policy grants no manager rights or key listing. The host authenticates each package and mediates individual reads and writes. The agent sees the trusted host executable. Choose one of the built-in policies or supply an explicit policy file.
+
+For the [parts desk](../decisions/0064-parts-orders.md), use `tn-agent serve --desktop --orders`. The selected persona can sign `trial/parts-operation/1` records in its own `orders` collection. Each request still needs confirmation. Check the payer, supplier, operation, expiry and fee in the host before signing.
+
+The [publication policy](../decisions/0063-publication-access.md) adds two independent options to `tn-agent serve --desktop`. Use `--publications` to allow signature requests on publication records and reviews. Use `--reading-collection GUID` to allow private follows, reading state and views in one dedicated collection. Get the GUID from the `collection` field of `tn private show reading` after [creating the collection](publications.md). Keep unrelated values elsewhere. The record signature rule covers the whole collection's outer encrypted schema. The desktop receives no collection management permission.
+
+For the [personal file workflow](files.md) run `tn-agent serve --desktop --files`. Bind the intended persona to the sibling `tn-app`. The agent checks its live connection, selected subject and the [file policy](../decisions/0061-desktop-file-access.md) on each request. An explicit policy can scope the additional operations as follows.
+
+| Operation | Available constraints beyond identity and key | Built-in grant |
+| --- | --- | --- |
+| `privateinit` | Network, collection | Initialize the library key collection |
+| `privatevalue` | Network, collection, schema | Seal or open a `personal/library-key/1` value in that collection |
+| `itemreader` | Service, collection | Grant or withdraw access to one item in the share collection |
+
+File record signatures use separate `record` rules for the library, key and share schemas. Inspect the subject and service on both consoles. The `--files` option requires `--desktop`. The sibling host can act only through its selected persona.
 
 ## Block market approvals
 

@@ -296,6 +296,77 @@ impl Source for swarm::download::Download<'_> {
     }
 }
 
+/// A household screening uses the same spending journal and membership
+/// checks for a pipe, a file and an installed presentation session.
+pub struct Paid<'a> {
+    pub lab: &'a service_host::Network,
+    pub viewer: &'a Wallet,
+    pub pass: &'a super::membership::Pass,
+    pub edition: &'a Signed<Edition>,
+    pub suppliers: &'a Path,
+    pub session: &'a Path,
+    pub cap: u64,
+    pub replace_order: Option<Address>,
+    pub clearing_peer: Vec<std::ffi::OsString>,
+    pub approved: Option<swarm::service::Approved<'a>>,
+}
+impl Paid<'_> {
+    pub fn play(
+        self,
+        selection: &super::Selection,
+        output: impl Write,
+    ) -> Result<(Playback, swarm::download::Metrics)> {
+        use payment::budget::Limit;
+        let Self {
+            lab,
+            viewer,
+            pass,
+            edition,
+            suppliers,
+            session,
+            cap,
+            replace_order,
+            clearing_peer,
+            approved,
+        } = self;
+        let offer = &pass.purchase.offer;
+        edition.verify(offer.issuer)?;
+        edition.body.validate()?;
+        anyhow::ensure!(
+            edition.reference()? == offer.body.edition
+                && edition.body.root == offer.body.root
+                && edition.body.logical_bytes == offer.body.logical_bytes,
+            "membership covers another edition"
+        );
+        let child = pass.issue(lab, viewer)?;
+        let limit = Limit {
+            payer: viewer.id(),
+            purpose: offer.body.edition,
+            cap,
+        };
+        let mut source = swarm::download::Download::for_screening(
+            lab,
+            viewer,
+            suppliers,
+            session,
+            child.share.root,
+            limit,
+        )?;
+        source.approved = approved;
+        source.replace_order = replace_order;
+        source.clearing_peer = clearing_peer;
+        let screening = Screening {
+            publisher: offer.issuer,
+            member: viewer.id(),
+            edition,
+            child: &child,
+            session,
+        };
+        let playback = screening.play(&source, selection, output)?;
+        Ok((playback, source.metrics))
+    }
+}
+
 pub fn status(session: &Path) -> Result<serde_json::Value> {
     let spending = swarm::download::status(session)?;
     let edition = spending.purpose.context("not a screening session")?;

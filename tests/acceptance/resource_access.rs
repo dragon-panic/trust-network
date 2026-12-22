@@ -46,7 +46,7 @@ fn issue(lab: &Lab, subject: &str, target: Target, right: Permission) -> Result<
 fn accept(lab: &Lab, target: Target, grant: &Signed<Grant>) -> Result<Address> {
     let provider = lab.wallet("ids")?;
     lab.session(&lab.wallet("mira")?, &provider, "ids/2", |c| {
-        runtime::resource_client(lab, &provider, c)?.grant(target, grant.clone())
+        service_host::resource_client(lab, &provider, c)?.grant(target, grant.clone())
     })
 }
 fn query(lab: &Lab) -> Result<Query> {
@@ -153,7 +153,7 @@ fn restricted(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let provider = lab.wallet("ids")?;
     lab.session(&lab.wallet("player")?, &provider, "ids/2", |c| {
-        let mut player = runtime::resource_client(lab, &provider, c)?;
+        let mut player = service_host::resource_client(lab, &provider, c)?;
         denied(player.list(query(lab)?));
         denied(player.snapshot(Target::Collection(collection(lab)?)));
         for key in [w.resources.entries[1].edition, Address::of(b"missing")] {
@@ -199,7 +199,7 @@ fn subscribe(w: &mut World, read: bool) -> Result<()> {
         &provider,
         "ids/2",
     )?;
-    let snapshot = runtime::resource_client(lab, &provider, &mut open)?.snapshot(target)?;
+    let snapshot = service_host::resource_client(lab, &provider, &mut open)?.snapshot(target)?;
     if read {
         let page = snapshot.page.context("missing entries")?;
         assert_eq!(page.records.len(), 1);
@@ -230,7 +230,7 @@ fn edit(w: &mut World) -> Result<()> {
     let mut entry = w.resources.entries[0].clone();
     entry.note = Some("Private Sunday screening".into());
     lab.session(&owner, &provider, "ids/2", |c| {
-        runtime::resource_client(lab, &provider, c)?.submit(1, entry.sign(&owner, 1)?)?;
+        service_host::resource_client(lab, &provider, c)?.submit(1, entry.sign(&owner, 1)?)?;
         Ok(())
     })?;
     w.resources.entries[0] = entry;
@@ -243,7 +243,8 @@ fn changed(w: &mut World) -> Result<()> {
     let target = Target::Collection(item.collection);
     let lab = w.lab.as_ref().unwrap();
     let provider = lab.wallet("ids")?;
-    let mut client = runtime::resource_client(lab, &provider, w.access.open.as_mut().unwrap())?;
+    let mut client =
+        service_host::resource_client(lab, &provider, w.access.open.as_mut().unwrap())?;
     let cursor = w.access.cursor.unwrap();
     let batch = client.poll(target, cursor)?;
     assert_eq!(
@@ -263,7 +264,8 @@ fn no_contents(w: &mut World) -> Result<()> {
     let item = first(w)?;
     let lab = w.lab.as_ref().unwrap();
     let provider = lab.wallet("ids")?;
-    let mut client = runtime::resource_client(lab, &provider, w.access.open.as_mut().unwrap())?;
+    let mut client =
+        service_host::resource_client(lab, &provider, w.access.open.as_mut().unwrap())?;
     denied(client.read(item, Entry::SCHEMA));
     denied(client.list(query(lab)?));
     denied(client.continue_snapshot(
@@ -281,7 +283,7 @@ fn withdraw(w: &mut World) -> Result<()> {
     let grant = w.access.subscription.as_ref().unwrap().reference()?;
     let withdraw = || {
         lab.session(&owner, &provider, "ids/2", |c| {
-            runtime::resource_client(lab, &provider, c)?
+            service_host::resource_client(lab, &provider, c)?
                 .withdraw(collection(lab)?, owner.sign(Revoke { grant })?)
         })
     };
@@ -299,7 +301,8 @@ fn withdraw(w: &mut World) -> Result<()> {
 fn stopped(w: &mut World) -> Result<()> {
     let lab = w.lab.as_ref().unwrap();
     let provider = lab.wallet("ids")?;
-    let mut client = runtime::resource_client(lab, &provider, w.access.open.as_mut().unwrap())?;
+    let mut client =
+        service_host::resource_client(lab, &provider, w.access.open.as_mut().unwrap())?;
     let target = Target::Collection(collection(lab)?);
     let cursor = w.access.cursor.unwrap();
     denied(client.poll(target, cursor));
@@ -314,7 +317,7 @@ fn restart(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let provider = lab.wallet("ids")?;
     lab.session(&lab.wallet("society")?, &provider, "ids/2", |c| {
-        let mut client = runtime::resource_client(lab, &provider, c)?;
+        let mut client = service_host::resource_client(lab, &provider, c)?;
         assert_eq!(
             Entry::decode(&client.list(query(lab)?)?.records[0])?,
             w.resources.entries[0]
@@ -334,7 +337,7 @@ fn replay(w: &mut World) -> Result<()> {
     );
     let provider = lab.wallet("ids")?;
     lab.session(&lab.wallet("society")?, &provider, "ids/2", |c| {
-        denied(runtime::resource_client(lab, &provider, c)?.snapshot(target));
+        denied(service_host::resource_client(lab, &provider, c)?.snapshot(target));
         Ok(())
     })
 }
@@ -368,7 +371,7 @@ fn unsigned(w: &mut World) -> Result<()> {
             request.pattern(),
             &request,
             |provider, caller, message| {
-                runtime::endpoint::resources(lab, provider, caller, message)
+                service_host::endpoint::resources(lab, provider, caller, message)
             },
         )
         .unwrap_err();
@@ -385,13 +388,14 @@ fn refused(w: &mut World) -> Result<()> {
     let owner = lab.wallet("mira")?;
     let provider = lab.wallet("ids")?;
     lab.session(&owner, &provider, "ids/2", |c| {
-        let stored = runtime::resource_client(lab, &provider, c)?.read(first(w)?, Entry::SCHEMA)?;
+        let stored =
+            service_host::resource_client(lab, &provider, c)?.read(first(w)?, Entry::SCHEMA)?;
         assert_eq!(stored.record.body.revision, 1);
         assert_eq!(Entry::decode(&stored)?, w.resources.entries[0]);
         Ok(())
     })?;
     lab.session(&lab.wallet("player")?, &provider, "ids/2", |c| {
-        let mut client = runtime::resource_client(lab, &provider, c)?;
+        let mut client = service_host::resource_client(lab, &provider, c)?;
         denied(client.read(first(w)?, Entry::SCHEMA));
         let approved = w.resources.entries[0].sign(&owner, 1)?;
         assert_eq!(client.submit(1, approved)?.revision, 2);
@@ -413,11 +417,13 @@ fn unapproved(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let provider = lab.wallet("ids")?;
     lab.session(&lab.wallet("mira")?, &provider, "ids/2", |c| {
-        runtime::resource_client(lab, &provider, c)?.define(trust_network::resources::Definition {
-            metadata: Default::default(),
-            collection: collection(lab)?,
-            schemas: vec![Entry::SCHEMA.into(), COPY.into()],
-        })
+        service_host::resource_client(lab, &provider, c)?.define(
+            trust_network::resources::Definition {
+                metadata: Default::default(),
+                collection: collection(lab)?,
+                schemas: vec![Entry::SCHEMA.into(), COPY.into()],
+            },
+        )
     })?;
     no_list(w)
 }
@@ -430,7 +436,7 @@ fn file(w: &mut World) -> Result<()> {
     let grant = issue(lab, "player", target, target.read())?;
     let proposed = Wallet::for_id(owner.id())?.credential();
     lab.session(&owner, &provider, "ids/2", |c| {
-        let mut client = runtime::resource_client(lab, &provider, c)?;
+        let mut client = service_host::resource_client(lab, &provider, c)?;
         for bytes in [serde_json::to_vec(&grant)?, serde_json::to_vec(&proposed)?] {
             let item = target.collection().item(Address::of(&bytes));
             let signed = owner.sign(Record {
@@ -450,7 +456,7 @@ fn no_list(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let provider = lab.wallet("ids")?;
     lab.session(&lab.wallet("player")?, &provider, "ids/2", |c| {
-        denied(runtime::resource_client(lab, &provider, c)?.list(query(lab)?));
+        denied(service_host::resource_client(lab, &provider, c)?.list(query(lab)?));
         Ok(())
     })
 }

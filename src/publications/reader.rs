@@ -46,6 +46,11 @@ impl Follow {
         })
     }
 
+    /// Carry withdrawal and rotation checkpoints across reader installations.
+    pub fn remember_in(&self, history: &mut crate::public::History) -> Result<()> {
+        history.merge(&self.public_history)
+    }
+
     pub fn latest(&self) -> Option<&Exact> {
         self.latest.as_ref()
     }

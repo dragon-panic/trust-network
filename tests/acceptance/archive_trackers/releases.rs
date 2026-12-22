@@ -58,7 +58,7 @@ impl Home {
         let mut cmd = Command::new(binary("tn-app"));
         cmd.current_dir(&self.0)
             .env_clear()
-            .args(["--photo", action, "trusted"])
+            .args(["releases", action, "trusted"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -78,7 +78,7 @@ impl Home {
             store::save(&path, &release.link)?;
         }
         let mut child = self
-            .command("receive")
+            .command("fetch")
             .args([
                 &link,
                 &release.link.tracker.primary.to_string(),
@@ -124,51 +124,46 @@ impl Home {
     }
 
     fn install(&self, file: &str, version: &str, yes: bool) -> Result<()> {
-        let mut child = self.command("install").args([file, version]).spawn()?;
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(if yes { b"yes\n" } else { b"no\n" })?;
-        let result = child.wait_with_output()?;
-        ensure!(
-            result.status.success() == yes,
-            "{}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-        assert_eq!(self.0.join(version).exists(), yes);
-        if yes {
-            assert_eq!(
-                fs::read(self.0.join(version).join("package"))?,
-                fs::read(self.0.join(file))?
-            );
-        }
-        Ok(())
+        crate::portable::install(
+            &self.0.join(version),
+            &fs::read(self.0.join(file))?,
+            store::load(&self.0.join("trusted"))?,
+            std::env::var("TN_PHOTO_TRIAL").as_deref() == Ok("1"),
+            yes,
+        )
     }
 
     fn open(&self, version: &str) -> Result<()> {
-        let mut command = self.command("open");
-        command.args([version, "private-fixture"]);
         let project = self.0.join("project.json");
         let reopening = project.exists();
-        if reopening {
-            command.arg("project.json");
-        }
-        let mut child = command.spawn()?;
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(if reopening { b"\n" } else { b"12 14 60 70\n" })?;
-        let result = child.wait_with_output()?;
-        ensure!(
-            result.status.success(),
-            "{}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-        let output = String::from_utf8(result.stdout)?;
-        let crop: kit::Rectangle = serde_json::from_str(output.lines().last().unwrap())?;
-        let photo = kit::private_fixture();
+        let source = tn_app::studio::Photo {
+            width: 128,
+            height: 96,
+            pixels: kit::private_fixture(),
+            inline: Default::default(),
+        };
+        let manual = kit::Rectangle {
+            left: 12,
+            top: 14,
+            width: 60,
+            height: 70,
+        };
+        let prior = if reopening {
+            let (digest, rect): (Address, kit::Rectangle) = store::load(&project)?;
+            assert_eq!(digest, Address::of(&source.pixels));
+            Some(rect)
+        } else {
+            None
+        };
+        let (crop, output) = crate::portable::develop(
+            &self.0.join(version),
+            "Crop",
+            &source,
+            prior,
+            (!reopening).then_some(manual),
+        )?;
+        let photo = source.pixels;
+        assert_eq!(crop, manual);
         assert!(
             output.contains("60 x 70") && output.contains(&kit::preview(&photo, 128, 96, crop)?)
         );
@@ -205,125 +200,6 @@ pub(super) fn follow(ops: &Operators, r: &Release) -> Result<()> {
     Ok(())
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
-struct Mandate {
-    purpose: Address,
-    payee: Id,
-    monthly: u64,
-    stop: Option<u64>,
-}
-impl trust_network::Statement for Mandate {
-    const SCHEMA: &'static str = "trial/voluntary-support/1";
-}
-
-// Exercise actual custodian balances and duplicate suppression under a
-// simulated monthly mandate. This clock is independent of Archive leases.
-fn support(ops: &Operators) -> Result<()> {
-    use circuit::{Ncs, Pattern};
-    use payment::{Funding, Instruction, Limit, Payment, Unit};
-    let bank = Wallet::new()?;
-    let clear = Wallet::new()?;
-    let payer = &ops.jo;
-    let home = ops.root.join("support");
-    let directory = directory::Directory::attach(&home, ops.network.credential());
-    let ncs = Ncs::at(&home, ops.network.credential());
-    for w in [&bank, &clear, payer] {
-        directory.register(
-            &ops.network,
-            w.sign(directory::Registration {
-                network: ops.network.id(),
-                recovery: ops.network.credential(),
-            })?,
-            None,
-        )?;
-    }
-    for w in [&clear, payer] {
-        ncs.permit(&ops.network, w.id(), bank.id(), true)?;
-    }
-    let ledger = Payment::at(&home, &bank);
-    ledger.admit(clear.credential())?;
-    ledger.issue(payer.id(), 8)?;
-    let purpose = Address::of(format!("personal-support/{}", ops.mira.id()).as_bytes());
-    let limit = Limit {
-        payer: payer.id(),
-        purpose,
-        cap: 6,
-    };
-    let mut channel = ncs.establish(&directory, payer, &bank, "payment/1")?;
-    channel.call(Pattern::Command, &limit, |caller, l| {
-        ledger.authorize_limit(caller, l)
-    })?;
-    let mut clearing = ncs.establish(&directory, &clear, &bank, "payment/1")?;
-    let schedule = home.join("mandate");
-    let cancelled = home.join("cancellation");
-    store::save(
-        &schedule,
-        &payer.sign(Mandate {
-            purpose,
-            payee: ops.mira.id(),
-            monthly: 2,
-            stop: None,
-        })?,
-    )?;
-    for month in [1, 1, 2, 3] {
-        if month == 2 {
-            store::save(
-                &cancelled,
-                &payer.sign(Mandate {
-                    purpose,
-                    payee: ops.mira.id(),
-                    monthly: 2,
-                    stop: Some(month),
-                })?,
-            )?;
-        }
-        let mandate: trust_network::Signed<Mandate> = store::load(if cancelled.try_exists()? {
-            &cancelled
-        } else {
-            &schedule
-        })?;
-        mandate.verify(payer.credential())?;
-        ensure!(mandate.body.purpose == purpose && mandate.body.payee == ops.mira.id());
-        if mandate.body.stop.is_some_and(|end| month >= end) {
-            continue;
-        }
-        let terms = Funding {
-            order: orders::OrderId {
-                production: payer.id(),
-                reference: Id::for_obligation(Address::of(format!("{purpose}/{month}").as_bytes())),
-            },
-            offer: purpose,
-            payer: payer.credential(),
-            payee: ops.mira.credential(),
-            clearer: clear.credential(),
-            arbiter: clear.credential(),
-            custodian: bank.credential(),
-            unit: Unit::CooperativeCredit,
-            limit: mandate.body.monthly,
-            through: month,
-        };
-        let funds = channel.call(Pattern::Command, &terms, |caller, f| {
-            ledger.reserve_under_limit(caller, purpose, f, month)
-        })?;
-        let instruction = clear.sign(Instruction {
-            order: terms.order,
-            reservation: funds.reference()?,
-            payee: ops.mira.id(),
-            unit: terms.unit,
-            amount: mandate.body.monthly,
-        })?;
-        let receipt = clearing.call(Pattern::Command, &instruction, |caller, i| {
-            ledger.post(caller, i, month)
-        })?;
-        receipt.verify(bank.credential())?;
-        assert_eq!((receipt.body.payee, receipt.body.paid), (ops.mira.id(), 2));
-    }
-    let jo = ledger.balance(payer.id())?;
-    assert_eq!((jo.available, jo.reserved, jo.postings), (6, 0, 1));
-    assert_eq!(ledger.balance(ops.mira.id())?.available, 2);
-    Ok(())
-}
-
 fn fetch(
     ops: &Operators,
     home: &Home,
@@ -357,9 +233,9 @@ fn release_trial(w: &mut World) -> Result<()> {
     );
     let peers = [x.id(), y.id(), z.id(), c.id()];
     let broker = Wallet::new()?;
-    runtime::directory_host::enroll(
+    service_host::directory_host::enroll(
         &ops.root.join("network"),
-        runtime::directory_host::Enrollment {
+        service_host::directory_host::Enrollment {
             participants: vec![broker.sign(directory::Registration {
                 network: ops.network.id(),
                 recovery: ops.network.credential(),
@@ -406,8 +282,6 @@ fn release_trial(w: &mut World) -> Result<()> {
     if run {
         jo.open("1.3")?;
     }
-    support(&ops)?;
-    let paid = clock.elapsed().as_millis();
     assert!(!listed(&ops, &first, x.id())?);
     drop(local);
     let peer = serve(&ops, "x", a.id(), Some(root))?;
@@ -516,10 +390,10 @@ fn release_trial(w: &mut World) -> Result<()> {
     }
     println!(
         "{}",
-        json!({"worker":run,"first_offer_ms":available,"first_install_ms":install,"contributed_ms":paid,
+        json!({"worker":run,"first_offer_ms":available,"first_install_ms":install,
        "peer_ms":peer_ms,"offline_ms":reopen.elapsed().as_millis(),"link":serde_json::to_vec(&first.link)?.len(),
        "direct":first.file.len(),"cold":cold,"peer":peer_bytes,"update":incremental,"reused":total-delta,
-       "receipts":2,"delivery_fees":0,"first":Address::of(&first.file).to_string(),"second":Address::of(&next.file).to_string()})
+       "delivery_fees":0,"first":Address::of(&first.file).to_string(),"second":Address::of(&next.file).to_string()})
     );
     Ok(())
 }

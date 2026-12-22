@@ -10,8 +10,8 @@ use std::{
 use {
     circuit::Pattern,
     crypto::{self, Address, Id, Signed},
-    runtime::Attachment,
     screening::{Batch, BlockProfile, Entry, Report, Side, Terms, access::Membership, list_digest},
+    service_host::Attachment,
     store::install_or_compare,
     transfer::Reader,
     transfer::Request,

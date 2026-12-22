@@ -4,8 +4,8 @@ use crypto::{Credential, Id};
 use market::paid::{AccountRequest, Accounts, Claim, Settlement};
 use payment::Payment;
 use protocol::Pattern;
-use runtime::{Network, endpoint};
 use serde::{Deserialize, Serialize};
+use service_host::{Network, endpoint};
 use std::path::Path;
 use transport::endpoint::Stream;
 

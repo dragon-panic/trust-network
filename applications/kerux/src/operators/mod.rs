@@ -5,12 +5,12 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use {
     crypto::{Credential, Signed, Wallet},
-    runtime::Network,
+    service_host::Network,
     store::load,
     transport::{self},
 };
 pub mod catalog;
-pub use runtime::{directory_host as directory, relay};
+pub use service_host::{directory_host as directory, relay};
 pub use swarm::account;
 use swarm::decisions;
 use transport::{endpoint::Stream, pipe};

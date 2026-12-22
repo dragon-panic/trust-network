@@ -7,8 +7,8 @@ use directory::{ChangeProof, KeyChange, Locator, Registration};
 use identity::{Descriptor, IdentityData};
 use objects::{BLOCK, MAX_FILE};
 use payment::Payment;
-pub use runtime::Attachment;
-use runtime::Network;
+pub use service_host::Attachment;
+use service_host::Network;
 use std::{collections::BTreeMap, fs, os::unix::fs::DirBuilderExt, path::Path};
 use store::atomic_write;
 

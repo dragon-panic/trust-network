@@ -3,7 +3,7 @@ use anyhow::{Context, Result};
 use cucumber::{given, then, when};
 use directory::{ChangeProof, Directory, KeyChange, Locator, Lookup, Registration};
 use identity::{Descriptor, IdentityData, Publication};
-use runtime::{Network, directory_host, endpoint::pipe::Listener};
+use service_host::{Network, directory_host, endpoint::pipe::Listener};
 use std::fs;
 use trust_network::{Authority, Credential, Opening, Wallet};
 

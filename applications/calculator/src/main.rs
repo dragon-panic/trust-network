@@ -1,6 +1,6 @@
 //! Serve one authorized calculator session over standard input and output.
 use anyhow::{Context, Result};
-use runtime::{Network, endpoint};
+use service_host::{Network, endpoint};
 use std::{io, path::Path};
 
 fn main() -> Result<()> {

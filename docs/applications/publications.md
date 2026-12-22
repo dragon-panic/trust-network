@@ -2,6 +2,8 @@
 
 Start with a [personal network](../../GETTING_STARTED.md#start-a-personal-network), the selected persona and both consoles running. The editor writes a signed IDS item. A reader needs permission to resolve its collection and read that item. A separate [item grant](private-collections.md) can let someone open a recording without giving them your journal. A journal can describe a notebook the visitor cannot open.
 
+For the installed Publisher, Reader and Gazette packages, follow [Publish and read an edition](tn-app.md#publish-and-read-an-edition). The CLI below uses the same [SDK operations](../../src/publications/operations.rs) independently.
+
 ## Prepare home
 
 Create the collection once. Deriving its address works before the first edition exists.
@@ -38,6 +40,8 @@ Keep the ID through spelling corrections and moves. Give a separate announcement
 Opening a publication fetches no target and launches no application. Only canonical IDS addresses are accepted. Keep private material out of all free text. Anyone who sees an entry can learn the relationship. Removing the entry changes the selection alone. Removing the IDS item retires its address.
 
 ## Implement a reader
+
+The [participant client](../../src/publications/operations.rs) opens an assigned IDS directly or requests a public observation. Choose the Directory and maximum age explicitly for a cached lookup. Call `Observation::accept` under the local history lock and persist the result before displaying it. A changed follow can record a withdrawal even when there is no new document. The [CLI](../../applications/tn/src/publication.rs) shows the storage and locking steps.
 
 The [SDK](../../src/publications.rs) derives home in the selected network with the subject GUID, the first 16 bytes of SHA-256 of the UTF-8 string `tn-publications` for the collection and SHA-256 of `home` for the key. The descriptor collection uses the subject GUID. No other publication address is implied. The [Python generator](../../interop/publications.py) produces [signed examples](../../interop/publications.json). See the [proof format](../protocols/publications.md) for signature domains, keys and validation.
 

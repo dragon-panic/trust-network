@@ -902,7 +902,7 @@ dependencies = [
  "trust-metering",
  "trust-payment",
  "trust-protocol",
- "trust-runtime",
+ "trust-service-host",
  "trust-store",
  "trust-swarm",
  "trust-transfer",
@@ -1773,6 +1773,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "trust-app-runtime",
  "trust-crypto",
  "trust-local-storage",
  "trust-network",
@@ -1802,8 +1803,9 @@ dependencies = [
  "trust-payment",
  "trust-protocol",
  "trust-record-directory",
- "trust-runtime",
+ "trust-service-host",
  "trust-store",
+ "trust-transit",
  "trust-transport",
 ]
 
@@ -1846,6 +1848,17 @@ name = "tracing-core"
 version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
+
+[[package]]
+name = "trust-app-runtime"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.2.17",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+]
 
 [[package]]
 name = "trust-arbitration"
@@ -1935,7 +1948,7 @@ dependencies = [
  "anyhow",
  "trust-circuit",
  "trust-crypto",
- "trust-runtime",
+ "trust-service-host",
 ]
 
 [[package]]
@@ -1991,7 +2004,7 @@ dependencies = [
  "trust-network",
  "trust-payment",
  "trust-protocol",
- "trust-runtime",
+ "trust-service-host",
  "trust-share",
  "trust-store",
  "trust-swarm",
@@ -2103,6 +2116,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "trust-file-inspection"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "trust-circuit",
+ "trust-crypto",
+ "trust-encrypted-objects",
+ "trust-orders",
+ "trust-store",
+]
+
+[[package]]
 name = "trust-identity"
 version = "0.1.0"
 dependencies = [
@@ -2154,7 +2180,7 @@ dependencies = [
  "trust-identity",
  "trust-payment",
  "trust-protocol",
- "trust-runtime",
+ "trust-service-host",
  "trust-store",
 ]
 
@@ -2281,7 +2307,7 @@ dependencies = [
  "trust-crypto",
  "trust-metrics",
  "trust-protocol",
- "trust-runtime",
+ "trust-service-host",
  "trust-store",
 ]
 
@@ -2321,20 +2347,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "trust-runner"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "serde",
- "trust-circuit",
- "trust-crypto",
- "trust-encrypted-objects",
- "trust-orders",
- "trust-store",
-]
-
-[[package]]
-name = "trust-runtime"
+name = "trust-service-host"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -2368,12 +2381,12 @@ dependencies = [
  "trust-core",
  "trust-crypto",
  "trust-encrypted-objects",
+ "trust-file-inspection",
  "trust-metering",
  "trust-orders",
  "trust-payment",
  "trust-protocol",
- "trust-runner",
- "trust-runtime",
+ "trust-service-host",
  "trust-store",
  "trust-transfer",
  "trust-transport",
@@ -2422,7 +2435,7 @@ dependencies = [
  "trust-orders",
  "trust-payment",
  "trust-protocol",
- "trust-runtime",
+ "trust-service-host",
  "trust-store",
  "trust-transport",
 ]
@@ -2452,6 +2465,7 @@ dependencies = [
  "trust-directory",
  "trust-discovery",
  "trust-encrypted-objects",
+ "trust-file-inspection",
  "trust-identity",
  "trust-insurance",
  "trust-lab",
@@ -2463,13 +2477,13 @@ dependencies = [
  "trust-record-directory",
  "trust-relay",
  "trust-reputation",
- "trust-runner",
- "trust-runtime",
+ "trust-service-host",
  "trust-share",
  "trust-standing",
  "trust-store",
  "trust-swarm",
  "trust-transfer",
+ "trust-transit",
 ]
 
 [[package]]
@@ -2488,9 +2502,23 @@ dependencies = [
  "trust-encrypted-objects",
  "trust-metering",
  "trust-orders",
- "trust-runtime",
+ "trust-service-host",
  "trust-store",
  "trust-swarm",
+ "trust-transport",
+]
+
+[[package]]
+name = "trust-transit"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "trust-client",
+ "trust-crypto",
+ "trust-protocol",
+ "trust-store",
  "trust-transport",
 ]
 

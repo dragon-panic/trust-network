@@ -1,0 +1,14 @@
+[package]
+name = "trust-file-inspection"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+circuit.workspace = true
+crypto.workspace = true
+objects.workspace = true
+orders.workspace = true
+serde.workspace = true
+store.workspace = true

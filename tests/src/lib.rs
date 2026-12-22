@@ -1,7 +1,7 @@
 //! Imports shared by the cross-package scenarios, scoped to this test package.
 pub use files::{reader, sharing};
 pub use kerux::media;
-pub use runtime::endpoint as transport;
+pub use service_host::endpoint as transport;
 pub use transfer::archive_client;
 pub use {
     archive, audit, cas, circuit, clearing, collection, crypto, lab, objects, payment, standing,
@@ -12,7 +12,7 @@ pub mod identity {
     pub use identity::*;
 }
 pub mod orders {
-    pub use runner::*;
+    pub use file_inspection::*;
 }
 pub mod optional {
     pub use discovery::*;

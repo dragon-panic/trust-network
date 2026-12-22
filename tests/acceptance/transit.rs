@@ -3,13 +3,13 @@ use super::World;
 use anyhow::{Result, ensure};
 use crypto::{Address, Id, Signed, Wallet};
 use cucumber::{given, then, when};
-use runtime::endpoint::link::{Binding, Forward, Hop, TransitFrame};
-use runtime::transit::{
+use service_host::endpoint::link::{Binding, Forward, Hop, TransitFrame};
+use std::{path::PathBuf, sync::Barrier};
+use transit::{
     Acceptance, FinalUsage, Meter, Offer, Share,
     budget::{Budget, Delegation, Order},
     carrier::{Allocation, Carrier, Instruction, Route},
 };
-use std::{path::PathBuf, sync::Barrier};
 
 const CENT: u64 = 1_000_000_000;
 const GB: u64 = 1_000_000_000;
@@ -360,7 +360,7 @@ fn restart(w: &mut World) -> Result<()> {
 
 #[then("a replacement path inherits the used bytes and rejects the old generation")]
 fn replace(w: &mut World) -> Result<()> {
-    use runtime::endpoint::link::Egress;
+    use service_host::endpoint::link::Egress;
     let t = w.transit.as_ref().unwrap();
     let (old, west, east) = t.route.as_ref().unwrap();
     let provider = t.carrier();
@@ -501,7 +501,7 @@ fn split(w: &mut World) -> Result<()> {
 
 #[then("a lost withdrawal receipt keeps the hold while forwarding has already stopped")]
 fn withdraw(w: &mut World) -> Result<()> {
-    use runtime::transit::path::Refusal;
+    use transit::path::Refusal;
     let t = w.transit.as_ref().unwrap();
     let (route, west, east) = t.route.as_ref().unwrap();
     let f = frame(*west, *east);

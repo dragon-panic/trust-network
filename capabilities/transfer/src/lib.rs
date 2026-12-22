@@ -5,8 +5,8 @@ use circuit::Pattern;
 use clearing::Evidence;
 use crypto::{Address, Credential, Signed, Wallet};
 use orders::OrderId;
-use runtime::Attachment;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use service_host::Attachment;
 use std::{
     ffi::OsString,
     process::{ChildStdin, ChildStdout},
@@ -58,7 +58,7 @@ impl Reader<'_> {
             self.attachment.role("network")?.id,
             self.wallet,
             self.attachment.role(role)?,
-            runtime::role_profile(role)?,
+            service_host::role_profile(role)?,
             operation,
         )
     }

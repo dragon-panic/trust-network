@@ -9,7 +9,7 @@ use protocol::{
     authorization::{Grant, Rights},
     resources::{Collection, Content, Definition, Record, Target},
 };
-use runtime::Network;
+use service_host::Network;
 use std::{path::Path, time::Instant};
 use transfer::Reader;
 
@@ -46,7 +46,7 @@ pub fn prepare(lab: &Network, ticket: &Ticket, path: &Path) -> Result<Address> {
     Record::verify(&filing, owner.credential(), item, Inventory::SCHEMA)?;
     store::install_or_compare(path, &bytes)?;
     lab.session(&owner, &ids, "ids/2", |c| {
-        let mut client = runtime::resource_client(lab, &ids, c)?;
+        let mut client = service_host::resource_client(lab, &ids, c)?;
         client.define(Definition {
             metadata: Default::default(),
             collection,

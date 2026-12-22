@@ -145,11 +145,11 @@ Each row counts accepted link payload, including the TLS sessions. The separate 
 
 ## Check the shared budget and capacity
 
-Run the [offline scenarios](../../features/network/transit.feature) and the [one-second scheduler tests](../../services/runtime/src/transit/capacity.rs) from the repository root.
+Run the [offline scenarios](../../features/network/transit.feature) and the [one-second scheduler tests](../../services/transit/src/capacity.rs) from the repository root.
 
 ```sh
 "$HOME/.local/bin/tn-ipc-test" spec features/network/transit.feature
-cargo test --locked --offline -p trust-runtime --lib transit::capacity
+cargo test --locked --offline -p trust-transit --lib capacity
 ```
 
 The controlled spending example reserves 20 cents for 4 GB, settles 3 GB for 15 cents and races two buyers after restarting the journal. Only one can reserve 500 MB at ten cents per GB. An unavailable closing receipt keeps those last five cents pending. The workshop checks the original provider, offer, accepted quantity and signature. Settling twice returns the same amount. The frame trial accepts three upstream and five downstream bytes across a restart and charges 25 nanocents. Repeated and misdirected frames cost nothing.
@@ -180,7 +180,7 @@ Here are the [mixed A-cut events](../../experiments/network/lab/screen-a-mixed.j
 | 8.643 s | The player confirms all four blocks, the recovered dispatch, three resumed segments and matching decoded output. |
 | 10.305 s | A fresh viewer session completes uninterrupted playback from the replacement cache. |
 
-The host's C interface transmitted 2,001,180 bytes during fallback. Of these, 1,881,256 bytes were [billable service payload](../services/runtime.md#account-for-a-class). The remaining 119,924 bytes include packet and link framing and transport traffic. At five nanocents per accepted byte the provider earned **9,406,280 nanocents**, leaving **30,593,720** available. The two additional verified blocks contributed 524,288 bytes. The service payload includes JSON encoding, the encrypted circuit, TLS, quotes, dispatches and the retry. A repeated application request can cost carriage even when its Archive order settles only once.
+The host's C interface transmitted 2,001,180 bytes during fallback. Of these, 1,881,256 bytes were [billable service payload](../services/transit.md#account-for-a-class). The remaining 119,924 bytes include packet and link framing and transport traffic. At five nanocents per accepted byte the provider earned **9,406,280 nanocents**, leaving **30,593,720** available. The two additional verified blocks contributed 524,288 bytes. The service payload includes JSON encoding, the encrypted circuit, TLS, quotes, dispatches and the retry. A repeated application request can cost carriage even when its Archive order settles only once.
 
 | Failure and report | Host TX on C during fallback | Accepted on C | Charge in nanocents | First new block after resume |
 | --- | ---: | ---: | ---: | ---: |

@@ -1,13 +1,13 @@
-Feature: A local simulation with no installed applications or network
+Feature: One-use approvals on a local desktop with no packages or network
 
-  Scenario: Jo can stop and return to the same selection
-    When Jo selects the second local item, redraws, approves Play, pauses, resumes and stops
-    Then the simulated clock holds during pause and the second row keeps focus after one start
+  Scenario: Jo can return to the same selection
+    When Jo selects the second recording row, redraws, approves a preview and returns
+    Then the desktop keeps the recording selected and opens only one preview
 
   Scenario: A refusal cannot turn into permission later
-    When Jo declines Play, tries an unavailable presenter and restores it
-    Then only a new Play and approval start the simulated item
+    When Jo declines a preview, answers again and selects the recording afresh
+    Then only the new request and approval open a preview
 
-  Scenario: Old decisions cannot follow a source change
-    When Jo refreshes during approval and switches local fixtures during playback
-    Then the old approvals have no effect and the other list opens idle
+  Scenario: Old decisions cannot follow a context change
+    When Jo changes persona from a recording approval and tries the old answer
+    Then the other persona starts without a selection and needs a fresh approval

@@ -42,7 +42,7 @@ The [reuse driver](../../tests/acceptance/block_market/merkle/reuse.rs) prints [
 
 The correction buys a new 4,096-byte leaf, a 44-byte stream root and a 364-byte parent. The insertion also changes four subsequent full blocks and adds a short tail. These are physical object counts. The driver submits both original and corrected revisions through the IDS, deposits them at the same Archive and checks 19 cold purchases followed by three new purchases over IPC. The other two rows compare locally encoded objects. Every supplier with both graphs can identify the eight reused passages in the correction. Earlier readers can still open them. Use fresh encryption for every passage a former reader must lose access to in the new edition.
 
-The other scenario installs the Files and Viewer fixture packages as inert data. Both signed bundle documents pin the same [interface source](../../experiments/local-applications/wit-resources/resources.wit). The host checks the two separate pins and downloads the interface's root and ciphertext once. Each deposit includes the interface under its own agreement. Removing Files and its local document leaves Viewer, the verified interface bytes and Viewer's original signed inventory receipt intact. Local removal cancels no remote contract. This checks package storage and dependency sharing without launching code.
+The other scenario installs the Files and Viewer fixture packages as inert data. Both signed bundle documents pin the same [interface source](../../applications/guest-kit/wit-host/host.wit). The host checks the two separate pins and downloads the interface's root and ciphertext once. Each deposit includes the interface under its own agreement. Removing Files and its local document leaves Viewer, the verified interface bytes and Viewer's original signed inventory receipt intact. Local removal cancels no remote contract. This checks package storage and dependency sharing without launching code.
 
 ## Pay for a seed or a delivery
 
@@ -81,8 +81,9 @@ Run the [fixture build and launch checks](../../experiments/local-applications/R
 
 ```sh
 ipc="$HOME/.local/bin/tn-ipc-test"
+python3 -B tests/sandbox/build_spec.py --apps
 "$ipc" spec features/applications/merkle_releases.feature
-"$ipc" experiment experiments/local-applications/releases.py
+"$ipc" apps distribution
 ```
 
 The [driver](../../tests/acceptance/archive_trackers/releases.rs) starts a fresh account, an assigned IDS, a tracker and separate Archive processes. A publisher signs Crop 1.3 and submits the same package to the IDS and a local file. Jo starts an empty installation and a local broker requests missing hashes through X. The trial provisions one broker credential for the service network. Neither receiving process gets that credential or reads another home. The service network already knows the operators. The two readers need a separately trusted publisher key and an approved tracker. The public link contains neither a peer address nor an IDS grant.
@@ -93,39 +94,41 @@ The [raw samples](../../experiments/local-applications/merkle-releases.json) inc
 
 | Path | Bytes | What is reused |
 | --- | ---: | --- |
-| Signed attachment | 40,854 | No external objects required |
-| Public link | 3,114 | Signed edition, keys and tracker context |
-| Jo through X | 62,284 | Empty cache |
-| Lee through Z | 62,284 | Jo's retained objects supplied the entire graph |
-| Update through C, each reader | 29,196 | 33,088 bytes across four shared streams |
+| Signed attachment | 83,961 | No external objects required |
+| Public link | 3,147 | Signed edition, keys and tracker context |
+| Jo through X | 103,604 | Empty cache |
+| Lee through Z | 103,604 | Jo's retained objects supplied the entire graph |
+| Update through C, each reader | 66,384 | 37,220 bytes across four shared streams |
 | Offline verification of 1.3 | 0 | Original link and all retained objects |
 
-The [component digests](../../experiments/local-applications/fixtures/crop-1.3.sha256) [differ](../../experiments/local-applications/fixtures/crop-1.4.sha256). At 21,311 and 21,323 bytes the bare components would fit inline. Each complete package exceeds the 32 KiB inline limit. Jo separately accepts a follow relationship with an item grant. The assigned IDS serves the current signed item and its full bytes for comparison. This adds a complete read of each release for Jo. The original link stays at 1.3. Both installed homes decline 1.4 once before approving its additional permission. The old approval fails against the new bytes.
+The [component digests](../../experiments/local-applications/fixtures/crop-previous.json) [differ](../../experiments/local-applications/fixtures/crop.json). At 58,699 and 58,899 bytes even the bare components exceed the inline limit. Each complete package exceeds the 32 KiB inline limit. Jo separately accepts a follow relationship with an item grant. The assigned IDS serves the current signed item and its full bytes for comparison. This adds a complete read of each release for Jo. The original link stays at 1.3. Both installed homes decline 1.4 once before approving its additional permission. The old approval fails against the new bytes.
 
-In the last worker sample the first offer appeared after 2.040 s, the first verified installation after 13.278 s and the support check including cancellation after 13.496 s. Peer delivery including local setup and installation took 10.903 s. Both homes verified 1.3 offline and reopened their saved projects with both installed versions in 186 ms total. The project file pins the local fixture digest and the reviewed rectangle. A signed cancellation is stored separately from the original mandate. These timings share the host with other work. Use the absolute byte counts for capacity planning.
+The [voluntary support scenario](../../features/services/voluntary_support.feature) now runs separately with its own payer, payee and custodian. Use `"$ipc" spec features/services/voluntary_support.feature` to check retries and cancellation. Distribution runs omit the contribution time and payment receipts.
+
+In the recorded combined worker sample the first offer appeared after 3.086 s, the first verified installation after 33.394 s and the support check including cancellation after 34.602 s. Peer delivery including local setup and installation took 21.736 s. Both homes verified 1.3 offline and reopened their saved projects with both installed versions in 3,085 ms total. The project file pins the local fixture digest and the reviewed rectangle. A signed cancellation is stored separately from the original mandate. These timings share the host with other work. Use the absolute byte counts for capacity planning.
 
 ### Who pays and what they see
 
-* Mira makes three publication choices in the script. She selects the release, approves her seed and tracker, and sends a public link. Jo approves the tracker and supplier, installation, a local opening and sharing separately. Following, supporting, cancelling and updating are four more decisions. Lee skips support and following. No external store, developer application server or additional reader account is required.
+* Mira makes three publication choices in the script. She selects the release, approves her seed and tracker, and sends a public link. Jo approves the tracker and supplier, installation, a local opening and sharing separately. Following and updating are separate decisions. Lee skips following. The payment trial handles support and cancellation independently. No external store, developer application server or additional reader account is required.
 * The assigned IDS stores the submitted package and sees authorized follow reads. Y stores and serves the original ciphertext and later the changes. X supplies Lee. Z caches Lee's copy. C supplies the update to both buyers. Archives learn requested hashes and reuse. The tracker sees root availability and the querying Archives. Anyone who receives the public link can read the release. No private image or recipe is in the release.
-* With an assumed existing 128 KiB allowance each for IDS payloads, seed object storage and seed object egress, both editions fit. Y needs 91,480 distinct bytes before journal overhead. If C reuses its first update, Y's object egress is also 91,480 bytes. Even serving the update twice brings that to 120,676. A third full cold copy from Y would exceed the allowance. Either peers serve it, the operator buys more capacity, or delivery waits. The fixture charges zero for storage and transfer. It does not measure a retail tariff or enforce this hypothetical allowance.
-* The payer grants six test credits for support from eight available. A simulated monthly schedule contributes two credits, retries the same month and cancels before the next two. A local custodian journal verifies one posting, six remaining, none reserved and two credited to Mira. Support uses separate authenticated circuits and never enters the component interface. No deployment fee, service charge or incremental recurring expense accrues at the trial tariffs. An operator must still keep a seed and discovery service available. An unpaid cache gives no retention guarantee.
+* With a hypothetical 128 KiB seed storage allowance, the first 103,604 bytes fit. Keeping both releases needs 169,988 distinct bytes before journal overhead. That exceeds the allowance by 38,916. An operator would need more capacity or would have to give up some objects. The trial charges zero for storage and transfer and enforces no such quota.
+* In the separate payment trial the payer grants six test credits for support from eight available. A simulated monthly schedule contributes two credits, retries the same month and cancels before the next two. A local custodian journal verifies one posting, six remaining, none reserved and two credited to Mira. Support uses separate authenticated circuits and never enters the component interface. No deployment fee, service charge or incremental recurring expense accrues at the trial tariffs. An operator must still keep a seed and discovery service available. An unpaid cache gives no retention guarantee.
 
 ### Execution decision
 
-Keep execution limited to the [restricted worker's explicit fixtures](../../experiments/local-applications/worker/src/main.rs). The loader rejects an altered component, wrong publisher, substituted root and unsupported interface before compilation. The [isolation checks](../../experiments/local-applications/isolation.py), [media checks](../../experiments/local-applications/media/test.py) and [approval tests](../../experiments/local-applications/photo.py) exercise this checkout. A [standalone source kit](../../experiments/local-applications/README.md#export-a-standalone-editor-kit) rebuilt the 21,311-byte Crop 1.3 component outside the checkout with zero imports and the [expected digest](../../experiments/local-applications/fixtures/crop-1.3.sha256). This checks reproducibility within this project. Independent production review under the [safety criteria](../../plans/local-applications.md#safety-criteria-before-running-third-party-bundles) remains outstanding. Third-party code and media stay disabled. The interface remains private pending an independent developer and second host. This run measures local IPC with IP sockets disabled. Internet delivery still requires an actual cross-device run.
+Keep execution limited to the [restricted worker's explicit fixtures](../../applications/tn-app/linux/worker/src/main.rs). The loader rejects an altered component, wrong publisher, substituted root and unsupported interface before compilation. The [isolation checks](../../experiments/local-applications/isolation.py), [media checks](../../experiments/local-applications/media/test.py) and [approval tests](../../experiments/local-applications/photo.py) exercise this checkout. A [standalone source kit](../../experiments/local-applications/README.md#export-a-standalone-editor-kit) rebuilt both Crop releases and Square outside the checkout with zero imports and matching digests including [Crop 1.3](../../experiments/local-applications/fixtures/crop-previous.json). This checks reproducibility within this project. Independent production review under the [safety criteria](../../plans/local-applications.md#safety-criteria-before-running-third-party-bundles) remains outstanding. Third-party code and media stay disabled. The [second host](../../experiments/local-applications/compat/) exercises the portable core. Image effects were tested only on the Linux host. This run measures local IPC with IP sockets disabled. Internet delivery still requires an actual cross-device run.
 
 ## Compare recommendations and switch editors
 
 ```sh
 ipc="$HOME/.local/bin/tn-ipc-test"
 "$ipc" spec features/applications/knowledge_gardens.feature features/applications/resource_actions.feature
-"$ipc" experiment experiments/local-applications/releases.py
+"$ipc" apps distribution
 ```
 
 The [curator scenario](../../tests/acceptance/archive_trackers/gardens.rs) exchanges two signed IDS documents locally. Neither curator operates a seed. The [sample](../../experiments/local-applications/merkle-gardens.json) records the directory size once per path. The 4,627-byte photography directory pins Crop 1.3. The 8,236-byte privacy directory follows the stable name and also links to the photographer's review. Three paths cost 12,863 bytes across two documents. Only two distinct reviewers signed. A direct link needs neither document. All three paths still require trusted publisher evidence and a way to obtain the application. The reader verifies the signed manifest, chooses an Archive, checks the recovered file against the manifest and approves installation. Jo's independent IDS follow still works after both directories disappear. Version 1.4 has no review from either curator.
 
-The [photo scenario](../../tests/acceptance/resource_actions/studio.rs) runs the same IDS operations in both commands. The feature alone supplies scripted rectangles. The experiment also invokes Crop and Square in restricted workers. The host checks the local action menu against the [pinned profile](../../applications/tn-app/src/studio.rs), launches an approved handler and authorizes a fresh item selection. The two guests use one private interface. Both were built in this checkout. The separate independent developer and host requirement remains open.
+The [photo scenario](../../tests/acceptance/resource_actions/studio.rs) runs the same IDS operations in both commands. The feature alone supplies scripted rectangles. The experiment also invokes Crop and Square in restricted workers. The host checks the local action menu against the [pinned profile](../../applications/tn-app/src/studio.rs), launches an approved handler and authorizes a fresh item selection. Both guests use the shared sandbox interface. Both were built in this checkout. The separate independent developer and host requirement remains open.
 
 The [operation trace](../../experiments/local-applications/merkle-studio.json) records 25 host reads and three accepted writes. Reopening either linked recipe costs a fresh source read and a recipe read. Approval to save incurs another source check. The fixture owner separately publishes the original and replaces it during the last review. A stale save fails and the old recipe cannot silently attach to the replacement. A cancellation leaves no rendition. The trace includes denied and repeated review attempts but excludes the setup writes and the final check for an absent item.
 
@@ -136,21 +139,23 @@ Crop 1.4 proposed a 43 × 30 rectangle at (3, 2) on a 64 × 48 synthetic image. 
 ```sh
 ipc="$HOME/.local/bin/tn-ipc-test"
 "$ipc" spec features/applications/merkle_estimator.feature features/applications/parts_orders.feature
-"$ipc" experiment experiments/local-applications/estimator.py
+"$ipc" apps economics orders-full
 ```
+
+The `spec` invocation checks the order journal and local arithmetic. Choose `apps economics` for the additional remote quote comparison and restricted worker, or `apps orders` for a single desktop purchase.
 
 The [estimator driver](../../tests/acceptance/estimator.rs) signs and delivers the Panels application through the same IDS and Archive path as Crop. The operator uses an independent stable catalog item and grants the buyer read access to that one item. The catalog contains three groups of 1,024 prices. A header stream sets the inclusive start and exclusive end in simulated seconds. The supplier changes the first group and issues a new header. The other two streams retain their roots. Each estimate stores the supplier, exact edition, date window, preparation time, line inputs and total. Reopening at second 200 requires confirmation for the saved 123-credit estimate. Three units now cost 141.
 
-The [samples](../../experiments/local-applications/merkle-estimator.json) include two restricted runs. These figures use the second run. Archive times include the IDS head check and verification. Byte counts cover objects crossing the reader boundary. The comparison quotes count compact application messages. Neither includes transport framing. Each project first considers one unit of part 8 and then selects a quantity of part 7. Each batch launches one process. The remote comparison uses one Python invocation per batch and one signed quote per edit, including verification. The restricted worker gets validated numeric fields. Only the host keeps the customer name.
+The [samples](../../experiments/local-applications/merkle-estimator.json) include the earlier private interface. These figures use the last run through the installed desktop. Archive times include the IDS head check and verification. Byte counts cover objects crossing the reader boundary. The comparison quotes count compact application messages. Neither includes transport framing. Each project first considers one unit of part 8 and then selects a quantity of part 7. Each batch launches one process. The remote comparison uses one Python invocation per batch and one signed quote per edit, including verification. The restricted worker gets validated numeric fields. Only the host keeps the customer name.
 
 | Work | Requests or quotes | Bytes | Time |
 | --- | ---: | ---: | ---: |
-| Full catalog | 26 objects | 86,988 | 2,322 ms |
-| Update | 10 objects | 29,124 | 1,119 ms |
-| Local, one project | 0 | 0 | 32.343 ms |
-| Local, 100 projects | 0 | 0 | 33.806 ms |
-| Remote comparison, one project | 2 | 983 | 57.050 ms |
-| Remote comparison, 100 projects | 200 | 98,849 | 1,137.225 ms |
+| Full catalog | 26 objects | 86,988 | 2,376 ms |
+| Update | 10 objects | 29,124 | 1,112 ms |
+| Local, one project | 0 | 0 | 658.872 ms |
+| Local, 100 projects | 0 | 0 | 726.755 ms |
+| Remote comparison, one project | 2 | 974 | 53.048 ms |
+| Remote comparison, 100 projects | 200 | 97,897 | 1,166.390 ms |
 
 The update reused 57,864 bytes. Both local runs completed with the service processes stopped and unchanged operator traffic files. One initial catalog costs more than two remote quotes. The full download plus one update also exceeded 200 quotes in this trace. Local estimation kept all quantities and discarded alternatives off the supplier's desk. Catalog delivery and the comparison quotes cost zero test credits. The app download is separate and common to the two approaches.
 
@@ -182,8 +187,8 @@ In the [14 observations](../../experiments/storage/merkle-exits.json), each bran
 | IDS repair | 4,019 | 3,047 | 550,537 | 273,611 | 2 | 0 |
 | Seed control | 4,187 | 0 | 124,568 | 0 | 0 | 0 |
 | Seed change | 20,317 | 0 | 373,704 | 124,568 | 1 | 0 |
-| Seller control | 5,093 | 0 | 62,284 | 0 | 2 | 15 |
-| Seller change | 5,265 | 0 | 62,284 | 0 | 3 | 15 |
+| Seller control | 5,093 | 0 | 103,604 | 0 | 2 | 15 |
+| Seller change | 5,265 | 0 | 103,604 | 0 | 3 | 15 |
 | Handler control | 1,353 | 0 | 0 | 0 | 1 | 0 |
 | Handler change | 1,000 | 0 | 40,585 | 0 | 2 | 0 |
 | Curator control | 19 | 0 | 0 | 0 | 0 | 0 |

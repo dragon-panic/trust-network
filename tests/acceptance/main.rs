@@ -36,6 +36,7 @@ mod orders;
 mod passwords;
 mod personal_network;
 mod personas;
+mod portable;
 mod private_collections;
 mod publications;
 mod record_directory;
@@ -50,6 +51,7 @@ mod selective_transfer;
 mod service_registration;
 mod tn;
 mod transit;
+mod voluntary_support;
 
 // Wait for the first invalid Unix second. Never sleep indefinitely if a
 // provider returns a bogus timestamp or the host clock moves backwards.
@@ -199,7 +201,7 @@ fn prepare_for_cargo_test() {
         "--bin",
         "tn-app",
         "--features",
-        "tn-app/files,tn-app/desktop",
+        "tn-app/desktop",
         "--bin",
         "tn-agent",
         "--bin",

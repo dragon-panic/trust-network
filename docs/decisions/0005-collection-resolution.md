@@ -25,7 +25,7 @@ Advance the revisions independently. Moving a calendar leaves Mira's signing key
 
 ### Distinguish key recognition from recovery
 
-At registration the IRS checks the network's admission evidence and proof of control of the proposed key. For routine rotation, have the old and new keys sign the same change, following the [existing rotation example](../../services/runtime/src/directory_host.rs). Bind it to the network, subject, expected credential revision and replacement key. The IRS checks the current binding and commits the change once.
+At registration the IRS checks the network's admission evidence and proof of control of the proposed key. For routine rotation, have the old and new keys sign the same change, following the [existing rotation example](../../services/service-host/src/directory_host.rs). Bind it to the network, subject, expected credential revision and replacement key. The IRS checks the current binding and commits the change once.
 
 When the old key is lost, the network's published recovery agreement determines what evidence can replace its signature. An independent recovery service can supply that evidence. The IRS decides when the replacement becomes effective in that network. Moving storage supplies no recovery authority.
 

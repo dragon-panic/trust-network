@@ -60,7 +60,7 @@ impl Listing {
 }
 pub(super) fn serve(lab: &Network, stream: Stream) -> Result<()> {
     let (input, output) = stream.split();
-    runtime::endpoint::serve(
+    service_host::endpoint::serve(
         lab,
         input,
         output,

@@ -62,7 +62,7 @@ pub fn collect(
 
 /// Provision the member named in an existing private ticket. Retrying recovers the same signed files.
 pub fn publish_pass(
-    lab: &runtime::Network,
+    lab: &service_host::Network,
     ticket: &crate::sharing::Ticket,
     release_path: &Path,
     grant_path: &Path,

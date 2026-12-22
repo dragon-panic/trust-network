@@ -11,7 +11,7 @@ paths.extend(f"fixtures/{guest}.{suffix}" for guest in ("notes", "caller")
 target = Path(sys.argv[1])
 with tarfile.open(target, "w", format=tarfile.USTAR_FORMAT) as archive:
     for name in sorted(paths):
-        source = base / name
+        source = (base if name.startswith("fixtures/") else base.parents[1] / "applications/guest-kit") / name
         info = tarfile.TarInfo(name)
         info.size = source.stat().st_size
         with source.open("rb") as payload:

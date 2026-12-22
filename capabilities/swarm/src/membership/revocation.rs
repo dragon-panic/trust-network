@@ -4,8 +4,8 @@ use super::{Offer, Request, deposit_path};
 use anyhow::{Context, Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Wallet};
 use protocol::authorization::{RevocationReceipt, Revoke};
-use runtime::Network;
 use serde::{Deserialize, Serialize};
+use service_host::Network;
 use std::path::Path;
 use store::{Aggregate, Stream};
 

@@ -1,24 +1,85 @@
 //! The host owns the stack, keyboard focus and the exclusive settings/approval surface.
 mod activity;
+mod commerce;
 mod console;
 mod dispatch;
+mod distribution;
+mod files;
+mod images;
 mod library;
 mod policy;
+mod publications;
+pub mod releases;
 mod sandbox;
-mod service;
+mod work;
+use app_runtime::admission::{Inventory, Kind};
 pub use console::{USAGE, run};
 use library::{Library, Operation, Revision};
-use policy::Profile;
+use policy::{Pin, Profile};
 use sandbox::{Control, Effect, Input, Outcome, Sandbox, Shortcut};
 
 use std::{collections::HashMap, path::PathBuf};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 enum Home {
-    Sidebar,
-    Shortcuts,
+    Demo(String),
+    Installed(Pin),
     Failed,
     None,
+}
+
+impl Home {
+    fn name(&self) -> &str {
+        match self {
+            Home::Demo(name) => name,
+            Home::Installed(pin) => &pin.app,
+            _ => "Host navigation",
+        }
+    }
+
+    fn choices(dir: Option<&std::path::Path>) -> Vec<Self> {
+        match dir {
+            Some(dir) => sandbox::discover(dir)
+                .into_iter()
+                .filter(|app| app.kind == Kind::Home)
+                .map(|app| Self::Installed(app.pin))
+                .collect(),
+            None => ["Sidebar", "Shortcuts"]
+                .into_iter()
+                .map(|n| Self::Demo(n.into()))
+                .collect(),
+        }
+    }
+
+    fn initial(dir: Option<&std::path::Path>, name: Option<&str>) -> Self {
+        if name == Some("none") {
+            return Self::None;
+        }
+        if name == Some("failed") {
+            return Self::Failed;
+        }
+        let choices = Self::choices(dir);
+        if let Some(name) = name {
+            return choices
+                .into_iter()
+                .find(|h| h.name().eq_ignore_ascii_case(name))
+                .unwrap_or(Self::Failed);
+        }
+        // A missing preferred Home must leave recovery visible.
+        if dir.is_some() {
+            let Ok(inventory) = Inventory::installed() else {
+                return Self::Failed;
+            };
+            let Some(first) = inventory.0.iter().find(|a| a.kind == Kind::Home) else {
+                return Self::None;
+            };
+            return choices
+                .into_iter()
+                .find(|h| h.name() == first.app)
+                .unwrap_or(Self::Failed);
+        }
+        choices.into_iter().next().unwrap_or(Self::None)
+    }
 }
 
 const PLACES: [&str; 4] = ["Personal", "Networks", "Jazz Club", "Workshop"];
@@ -64,20 +125,24 @@ enum Event {
     Activate(u32),
     FrameButton(u64, u64, u32),
     OpenWith,
-    StopPlayback,
+    Playback(activity::Transport),
+    Wait,
     Provider(String),
     Redraw,
     Invalid,
 }
 
 struct Page {
-    release: &'static str,
+    release: String,
+    launches: Vec<Pin>,
     instance: u64,
     context: Context,
     rows: Vec<String>,
     focus: usize,
     guest: Option<Sandbox>,
-    handles: HashMap<u64, Revision>,
+    files: Option<Box<files::Desk>>,
+    publications: publications::Session,
+    image: Option<Box<images::Selection>>,
     invocation: Option<dispatch::Invocation>,
     accepted: Option<Revision>,
 }
@@ -98,7 +163,7 @@ impl Page {
 
     fn refresh(&mut self) {
         let Some(g) = &self.guest else { return };
-        self.rows = g.controls().iter().map(Control::display).collect();
+        self.rows = g.controls().iter().map(sandbox::display).collect();
         if g.controls().get(self.focus).and_then(Control::id).is_none() {
             self.focus = g
                 .controls()
@@ -106,6 +171,10 @@ impl Page {
                 .position(|c| c.id().is_some())
                 .unwrap_or(0);
         }
+    }
+
+    fn resolve(&self, item: &sandbox::Item) -> Option<&Revision> {
+        self.guest.as_ref()?.resolve(item)
     }
 
     fn lost(&self) -> bool {
@@ -128,21 +197,37 @@ enum Menu {
 }
 
 impl Menu {
-    fn entries(self) -> &'static [&'static str] {
+    fn entries(self, desk: &Desktop) -> Vec<&str> {
         match self {
-            Self::Host => &[
-                "Persona",
-                "Default applications",
-                "Permissions",
-                "Stop Home",
-                "Switch Home",
-                "Navigation",
-                "Stop page",
-                "Reconcile save",
-                "Exit",
-            ],
-            Self::Persona => &PERSONAS,
-            Self::Home => &["Sidebar", "Shortcuts", "No Home"],
+            Self::Host => {
+                let mut entries = vec![
+                    "Persona",
+                    "Default applications",
+                    "Permissions",
+                    "Stop Home",
+                    "Switch Home",
+                    "Navigation",
+                    "Stop page",
+                    "Reconcile save",
+                ];
+                if desk
+                    .library
+                    .work
+                    .as_ref()
+                    .is_some_and(|w| w.notes.is_some())
+                {
+                    entries.push("Review competing saves");
+                }
+                entries.push("Exit");
+                entries
+            }
+            Self::Persona => PERSONAS.to_vec(),
+            Self::Home => desk
+                .homes
+                .iter()
+                .map(Home::name)
+                .chain(["No Home"])
+                .collect(),
         }
     }
 
@@ -165,14 +250,16 @@ struct Desktop {
     context: Context,
     personas: [usize; 4],
     next_id: u64,
-    next_token: u64,
+    next_invocation: u64,
     profile: Profile,
     library: Library,
     activity: activity::Activity,
     text: bool,
     last_permission: Option<Operation>,
     packages: Option<PathBuf>,
-    drafts: HashMap<(Context, &'static str, Option<Revision>), Vec<u8>>,
+    shortcuts: Vec<Pin>,
+    drafts: HashMap<(Context, Pin, Option<Revision>), Vec<u8>>,
+    homes: Vec<Home>,
     home: Home,
     nav: Option<Page>,
     navigating: bool,
@@ -181,108 +268,167 @@ struct Desktop {
     history: Vec<Page>,
     overlay: Option<Overlay>,
     notice: &'static str,
+    import: Option<PathBuf>,
+    export: Option<PathBuf>,
+    file_request: Option<(u64, app_runtime::files::FileRequest)>,
 }
 
 impl Desktop {
     #[cfg(test)]
     fn new(home: Home) -> Self {
-        Self::installed(home, None)
+        Self::installed(home, None, None, vec![])
     }
 
-    fn installed(home: Home, packages: Option<PathBuf>) -> Self {
+    fn installed(
+        home: Home,
+        packages: Option<PathBuf>,
+        work: Option<work::Work>,
+        shortcuts: Vec<Pin>,
+    ) -> Self {
+        let online = work.as_ref().is_some_and(|w| w.notes.is_some());
         let mut desk = Self {
             context: Context::default(),
             personas: [0; 4],
             next_id: 1,
-            next_token: 1 << 32,
+            next_invocation: 1 << 32,
             profile: Profile::default(),
-            library: Library::default(),
+            library: Library::open(work),
+            shortcuts,
             activity: activity::Activity::default(),
-            text: false,
+            text: online,
             last_permission: None,
             packages,
             drafts: HashMap::new(),
-            home,
+            home: Home::None,
+            homes: vec![],
             nav: None,
             navigating: false,
             collapsed: false,
             page: Page {
-                release: "Host",
+                release: "Host".into(),
+                launches: vec![],
                 instance: 0,
                 context: Context::default(),
                 rows: vec![],
                 focus: 0,
                 guest: None,
-                handles: HashMap::new(),
+                files: None,
+                publications: Default::default(),
+                image: None,
                 invocation: None,
                 accepted: None,
             },
             history: vec![],
             overlay: None,
             notice: "",
+            import: None,
+            export: None,
+            file_request: None,
         };
         desk.start_home(home);
         desk
     }
 
-    fn build(&mut self, release: &'static str, rows: Vec<String>) -> Page {
+    fn build(&mut self, release: &str, rows: Vec<String>) -> Page {
         let instance = self.next_id;
         self.next_id += 1;
         Page {
-            release,
+            release: release.into(),
+            launches: vec![],
             instance,
             context: self.context,
             rows,
             focus: 0,
             guest: None,
-            handles: HashMap::new(),
+            files: None,
+            publications: Default::default(),
+            image: None,
             invocation: None,
             accepted: None,
         }
     }
 
-    fn features(&self) -> &'static [&'static str] {
-        if self.library.service.is_some() && self.context == service::SIGNING {
-            &["navigation", "text", "library", "intents", "publication"]
-        } else if self.text && self.library.service.is_none() {
-            match (
-                self.activity.film.is_some(),
-                self.activity.provider.is_some(),
-            ) {
-                (true, true) => &[
-                    "navigation",
-                    "text",
-                    "library",
-                    "intents",
-                    "presentation",
-                    "jobs",
-                ],
-                (true, false) => &["navigation", "text", "library", "intents", "presentation"],
-                (false, true) => &["navigation", "text", "library", "intents", "jobs"],
-                _ => &["navigation", "text", "library", "intents"],
-            }
+    fn labels(&self) -> (&str, &str) {
+        if let Some(w) = &self.library.work {
+            (&w.place, &w.subject)
         } else {
-            &["navigation"]
+            (PLACES[self.context.place], PERSONAS[self.context.persona])
         }
     }
 
+    fn draft(&self, pin: &Pin, input: Option<&Revision>) -> anyhow::Result<Vec<u8>> {
+        if let Some(work) = &self.library.work {
+            return work.load(pin, input);
+        }
+        Ok(self
+            .drafts
+            .get(&(self.context, pin.clone(), input.cloned()))
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn shortcut_count(&self) -> usize {
+        if self.library.work.is_some() {
+            self.shortcuts.len() + 1 + usize::from(self.text)
+        } else {
+            PLACES.len() + SECTIONS.len()
+        }
+    }
+
+    fn features(&self) -> Vec<&'static str> {
+        let mut enabled = vec!["navigation"];
+        if let Some(work) = &self.library.work {
+            enabled.extend(["images", "recipes", "prices"]);
+            if work.files.is_some() {
+                enabled.extend(["files", "organize", "intents"]);
+            }
+            if work.files.as_ref().is_some_and(|f| f.signer.is_some()) {
+                enabled.push("reading");
+            }
+            if work.notes.is_some() {
+                enabled.extend(["text", "library", "editions", "orders"]);
+            }
+        } else if self.text {
+            enabled.extend(["text", "library", "intents"]);
+            if self.activity.provider.is_some() {
+                enabled.push("jobs");
+            }
+        }
+        if self.activity.screening.is_some() {
+            enabled.push("screening");
+        }
+        if !self.activity.films.is_empty() || self.activity.screening.is_some() {
+            enabled.push("presentation");
+            if self.library.work.is_some() {
+                enabled.push("recordings");
+            }
+        }
+        enabled
+    }
+
     fn start_home(&mut self, home: Home) {
-        self.home = home;
+        self.home = home.clone();
         self.notice = match home {
             Home::Failed => "Home failed. F10 for settings",
             Home::None => "No Home. F10 for settings",
             _ => "",
         };
-        let name = match home {
-            Home::Sidebar => "Sidebar",
-            Home::Shortcuts => "Shortcuts",
-            _ => "Host navigation",
-        };
-        let mut rows: Vec<_> = PLACES.iter().map(|x| x.to_string()).collect();
-        rows.extend((0..SECTIONS.len()).map(|i| self.context.section(i).to_owned()));
-        if let Some(dir) = &self.packages
-            && matches!(home, Home::Sidebar | Home::Shortcuts)
-        {
+        let name = home.name();
+        let mut rows = Vec::new();
+        if self.library.work.is_some() {
+            rows.extend(self.shortcuts.iter().map(|pin| pin.app.clone()));
+            rows.push("Applications".into());
+            if self.text {
+                rows.push("Resources".into());
+            }
+        } else {
+            rows.extend(PLACES.iter().map(|x| x.to_string()));
+            rows.extend((0..SECTIONS.len()).map(|i| self.context.section(i).to_owned()));
+        }
+        if let Home::Installed(pin) = &home {
+            let Some(dir) = self.packages.as_deref() else {
+                return self.start_home(Home::Failed);
+            };
             let shortcuts = rows
                 .iter()
                 .enumerate()
@@ -291,7 +437,12 @@ impl Desktop {
                     label: label.clone(),
                 })
                 .collect();
-            match Sandbox::open(dir, name, vec![], shortcuts, None, self.features()) {
+            match sandbox::selected(dir, pin).and_then(|app| {
+                if app.kind != Kind::Home {
+                    return Err(std::io::ErrorKind::PermissionDenied.into());
+                }
+                app.open(vec![], shortcuts, None, &self.features())
+            }) {
                 Ok(guest) => {
                     let mut nav = self.build(name, vec![]);
                     nav.guest = Some(guest);
@@ -304,20 +455,22 @@ impl Desktop {
             }
             return;
         }
-        if matches!(home, Home::Sidebar | Home::Shortcuts) {
+        if matches!(home, Home::Demo(_)) && self.packages.is_none() {
             rows.push("Library overview".into());
         }
         self.nav = Some(self.build(name, rows));
-        self.navigating = matches!(home, Home::Sidebar | Home::Shortcuts);
+        self.navigating = matches!(home, Home::Demo(_)) && self.packages.is_none();
         self.collapsed = !self.navigating;
     }
 
     fn switch(&mut self, place: usize, persona: usize) {
+        self.activity.playback = None;
+        self.overlay = None;
         self.personas[place] = persona;
         self.context = Context { place, persona };
         self.history.clear();
         self.page = self.build("Host", vec![]);
-        self.start_home(self.home);
+        self.start_home(self.home.clone());
         if let Some(nav) = &mut self.nav {
             nav.focus = if let Some(g) = &nav.guest {
                 g.controls()
@@ -335,7 +488,7 @@ impl Desktop {
         }
     }
 
-    fn open(&mut self, release: &'static str, rows: &[&str]) {
+    fn open(&mut self, release: &str, rows: &[&str]) {
         let page = self.build(release, rows.iter().map(|s| s.to_string()).collect());
         if self.history.len() == 16 {
             self.history.remove(0);
@@ -346,6 +499,21 @@ impl Desktop {
     }
 
     fn select(&mut self, index: usize) {
+        if self.library.work.is_some() {
+            if self.page.invocation.is_some() {
+                self.resume(Err("Cancelled"));
+            }
+            if let Some(pin) = self.shortcuts.get(index) {
+                return self.launch(pin.clone());
+            }
+            if index == self.shortcuts.len() {
+                return self.section("Applications");
+            }
+            if self.text && index == self.shortcuts.len() + 1 {
+                return self.section("Resources");
+            }
+            return;
+        }
         if index < PLACES.len() {
             self.switch(index, self.personas[index]);
             return;
@@ -361,15 +529,53 @@ impl Desktop {
         if self.page.invocation.is_some() {
             self.resume(Err("Cancelled"));
         }
-        let section = self.context.section(index - PLACES.len());
+        self.section(self.context.section(index - PLACES.len()));
+    }
+
+    fn section(&mut self, section: &str) {
         let rows: &[&str] = match section {
             "Activity" if self.activity.provider.is_some() => {
                 return self.activity_page(false, false);
             }
-            "Resources" if self.text => return self.launch("Resources"),
-            "Publications" if self.text => return self.launch("Publisher"),
+            "Resources" | "Publications" if self.text => {
+                let kind = if section == "Resources" {
+                    Kind::Resources
+                } else {
+                    Kind::Publications
+                };
+                if let Some(app) = self.packages.as_deref().and_then(|dir| {
+                    sandbox::discover(dir)
+                        .into_iter()
+                        .find(|app| app.kind == kind)
+                }) {
+                    self.launch(app.pin);
+                } else {
+                    self.notice = "Package unavailable";
+                }
+                return;
+            }
             "Applications" if self.packages.is_some() => {
-                &["Notes", "Publisher", "Quill", "Caller", "Sessions"]
+                let apps: Vec<_> = sandbox::discover(self.packages.as_deref().unwrap())
+                    .into_iter()
+                    .filter(|app| {
+                        matches!(app.kind, Kind::Application | Kind::Publications)
+                            && (self.library.work.is_some()
+                                || !app.declaration.features.iter().any(|f| {
+                                    matches!(f.as_str(), "files" | "recordings" | "reading")
+                                }))
+                            && (self.library.work.is_none()
+                                || app
+                                    .declaration
+                                    .features
+                                    .iter()
+                                    .all(|f| self.features().contains(&f.as_str())))
+                    })
+                    .map(|app| app.pin)
+                    .collect();
+                self.open(section, &[]);
+                self.page.rows = apps.iter().map(|p| p.app.clone()).collect();
+                self.page.launches = apps;
+                return;
             }
             "Resources" => &["Friday note", "Trio recording", "Hall photograph"],
             "Applications" => &["Notes", "Publisher"],
@@ -391,8 +597,11 @@ impl Desktop {
         } else if self.page.release == "Host" {
             self.overlay = Some(Overlay::Menu(Menu::Host, 0));
         } else if self.page.release == "Applications" && self.packages.is_some() {
-            let name = ["Notes", "Publisher", "Quill", "Caller", "Sessions"][self.page.focus];
-            self.launch(name);
+            if let Some(pin) = self.page.launches.get(self.page.focus) {
+                self.launch(pin.clone());
+            } else {
+                self.notice = "No applications installed";
+            }
         } else if self.page.release == "Activity" && self.activity.provider.is_some() {
             self.activity_page(true, self.page.focus == 1);
         } else if self.page.release == "Resources" {
@@ -404,16 +613,17 @@ impl Desktop {
         }
     }
 
-    fn launch(&mut self, name: &'static str) {
+    fn launch(&mut self, pin: Pin) {
         let Some(dir) = &self.packages else { return };
-        let state = self
-            .drafts
-            .get(&(self.context, name, None))
-            .cloned()
-            .unwrap_or_default();
-        match Sandbox::open(dir, name, state, vec![], None, self.features()) {
+        let Ok(state) = self.draft(&pin, None) else {
+            self.notice = "Private draft unavailable";
+            return;
+        };
+        match sandbox::selected(dir, &pin)
+            .and_then(|app| app.open(state, vec![], None, &self.features()))
+        {
             Ok(guest) => {
-                self.open(name, &[]);
+                self.open(&pin.app, &[]);
                 self.page.guest = Some(guest);
                 self.page.refresh();
             }
@@ -449,6 +659,10 @@ impl Desktop {
             self.notice = "Caller lost. Invocation closed";
             return true;
         }
+        // Suspended workers can die without becoming the focused page.
+        // Drop their handles and reap them before another Back or approval.
+        let before = self.history.len();
+        self.history.retain(|page| !page.lost());
         let page = self.page.lost();
         if nav {
             self.lost(true);
@@ -456,7 +670,7 @@ impl Desktop {
         if page {
             self.lost(false);
         }
-        nav || page
+        nav || page || self.history.len() != before
     }
 
     fn send(&mut self, nav: bool, input: Input) -> Option<Effect> {
@@ -468,19 +682,20 @@ impl Desktop {
         let guest = page.guest.as_mut()?;
         match guest.send(guest.generation(), input) {
             Ok(effect) => {
-                self.drafts.insert(
-                    (
-                        page.context,
-                        page.release,
-                        page.invocation.as_ref().and_then(|v| v.original.clone()),
-                    ),
-                    guest.state().to_vec(),
-                );
-                let unsupported = effect.as_ref().is_some_and(|e| !guest.supports(e));
-                page.refresh();
-                if unsupported {
-                    return self.send(nav, Input::Reply(Outcome::Refused("Unavailable".into())));
+                let input = page.invocation.as_ref().and_then(|v| v.original.as_ref());
+                if let Some(work) = &self.library.work {
+                    if !nav && work.save(&guest.pin, input, guest.state()).is_err() {
+                        self.lost(false);
+                        self.notice = "Draft write failed. Last saved state retained";
+                        return None;
+                    }
+                } else {
+                    self.drafts.insert(
+                        (page.context, guest.pin.clone(), input.cloned()),
+                        guest.state().to_vec(),
+                    );
                 }
+                page.refresh();
                 effect
             }
             Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => {
@@ -546,13 +761,19 @@ impl Desktop {
         self.notice = "";
         match self.send(nav, input) {
             Some(Effect::Navigate(id))
-                if nav && (1..=(PLACES.len() + SECTIONS.len()) as u32).contains(&id) =>
+                if nav && (1..=self.shortcut_count() as u32).contains(&id) =>
             {
                 self.send(nav, Input::Reply(Outcome::Completed(None)));
                 if self.nav.as_ref().is_some_and(|p| p.instance == instance) {
                     self.select(id as usize - 1);
                 }
             }
+            Some(Effect::Price(part)) if !nav => self.ask_price(part),
+            Some(Effect::Order(request)) if !nav => self.ask_order(request),
+            Some(Effect::Image(request)) if !nav => self.ask_image(request),
+            Some(Effect::Files(request)) if !nav => self.file_request = Some((instance, request)),
+            Some(Effect::Screening(request)) if !nav => self.ask_screening(request),
+            Some(Effect::Recordings) if !nav => self.ask_recordings(),
             Some(Effect::Present(item)) if !nav => self.request_session(Some(item)),
             Some(Effect::StartJob) if !nav => self.request_session(None),
             Some(Effect::ListItems) if !nav && self.text => self.ask_list(),
@@ -563,9 +784,16 @@ impl Desktop {
                 self.ask_save(previous, value)
             }
             Some(Effect::Finish(item)) if !nav && self.text => self.ask_return(item),
-            Some(Effect::Publish(edition)) if !nav => self.publication(edition),
+            Some(Effect::Editions(request)) if !nav => {
+                self.propose_publication(publications::Request::Edit(request))
+            }
+            Some(Effect::Reading(request)) if !nav => {
+                self.propose_publication(publications::Request::Read(request))
+            }
             Some(Effect::ReadText(item)) if !nav && self.text => self.ask_read(item),
-            Some(Effect::Overview) if nav => self.overlay = Some(Overlay::Overview { instance }),
+            Some(Effect::Overview) if nav && self.library.work.is_none() => {
+                self.overlay = Some(Overlay::Overview { instance })
+            }
             Some(_) => {
                 self.send(nav, Input::Reply(Outcome::Refused("Unavailable".into())));
             }
@@ -579,6 +807,9 @@ impl Desktop {
         let mut next = None;
         match menu {
             Host => match index {
+                0 if self.library.work.is_some() => {
+                    self.notice = "Choose another persona with --network NAME --different";
+                }
                 0 => next = Some(Persona),
                 1 => {
                     self.preferences();
@@ -589,17 +820,23 @@ impl Desktop {
                     return true;
                 }
                 3 => self.start_home(self::Home::None),
-                4 => next = Some(Home),
+                4 => {
+                    self.homes = self::Home::choices(self.packages.as_deref());
+                    next = Some(Home);
+                }
                 5 => {
                     self.navigating = true;
                     self.collapsed = false;
                 }
                 6 => self.back(),
-                7 if self.library.service.is_some() && self.context == service::SIGNING => {
-                    self.notice = if self.library.service.as_mut().unwrap().recover().is_ok() {
-                        "Signed revision confirmed"
-                    } else {
-                        "No confirmed pending write"
+                7 if self.library.work.is_some() => {
+                    self.notice = match self.library.work.as_mut().and_then(|w| w.notes.as_mut()) {
+                        Some(notes) if notes.pending() => match notes.recover() {
+                            Ok(Some(_)) => "Save confirmed. Open Resources",
+                            Ok(None) => "Competing revision retained. Review draft",
+                            Err(_) => "Outcome unknown. No retry",
+                        },
+                        _ => "No unresolved save here",
                     };
                 }
                 7 => {
@@ -609,12 +846,21 @@ impl Desktop {
                         "No unresolved save here"
                     }
                 }
+                8 if self
+                    .library
+                    .work
+                    .as_ref()
+                    .is_some_and(|w| w.notes.is_some()) =>
+                {
+                    self.review_conflicts();
+                    return true;
+                }
                 _ => return false,
             },
             Persona => self.switch(self.context.place, index),
             Home => {
-                let home = [self::Home::Sidebar, self::Home::Shortcuts, self::Home::None][index];
-                self.start_home(home);
+                let home = self.homes.get(index).cloned().unwrap_or(self::Home::None);
+                self.start_home(home.clone());
                 if self.home == home && self.profile.set_home(home).is_err() {
                     self.notice = "Cannot save Home";
                 }
@@ -668,7 +914,7 @@ impl Desktop {
                 }
                 _ => {
                     if matches!(event, Next | Previous) {
-                        index = cycle(index, menu.entries().len(), matches!(event, Next));
+                        index = cycle(index, menu.entries(self).len(), matches!(event, Next));
                     }
                     self.overlay = Some(Overlay::Menu(menu, index));
                 }
@@ -711,10 +957,7 @@ impl Desktop {
                         self.page.move_by(forward);
                     }
                 }
-                StopPlayback => {
-                    self.activity.playback = None;
-                    self.notice = "Playback stopped";
-                }
+                Playback(command) => self.control_playback(command),
                 Provider(name) => self.provider_event(&name),
                 Redraw => (),
                 Enter => self.activate(),
@@ -747,7 +990,7 @@ mod tests {
             play(&mut d, [Host, Next, Next, Next, Enter]);
             assert_eq!(d.home, Home::None);
             play(&mut d, [Host, Next, Next, Next, Next, Enter, Next, Enter]);
-            assert_eq!(d.home, Home::Shortcuts);
+            assert_eq!(d.home, Home::Demo("Shortcuts".into()));
             play(&mut d, [Previous, Enter, Answer(false)]);
             assert_eq!(d.notice, "Denied");
             play(&mut d, [Next, Enter, Enter]);
@@ -761,7 +1004,7 @@ mod tests {
 
     #[test]
     fn history_and_selection_belong_to_one_context() {
-        let mut d = Desktop::new(Home::Sidebar);
+        let mut d = Desktop::new(Home::Demo("Sidebar".into()));
         play(
             &mut d,
             [Next, Next, Enter, Enter, Next, Enter, Answer(true), Back],

@@ -2,10 +2,10 @@
 //! Only the named service receives its wallet and access to its own journal.
 use anyhow::{Context, Result, ensure};
 use crypto::{Id, Signed, Wallet};
-use runtime::Network;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, to_value};
+use service_host::Network;
 use transport::endpoint::Stream;
 use {
     crate::membership,
@@ -40,7 +40,7 @@ enum Wire {
 fn profile(role: &str) -> Result<&'static str> {
     match role {
         "collection" | "delegate" => Ok("kerux/membership/1"),
-        _ => runtime::role_profile(role),
+        _ => service_host::role_profile(role),
     }
 }
 impl Decision {
@@ -163,7 +163,7 @@ impl Decision {
 }
 pub fn serve(lab: &Network, role: &str, stream: Stream) -> Result<()> {
     let (input, output) = stream.split();
-    runtime::endpoint::serve(
+    service_host::endpoint::serve(
         lab,
         input,
         output,

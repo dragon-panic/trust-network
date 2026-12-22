@@ -5,8 +5,8 @@ use crypto::Signed;
 use crypto::{Id, Wallet};
 use market::{Block, Receipt};
 use protocol::resources::{Data, Exact, Payload};
-use runtime::Network;
 use serde::Serialize;
+use service_host::Network;
 use std::collections::BTreeMap;
 use std::{fs, path::Path};
 

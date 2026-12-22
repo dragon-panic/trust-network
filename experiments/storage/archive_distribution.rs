@@ -9,8 +9,8 @@ use super::{
 };
 use anyhow::{Result, ensure};
 use cucumber::then;
-use runtime::directory_host::{self, Enrollment};
 use serde_json::{Value, json};
+use service_host::directory_host::{self, Enrollment};
 use std::{
     collections::BTreeMap,
     fs,

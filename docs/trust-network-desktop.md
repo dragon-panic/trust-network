@@ -55,17 +55,17 @@ The **host** is the trusted program that runs those applications. It draws the a
 
 The **application** supplies behavior. Given its own state and an event, a sandboxed WebAssembly component can return updated state, a description of its view and a request. A terminal host might render a list with a selection marker. A phone might show the same choices as large touch targets. In either case the component can ask to open an item. The host decides whether it may do so and the service still enforces its own rules.
 
-I'd judge the [proposed boundary](decisions/0057-desktop-intents.md) by a simple experiment. Remove our desktop, choose someone else's and finish Friday's invitation with the same tools. What breaks? If the new desktop needs a secret call to our program, we owe its author a better interface.
+I'd judge the [boundary](decisions/0057-desktop-intents.md) by a simple experiment. Remove our desktop, choose someone else's and finish Friday's invitation with the same tools. What breaks? If the new desktop needs a secret call to our program, we owe its author a better interface.
 
 ## Choose your own host
 
-Now replace the program that runs the desktop. A developer should be able to build a host for Electron, a browser, iOS or Android from the [same published interface](research/host-interface.md) and run the same compatible applications. I'd like to choose my editor once and have it work with a keyboard on the laptop and a touch screen on the train.
+Now replace the program that runs the desktop. A developer should be able to build a host for Electron, a browser, iOS or Android from the [same published interface](architecture/host-interface.md) and run the same compatible applications. I'd like to choose my editor once and have it work with a keyboard on the laptop and a touch screen on the train.
 
 Take **Save**. In a command-line interface I might type the number beside it. In a full-screen terminal I press Enter. On the phone I tap. Notes receives the same event. It proposes saving the same text. If the service accepts revision 8, each host can report that result. If the connection drops before the answer arrives, each owes me an honest “Still checking” and a way to find out.
 
 The choice of host matters. I trust it with the words I type and the decisions I make. I can ask which functions it supports, which applications it admits and how it keeps them apart. A host can offer text editing while lacking playback. A host that supports playback still needs my permission to open a private recording. A new installation can request my saved work through a service. It inherits no authority from the old one.
 
-The current [line interface and terminal UI](applications/tn-app.md) share a Linux runner. Our [second test](decisions/0058-portable-host-interface.md) is to give another host author the interface, an editor package and a set of expected results. Can they run the editor without consulting our runner's source?
+The current [line interface and terminal UI](applications/tn-app.md) share a Linux runner. The [portable interface](decisions/0058-portable-host-interface.md) gives another host author an editor package and a set of expected results. An [independent headless host](experiments/local-applications.md#portable-desktop-trial) ran the same editor and caller. The [Linux sandbox](decisions/0060-application-sandbox.md) also isolates guest code and media decoding in separate processes.
 
 ## Places I keep and places I visit
 

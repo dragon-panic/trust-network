@@ -7,7 +7,7 @@ pub use swarm::membership::*;
 use {
     cas::{self, Blocks},
     crypto::{Address, Credential, Signed, Wallet},
-    runtime::Network,
+    service_host::Network,
     store::load,
     swarm::retention::Term,
     types::now,

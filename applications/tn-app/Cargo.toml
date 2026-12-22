@@ -5,15 +5,18 @@ edition.workspace = true
 rust-version.workspace = true
 
 [features]
-default = ["tui"]
-desktop = ["tui", "media", "dep:trust-network", "dep:anyhow"]
-tui = ["dep:rustix"]
-component = ["dep:rustix", "dep:serde", "dep:serde_json"]
-signed = ["component", "dep:ed25519-dalek", "dep:sha2"]
-media = ["signed"]
-files = ["media", "dep:anyhow", "dep:crypto", "dep:trust-network", "dep:local-storage"]
+test-interrupt = []
+test-helpers = ["app-runtime/test-helpers"]
+default = ["desktop"]
+desktop = ["dep:app-runtime", "dep:rustix", "dep:serde", "dep:serde_json", "dep:ed25519-dalek", "dep:sha2", "dep:crypto", "dep:local-storage", "dep:trust-network", "dep:anyhow"]
+
+[[bin]]
+name = "tn-app"
+path = "src/main.rs"
+required-features = ["desktop"]
 
 [dependencies]
+app-runtime = { workspace = true, optional = true }
 ed25519-dalek = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 rustix = { workspace = true, features = ["termios"], optional = true }

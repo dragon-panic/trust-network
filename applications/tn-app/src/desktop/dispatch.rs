@@ -1,12 +1,12 @@
 //! A chooser can inspect packages. Only the selected handler gets a worker.
 use super::{
-    Context, Desktop, Event, Overlay, PERSONAS, PLACES,
+    Context, Desktop, Event, Overlay,
     library::{Operation, Revision},
     policy::{Action, Candidate, Verb},
     sandbox::{Entry, Input, Intent, Item, Outcome, Sandbox},
 };
 
-const HANDLERS: &[&str] = &["Notes", "Quill"];
+use app_runtime::{ScreeningAction, ScreeningRequest};
 
 pub struct Request {
     caller: u64,
@@ -21,7 +21,7 @@ pub struct Invocation {
     caller: u64,
     handler: u64,
     context: Context,
-    action: Action,
+    pub(super) action: Action,
     pub original: Option<Revision>,
 }
 
@@ -40,10 +40,15 @@ enum Choice {
     List(u64),
     Return(u64, Revision),
     Pick(u64, Vec<Revision>),
+    Recordings(u64),
     Session(u64, Option<Item>),
+    Screening(u64, ScreeningRequest, bool),
+    Spend(u64, Item),
+    Seek(u64, u32),
     Information,
-    Disclose(u64, Revision),
-    Publish(Box<Preview>),
+    Publication(Box<super::publications::Prompt>),
+    Commerce(u64, Box<super::commerce::Review>),
+    Image(u64, app_runtime::selections::ImageRequest),
 }
 
 impl Dialog {
@@ -57,14 +62,50 @@ impl Dialog {
                 | Choice::Save(..)
                 | Choice::List(_)
                 | Choice::Return(..)
-                | Choice::Disclose(..)
+                | Choice::Recordings(..)
                 | Choice::Session(..)
-                | Choice::Publish(_)
+                | Choice::Screening(..)
+                | Choice::Spend(..)
+                | Choice::Seek(..)
+                | Choice::Commerce(..)
+                | Choice::Image(..)
+                | Choice::Publication(_)
         )
     }
 }
 
 impl Desktop {
+    pub(super) fn review_commerce(&mut self, request: super::commerce::Review, rows: Vec<String>) {
+        self.dialog(
+            "Host approval".into(),
+            rows,
+            Choice::Commerce(self.page.instance, Box::new(request)),
+        );
+    }
+    pub(super) fn review_image(
+        &mut self,
+        request: app_runtime::selections::ImageRequest,
+        rows: Vec<String>,
+    ) {
+        self.dialog(
+            "Host approval".into(),
+            rows,
+            Choice::Image(self.page.instance, request),
+        );
+    }
+
+    pub(super) fn review_publication(
+        &mut self,
+        prompt: super::publications::Prompt,
+        rows: Vec<String>,
+    ) {
+        self.dialog(
+            "Host approval".into(),
+            rows,
+            Choice::Publication(Box::new(prompt)),
+        );
+    }
+
     fn dialog(&mut self, title: String, rows: Vec<String>, kind: Choice) {
         let rows = if matches!(
             kind,
@@ -97,15 +138,14 @@ impl Desktop {
         let context = self.principal();
         let mut actions = vec![];
         let mut rows = vec![];
-        for verb in [Verb::Edit, Verb::Create, Verb::View, Verb::Pick] {
-            let action = Action {
-                verb,
-                schema: "text/plain".into(),
-            };
-            if let Some(pin) = self.profile.default_for(&context, &action) {
-                rows.push(format!("Always ask: {verb:?} text / {}", pin.label()));
-                actions.push(action);
-            }
+        for (action, pin) in self.profile.defaults_for(&context) {
+            rows.push(format!(
+                "Always ask: {:?} {} / {}",
+                action.verb,
+                action.schema,
+                pin.label()
+            ));
+            actions.push(action.clone());
         }
         if rows.is_empty() {
             rows.push("No defaults. Back".into());
@@ -117,6 +157,24 @@ impl Desktop {
         );
     }
 
+    pub fn review_conflicts(&mut self) {
+        let mut rows = self
+            .library
+            .work
+            .as_ref()
+            .and_then(|w| w.notes.as_ref())
+            .map(|n| n.conflicts())
+            .unwrap_or_default();
+        if rows.is_empty() {
+            rows.push("No competing saves".into());
+        }
+        self.dialog(
+            "Private copies of submitted text".into(),
+            rows,
+            Choice::Information,
+        );
+    }
+
     pub fn permissions(&mut self) {
         let mut rows = vec!["One use only. No active grants".into()];
         if let Some(last) = &self.last_permission
@@ -125,7 +183,10 @@ impl Desktop {
             rows.push(format!("Last request: {}", last.package.label()));
             rows.push(format!(
                 "{} / {} item {} revision {}",
-                PERSONAS[last.context.persona], last.verb, last.resource.id, last.resource.version
+                self.labels().1,
+                last.verb,
+                last.resource.id,
+                last.resource.version
             ));
         }
         rows.push("The host consumes local grants at dispatch".into());
@@ -154,11 +215,24 @@ impl Desktop {
             };
             match d.kind {
                 Choice::Read(op) => self.read(op, yes),
-                Choice::Disclose(id, r) if self.page.instance == id && yes => self.deliver(r),
+                Choice::Recordings(id) if yes && self.page.instance == id => self.recordings(),
                 Choice::Session(id, item) if yes && self.page.instance == id => {
                     self.start_session(item)
                 }
-                Choice::Publish(preview) if yes => self.submit(*preview),
+                Choice::Screening(id, request, paid) if yes && self.page.instance == id => {
+                    self.screening(request, paid)
+                }
+                Choice::Spend(id, item) if yes && self.page.instance == id => {
+                    self.begin_session(Some(item))
+                }
+                Choice::Seek(instance, target) if yes => self.approved_seek(instance, target),
+                Choice::Commerce(id, request) if id == self.page.instance && yes => {
+                    self.accept_commerce(*request)
+                }
+                Choice::Image(id, request) if id == self.page.instance && yes => {
+                    self.accept_image(request)
+                }
+                Choice::Publication(prompt) if yes => self.accept_publication(*prompt),
                 Choice::List(instance) if instance == self.page.instance => self.list(yes),
                 Choice::Save(op, text) => self.save(op, text, yes),
                 Choice::Return(id, r)
@@ -199,19 +273,7 @@ impl Desktop {
                 Choice::Information => (),
                 Choice::Pick(instance, items) if self.page.instance == instance => {
                     if let Some(r) = items.get(d.focus) {
-                        if r.owner != self.context {
-                            self.dialog(
-                                "Host approval".into(),
-                                vec![
-                                    "Disclose Dragon's private photo reference?".into(),
-                                    "Nightingale and Dragon may become linked.".into(),
-                                    "No access to the picture is granted.".into(),
-                                ],
-                                Choice::Disclose(instance, r.clone()),
-                            );
-                        } else {
-                            self.deliver(r.clone());
-                        }
+                        self.deliver(r.clone());
                     } else {
                         self.refuse("Cancelled");
                     }
@@ -253,13 +315,19 @@ impl Desktop {
         let Some(dir) = &self.packages else {
             return self.refuse("Unavailable");
         };
-        if action.verb == Verb::Pick {
+        let candidates: Vec<_> = super::sandbox::discover(dir)
+            .into_iter()
+            .filter_map(|app| Candidate::matches(app, &action, &self.features()))
+            .collect();
+        if action.verb == Verb::Pick
+            && candidates.is_empty()
+            && self
+                .profile
+                .default_for(&self.principal(), &action)
+                .is_none()
+        {
             return self.pick(&action.schema);
         }
-        let candidates: Vec<_> = HANDLERS
-            .iter()
-            .filter_map(|name| Candidate::matches(dir, name, &action, self.features()))
-            .collect();
         let request = Request {
             action,
             intent,
@@ -275,7 +343,7 @@ impl Desktop {
             return self.dispatch(request, c, 0);
         }
         let mut title = format!(
-            "Open with / {:?} {} / {} / test publisher d75a9801",
+            "Open with / {:?} {} / {}",
             request.action.verb, request.action.schema, request.intent.scope
         );
         if remembered.is_some() && !override_default {
@@ -305,11 +373,9 @@ impl Desktop {
         let Some(dir) = &self.packages else {
             return self.refuse("Unavailable");
         };
-        if !Candidate::matches(dir, c.name, &req.action, self.features())
-            .is_some_and(|new| new.pin == c.pin)
-        {
+        let Ok(app) = super::sandbox::selected(dir, &c.pin) else {
             return self.refuse("Unavailable");
-        }
+        };
         if mode != 0
             && self
                 .profile
@@ -322,45 +388,38 @@ impl Desktop {
         {
             return self.refuse("Failed");
         }
-        let mut intent = req.intent;
-        let token = self.next_token;
-        self.next_token += 1;
-        if let Some(r) = &req.input {
-            intent.input = Some(Item {
-                token,
-                schema: r.schema.clone(),
-            });
-        }
-        let state = self
-            .drafts
-            .get(&(self.context, c.name, req.input.clone()))
-            .cloned()
-            .unwrap_or_default();
-        let Ok(guest) = Sandbox::open(dir, c.name, state, vec![], Some(intent), self.features())
-        else {
+        let intent = req.intent;
+        let id = self.next_invocation;
+        self.next_invocation += 1;
+        let Ok(state) = self.draft(&c.pin, req.input.as_ref()) else {
+            return self.refuse("Failed");
+        };
+        let Ok(guest) = app.open(
+            state,
+            vec![],
+            Some((intent, req.input.clone())),
+            &self.features(),
+        ) else {
             return self.refuse("Failed");
         };
         if guest.pin != c.pin {
             return self.refuse("Failed");
         }
-        self.open(c.name, &[]);
+        self.open(&c.pin.app, &[]);
         self.page.invocation = Some(Invocation {
-            id: token,
+            id,
             caller: req.caller,
             handler: self.page.instance,
             context: req.context,
             action: req.action,
             original: req.input.clone(),
         });
-        if let Some(revision) = req.input {
-            self.page.handles.insert(token, revision);
-        }
         self.page.guest = Some(guest);
         self.page.refresh();
     }
 
     pub fn ask_read(&mut self, item: Item) {
-        let Some(resource) = self.page.handles.get(&item.token) else {
+        let Some(resource) = self.page.resolve(&item) else {
             return self.refuse("Denied");
         };
         if item.schema != "text/plain"
@@ -378,10 +437,7 @@ impl Desktop {
         };
         let rows = vec![
             op.package.label(),
-            format!(
-                "{} / {}",
-                PLACES[self.context.place], PERSONAS[self.context.persona]
-            ),
+            format!("{} / {}", self.labels().0, self.labels().1),
             format!(
                 "Read text item {} revision {} once?",
                 resource.id, resource.version
@@ -397,7 +453,7 @@ impl Desktop {
             || self.context != op.context
             || g.pin != op.package
             || !g.waiting()
-            || !self.page.handles.values().any(|r| r == &op.resource)
+            || !g.holds(&op.resource)
         {
             return self.refuse("Denied");
         }
@@ -415,11 +471,11 @@ impl Desktop {
 
 impl Desktop {
     fn reference(&mut self, revision: Revision) -> Item {
-        let token = self.next_token;
-        self.next_token += 1;
-        let schema = revision.schema.clone();
-        self.page.handles.insert(token, revision);
-        Item { token, schema }
+        self.page
+            .guest
+            .as_mut()
+            .unwrap()
+            .bind(revision.schema.clone(), revision)
     }
 
     fn deliver(&mut self, r: Revision) {
@@ -434,28 +490,27 @@ impl Desktop {
         let input = intent
             .input
             .as_ref()
-            .and_then(|i| self.page.handles.get(&i.token))
+            .and_then(|i| self.page.resolve(i))
             .cloned();
         self.resolve(intent, input, manual);
     }
 
     fn pick(&mut self, schema: &str) {
+        if self.library.work.is_some() && schema != "text/plain" {
+            return self.refuse("Unavailable");
+        }
         let owner = self.context;
         let items = match schema {
-            "video/webm" if self.library.service.is_none() => vec![Revision {
+            "video/webm" => vec![Revision {
                 owner,
-                id: 201,
-                version: 1,
+                id: 1,
+                version: self.activity.catalog_generation,
                 schema: schema.into(),
             }],
-            "audio/ogg" if self.library.service.is_some() => {
-                vec![self.library.service.as_ref().unwrap().media(0)]
-            }
-            "image/jpeg" if self.library.service.is_some() => {
-                let s = self.library.service.as_ref().unwrap();
-                vec![s.media(2), s.media(1)]
-            }
-            "text/plain" => self.library.notes(owner),
+            "text/plain" => match self.library.notes(owner) {
+                Some(items) => items,
+                None => return self.refuse("Unavailable"),
+            },
             "audio/ogg" => vec![Revision {
                 owner,
                 id: 101,
@@ -475,9 +530,6 @@ impl Desktop {
             .map(|r| match r.schema.as_str() {
                 "video/webm" => "Local film fixture".into(),
                 "audio/ogg" => format!("Trio recording r{}", r.version),
-                "image/jpeg" if r.owner != self.context => {
-                    format!("Dragon private photo r{}", r.version)
-                }
                 "image/jpeg" => format!("Hall photograph r{}", r.version),
                 _ => format!("Text {} r{}", r.id, r.version),
             })
@@ -495,10 +547,7 @@ impl Desktop {
             "Host approval".into(),
             vec![
                 self.page.guest.as_ref().unwrap().pin.label(),
-                format!(
-                    "{} / {}",
-                    PLACES[self.context.place], PERSONAS[self.context.persona]
-                ),
+                format!("{} / {}", self.labels().0, self.labels().1),
                 "List personal text references once?".into(),
             ],
             Choice::List(self.page.instance),
@@ -509,8 +558,10 @@ impl Desktop {
         if !yes {
             return self.refuse("Denied");
         }
-        self.page.handles.clear();
-        let items = self.library.notes(self.context);
+        self.page.guest.as_mut().unwrap().revoke_all();
+        let Some(items) = self.library.notes(self.context) else {
+            return self.refuse("Unavailable");
+        };
         let entries = items
             .into_iter()
             .take(32)
@@ -526,7 +577,7 @@ impl Desktop {
         let target = match previous {
             None => None,
             Some(item) if item.schema == "text/plain" => {
-                let Some(r) = self.page.handles.get(&item.token) else {
+                let Some(r) = self.page.resolve(&item) else {
                     return self.refuse("Denied");
                 };
                 Some(r.clone())
@@ -565,16 +616,12 @@ impl Desktop {
         };
         let mut rows = vec![
             op.package.label(),
-            format!(
-                "{} / {}",
-                PLACES[self.context.place], PERSONAS[self.context.persona]
-            ),
+            format!("{} / {}", self.labels().0, self.labels().1),
             description,
         ];
-        if let Some(s) = &self.library.service {
-            rows.extend(s.describe());
-            rows.push("notes collection / exact item key".into());
-            rows.push(s.key());
+        if let Some(w) = &self.library.work {
+            rows.push(format!("{} / notes / personal/note/1", w.place));
+            rows.push("Inline text is readable by the IDS operator".into());
         }
         let escaped = format!("\"{}\"", value.escape_default());
         rows.extend(
@@ -594,7 +641,7 @@ impl Desktop {
                 .page
                 .guest
                 .as_ref()
-                .is_some_and(|g| g.pin == op.package && g.waiting())
+                .is_some_and(|g| g.pin == op.package && g.waiting() && g.live())
         {
             return self.refuse("Denied");
         }
@@ -615,15 +662,15 @@ impl Desktop {
         let Some(v) = &self.page.invocation else {
             return self.back();
         };
-        let Some(r) = item.and_then(|i| {
-            self.page
-                .handles
-                .get(&i.token)
-                .filter(|r| r.schema == i.schema)
-        }) else {
+        let Some(r) = item.and_then(|i| self.page.resolve(&i).filter(|r| r.schema == i.schema))
+        else {
             return self.resume(Err("Failed"));
         };
-        if Some(r) != self.page.accepted.as_ref() || !self.library.contains(r) {
+        if r.owner != self.context
+            || r.schema != v.action.schema
+            || !self.library.contains(r)
+            || (v.action.verb != Verb::Pick && Some(r) != self.page.accepted.as_ref())
+        {
             return self.resume(Err("Denied"));
         }
         let Some(caller) = self.history.last() else {
@@ -632,12 +679,18 @@ impl Desktop {
         self.dialog(
             "Host approval".into(),
             vec![
-                format!(
-                    "{} / {}",
-                    PLACES[self.context.place], PERSONAS[self.context.persona]
-                ),
+                format!("{} / {}", self.labels().0, self.labels().1),
                 caller.guest.as_ref().unwrap().pin.label(),
-                format!("Return text {} revision {} as reference?", r.id, r.version),
+                format!(
+                    "Return {} {} revision {} as reference?",
+                    if r.schema == super::files::SCHEMA {
+                        "file"
+                    } else {
+                        "text"
+                    },
+                    r.id,
+                    r.version
+                ),
             ],
             Choice::Return(v.id, r.clone()),
         );
@@ -659,6 +712,10 @@ impl Desktop {
                 .as_ref()
                 .is_some_and(|g| g.waiting() && g.live());
         let accepted = self.page.accepted.take();
+        let picked = v.action.verb == Verb::Pick
+            && result
+                .as_ref()
+                .is_ok_and(|r| self.page.guest.as_ref().is_some_and(|g| g.holds(r)));
         self.page = caller;
         self.navigating = false;
         if !bound {
@@ -667,10 +724,11 @@ impl Desktop {
         match result {
             Ok(r)
                 if r.owner == v.context
-                    && Some(&r) == accepted.as_ref()
+                    && (picked || Some(&r) == accepted.as_ref())
                     && r.schema == v.action.schema
                     && self.library.contains(&r)
                     && match v.action.verb {
+                        Verb::Pick => picked,
                         Verb::Create => v.original.is_none(),
                         Verb::Edit => v
                             .original
@@ -687,118 +745,225 @@ impl Desktop {
     }
 }
 
-struct Preview {
-    instance: u64,
-    edition: super::sandbox::Edition,
-    record: trust_network::resources::Record,
-}
-
 impl Desktop {
     fn principal(&self) -> super::policy::Principal {
-        if let Some(s) = &self.library.service
-            && self.context == super::service::SIGNING
-        {
-            return s.principal();
+        if let Some(work) = &self.library.work {
+            return work
+                .notes
+                .as_ref()
+                .map(|notes| notes.principal())
+                .unwrap_or(super::policy::Principal {
+                    network: [0; 32],
+                    subject: [0; 16],
+                });
         }
         self.context.principal()
     }
 
-    fn resolve_edition(
-        &self,
-        edition: &super::sandbox::Edition,
-    ) -> Option<(trust_network::resources::Record, Vec<String>)> {
-        if self.context != super::service::SIGNING || !self.page.guest.as_ref()?.waiting() {
-            return None;
+    fn service_rows(&self, film: Option<&crate::media::Entry>) -> Vec<String> {
+        let mut rows = vec![self.page.guest.as_ref().unwrap().pin.label()];
+        if let Some(movie) = film {
+            rows.extend([movie.label.clone(), format!("Edition {}", movie.edition())]);
         }
-        let fetch = |item: &Item, schema: &str| {
-            self.page
-                .handles
-                .get(&item.token)
-                .filter(|r| r.schema == schema && item.schema == schema)
-                .cloned()
-        };
-        let items = [
-            fetch(&edition.invitation, "text/plain")?,
-            fetch(&edition.recording, "audio/ogg")?,
-            fetch(&edition.photograph, "image/jpeg")?,
-        ];
-        self.library
-            .service
-            .as_ref()?
-            .preview(&edition.title, &items)
-            .ok()
+        rows.extend(self.activity.screening.as_ref().unwrap().review.clone());
+        rows
     }
 
-    pub fn publication(&mut self, edition: super::sandbox::Edition) {
-        let Some((record, mut rows)) = self.resolve_edition(&edition) else {
-            return self.refuse("Denied");
+    pub fn ask_screening(&mut self, request: ScreeningRequest) {
+        let Some(slot) = self
+            .recording_slot(&request.target)
+            .filter(|_| self.activity.screening.is_some())
+        else {
+            return self.refuse("Unavailable");
         };
-        rows.insert(0, self.page.guest.as_ref().unwrap().pin.label());
-        let preview = Preview {
-            instance: self.page.instance,
-            edition,
-            record,
-        };
+        let mut rows = self.service_rows(Some(&self.activity.films[slot]));
+        use ScreeningAction::*;
+        rows.push(
+            match request.action {
+                Quote => "Show the delivery terms to this application?",
+                Admit => "Request membership for this viewer and edition?",
+                Status => "Check delivery balances and show totals to this application?",
+                Reconcile => "Send saved receipts to clearing and show totals?",
+            }
+            .into(),
+        );
         self.dialog(
-            "Host approval - sign one edition".into(),
+            "Host approval".into(),
             rows,
-            Choice::Publish(Box::new(preview)),
+            Choice::Screening(self.page.instance, request, false),
         );
     }
 
-    fn submit(&mut self, preview: Preview) {
-        if self.page.instance != preview.instance
-            || !self
-                .resolve_edition(&preview.edition)
-                .is_some_and(|(record, _)| record == preview.record)
-        {
-            return self.refuse("Denied");
+    fn screening(&mut self, request: ScreeningRequest, paid: bool) {
+        let Some(slot) = self.recording_slot(&request.target) else {
+            return self.refuse("Unavailable");
+        };
+        let film = &self.activity.films[slot];
+        let Some(service) = &self.activity.screening else {
+            return self.refuse("Unavailable");
+        };
+        if service.paid_membership && matches!(request.action, ScreeningAction::Admit) && !paid {
+            self.dialog(
+                "Buy this membership once?".into(),
+                self.service_rows(Some(film)),
+                Choice::Screening(self.page.instance, request, true),
+            );
+            return;
         }
-        let service = self.library.service.as_mut().unwrap();
-        match service.publish(preview.record) {
-            Ok(reconciled) => {
-                self.notice = if reconciled {
-                    "Signed edition reconciled"
-                } else {
-                    "Signed edition accepted"
-                };
-                self.send(false, Input::Reply(Outcome::Completed(None)));
+        match service.perform(request.action, film) {
+            Ok(message) => {
+                self.send(false, Input::Reply(Outcome::Content(message)));
             }
-            Err(_) if service.pending() => self.refuse("Indeterminate"),
-            Err(_) => self.refuse("Failed"),
+            Err(_) => self.refuse("Unavailable"),
         }
     }
-}
 
-impl Desktop {
-    pub fn request_session(&mut self, item: Option<Item>) {
-        let description = if item.is_some() {
-            "Play the operator-selected local film once?"
+    pub fn ask_recordings(&mut self) {
+        let rows = if let Some(service) = &self.activity.screening {
+            let mut rows = self.service_rows(None);
+            rows.push(
+                if service.paid_membership {
+                    "List the signed household offer?"
+                } else {
+                    "Identify the viewer to this catalog and list screenings?"
+                }
+                .into(),
+            );
+            rows
         } else {
-            "Start one test provider job for 60s, no fee?"
+            vec![
+                self.page.guest.as_ref().unwrap().pin.label(),
+                format!(
+                    "List names and durations for {} selected recordings?",
+                    self.activity.films.len()
+                ),
+            ]
+        };
+        self.dialog(
+            "Host approval".into(),
+            rows,
+            Choice::Recordings(self.page.instance),
+        );
+    }
+
+    fn recordings(&mut self) {
+        if let Some(service) = &self.activity.screening {
+            let Ok(films) = service.list() else {
+                return self.refuse("Unavailable");
+            };
+            self.activity.films = films;
+            self.activity.catalog_generation += 1;
+        }
+        let Some(guest) = self.page.guest.as_mut().filter(|g| g.live() && g.waiting()) else {
+            return self.refuse("Failed");
+        };
+        guest.revoke_all();
+        let rows = self
+            .activity
+            .films
+            .iter()
+            .enumerate()
+            .map(|(i, film)| {
+                let schema = "video/webm".to_owned();
+                let target = guest.bind(
+                    schema.clone(),
+                    Revision {
+                        owner: self.context,
+                        id: 1 + i as u64,
+                        version: self.activity.catalog_generation,
+                        schema,
+                    },
+                );
+                Entry {
+                    target,
+                    label: format!("{}  {}s", film.label, film.seconds),
+                }
+            })
+            .collect();
+        self.send(false, Input::Reply(Outcome::Entries(rows)));
+    }
+
+    // A catalog refresh must never retarget a handle held by a previous page.
+    fn recording_slot(&self, item: &Item) -> Option<usize> {
+        let r = self.page.resolve(item)?;
+        let index = usize::try_from(r.id.checked_sub(1)?).ok()?;
+        (r.owner == self.context
+            && item.schema == "video/webm"
+            && r.schema == item.schema
+            && r.version == self.activity.catalog_generation
+            && index < self.activity.films.len())
+        .then_some(index)
+    }
+
+    pub fn request_session(&mut self, item: Option<Item>) {
+        let description = if let Some(item) = &item {
+            let Some(slot) = self.recording_slot(item) else {
+                return self.refuse("Unavailable");
+            };
+            let film = &self.activity.films[slot];
+            if film.metered() {
+                let mut rows = self.service_rows(Some(film));
+                rows.push(
+                    "Disclose viewer and block requests to these suppliers for one play?".into(),
+                );
+                self.dialog(
+                    "Host approval".into(),
+                    rows,
+                    Choice::Session(self.page.instance, Some(item.clone())),
+                );
+                return;
+            }
+            format!("Play {} for {} seconds once?", film.label, film.seconds)
+        } else {
+            "Start one test provider job for 60s, no fee?".to_owned()
         };
         self.dialog(
             "Host approval".into(),
             vec![
                 self.page.guest.as_ref().unwrap().pin.label(),
-                format!(
-                    "{} / {}",
-                    PLACES[self.context.place], PERSONAS[self.context.persona]
-                ),
-                description.into(),
+                format!("{} / {}", self.labels().0, self.labels().1),
+                description,
             ],
             Choice::Session(self.page.instance, item),
         );
     }
 
     fn start_session(&mut self, item: Option<Item>) {
+        if let Some(item) = item.as_ref()
+            && self.activity.screening.is_some()
+        {
+            let Some(slot) = self.recording_slot(item) else {
+                return self.refuse("Unavailable");
+            };
+            let mut rows = self.service_rows(Some(&self.activity.films[slot]));
+            rows.push("A fresh order can cost more after an interrupted delivery.".into());
+            self.dialog(
+                "Authorize delivery charges for one play?".into(),
+                rows,
+                Choice::Spend(self.page.instance, item.clone()),
+            );
+        } else {
+            self.begin_session(item);
+        }
+    }
+
+    pub(super) fn ask_seek(&mut self, instance: u64, target: u32, film: &crate::media::Entry) {
+        let mut rows = vec![film.label.clone(), format!("Edition {}", film.edition())];
+        rows.extend(self.activity.screening.as_ref().unwrap().review.clone());
+        rows.push(format!(
+            "Seek to {target}s with the same suppliers? A fresh delivery can incur another charge."
+        ));
+        self.dialog(
+            "Authorize delivery charges for this seek?".into(),
+            rows,
+            Choice::Seek(instance, target),
+        );
+    }
+
+    fn begin_session(&mut self, item: Option<Item>) {
         let accepted = if let Some(item) = item {
-            self.page.handles.get(&item.token).is_some_and(|r| {
-                r.owner == self.context
-                    && r.schema == item.schema
-                    && item.schema == "video/webm"
-                    && r.id == 201
-            }) && self.activity.play(&self.page)
+            self.recording_slot(&item)
+                .is_some_and(|slot| self.activity.play(&self.page, slot))
         } else {
             self.activity
                 .provider

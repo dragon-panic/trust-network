@@ -8,7 +8,7 @@ pub mod sharing;
 
 use anyhow::Result;
 use clearing::Parties;
-use runtime::Attachment;
+use service_host::Attachment;
 
 /// Roles used to verify the file inspection and payment evidence.
 pub trait FileRoles {

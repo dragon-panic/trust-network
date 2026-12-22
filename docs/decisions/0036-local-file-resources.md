@@ -1,6 +1,6 @@
 # 0036. Separate a private file, a publication and an offline save
 
-Accepted on 2026-12-14.
+Accepted on 2026-12-14. [0061](0061-desktop-file-access.md) replaces the manager requirement for desktop files.
 
 Jo can play a personal recording without publishing it. Later a friend should be able to open one share without receiving Jo's private library key. A digest or a filesystem path alone supplies neither authority.
 

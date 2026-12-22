@@ -8,7 +8,7 @@ use cas::Blocks;
 use crypto::{Address, Credential, Id, Signed};
 use market::{ArchiveClient, DeliveryQuote, Reply, Request, Supply};
 use protocol::Pattern;
-use runtime::Network;
+use service_host::Network;
 use std::{cell::RefCell, io::Write, path::PathBuf};
 
 pub struct Access<'a> {

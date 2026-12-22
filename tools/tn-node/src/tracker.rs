@@ -6,8 +6,8 @@ use protocol::{
     directory::{Busy, Reply, Request, TrackerReply, TrackerRequest},
     profiles::TRACKER,
 };
-use runtime::{Network, endpoint};
 use serde::Deserialize;
+use service_host::{Network, endpoint};
 use std::{collections::BTreeSet, path::Path, sync::Mutex};
 
 #[derive(Deserialize)]

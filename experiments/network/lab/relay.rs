@@ -3,14 +3,11 @@
 use anyhow::{Context, Result, ensure};
 use client::direct::{Addresses, Peer, Published};
 use crypto::{Address, Id, Signed, Wallet};
-use runtime::{
-    endpoint::{
-        link::{Identity, Neighbor, Port, ServiceBinding},
-        with_timeout,
-    },
-    transit::management::{self, BOOTSTRAP, CONTROL, Contact, READER, Standing},
-};
 use serde::{Serialize, de::DeserializeOwned};
+use service_host::endpoint::{
+    link::{Identity, Neighbor, Port, ServiceBinding},
+    with_timeout,
+};
 use std::{
     io::{self, Write},
     sync::{
@@ -20,6 +17,7 @@ use std::{
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+use transit::management::{self, BOOTSTRAP, CONTROL, Contact, READER, Standing};
 
 fn now() -> Result<u64> {
     Ok(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs())

@@ -2,12 +2,12 @@ use anyhow::{Context, Result, ensure};
 use client::Authority;
 use crypto::{Credential, Wallet};
 use directory::{Locator, Registration};
-use runtime::{
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use service_host::{
     Network,
     directory_host::{self, Enrollment},
 };
-use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 use std::{
     fs::{self, File},
     os::unix::fs::{DirBuilderExt, MetadataExt},

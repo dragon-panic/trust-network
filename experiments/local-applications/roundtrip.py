@@ -10,7 +10,7 @@ sys.path.insert(0, str(here.parents[1] / "applications/tn-app/tests"))
 from terminal import Terminal
 
 app = Path(sys.argv[1]).resolve() / "tn-app"
-base = [app, "--desktop", "--packages", here / "fixtures", "--library"]
+base = [app, "--demo", "--packages", here / "fixtures", "--library"]
 publish = ["enter", "next", "enter", "next", "enter"]
 write = publish + ["activate 1"]
 notes = write + ["enter", "change 7 Friday at six", "activate 9"]
@@ -36,7 +36,7 @@ for home in ("sidebar", "shortcuts"):
         out = play(events, "--home", home)
         assert f"{editor} 1.0.0" in out and "Return text 3 revision 1" in out
         assert "Friday at six" in out.split("Reference returned")[-1]
-        assert "Preview edition" in out and "list=0 read=1 write=1 pending=false" in out
+        assert "Three references selected" in out and "list=0 read=1 write=1 pending=false" in out
         assert all("Friday" not in line.partition("|")[0] for line in out.splitlines() if "|" in line)
         print(home, editor, "text 3 r1, one write, one read, two selected references")
 

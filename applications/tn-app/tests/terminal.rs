@@ -1,4 +1,4 @@
-#![cfg(feature = "tui")]
+#![cfg(feature = "desktop")]
 
 use std::process::Command;
 
@@ -14,7 +14,7 @@ fn keyboard_resize_and_restoration() {
     );
 }
 
-#[cfg(feature = "component")]
+#[cfg(feature = "test-helpers")]
 #[test]
 fn worker_failure_and_restart() {
     assert!(
@@ -28,7 +28,6 @@ fn worker_failure_and_restart() {
     );
 }
 
-#[cfg(feature = "desktop")]
 #[test]
 fn desktop_focus_prompt_and_recovery() {
     assert!(

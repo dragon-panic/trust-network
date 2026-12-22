@@ -1,0 +1,15 @@
+[package]
+name = "trust-app-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[features]
+test-helpers = []
+
+[dependencies]
+sha2.workspace = true
+getrandom.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true

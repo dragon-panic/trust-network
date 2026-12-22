@@ -16,15 +16,14 @@ use anyhow::{Context, Result, ensure};
 use client::{Attachment, routes::Target};
 use crypto::{Address, Credential, Id, Signed, Wallet};
 use kerux::media::{indexed, membership};
-use runtime::{
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use service_host::{
     Network,
     endpoint::{
         self,
         link::{Binding, Identity, Link, Neighbor, Port, ServiceBinding},
     },
-    transit::{self, management::READER},
 };
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     fs,
     io::{self, Write},
@@ -34,6 +33,7 @@ use std::{
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+use transit::management::READER;
 use trust_network::{Pattern, profiles, resolution::Registration};
 
 const DIRECT: Binding = Binding {

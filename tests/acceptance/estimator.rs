@@ -3,7 +3,6 @@ mod live;
 use crate::{
     World,
     archive_trade::start,
-    binary,
     block_market::provision_role,
     resource_operators::{FIRST, Operators},
 };
@@ -71,47 +70,96 @@ fn prices(
 
 fn install(ops: &Operators, file: &[u8]) -> Result<std::path::PathBuf> {
     let home = ops.root.join("estimator");
-    fs::create_dir(&home)?;
-    fs::write(home.join("package"), file)?;
-    store::save(&home.join("publisher"), &ops.mira.credential())?;
-    let mut child = Command::new(binary("tn-app"))
-        .current_dir(&home)
-        .env_clear()
-        .args(["--package", "install", "publisher", "package", "installed"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .spawn()?;
-    child.stdin.take().unwrap().write_all(b"yes\n")?;
-    ensure!(child.wait()?.success());
+    crate::portable::install(&home, file, ops.mira.credential(), worker(), true)?;
     Ok(home)
 }
 
+fn worker() -> bool {
+    std::env::var("TN_ESTIMATE").as_deref() == Ok("1")
+}
+
 fn installed(home: &Path, fields: &[Fields]) -> Result<Vec<View>> {
+    ensure!((1..=256).contains(&fields.len()));
+    let batch = serde_json::to_vec(fields)?;
+    ensure!(batch.len() <= 65536);
     let expected = fields
         .iter()
         .map(Fields::expected)
         .collect::<Result<Vec<_>>>()?;
-    if std::env::var("TN_ESTIMATE").as_deref() != Ok("1") {
+    if !worker() {
         return Ok(expected);
     }
-    let mut child = Command::new(binary("tn-app"))
-        .current_dir(home)
-        .env_clear()
-        .args(["--package", "estimate", "publisher", "installed"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()?;
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(&serde_json::to_vec(fields)?)?;
-    let out = child.wait_with_output()?;
-    ensure!(out.status.success(), "estimation failed");
-    let text = String::from_utf8(out.stdout)?;
-    let views: Vec<View> = serde_json::from_str(text.lines().last().unwrap())?;
-    assert_eq!(views, expected);
-    Ok(views)
+    let commands = fields
+        .iter()
+        .map(|f| {
+            format!(
+                "change 100 {}\nchange 101 {}\nchange 102 {}\n",
+                f.part, f.quantity, f.unit
+            )
+        })
+        .collect();
+    let text = crate::portable::desktop(home, "Panels", &[], commands)?;
+    let frames: Vec<_> = text.split("Frame ").skip(1).collect();
+    ensure!(
+        frames.len() >= fields.len() * 3,
+        "missing edits: {}",
+        frames.len()
+    );
+    let results = &frames[frames.len() - fields.len() * 3..];
+    for (edits, view) in results.chunks_exact(3).zip(&expected) {
+        ensure!(
+            edits[2].contains(&format!("Total {} credits", view.total)),
+            "wrong total: {}",
+            edits[2]
+        );
+    }
+    if fields.iter().any(|f| f.inquire || f.available.is_some()) {
+        // Drive typed replies from the independent order exercise, including
+        // the signed stock count checked by the host in live.rs.
+        let mut child = Command::new("python3")
+            .args(["-B", "tests/application-runtime/panels.py"])
+            .arg(home)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        child.stdin.take().unwrap().write_all(&batch)?;
+        let out = child.wait_with_output()?;
+        ensure!(out.status.success(), "order controls failed");
+        let views: Vec<View> = serde_json::from_slice(&out.stdout)?;
+        assert_eq!(views, expected);
+        return Ok(views);
+    }
+    Ok(expected)
+}
+
+fn apply_price(home: &Path, ops: &Operators, r: &Release, total: u64) -> Result<()> {
+    if !worker() {
+        return Ok(());
+    }
+    let price = home.join("prices");
+    let data = json!({"supplier":ops.mira.credential(),"link":r.link,"objects":r.objects.iter().collect::<Vec<_>>()});
+    let run = |events: &str| {
+        crate::portable::desktop(home, "Panels", &["--import", "prices"], events.into())
+    };
+    fs::write(&price, serde_json::to_vec(&data)?)?;
+    let out = run("change 100 7\nchange 101 3\nactivate 1\nyes\nno\n")?;
+    ensure!(
+        out.contains("Outside validity") && out.contains("Denied"),
+        "missing confirmation: {out}"
+    );
+    let out = run("activate 1\nyes\nyes\n")?;
+    let label = format!("Total {total} credits");
+    ensure!(
+        out.contains(&label) && out.contains("Catalog r"),
+        "missing signed quote: {out}"
+    );
+    fs::write(&price, b"{}")?;
+    let reopened = run("activate 1\nyes\n")?;
+    ensure!(
+        reopened.contains("Failed") && reopened.contains("Catalog r") && reopened.contains(&label),
+        "lost pin: {reopened}"
+    );
+    Ok(())
 }
 
 fn group(n: u32, revision: u64) -> Result<Group> {
@@ -247,6 +295,8 @@ fn trial(w: &mut World) -> Result<()> {
         ))
     };
     let before = traces()?;
+    apply_price(&home, &ops, &r, 123)?;
+    apply_price(&home, &ops, &next, 141)?;
     let old: estimate::Estimate = store::load(&home.join("work"))?;
     assert_eq!(old.catalog, pin);
     assert!(!old.needs_confirmation(old.prepared) && old.needs_confirmation(200));

@@ -22,7 +22,9 @@ revision = subprocess.check_output(
 ).strip()
 paths.extend(subprocess.check_output(
     ["git", "ls-tree", "--name-only", revision, "--",
-     "plans/desktop.md", "plans/application-platform.md"], cwd=site.parent, text=True,
+     "plans/desktop.md", "plans/application-platform.md", "plans/application-baseline.md",
+     "plans/application-consolidation.md"],
+    cwd=site.parent, text=True,
 ).splitlines())
 citations = {
     "getting-started.txt": "GETTING_STARTED.md",

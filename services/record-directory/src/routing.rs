@@ -8,8 +8,8 @@ use protocol::{
     directory::{Reply, Request},
     profiles::DIRECTORY,
 };
-use runtime::{Network, endpoint};
 use serde::{Deserialize, Serialize};
+use service_host::{Network, endpoint};
 use std::collections::BTreeSet;
 
 pub const NEIGHBORS: usize = 4;

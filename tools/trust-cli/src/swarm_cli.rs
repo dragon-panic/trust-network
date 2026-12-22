@@ -5,7 +5,7 @@ use {
     cas::Blocks,
     circuit::Pattern,
     crypto::{Address, Credential, Id, Signed, Wallet},
-    runtime::Network,
+    service_host::Network,
     store::atomic_write,
     store::load,
     swarm::{

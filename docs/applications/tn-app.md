@@ -1,163 +1,77 @@
 # Try the local application runner
 
-Running `tn-app` without arguments starts **Simulation** on Linux. It includes two trusted lists, a small Rust script and an in-memory presenter. An optional worker runs the same interaction as a trusted Wasm fixture. You can see which item would play, follow the clock and try refusing a request. The default build runs the Rust script directly. The optional [local player](#play-a-trusted-local-film) opens a video window and uses a separate decoder. The [cached Kerux walkthrough](#play-cached-kerux-films-offline) pairs a signed app with a private library. The simulation needs no network, signing agent, wallet or configured home.
-
-The optional [Files and Viewer installation](files.md) uses a separate resource interface, an agent and the selected persona’s IDS library. The simulation and screening commands below use the standalone interface.
+The Linux desktop opens Home, where you can choose an application. Start with a private draft. You can also [save a note on a network](#save-a-note-on-a-network), [open Files and Viewer](files.md), [publish or follow an edition](#publish-and-read-an-edition), [play a local recording](#play-a-trusted-local-film) or [watch a cached film](#play-cached-kerux-films-offline).
 
 ## Take a seat
 
-From the repository root, with [Rust and cached dependencies](../../GETTING_STARTED.md#build-on-linux), build the binary once. Try it from an empty directory.
+Follow the [Linux setup](../../GETTING_STARTED.md#build-on-linux). You need Python 3.11 or newer, a C compiler and libseccomp headers. Cache the worker dependencies once with network access. Then build the [installation](../../applications/tn-app/linux/) offline from the repository root.
 
 ```sh
-cargo build --locked --offline -p tn-app
-app="$PWD/target/debug/tn-app"
+cargo fetch --locked --manifest-path applications/tn-app/linux/worker/Cargo.toml
 work=$(mktemp -d)
-(cd "$work" && "$app" --tui)
+bin="$work/bin"
+python3 -B applications/tn-app/linux/install.py "$bin"
+"$bin/tn-app" --profile "$work/profile" --shortcut Notes --tui
 ```
 
-Use an ANSI terminal with at least 26 columns and 9 rows. Press **Down** to select *The ferry*. Resize the terminal. The marker stays on row 2 and the start count stays at zero. Press **Enter**. The host replaces the list with its own question about item 2, duration 04:00. Press **y** to start.
-
-Watch the seconds advance. Press **Space** to pause, **Space** again to resume and **Esc** to stop. The list still points to *The ferry*. You should see `Stopped` and `Starts 1`. Try **Tab** for bird calls with shorter durations. **q** exits.
+Press Enter to open Notes, type a line and press Ctrl-D. Run the last command again and reopen Notes. Your [draft](#reopen-a-private-draft) survives the restart. Use a separate profile for these developer packages. For a quick keyboard exercise without installing packages, [try the demo](#try-the-desktop).
 
 ## Line mode
 
-Run these commands in the same shell. The first opens an interactive prompt. Type `quit` to leave. The second replays the example without a terminal.
+With no mode flag, the desktop uses keyboard input when both input and output are terminals. Redirecting either selects line mode. Use trusted input. A pipe can answer approvals in local exercises.
 
 ```sh
-(cd "$work" && "$app" --line)
-printf '%s\n' 'select 2' redraw play yes 'tick 12' pause 'tick 5' resume stop quit |
-  (cd "$work" && "$app" --line)
+printf '%s\n' enter 'change 7 Friday at six' quit |
+  "$bin/tn-app" --profile "$work/profile" --shortcut Notes --line
 ```
-
-Each command prints a complete view. In simulation the clock advances only on `tick`. These are the last four host status lines.
-
-```text
-Host  |  Paused 00:12 / 04:00    Starts 1
-Host  |  Paused 00:12 / 04:00    Starts 1
-Host  |  Playing 00:12 / 04:00    Starts 1
-Host  |  Stopped    Starts 1
-```
-
-With no mode flag, the binary uses the keyboard interface when both input and output are terminals. Redirecting either selects line mode. Piped commands can approve playback, including real media. Use only trusted input.
 
 ## Controls
 
-| Keyboard | Line | Effect |
-| --- | --- | --- |
-| Up, Down, k, j or a row number | `previous`, `next` or `select 2` | Select a row while idle |
-| Enter | `play` | Ask to present the current item |
-| y or n | `yes` or `no` | Approve or deny this one request |
-| Space | `pause` or `resume` | Hold or continue the same session |
-| Clock advances automatically | `tick 5` | Advance five simulated seconds while playing |
-| Esc or s | `stop` | Stop playback or decline a pending request |
-| u | `availability` | Toggle the presenter off or on |
-| Tab | `switch` | Alternate between Library and Bird calls |
-| r | `refresh` | Reopen the list with fresh item references |
-| Ctrl-L | `redraw` | Draw the current view again |
-| q, F10, Ctrl-C or Ctrl-D | `quit` or end of input | Close the app |
-
-Below the minimum size, enlarge the window to continue. Stop and exit still work. The keyboard interface restores the saved terminal settings and leaves the alternate screen on normal exit. It also attempts restoration on I/O failure. A forced process kill can bypass cleanup. Use `stty sane` if the shell stops echoing input.
+Use arrows or Tab to move, Enter to open, Esc to go back, F2 for navigation and F10 for host settings. Use **y** or **n** on a host question. Ctrl-D exits. The [demo](#try-the-desktop) includes line commands and narrow layouts. See [playback controls](#check-what-keeps-running) for pause, resume, seek and stop.
 
 ## Try to reuse an approval
 
-```sh
-printf '%s\n' play no yes availability play availability yes play refresh yes play yes switch quit |
-  (cd "$work" && "$app" --line)
-```
-
-The first `yes` follows a denial. The second follows an unavailable presenter. The third follows a revision change while the question was on screen. Each leaves `Starts 0`. Only the final `play` and `yes` start a session. Switching to Bird calls cancels playback and leaves the cumulative count at one.
-
-The [host](../../applications/tn-app/src/host.rs) issues distinct references even when the labels remain identical. It checks each [script reply](../../applications/tn-app/src/script.rs) against the ordered rows, current selection and activated control. The approval screen shows only host data. Switching, refreshing, disabling presentation or exiting cancels pending approval and active playback. A late event from an old session cannot restart it.
-
-The [renderers](../../applications/tn-app/src/render.rs) escape controls and non-ASCII characters visibly. Long row labels can be shortened to keep the duration and selection visible. Only developer fixtures can run. A signature never grants permission to read or play an item.
+The [acceptance examples](../../features/applications/local_applications.feature) show a refused read followed by a late answer. Approval belongs to the pending question in the current context. Changing persona or losing the responsible worker cancels the question. Reopening the application requires a new decision.
 
 ## Run the trusted Wasm fixture
 
-The optional worker embeds a fixed Wasm component. Build it beside the host in a directory you control. Use the [workspace setup](../../GETTING_STARTED.md#build-on-linux) first. The standalone worker has its own lockfile. Fetch its dependencies once with network access.
-
-```sh
-cargo fetch --locked --manifest-path experiments/local-applications/Cargo.toml
-```
-
-From the repository root the remaining commands work offline with native Rust. No Wasm compilation target is required.
-
-```sh
-trial=experiments/local-applications
-out=target/tn-component
-cargo build --release --locked --offline --target-dir "$out" -p tn-app --features component
-cargo build --release --locked --offline --target-dir "$out" --manifest-path "$trial/Cargo.toml" -p tn-worker
-python3 "$trial/verify.py" "$out/release"
-"$out/release/tn-app" --component --tui
-printf '%s\n' 'select 2' play yes 'tick 12' stop quit | "$out/release/tn-app" --component --line
-```
-
-Look for **Simulation** and **Wasm fixture** in a wide terminal. Omit `--component` to compare the same interaction with the native script. The host launches only the sibling `tn-worker` for the component trial. Treat both executables as trusted. A fresh Wasm instance receives the previous view and one event on each call. The host validates the returned list and retains ownership of the clock and approval.
-
-These commands build the baseline worker without OS isolation. The [restricted worker test](../../experiments/local-applications/README.md#test-a-restricted-worker) exercises Linux process limits on the same trusted component. The baseline worker refuses signed files. The [guest build](../../experiments/local-applications/README.md) describes the WIT, fixture digests and interpreter comparison. See the [measurements](../experiments/local-applications.md) for costs on one machine.
+The installed Notes example already uses a restricted Wasm worker. The [worker checks](../../experiments/local-applications/README.md#test-a-restricted-worker) exercise process limits. The [guest kit](portable-guest.md) lets you build another editor independently.
 
 ## Open a signed developer fixture
 
-Use Linux with a C compiler, libseccomp headers and the same dependency caches as above. Build the pair together in a directory you control. The host verifies the signature and holds the inspected bytes across restarts. Only the restricted worker accepts those bytes, after installing its policy. It checks them against the exact component built into the worker before compiling. There is no fallback to another worker or native script.
+Use the [installation above](#take-a-seat). Inspect the applications with `"$bin/tn-app" releases list`. The desktop and worker independently check the exact signed package against their [approval records](../../applications/tn-app/linux/#release-admission). The test key is public. Use only reviewed developer packages. Signing grants no permission to read, spend or play.
 
-```sh
-trial=experiments/local-applications
-out=target/tn-signed
-cargo build --release --locked --offline --target-dir "$out" -p tn-app --features signed
-cargo build --release --locked --offline --target-dir "$out" --manifest-path "$trial/Cargo.toml" -p tn-worker --features restricted
-app="$PWD/$out/release/tn-app"
-package="$PWD/$trial/fixtures/list.tnapp"
-work=$(mktemp -d)
-(cd "$work" && "$app" --signed "$package" --tui)
-printf '%s\n' 'select 2' play yes 'tick 12' pause resume stop quit |
-  (cd "$work" && "$app" --signed "$package" --line)
-```
-
-Look for **List | Test key** in a wide terminal. The signature uses a public test seed. Anyone can reproduce it. An unknown key or bad signature yields **Unverified publisher** and stops before opening a worker. See the [fixture format and refusal tests](../../experiments/local-applications/README.md#check-the-signed-fixture) and [authority boundary](../decisions/0030-local-application-authority.md).
-
-A worker gets two seconds to start and compile, then 250 ms for a complete interaction. A failed first open exits. After a successful open, a timeout, lost worker or invalid response leaves the last good list on screen with **Application stopped**. The host cancels approval and playback. Press **r** or enter `refresh` to restart with fresh references, or quit. The keyboard interface checks for loss while idle. The line simulation checks again when you enter a command, before acting on it.
+The host gives the worker two seconds to start and compile and 250 ms per interaction. Losing a worker invalidates its references and stops its playback. Open the application again to start a fresh instance. See the [refusal tests](../../experiments/local-applications/README.md#check-the-signed-fixture) and [authority boundary](../decisions/0030-local-application-authority.md).
 
 ## Play a trusted local film
 
-Use the [media build prerequisites](../../experiments/local-applications/media/README.md) and a Linux desktop with usable SDL3 video and audio devices. The commands build four sibling programs in a separate directory. Use the supplied developer film. This build has no clearance for arbitrary downloaded files.
+Follow the [media setup](../../experiments/local-applications/media/README.md) and [Player walkthrough](#play-a-selection-in-the-desktop). Supply trusted, stable regular files in the [test profile](../../experiments/local-applications/media/README.md#private-process-interface) with their exact durations in whole seconds from 1 to 40. The host checks metadata again at open. Relaunch after replacing a film. Concurrent changes in place can escape these checks.
 
-```sh
-trial=experiments/local-applications
-out=target/tn-player
-cargo build --release --locked --offline --target-dir "$out" -p tn-app --features media
-cargo build --release --locked --offline --target-dir "$out" --manifest-path "$trial/Cargo.toml" -p tn-worker --features restricted
-cargo build --release --locked --offline --target-dir "$out" --manifest-path "$trial/media/Cargo.toml" --features display
-work=$(mktemp -d)
-sh experiments/kerux/kerux-fixture.sh "$work/short"
-sh experiments/kerux/kerux-indexed-film.sh "$work/long"
-"$out/release/tn-app" --signed "$trial/fixtures/list.tnapp" \
-  --file "$work/short/film.webm" 4 --file "$work/long/film.webm" 40 --tui
-```
-
-Choose the second film and approve Play. A separate window opens. **Space** pauses and resumes. **Left** and **Right** move two seconds. **Esc** stops. Closing the window returns to the list. Use **q** in the terminal to exit. Replace `--tui` with `--line` and enter `select 2`, `play`, `yes`, `pause`, `resume`, `seek 10`, `stop` and `quit` to try the same controls. Wait for **Playing** after startup or a seek. The device clock drives both interfaces. A seek starts a fresh pair of processes and resumes playback. A local file seek decodes and discards the prefix.
-
-The operator supplies up to nine regular files in display order and their exact whole-second durations (1–40). The host passes only row numbers, generic labels, durations and opaque references to the script. It checks file metadata again at open. Relaunch after replacing a film. Keep the files private and stable during playback. Metadata checks cannot protect against concurrent in-place modification. Playback requires the [fixed test profile](../../experiments/local-applications/media/README.md#private-process-interface). If a device, policy or film fails, the list stays available. There is no external viewer fallback. Omit `--signed` to use the native list.
+The guest sees generic labels, durations and scoped references. An approved seek restarts the presenter and decoder and discards the prefix before the requested time. The device clock drives both interfaces. Closing the window ends the session. A device or decoder failure leaves the selection available for a fresh request.
 
 ## Play cached Kerux films offline
 
-Use a Linux desktop with real audio and video devices. Cache the [main workspace](../../GETTING_STARTED.md#build-on-linux), [component](#run-the-trusted-wasm-fixture) and [media](../../experiments/local-applications/media/README.md) dependencies first. The [build script](../../experiments/local-applications/build-player.sh) assembles the desktop programs above and adds an installed source and the lab commands. From the repository root run
+Use the [worker prerequisites](#take-a-seat) and [media prerequisites](../../experiments/local-applications/media/README.md). Choose `--test-devices` in place of `--playback` for virtual outputs.
 
 ```sh
-trial=experiments/local-applications
-"$trial/build-player.sh"
 work=$(mktemp -d)
-python3 "$trial/prepare.py" "$work/library"
-app="$PWD/target/tn-player/release/tn-app"
-package="$PWD/$trial/fixtures/screening.tnapp"
-"$app" --signed "$package" --source "$work/library" --tui
+bin="$work/bin"
+python3 -B applications/tn-app/linux/install.py "$bin" --playback
+cargo build --locked --offline -p kerux -p trust-cli
+python3 -B experiments/local-applications/prepare.py "$work/library"
+"$bin/tn-app" --profile "$work/profile" --shortcut Screenings --screenings "$work/library" --tui
 ```
 
-Look for **Kerux | Test key**, *Night screening* (40 seconds) and *The ferry* (4 seconds). Press **Enter** and **n**. The list stays open at zero starts. Press **Enter** again, then **y**. Watch the heading change to **Kerux / Screening** and the counter advance. Return focus to the terminal for **Space** to pause, **Space** to resume, **Right** to skip ahead, **Esc** to stop and **q** to exit.
+Open Screenings, choose **Browse screenings** and allow one listing. Select *Night screening* (40 seconds) or *The ferry* (4 seconds). Try refusing **Play selected**. Ask again and approve. Use [the session controls](#check-what-keeps-running) in the terminal. To watch the second film in line mode, run
 
-Try the same library with `"$app" --signed "$package" --source "$work/library" --line`. Enter `play` and `yes`, then `pause`, `resume`, `seek 11`, `stop` and `quit`, waiting for each result. The adapter starts at the 10-second cut and the presenter skips one second. Substitute `"$trial/fixtures/list.tnapp"` for the package to try the other app. Both accept the same `--file` options. With no source either app uses simulated time and synthetic rows.
+```sh
+printf '%s\n' enter 'activate 1' yes 'activate 101' 'activate 2' yes wait quit |
+  "$bin/tn-app" --profile "$work/profile" --shortcut Screenings --screenings "$work/library" --line
+```
 
-[Preparation](../../experiments/local-applications/prepare.py) creates a disposable lab, funds three households and buys two memberships for Jo at 100 test credits each. It copies the encrypted blocks locally and keeps the previously issued shares. The temporary lab and signing keys go away before the player starts. Keep the library private. **The shares can decrypt the films without the signing agent.** The application signature uses a public test key. Use only the supplied developer fixtures.
+[Preparation](../../experiments/local-applications/prepare.py) funds three households and buys two memberships for Jo at 100 test credits each. It copies encrypted blocks and previously issued shares. The lab and signing keys go away before playback. Keep the library private. **The shares can decrypt the films without the signing agent.**
 
-The [source](../../applications/kerux/examples/tn-source.rs) checks the viewer, signed pass, expiry and edition when listing and again on each open. Only an approved playback reads the share. Set `TN_HOST_CACHE` to the trusted installation's `app-host` directory to reuse verified blocks after those checks. Expiry also stops cached reads. An expired membership, changed revision or missing block cannot trigger a purchase or a remote read. A refresh renews item references for the same pinned list. Relaunch to read changed metadata. If the lab grants have expired, repeat preparation in a new temporary directory.
+The [source](../../applications/kerux/examples/tn-source.rs) verifies the viewer, signed pass, expiry and edition on listing and again on open. Only approved playback reads the share. A seek to 11 seconds starts at the 10-second cut and skips one second. Expiry stops playback. A missing block or changed edition cannot trigger a purchase or a remote read. Repeat preparation in a fresh directory when the grants expire.
 
 ## Check the behavior
 
@@ -167,66 +81,51 @@ Use `cargo test --locked --offline -p tn-app --all-features` for the [worker fai
 
 ## Inspect and install the Crop trial
 
-The [sample project](../../experiments/local-applications/crop/src/lib.rs) exports a private [photo interface](../../experiments/local-applications/wit-photo/photo.wit). The guest receives dimensions, an optional previous rectangle and an optional manual selection. It can return a rectangle or decline. The host retains the pixels and checks the bounds. This trial accepts only the built-in fixtures.
+Use the [installation above](#take-a-seat). It includes [Crop](../../applications/guest-kit/crop/src/lib.rs) 1.4 and [Square](../../applications/guest-kit/square/src/lib.rs) 1.0. Check a signed release with `"$bin/tn-app" releases inspect "$bin/packages/crop.tnapp"`. Follow the [release procedure](portable-guest.md#install-another-editor) for a new installation. The [standalone editor kit](../../experiments/local-applications/README.md#export-a-standalone-editor-kit) reproduces both editors and the earlier Crop release.
 
-Build the host and its sibling restricted worker on Linux with cached dependencies, a C compiler and libseccomp headers. Run from the repository root.
+Try a grayscale ramp with a private metadata field. The JSON file holds a positive width and height, one byte per pixel in row order and an inline map. The desktop accepts a regular file up to the release input limit. Use a new output path.
 
 ```sh
-trial=experiments/local-applications
-out="$PWD/target/tn-photo"
-cargo build --release --locked --offline -p tn-app --features files --target-dir "$out"
-cargo build --release --locked --offline --manifest-path "$trial/Cargo.toml" -p tn-worker --features restricted --target-dir "$out"
-app="$out/release/tn-app"
-cd "$(mktemp -d)"
-"$app" --photo sample dev
-"$app" --photo inspect dev/publisher.json dev/crop-1.3.tnp
-"$app" --photo preview dev/publisher.json dev/crop-1.3.tnp
-"$app" --photo install dev/publisher.json dev/crop-1.3.tnp kept
-"$app" --photo open dev/publisher.json kept private-fixture
+python3 -c 'import json; print(json.dumps(dict(width=128, height=96, pixels=list(range(128))*96, inline={"location":[1]})))' > "$work/source"
+printf '%s\n' enter 'activate 1' yes 'change 10 12 14 60 70' 'activate 2' yes 'activate 3' yes 'activate 4' yes quit |
+  "$bin/tn-app" --profile "$work/profile" --shortcut Crop --line --import "$work/source" --export "$work/result"
 ```
 
-For preview, enter `yes` and then `12 14 60 70` for left, top, width and height. Installation asks separately. It creates a new directory with the package and a decision for that exact publisher, package digest and permission set. Opening runs the installed release. Enter the four coordinates again. The optional `private-fixture` selects a synthetic 128 × 96 image for a local grayscale preview. Without it the host uses the 128 × 128 example. A changed package needs a new decision. Try an overflowing rectangle like `120 120 20 20` on the example. Version 1.3 declines. Version 1.4 clips to eight pixels on each axis and requests an additional `propose-save` capability. A proposal cannot write an item.
+The answers approve selection, a 60 × 70 preview, a private recipe and a separate rendition. The output contains an empty metadata map. Repeating the last command cannot overwrite it. The host keeps the pixels and checks the input digest before saving. Reopen the same bytes to recover the recipe. Changing even the metadata selects a different source. Try `120 91 20 20`. Crop 1.4 clips to 8 × 5. Version 1.3 refuses and offers no recipe write.
 
-For an independent build, [export the source kit](../../experiments/local-applications/README.md#export-a-standalone-editor-kit). It includes the private WIT and import checker. The worker continues to reject unlisted components.
+The [Archive exercise](../../tests/acceptance/archive_trackers/releases.rs) receives a public distribution with `tn-app releases fetch PUBLISHER LINK TRACKER CACHE NEW_BUNDLE`. Pin the publisher credential independently. Choose the broker and tracker GUID outside the guest. Each stdout line requests a missing SHA-256 address. The broker writes a four-byte big-endian length and up to 4 KiB of data to stdin. Zero reports pending delivery. Keep the link and cache to repeat verification offline. Anyone with the public link can read a copy they obtain.
 
-The sample command generates a disposable publisher and four freshly encrypted packages. Keep the credential file separate. To check someone else's release you need an independently trusted publisher credential. Accepting a key from the same untrusted attachment would let its sender choose the identity you verify. The [fixture rebuild](../../experiments/local-applications/README.md#build-the-photo-fixtures) reproduces the executable components. Package digests change with the publisher and encryption.
-
-The [three-home driver](../../tests/acceptance/archive_trackers/releases.rs) also uses `--photo receive PUBLISHER LINK TRACKER CACHE OUTPUT`. The operator chooses a local broker and approves the tracker GUID. The reader verifies the signed application item and requests missing SHA-256 addresses as hex lines on stdout. The broker supplies a four-byte big-endian size and that many bytes on stdin. A zero size reports pending delivery. This private trial limits each object to 4 KiB. It retains verified objects under their hashes and writes a new output file only after the entire signed edition passes inspection. Receipt never starts the worker. Keep the original link and cache to repeat verification offline. Anyone with that public link can read a copy they obtain.
+Use `tn-app releases unpack PUBLISHER BUNDLE NEW_FILE` to verify the distribution and extract the signed portable release. Inspect the extracted file before approving it. Neither command starts the worker.
 
 ## Choose an editor and share a result
 
-You can run the other handler in the same sample directory. Type `yes` to approve installation. Press Enter when Square offers a centered crop.
+Square offers a centered crop without a manual field. Try the same source and inspect its 96 × 96 preview.
 
 ```sh
-"$app" --photo inspect dev/publisher.json dev/square-1.0.tnp
-"$app" --photo install dev/publisher.json dev/square-1.0.tnp centered
-"$app" --photo open dev/publisher.json centered private-fixture
+printf '%s\n' enter 'activate 1' yes 'activate 2' yes quit |
+  "$bin/tn-app" --profile "$work/profile" --shortcut Square --line --import "$work/source"
 ```
-
-For an offline Crop project the host can pass `private-fixture PROJECT` after the installed directory. The project is a JSON pair containing the source SHA-256 byte array and the saved rectangle. Enter a blank line to apply the prior rectangle. This fixture project stays local. Cross-application sharing uses signed IDS resources.
 
 The [directory reader](../../applications/tn-app/src/garden.rs) checks the curator signature on an IDS document and the reviewer's signature on each review. A directory contains notes and links. It holds no application data. Two entries with the same review digest point to one signed review. A stable recommendation can lead to a release its reviewer has never used. Check the exact reviewed edition and verify the new publisher signature independently. Choosing a supplier and approving installation remain separate actions.
 
 `tn actions --schema media/photo/1` lists local possibilities without opening a photo. The [trial host](../../applications/tn-app/src/studio.rs) matches the recognized profile definition, the Develop command and the input and output schemas to the approved handler. Selecting an installed app alone opens no item. A preference remembers a handler for one persona. Each new session requires a fresh selection. The picker takes an IDS item, so another application's sandbox files cannot be selected.
 
-Square accepts an empty line for automatic framing. Its manifest excludes manual selection. Supplying coordinates fails in preview and after installation.
-
-The [executable trial](../../tests/acceptance/resource_actions/studio.rs) drives the IDS picker and save prompts programmatically. The host keeps the selected revision, pixels, metadata and credentials. It passes dimensions, a prior rectangle if present and an optional manual rectangle to the installed component through the private `--photo develop PUBLISHER DIR` adapter. This reads one bounded JSON selection from stdin and returns inspection data and the proposed rectangle. The host checks bounds and renders the crop. Changing personas or applications, cancelling and closing invalidate the selection.
+The [IDS exercise](../../tests/acceptance/resource_actions/studio.rs) drives the picker and save prompts programmatically. The trusted adapter supplies the selected photo and prior recipe as a private input to the installed desktop. Only dimensions and the previous rectangle reach the component. The user may also edit Crop's coordinate field. The host checks bounds and renders the crop. Changing personas or applications, cancelling and closing invalidate the selection.
 
 A recipe links to the exact source revision. Saving requires approval and a fresh read. If the original changes, select and review again. To share just the result, approve a new private rendition. It contains the cropped pixels, dimensions and an empty metadata map. Give the composer read access to that one IDS item. Recipients can keep delivered copies even after access is withdrawn. See the [measurements](../experiments/merkle-archives.md#compare-recommendations-and-switch-editors).
 
 ## Estimate with a downloaded price catalog
 
-The [Panels component](../../experiments/local-applications/estimator/src/lib.rs) uses the same signed package and restricted worker as the editors. The following runs from the temporary sample directory above. Type `yes` after checking the installation prompt. The final line shows the total and a proposed stock lookup. The command sends nothing to a supplier.
+Open [Panels](../../applications/guest-kit/panels/src/lib.rs) on the [installed desktop](#take-a-seat). Enter part 7, quantity 3 and unit price 41. The total is 123 credits. No supplier sees these edits.
 
 ```sh
-"$app" --package inspect dev/publisher.json dev/panels-1.0.tnp
-"$app" --package install dev/publisher.json dev/panels-1.0.tnp panels
-echo '[{"part":7,"quantity":3,"unit":41,"inquire":true,"available":null}]' |
-    "$app" --package estimate dev/publisher.json panels
+printf '%s\n' enter 'change 100 7' 'change 101 3' 'change 102 41' quit |
+  "$bin/tn-app" --profile "$work/profile" --shortcut Panels --line
 ```
 
-This command accepts a batch of 1–256 field edits and at most 64 KiB of input. The caller supplies the unit prices here. The [catalog trial](../../tests/acceptance/estimator.rs) instead follows the supplier's signed `trial/prices/1` item and selects the price from verified bytes. An estimate keeps its own exact catalog pin, effective dates, price and quantity. Check the date again when reopening a project. Prices need confirmation before the window opens and from its exclusive end. Editing another project against the current edition leaves the earlier total alone.
+To apply a signed price, add `--import FILE` and use **Apply signed price**. The [catalog exercise](../../tests/acceptance/estimator.rs) prepares this JSON input with the supplier credential, signed link and pairs of block addresses and bytes. The host verifies the publication locally and displays the signer, revision, price and validity window before applying it. Confirm a historical price separately. The saved draft includes the catalog digest, revision and effective dates. Recheck the date when reopening. Editing the part or unit price removes the pin.
+
+For the [local parts desk](../../experiments/local-applications/orders.py) use a network persona and [enable order signatures](signing-agent.md#files-and-viewer). The operator supplies `parts.json` in a private profile. Its fields are the provider credential, stock, reserve and purchase prices, a per-operation limit and a through time in Unix seconds. A cancellation costs zero. Each reservation covers one unit. The host writes signed requests to `parts/<account>/<operation>.outgoing`. The trial broker returns the signed receipt beside it with suffix `.incoming`. Choose **Check order status** to reconcile. Keep the exchange directory private. The supplier and balance are simulated.
 
 The [host order trial](../../tests/acceptance/estimator/live.rs) uses an independently selected supplier and a test-credit balance. Checking stock discloses the part number and the payer, provider, operation, session and fee terms. The supplier sees no customer name, draft quantity or alternate parts. The guest can request a check and receive a count. Only the host can confirm a reservation, cancellation or purchase. Each request needs a fresh review. A newer live price requires a new decision.
 
@@ -234,7 +133,7 @@ The buyer writes the operation before asking the participant agent to sign. A mi
 
 ## Try the desktop
 
-[Trial results and isolation limits](../experiments/local-applications.md#portable-desktop-trial) · [Guest interface](../research/host-interface.md)
+[Trial results and isolation limits](../experiments/local-applications.md#portable-desktop-trial) · [Guest interface](../architecture/host-interface.md) · [Guest tutorial](portable-guest.md)
 
 From the repository root, run the simulated desktop in an empty directory. The sample places and library rows are invented. The native exercise uses no credentials or installed Home packages.
 
@@ -242,7 +141,7 @@ From the repository root, run the simulated desktop in an empty directory. The s
 cargo build --locked --offline -p tn-app --features desktop
 app="$PWD/target/debug/tn-app"
 work=$(mktemp -d)
-(cd "$work" && "$app" --desktop --tui)
+(cd "$work" && "$app" --demo --tui)
 ```
 
 The mint highlight and **>** mark the row that receives your next keystroke. An amber **Host approval** heading means the host is asking for a decision. The desktop uses true color or 256 colors when the terminal advertises support. Set `NO_COLOR=1` to use monochrome highlighting. Line mode stays plain.
@@ -253,40 +152,111 @@ Try the same loop with a script. Each line supplies one event. A pipe may answer
 
 ```sh
 printf '%s\n' previous enter no next enter enter quit |
-  (cd "$work" && "$app" --desktop --line)
+  (cd "$work" && "$app" --demo --line)
 ```
 
-Pass `--home none` or `--home failed` after `--desktop` to try recovery. Open **Host settings → Switch Home** and choose Shortcuts. In line mode use `host`, four `next` commands, `enter`, `next`, `enter`. The other commands are `previous`, `tab`, `back`, `nav`, `yes`, `no` and `quit`.
+Pass `--home none` or `--home failed` after `--demo` to try recovery. Open **Host settings → Switch Home** and choose Shortcuts. In line mode use `host`, four `next` commands, `enter`, `next`, `enter`. The other commands are `previous`, `tab`, `back`, `nav`, `yes`, `no` and `quit`.
 
 ### Install the restricted desktop fixtures
 
-On Linux with the [worker prerequisites](#open-a-signed-developer-fixture), run the following from the repository root. Use the two binaries produced together. The host looks for its worker beside its own executable.
+On Linux with the [worker prerequisites](#take-a-seat), run the following from the repository root. Choose a new directory for the [installation](../../applications/tn-app/linux/). Keep the installed host and its helpers together. The default installation works without playback libraries.
 
 ```sh
 trial="$PWD/experiments/local-applications"
-"$trial/build-desktop.sh"
-bin="$PWD/target/tn-desktop/release"
+bin="$PWD/target/tn-text"
+python3 -B applications/tn-app/linux/install.py "$bin"
 python3 -B "$trial/desktop_check.py" "$bin"
 work=$(mktemp -d)
-(cd "$work" && "$bin/tn-app" --desktop --packages "$trial/fixtures" --tui)
+(cd "$work" && "$bin/tn-app" --demo --packages "$bin/packages" --tui)
 ```
 
 In Personal select Applications, open Notes and type **Friday at six**. Tab to Save and press Enter. With only navigation enabled, the editor reports that the draft is retained. Reopen it during this session to recover the text. F10 lets you switch to Shortcuts. Both Homes run under the same worker policy. The simulation label covers the invented places and service data.
 
 ```sh
 printf '%s\n' enter next enter enter 'change 7 Friday at six' 'activate 9' quit |
-  (cd "$work" && "$bin/tn-app" --desktop --packages "$trial/fixtures" --line)
+  (cd "$work" && "$bin/tn-app" --demo --packages "$bin/packages" --line)
 ```
 
 Line mode prints the focused instance and frame number. For a delayed activation use `button INSTANCE FRAME ID`. The shorter `activate ID` selects a button on the current frame. Host prompts never accept guest control IDs. Keep these developer packages separate from private data. Anyone can use the test signing key. See the [inspected declarations and rebuild instructions](../../experiments/local-applications/README.md#reproduce-the-portable-guests).
 
+Use the [Letter exercise](portable-guest.md#install-another-editor) to inspect, approve and update an editor without changing the installed host or worker.
+
+### Reopen a private draft
+
+The installed host finds packages beside its executable. Leave off `--demo` to start with Applications and your chosen shortcuts. Neither an agent nor a service is needed for a local draft.
+
+```sh
+profile=$(mktemp -d)
+printf '%s\n' enter 'change 7 Meet at the orchard' quit |
+  "$bin/tn-app" --profile "$profile" --shortcut Notes --line
+printf '%s\n' enter quit |
+  "$bin/tn-app" --profile "$profile" --shortcut Notes --home shortcuts --line
+```
+
+Both Homes open the same draft. Quill gets its own space. The host saves private state after each validated turn under the exact package, context and input revision. A local draft has no service revision. The default profile lives in `$TN_HOME/app-host/desktop` or `~/.tn/app-host/desktop`. Keep the whole directory private. Its installation key sits beside the encrypted data and a process with access to both can read it. Losing that key loses access to drafts. Preferences live separately in `desktop-v1.json`. Restoring a draft gives the guest no active references or permissions.
+
+### Save a note on a network
+
+Install the participant programs alongside the host in a new directory.
+
+```sh
+bin="$PWD/target/tn-personal"
+python3 -B applications/tn-app/linux/install.py "$bin" --participant
+```
+
+Follow [Start a personal network](../../GETTING_STARTED.md#start-a-personal-network) through creation and discovery of the notes collection (`tn collections`). In each terminal put `$PWD/target/tn-personal` first on PATH. In terminal 2 run `tn-agent serve --desktop` when starting the agent. In the participant terminal run the following.
+
+```sh
+tn-app --network home --tui
+```
+
+Select `once personal` or `remember personal` on the agent console. The [agent policy](signing-agent.md) binds the installed executable to that persona. To switch, exit and reopen with `--network home --different`. The host verifies the selected credential on this network. A different network or subject opens a separate workspace.
+
+Open **Applications → Notes**, enter text and choose Save. Review the host prompt and check the signature request on the agent console. **The IDS operator can read this inline note.** For a later edit choose **Resources → List my notes**, approve the listing, pick a revision and select an editor. Approve **Read original** separately. The menu shows up to 32 references. A new blank editor creates a new item on approval.
+
+An unresolved save blocks another write in the same context. Use **F10 → Reconcile save** to check for the exact signed record. A match confirms it without sending again. A later or competing revision stays in place. Use **F10 → Review competing saves** to see a private copy of the earlier submission. An unavailable result leaves the request pending. The [restart exercise](../../experiments/local-applications/restart.py) uses two local networks, an interrupted host and the participant CLI to check the result independently.
+
+```sh
+python3 -B tests/sandbox/build_spec.py --apps
+"$HOME/.local/bin/tn-ipc-test" apps notes
+```
+
+### Publish and read an edition
+
+Start with the [participant installation](#save-a-note-on-a-network) and a selected persona. Start the local node with `tn start --records` for Directory access. Include `--archive` to store recordings. With the participant CLI create any missing collections once.
+
+```sh
+tn collection create tn-publications --schema tn/publication/1
+tn collections
+tn private create reading
+tn publication home
+```
+
+Keep the GUID of the dedicated reading collection as `READING`. In the agent terminal restart the agent with the options you need. The desktop gets no manager access.
+
+```sh
+tn-agent serve --desktop --publications --reading-collection "$READING" --files
+```
+
+In the participant terminal open `tn-app --network home --shortcut Publisher --shortcut Reader --tui`. To use the library, first [set up Files](files.md). For an existing public edition, skip to Reader.
+
+1. In **Publisher** keep `home` or enter your stable publication address. Enter its current revision, initially zero. Choose `single`, `set`, `ordered_list` or `feed`. Enter a title and stable entry ID. Give each reference in the same entry a distinct name. The first row supplies the entry title and summary.
+2. Choose **Write text**, save in the editor and return the item. **Read selected text** needs its own approval. For a recording choose **Choose from Files**, open the library, select its row and use **Return selected file**. You can also enter a canonical IDS address and choose **Add target address**. Use `follow` to drop a revision pin. To attach a review, enter an exact target and review text, approve a public or direct review, then set **Attach signed review** to `yes` before adding it.
+3. Choose **Preview edition**. Review the relationships and the full signed content before approving. References to private files carry no tickets. If the reply is lost, use **Reconcile submission** in the same profile. After reopening a draft remove expired selections and pick them again. The editor allows nine references within the draft size limit. Larger documents and selections with more than eight links use IDS streams.
+4. For an inline edition, choose **Disclose placement** and review the exact locator. Put the accepted exact URI in **Public decision address** and enter the previous release sequence, initially zero. Choose **Release or restore exact edition**. Approve inspection at the IDS, then review the complete selection before making that cut public. Use the stable URI and latest sequence for **Suspend release**. To seed, specify the public address and a Directory GUID. Existing copies can outlive suspension. [Public release](publications.md#release-an-inline-selection) and the [Files link](files.md) need separate decisions.
+5. In **Reader** or **Gazette** enter the stable address. Choose **Open directly** with access to the IDS or **Read public edition**. Leave Directory empty for a fresh lookup. For a mirror enter its GUID and the permitted age in seconds. Use **Show page** for additional text. **Group open editions** compares references locally.
+6. Enter the dedicated private collection GUID to follow. Save the returned key. Paste that key in either reader, choose a refresh and review the destination. For a reading mark, open the entry, supply its ID and leave the state key blank the first time. Use the returned state key to update or read that list later.
+7. To keep a public copy enter the exact address and, for a streamed work, the approved Archive GUID. **Save public copy** verifies the proof and bytes. Restart with `tn-app --network home --offline --shortcut Reader --export NEW_FILE` to verify a historical copy and approve plaintext extraction separately. The path must be unused. Historical verification cannot check current withdrawal.
+
+The [service exercises](../../experiments/local-applications/README.md#verify-publications-and-reader-replacement) use fresh installations. See the [independent participant commands](publications.md) for inspection, private sync and reader moves.
+
 ### Remember an editor
 
-Add `--library --profile "$work/profile"` to the restricted desktop command to try a disposable library. The host creates the private profile if absent. Use one desktop process per profile. Without a profile, choices last until exit. Home belongs to this installation. Handler choices include the network pin, subject, verb and representation. The menu identifies the fixture publisher and the inspected release by version and digest prefix.
+Add `--library --profile "$work/profile"` to the restricted `--demo --packages "$bin/packages"` command to try a disposable library. The host creates the private profile if absent. Use one desktop process per profile. Without a profile, choices last until exit. Home belongs to this installation. Handler choices include the network pin, subject, verb and representation. The menu identifies the fixture publisher and the inspected release by version and digest prefix.
 
 Open Resources, choose List my notes and allow one listing. Choose Edit text 1 r1. Select **Remember** for Notes. Choose **Read original**, decline, then try again and allow once. Go back and select another note. The host opens the remembered editor. It asks again before reading. Press **F3** on an edit action (`open-with` in line mode) to override the default. In **F10 → Default applications** choose Always ask to clear one choice. **F10 → Permissions** shows the last request in this context and where the host consumed it. A provider grant would have to be withdrawn at the provider.
 
-Run `python3 -B "$trial/preferences_check.py" "$bin"` to replay the context changes and a replacement under the same name. The profile contains choices only. The library and drafts are in memory.
+Run `python3 -B "$trial/preferences_check.py" "$bin"` to replay the context changes and a replacement under the same name. The demo profile contains choices only. The library and drafts are in memory.
 
 ### Return an invitation to Publisher
 
@@ -296,7 +266,7 @@ With the [installed binaries](#install-the-restricted-desktop-fixtures), use a d
 printf '%s\n' enter next enter next enter 'activate 1' enter \
   'change 7 Friday at six' 'activate 9' yes 'activate 10' yes \
   'activate 5' yes 'activate 2' enter 'activate 3' enter quit |
-  "$bin/tn-app" --desktop --packages "$trial/fixtures" --library --line
+  "$bin/tn-app" --demo --packages "$bin/packages" --library --line
 ```
 
 Look for **Reference returned**, **Friday at six** in Publisher, and `list=0 read=1 write=1`. The editor holds its own reference to text 3 revision 1. Refusing Publisher a read leaves the revision available in **Resources → List my notes**. Choose a row there to edit an exact revision. Refresh the list before another edit to see the latest version. A stale save leaves a private draft. The host asks before listing text references. Home sees neither the list nor text typed in the editor.
@@ -305,36 +275,75 @@ Repeat interactively with **Quill** and **Shortcuts**, or run `python3 -B "$tria
 
 ### Verify the signed invitation
 
-Run the [disposable service exercise](../../experiments/local-applications/desktop_services.py) with the [installed IPC launcher](../../tests/sandbox/README.md) from the repository root. It needs the worker prerequisites, FFmpeg with its Ogg encoder and the cached Rust workspaces.
+Run the [service exercises](../../experiments/local-applications/README.md#verify-publications-and-reader-replacement) through the installed IPC launcher. `apps publications` follows Mira's edition through interruption and a stale mirror. `apps story` uses Sidebar and Notes. Use `apps matrix` to repeat the invitation with a fresh network and separate vaults for each of the four Home and editor pairs. Nightingale changes Home with the invitation open, declines a reference to Dragon's photo and approves her own. The agent permits the host to use a selected persona. Jo verifies the public invitation independently after the host exits.
+
+Jo needs the private Files link to obtain the recording. He downloads a copy in Viewer. Stopping the share prevents another opening. Viewer can still play its authorized local copy offline. A separate suspension withdraws the announcement.
+
+### Play a selection in the desktop
+
+Use a [playback installation](../../applications/tn-app/linux/) with its sibling helpers and inspected packages. Start with a trusted four-second film in a fresh directory. Use the same path for `bin` as in the installer.
 
 ```sh
-"$HOME/.local/bin/tn-ipc-test" experiment experiments/local-applications/desktop_services.py
+work=$(mktemp -d)
+bin="$work/bin"
+python3 -B applications/tn-app/linux/install.py "$bin" --playback
+sh experiments/kerux/kerux-fixture.sh "$work/film"
+"$bin/tn-app" --profile "$work/profile" --shortcut Player \
+  --film "$work/film/film.webm" 4 --tui
 ```
 
-The exercise starts with an empty home, a local operator, an agent trusting the installed sibling under its Files policy and three enrolled identities. It creates a notes collection and a publication collection, then stores a short tone and two colored JPEGs as test media. These use ordinary inline records with exact references. Files' sealed formats require their own library keys. The trial does no decoding or key transfer. **The IDS operator can read these inline records.**
+Press Enter on Player and choose **Browse recordings**. Allow one list of labels and durations. Select a recording and choose **Play selected**. The host asks before opening the file. You can repeat `--film PATH SECONDS` for up to nine trusted inputs. For a [prepared Kerux cache](#play-cached-kerux-films-offline) use `--screenings DIR` in place of the film arguments. The installed source verifies membership and each selected edition. Both Player and Screenings can open either selection. The [keyboard controls](#check-what-keeps-running) remain available during playback.
 
-The host opens with `--services FILE` in Personal as Nightingale. The trusted trial file pins the network ID, two subjects, the note key, the current edition number and three exact source addresses. Use this only in a fresh disposable home. The script explicitly selects `--scripted-trial --line` and supplies finite console answers for the operator, agent and host. In interactive use, select `--tui` and review each prompt. The host resolves Nightingale's credential against the selected network and agent before signing. Only this context supports the trial writes. A persona switch drops local handles.
+For a line transcript replace `--tui` with `--line`. Send `enter`, `activate 1`, `yes`, `activate 100`, `activate 2`, `yes`, `wait` and `quit` on separate lines. Button 100 selects the first recording. Button 101 selects the second.
 
-Read the preview all the way through before accepting. The host signs a specific home edition at the displayed revision. The script first refuses the link to Dragon's photo, then chooses Nightingale's image and declines one preview before accepting. A separate participant client verifies the result after the desktop shuts down. It [discloses the placement and releases the edition](../../GETTING_STARTED.md#publish-a-friday-invitation) to public readers. Club curation remains separate. Jo can read the announcement and still needs permission for the note and recording. The final run discards the submission response and checks the original signed revision at the IDS. Pending trial state lives in this process. After a crash, inspect the current signed resource independently before retrying.
+### Use a local screening service
+
+Use only a disposable full Kerux lab. This adapter has access to the local operator wallets, including the publisher and viewer. It uses the viewer in the service configuration, independently of your desktop profile. The host displays the network and identities for review. Keep the configuration and the resulting passes and receipts private.
+
+Continue from [the four-second film](#play-a-selection-in-the-desktop) in the same shell. For virtual devices install with `--test-devices` instead of `--playback`.
+
+```sh
+cargo build --locked --offline -p kerux -p trust-cli
+target/debug/trust-share init "$work/village"
+target/debug/kerux publish "$work/village" "$work/film/film.m3u8" Lanterns "$work/edition"
+target/debug/kerux list "$work/village" catalog-b "$work/edition"
+mkdir -m 700 "$work/screen"
+cat > "$work/screen/service.json" <<EOF
+{"network":"$work/village","viewer":"jo","publisher":"mira",
+ "delivery":{"Archive":{"catalog":"catalog-b","archive":"archive","bytes":4000000,"rate":10}}}
+EOF
+"$bin/tn-app" --profile "$work/profile" --shortcut Screenings \
+  --screening-service "$work/screen" --tui
+```
+
+Open Screenings and choose **Browse screenings**. This identifies Jo to catalog-b. Select Lanterns, inspect **Quote** and choose **Request admission**. The archive quote now uses the signed pass. **Play selected** asks first about disclosure to suppliers, then about delivery charges. This allowance covers at most 4,000,000 ciphertext bytes at 10 picodollars per byte. A seek or a fresh play can debit it again. **Delivery status** compares dispatched and acknowledged bytes. **Reconcile receipts** sends the saved reports for matching. Retry the same filing if the response is lost.
+
+For `--line` use `enter`, then `activate 1` to browse, `activate 100` to select the first film, `activate 3` for a quote, `activate 4` for admission, `activate 2` to play, `wait`, `activate 5` for status, `activate 6` to reconcile and `quit`. Answer each approval separately with `yes` or `no`.
+
+The [household exercise](../../experiments/local-applications/README.md#check-a-live-screening) uses `"delivery":{"Households":{"max_credits":100,"cap":2000}}` with a signed indexed `edition`, membership `offer` and list of signed `suppliers` beside `service.json`. The first ceiling covers membership. The second covers delivery across all sessions for this edition. To approve another attempt after an uncertain order, include its exact `replace_order` address under `Households`. The previous allocation remains. Restart and review the terms again whenever you change suppliers or limits. Keep the directory to recover receipts and paid blocks.
+
+The desktop can list up to nine compatible editions from the first catalog page for one publisher, or one indexed offer. Use the [Kerux WebM profile](kerux-streaming.md#webm-cut-format) with identical whole-second cut durations, 320×180 video at 25 fps, mono sound and a total duration of at most 40 seconds. For offline use select a [prepared cache](#play-cached-kerux-films-offline) explicitly.
 
 ### Check what keeps running
 
 Use the [restricted host](#install-the-restricted-desktop-fixtures), [media build prerequisites](#play-a-trusted-local-film) and FFmpeg. Build the presenter with virtual outputs for this unattended exercise.
 
 ```sh
-cargo build --release --locked --offline --target-dir target/tn-desktop \
-  --manifest-path experiments/local-applications/media/Cargo.toml --features headless
-python3 -B experiments/local-applications/activity_check.py target/tn-desktop/release
+python3 -B applications/tn-app/linux/install.py "$PWD/target/tn-virtual" --test-devices
+python3 -B experiments/local-applications/activity_check.py target/tn-virtual
+python3 -B tests/application-runtime/installed.py "$bin" target/tn-virtual
 ```
 
-For a visible window build the same media package with `--features display` instead. Supply one trusted local WebM file in the supported format and its duration. For example, after the [installation](#install-the-restricted-desktop-fixtures) run the following.
+For a visible window install the playback helpers with real devices. Supply one trusted local WebM file in the supported format and its duration.
 
 ```sh
+bin="$PWD/target/tn-display"
+python3 -B applications/tn-app/linux/install.py "$bin" --playback
 sh experiments/kerux/kerux-fixture.sh "$work/film"
-"$bin/tn-app" --desktop --packages "$trial/fixtures" --library \
+"$bin/tn-app" --demo --packages "$bin/packages" --library \
   --film "$work/film/film.webm" 4 --test-provider --tui
 ```
 
-Open **Applications → Sessions**, choose the film, then select Play and approve. Open another section with F2. The footer keeps the original persona and **F6** stops playback. Closing the responsible instance, switching persona or losing that worker ends the session. The existing runner simulation retains its own list-switch behavior.
+Open **Applications → Sessions**, choose the film, then select Play and approve. Open another section with F2. The footer keeps the original persona. **F6** stops, **F7** pauses or resumes, and **F8** and **F9** seek two seconds back and forward. In line mode use `pause`, `resume`, `seek 2` for an absolute position, `stop` or `wait` to let the session run to completion. The same controls work in [Viewer](files.md#open-a-recording-after-files-closes). Closing the responsible instance, switching persona or losing that worker ends the session. Keep the terminal focused to control the session.
 
 Choose **Start test job** and approve a separate operation. Open Activity, leave it and return. The in-memory test provider reports its own status and cancellation result. Each job expires after 60 seconds. In line mode `disconnect`, `reconnect` and `expire` exercise the test provider. Refresh to see its answer. A different persona has no access to the original job. No paid work takes place.

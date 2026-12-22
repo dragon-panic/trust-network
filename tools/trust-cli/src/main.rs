@@ -14,7 +14,7 @@ use {
     files::reader::{Collect, Reader, load},
     files::sharing::{Ticket, publish, serve_with_telemetry, status},
     lab::Lab,
-    runtime::{Attachment, Network},
+    service_host::{Attachment, Network},
 };
 
 #[derive(Parser)]

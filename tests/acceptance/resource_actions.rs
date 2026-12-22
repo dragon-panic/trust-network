@@ -40,7 +40,8 @@ fn filed(w: &mut World) -> Result<()> {
         Collection::named(lab.wallet("mira")?.id(), "cas/inventories/1").item(receipt.reference()?);
     let ids = lab.wallet("ids")?;
     lab.session(&lab.wallet("auditor")?, &ids, "ids/2", |c| {
-        let stored = runtime::resource_client(lab, &ids, c)?.read(item, "archive/inventory/1")?;
+        let stored =
+            service_host::resource_client(lab, &ids, c)?.read(item, "archive/inventory/1")?;
         assert_eq!(
             stored.record.body.content,
             Content::Value(serde_json::to_vec(&receipt)?)
@@ -173,7 +174,7 @@ fn setup(lab: &Lab, author: &Wallet, collection: Collection, schema: &str) -> Re
         },
     )?;
     lab.session(author, &ids, "ids/2", |c| {
-        runtime::resource_client(lab, &ids, c)?.define(Definition {
+        service_host::resource_client(lab, &ids, c)?.define(Definition {
             metadata: Default::default(),
             collection,
             schemas: vec![schema.into()],
@@ -195,7 +196,7 @@ fn original(w: &mut World, inline: BTreeMap<String, Vec<u8>>) -> Result<()> {
     };
     let record = photo.sign(&mira, image(lab)?, 1)?;
     let pin = lab.session(&mira, &ids, "ids/2", |c| {
-        runtime::resource_client(lab, &ids, c)?.submit(1, record.clone())
+        service_host::resource_client(lab, &ids, c)?.submit(1, record.clone())
     })?;
     w.actions.original = Some(record);
     w.actions.photo = Some(pin);
@@ -214,7 +215,7 @@ fn share(lab: &Lab, owner: &Wallet, subject: Id, target: Target) -> Result<()> {
         through: u64::MAX,
     })?;
     lab.session(owner, &ids, "ids/2", |c| {
-        runtime::resource_client(lab, &ids, c)?.grant(target, grant)?;
+        service_host::resource_client(lab, &ids, c)?.grant(target, grant)?;
         Ok(())
     })
 }
@@ -230,7 +231,7 @@ fn linked(w: &mut World) -> Result<()> {
     setup(lab, &jo, ratings(lab)?, photo::RATING)?;
     share(lab, &mira, jo.id(), Target::Item(image(lab)?))?;
     lab.session(&jo, &ids, "ids/2", |c| {
-        let mut client = runtime::resource_client(lab, &ids, c)?;
+        let mut client = service_host::resource_client(lab, &ids, c)?;
         let view = photo::open(&mut client, image(lab)?)?;
         assert!(
             view.extensions(&mut client, recipes(lab)?, photo::DEVELOPMENT)
@@ -242,7 +243,7 @@ fn linked(w: &mut World) -> Result<()> {
     })?;
     share(lab, &jo, mira.id(), Target::Collection(ratings(lab)?))?;
     lab.session(&mira, &ids, "ids/2", |c| {
-        let mut client = runtime::resource_client(lab, &ids, c)?;
+        let mut client = service_host::resource_client(lab, &ids, c)?;
         let view = photo::open(&mut client, image(lab)?)?;
         let target = Target::links(recipes(lab)?, image(lab)?, photo::DEVELOPMENT);
         let cursor = client.snapshot(target)?.cursor;
@@ -274,7 +275,7 @@ fn replace(w: &mut World) -> Result<()> {
     let mira = lab.wallet("mira")?;
     let ids = lab.wallet("ids")?;
     let pin = lab.session(&mira, &ids, "ids/2", |c| {
-        let mut client = runtime::resource_client(lab, &ids, c)?;
+        let mut client = service_host::resource_client(lab, &ids, c)?;
         let view = photo::open(&mut client, image(lab)?)?;
         client.submit(1, view.crop(&mira, &crop())?)
     })?;
@@ -287,7 +288,10 @@ fn display(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let ids = lab.wallet("ids")?;
     lab.session(&lab.wallet("jo")?, &ids, "ids/2", |c| {
-        let view = photo::open(&mut runtime::resource_client(lab, &ids, c)?, image(lab)?)?;
+        let view = photo::open(
+            &mut service_host::resource_client(lab, &ids, c)?,
+            image(lab)?,
+        )?;
         assert_eq!(view.photo.pixels, [50, 100, 200, 250]);
         assert_eq!(Some(&view.pin), w.actions.photo.as_ref());
         Ok(())
@@ -298,7 +302,7 @@ fn find(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let ids = lab.wallet("ids")?;
     lab.session(&lab.wallet("mira")?, &ids, "ids/2", |c| {
-        let mut client = runtime::resource_client(lab, &ids, c)?;
+        let mut client = service_host::resource_client(lab, &ids, c)?;
         let view = photo::open(&mut client, image(lab)?)?;
         let found = view.extensions(&mut client, ratings(lab)?, photo::RATING)?;
         assert_eq!(found.len(), 1);
@@ -327,7 +331,7 @@ fn edit(w: &mut World) -> Result<()> {
     let mira = lab.wallet("mira")?;
     let ids = lab.wallet("ids")?;
     let result = lab.session(&mira, &ids, "ids/2", |c| {
-        let mut client = runtime::resource_client(lab, &ids, c)?;
+        let mut client = service_host::resource_client(lab, &ids, c)?;
         let view = photo::open(&mut client, image(lab)?)?;
         client.submit(1, view.crop(&mira, &crop())?)
     });
@@ -343,7 +347,8 @@ fn declined(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let ids = lab.wallet("ids")?;
     lab.session(&lab.wallet("mira")?, &ids, "ids/2", |c| {
-        let current = runtime::resource_client(lab, &ids, c)?.read(image(lab)?, photo::PHOTO)?;
+        let current =
+            service_host::resource_client(lab, &ids, c)?.read(image(lab)?, photo::PHOTO)?;
         assert_eq!(Some(&current.record), w.actions.original.as_ref());
         Ok(())
     })

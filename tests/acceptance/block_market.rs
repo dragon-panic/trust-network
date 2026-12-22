@@ -7,7 +7,7 @@ use super::{
 };
 use anyhow::{Result, ensure};
 use cucumber::{then, when};
-use runtime::directory_host::{self, Enrollment};
+use service_host::directory_host::{self, Enrollment};
 use std::{
     collections::BTreeMap,
     fs,
@@ -471,7 +471,7 @@ fn layouts(w: &mut World) -> Result<()> {
     provision(ops, "intermediary", &x, &[ops.jo.id()])?;
     provision(ops, "supplier", &y, &[ops.jo.id(), ops.mira.id(), x.id()])?;
     let (_node, supplier) = start(ops)?;
-    let lab = runtime::Network::open(&ops.root.join(FIRST))?;
+    let lab = service_host::Network::open(&ops.root.join(FIRST))?;
     let host = lab.wallet("ids")?;
     let ids =
         identity::collections::Collections::new(&lab.providers, &host, ops.network.credential());

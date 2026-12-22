@@ -12,8 +12,8 @@ sys.path.insert(0, str(root / "applications/tn-app/tests"))
 from terminal import Terminal
 
 app = Path(sys.argv[1]).resolve() / "tn-app"
-base = [app, "--desktop", "--packages", here / "fixtures", "--library"]
-sessions = ["enter", "next", "enter", "previous", "enter"]
+base = [app, "--demo", "--packages", here / "fixtures", "--library"]
+sessions = ["enter", "next", "enter", *(["next"] * 4), "enter"]
 job = sessions + ["activate 3", "yes"]
 activity = ["nav", "activate 11"]
 
@@ -25,6 +25,8 @@ def run(events, *args):
 
 out = run(sessions + ["activate 1", "enter", "activate 2", "activate 3"])
 assert "Host approval" not in out and out.count("Unavailable") == 2
+out = run(sessions + ["activate 3", "no"] + activity, "--test-provider")
+assert "Denied" in out and "No job for this persona" in out
 out = run(job + activity + ["back"] + activity + ["disconnect", "enter", "reconnect", "enter",
           "next", "enter", "previous", "enter"], "--test-provider")
 assert "Provider offline. Status unknown" in out and out.count("Provider: running") >= 3
@@ -40,6 +42,12 @@ os.environ.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
 with tempfile.TemporaryDirectory() as tmp:
     film = Path(tmp) / "trial"
     subprocess.run(["sh", root / "experiments/kerux/kerux-fixture.sh", film], check=True)
+    out = run(sessions + ["activate 1", "enter", "activate 2", "no"],
+              "--film", film / "film.webm", "4")
+    assert "Denied" in out and "Starting" not in out and "Playing" not in out
+    out = run(sessions + ["activate 1", "enter", "activate 2", "yes", "wait"],
+              "--film", film / "film.webm", "4")
+    assert "Playing Local film 1" in out and "Playback complete" in out, out
     for stop in ("manual", "loss", "pending"):
         with Terminal(*base, "--film", film / "film.webm", "4", "--test-provider") as t:
             def children():
@@ -50,7 +58,8 @@ with tempfile.TemporaryDirectory() as tmp:
             t.frame(b"\r", "> Resources")
             t.frame(b"\t", "> Applications")
             t.frame(b"\r", "> Notes")
-            t.frame(b"\x1b[A", "> Sessions")
+            for label in ("Publisher", "Quill", "Caller", "Sessions"):
+                t.frame(b"\t", "> " + label)
             home, = children()
             t.frame(b"\r", "Choose film")
             worker, = children() - {home}
@@ -66,6 +75,19 @@ with tempfile.TemporaryDirectory() as tmp:
             else:
                 t.frame(b"y", "Dragon  Starting")
                 t.frame(None, "Dragon  Playing")
+                def control(key, state):
+                    frame = t.frame(key)
+                    for _ in range(6):
+                        if state in frame:
+                            return
+                        frame = t.frame(None)
+                    raise AssertionError(frame)
+
+                if stop == "manual":
+                    control(b"\x1b[18~", "Paused")
+                    control(b"\x1b[18~", "Playing")
+                    control(b"\x1b[20~", "Playing Local film 1  00:02")
+                    control(b"\x1b[19~", "Playing Local film 1  00:00")
                 t.frame(b"\x1bOQ", "> Applications", "Playing")
                 t.frame(b"\t", "> Services", "Playing")
                 t.frame(b"\r", "Identity Data Service", "Playing")

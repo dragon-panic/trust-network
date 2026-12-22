@@ -10,8 +10,8 @@ use protocol::{
     profiles::{ARCHIVE, DIRECTORY},
     resolution::Registration,
 };
-use runtime::{Network, endpoint};
 use serde_json::json;
+use service_host::{Network, endpoint};
 use std::{
     fs,
     io::{self, Write},

@@ -16,14 +16,14 @@ use {
     clearing::{Clearinghouse, ReceiptBundle},
     collection::{Collection, Edition},
     crypto::{Address, Id, Signed},
+    file_inspection::Function,
     objects::{MAX_FILE, Parcel, Share, pack},
     orders::{
         Acceptance, Grant, HistoricalAuthority, OrderId, OrderRecord, Price, Terms,
         historical_authority,
     },
     payment::{Funding, Payment},
-    runner::Function,
-    runtime::{Attachment, Network},
+    service_host::{Attachment, Network},
     store::atomic_write,
     transfer::archive_client::ArchiveClient,
 };
@@ -309,7 +309,7 @@ pub fn serve_with_telemetry(
     output: impl Write,
     measure_archive: bool,
 ) -> Result<()> {
-    runtime::endpoint::serve(
+    service_host::endpoint::serve(
         lab,
         input,
         output,
@@ -326,7 +326,7 @@ pub fn serve_with_telemetry(
         |role, service, caller, request| {
             let request = match request {
                 Incoming::Resources(message) if role == "ids" => {
-                    let reply = runtime::endpoint::resources(lab, service, caller, *message)?;
+                    let reply = service_host::endpoint::resources(lab, service, caller, *message)?;
                     return Ok(serde_json::to_value(reply)?);
                 }
                 Incoming::Market(request) if caller.profile() == protocol::profiles::ARCHIVE => {
@@ -341,49 +341,6 @@ pub fn serve_with_telemetry(
             };
             let time = now()?;
             let result: Value = match (role, request) {
-                ("archive" | "archive-b", Request::StreamBalance { terms }) => {
-                    serde_json::to_value(transfer::meter::balance(lab, service, caller, &terms)?)?
-                }
-                ("clearer", Request::ClearDelivery(e)) => {
-                    let viewer = caller.for_service(service.credential(), Pattern::Command)?;
-                    ensure!(
-                        viewer.id == e.order.request.issuer.id,
-                        "filing for another viewer"
-                    );
-                    serde_json::to_value(e.clear_as(lab, service)?)?
-                }
-                ("clearer", Request::FileDispatch(data)) => {
-                    let (terms, order, report) = *data;
-                    serde_json::to_value(transfer::meter::file_dispatch(
-                        lab, service, caller, terms, order, report,
-                    )?)?
-                }
-                ("archive" | "archive-b", Request::StreamGet(get)) => {
-                    serde_json::to_value(transfer::meter::dispatch_with_telemetry(
-                        lab,
-                        service,
-                        caller,
-                        *get,
-                        measure_archive,
-                    )?)?
-                }
-                ("clearer", Request::StreamAccount(data)) => {
-                    let (terms, evidence) = *data;
-                    serde_json::to_value(transfer::meter::file(
-                        lab, service, caller, terms, evidence,
-                    )?)?
-                }
-                ("collection", Request::StreamShare { root, grant }) => {
-                    let publisher = lab.directory()?.credential(grant.issuer.id)?;
-                    serde_json::to_value(
-                        screening::access::KeyDesk::at(
-                            &lab.providers,
-                            service.credential(),
-                            publisher,
-                        )
-                        .issue(caller, root, &grant, time)?,
-                    )?
-                }
                 ("collection", Request::MemberShare { root, grant }) => serde_json::to_value(
                     screening::access::KeyDesk::at(
                         &lab.providers,
@@ -414,7 +371,9 @@ pub fn serve_with_telemetry(
                         execution,
                     })?
                 }
-                _ => bail!("operation outside selected service"),
+                (role, request) => {
+                    transfer::meter::handle(lab, role, service, caller, request, measure_archive)?
+                }
             };
             Ok(result)
         },

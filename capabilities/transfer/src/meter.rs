@@ -9,8 +9,8 @@ use {
     archive::Archive,
     circuit::{Caller, Pattern},
     crypto::{self, Address, Signed, Statement, Wallet},
-    runtime::Network,
     screening::{Batch, BlockProfile, Entry, Report, Screening, Side, Terms},
+    service_host::Network,
     store::install_or_compare,
     transport::with_channel,
     types::now,
@@ -267,4 +267,48 @@ pub fn file_dispatches(
         },
     )?;
     Ok(DispatchFilings { filed })
+}
+
+/// The metered screening subset shared by the general lab endpoint and
+/// the local screening adapter. Each caller is still bound to its circuit.
+pub fn handle(
+    lab: &Network,
+    role: &str,
+    service: &Wallet,
+    caller: &Caller,
+    request: Request,
+    measure_archive: bool,
+) -> Result<serde_json::Value> {
+    Ok(match (role, request) {
+        ("archive" | "archive-b", Request::StreamBalance { terms }) => {
+            serde_json::to_value(balance(lab, service, caller, &terms)?)?
+        }
+        ("clearer", Request::ClearDelivery(e)) => {
+            let viewer = caller.for_service(service.credential(), Pattern::Command)?;
+            ensure!(
+                viewer.id == e.order.request.issuer.id,
+                "filing for another viewer"
+            );
+            serde_json::to_value(e.clear_as(lab, service)?)?
+        }
+        ("clearer", Request::FileDispatch(data)) => {
+            let (terms, order, report) = *data;
+            serde_json::to_value(file_dispatch(lab, service, caller, terms, order, report)?)?
+        }
+        ("archive" | "archive-b", Request::StreamGet(get)) => serde_json::to_value(
+            dispatch_with_telemetry(lab, service, caller, *get, measure_archive)?,
+        )?,
+        ("clearer", Request::StreamAccount(data)) => {
+            let (terms, evidence) = *data;
+            serde_json::to_value(file(lab, service, caller, terms, evidence)?)?
+        }
+        ("collection", Request::StreamShare { root, grant }) => {
+            let publisher = lab.directory()?.credential(grant.issuer.id)?;
+            serde_json::to_value(
+                screening::access::KeyDesk::at(&lab.providers, service.credential(), publisher)
+                    .issue(caller, root, &grant, now()?)?,
+            )?
+        }
+        _ => anyhow::bail!("operation outside selected service"),
+    })
 }

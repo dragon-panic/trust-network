@@ -8,7 +8,7 @@ use protocol::{
     resolution::Lookup,
     resources::Link,
 };
-use runtime::Network;
+use service_host::Network;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicUsize, Ordering},
@@ -239,9 +239,10 @@ impl Provider {
         }
         ensure!(slot.retry <= now, "origin cooling down");
         let mut history = slot.history.clone();
-        let result = runtime::endpoint::with_timeout(std::time::Duration::from_secs(30), || {
-            self.fetch(lab, owner, &scope, max_age, &mut history)
-        });
+        let result =
+            service_host::endpoint::with_timeout(std::time::Duration::from_secs(30), || {
+                self.fetch(lab, owner, &scope, max_age, &mut history)
+            });
         if result.is_err() {
             slot.retry = types::now()?.saturating_add(2);
         }

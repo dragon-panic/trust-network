@@ -1,6 +1,30 @@
 # Where the offline test time goes
 
-The [offline launcher](../../tests/sandbox/README.md) separates two questions. Use `workspace` to verify the sources and every Cargo test target. Use `spec` to run scenarios against one previously built set of programs.
+The [offline launcher](../../tests/sandbox/README.md) separates compilation from repeated tests. Use `workspace` to verify the sources and every Cargo test target. Use `spec` to run scenarios against one previously built set of programs.
+
+## Local application checks
+
+On 21 December 2026, a [single run](../../experiments/sandbox/applications.txt) of the default worker checks, installed desktop checks, service integrations and one two-installation invitation took **35.007 seconds**. The run used application build `a9fee1f2365e75a3`. Its 13 checks ran sequentially. The isolation probe took 21 ms, file verification 98 ms, setup 48 ms and teardown 10 ms. Each check includes any services it starts.
+
+| Selection | Check time in the combined run | Scope |
+| --- | ---: | --- |
+| `apps` | 3.120 s | Signed guest behavior, scripted replies and package refusals |
+| `apps installed` | 12.976 s | Six installation and desktop checks including all four Home and editor pairs |
+| `apps integration` | 9.118 s | Notes, purchase and publication against local services |
+| `apps story` | 9.605 s | Author and reader with independent vaults, a private recording and withdrawal |
+
+With [the launcher and dependencies ready](../../tests/sandbox/README.md#check-local-applications), reproduce the selection from the repository root.
+
+```sh
+python3 -B tests/sandbox/build_spec.py --apps
+log=$(mktemp)
+"$HOME/.local/bin/tn-ipc-test" --timings apps contracts installed integration story 2>"$log"
+python3 -B tests/sandbox/timings.py --limit 13 "$log"
+```
+
+A first application build took 150.2 s. The final acceptance harness edit took 9.0 s to prepare and an unchanged rebuild took 0.781 s with identical program IDs. Host compiler output occupied 2.9 GiB after several profile changes. Published application files occupied 204 MiB. The [installer](../../applications/tn-app/linux/install.py) and [application harness](../../tests/sandbox/applications.py) share the same package selection by digest.
+
+Prebuilding alone left six installed checks at 74.0 s. Each launch reads and hashes the approved helper. Optimizing the hash dependencies in the IPC profile brought a repeat to 12.8 s while keeping the digest checks. On application build `07dbb2a0565068d0`, separate invocations including overhead took 3.302 s, 13.160 s, 9.392 s and 9.958 s respectively. The full four-pair service trial took 88.955 s, Files 58.763 s and offline playback 75.091 s. That playback workload is available as `apps offline-full`. The [shorter offline check](local-applications.md#offline-screening) took 7.894 s on build `a9fee1f2365e75a3`. These are individual measurements, some concurrent with other work. The earlier source runs below cover a larger workload.
 
 ## Offline tiers on the same executables
 
@@ -98,7 +122,7 @@ The [repeat run](../../experiments/sandbox/tracker-repeats.txt) used build `b1f9
 
 ### Disk footprint
 
-The [builder](../../tests/sandbox/build_spec.py) discards intermediates. The acceptance directory occupied 158,191,616 bytes (151 MiB allocated), including the harness, seven applications, outside client and manifest. The baseline set also occupied 151 MiB. Sharing a target directory eliminated an obsolete 984,850,432-byte (939 MiB) Cargo tree on this checkout. The outside client still has an independent dependency graph and lockfile. One temporary target serves all three build commands. Cargo can compile different dependency configurations during preparation. Changing scenario inputs needs no Cargo command. Each guest discards its own scratch on exit. After cleanup, `target/` still occupied about 83 GiB. Of the 77 GiB under `target/debug/`, incremental compilation accounted for 52 GiB and dependencies and test artifacts in `deps/` accounted for 24 GiB. See the [proposed profile comparison](../../plans/test-suite.md#measure-the-cost-of-retaining-normal-development-builds).
+This measurement used a disposable build, available with `--fresh` in the [builder](../../tests/sandbox/build_spec.py). The acceptance directory occupied 158,191,616 bytes (151 MiB allocated), including the harness, seven applications, outside client and manifest. The baseline set also occupied 151 MiB. Sharing a target directory eliminated an obsolete 984,850,432-byte (939 MiB) Cargo tree on this checkout. The outside client still has an independent dependency graph and lockfile. One temporary target served all three build commands. Cargo can compile different dependency configurations during preparation. Changing scenario inputs needs no Cargo command. Each guest discards its own scratch on exit. After cleanup, `target/` still occupied about 83 GiB. Of the 77 GiB under `target/debug/`, incremental compilation accounted for 52 GiB and dependencies and test artifacts in `deps/` accounted for 24 GiB. See the [proposed profile comparison](../../plans/test-suite.md#measure-the-cost-of-retaining-normal-development-builds).
 
 ## What ships
 
@@ -114,7 +138,7 @@ A fresh Linux x86-64 release build with the Files feature produced these executa
 | `trust-share` | 21,645,544 | 15,506,120 |
 | `kerux` | 19,753,664 | 14,351,496 |
 
-Cargo stores dependencies, debug symbols and incremental state separately. Scripts that select their own `--target-dir` create additional Cargo trees, each with its own profiles. For example, the [player](../../experiments/local-applications/build-player.sh) and [Files](../../experiments/local-applications/build-files.sh) build different configurations of `tn-app`. A directory listing of the checkout's entire `target/` counts these and can include temporary checkouts with their own complete build trees.
+Cargo stores dependencies, debug symbols and incremental state separately. Scripts that select their own `--target-dir` create additional Cargo trees, each with its own profiles. For example, the [desktop installer](../../applications/tn-app/linux/install.py) can build separate text and playback installations. A directory listing of the checkout's entire `target/` counts these and can include temporary checkouts with their own complete build trees.
 
 ## What takes time
 
@@ -186,7 +210,7 @@ Measure release sizes in a temporary directory. The strip command acts only on t
 set -eu
 out=$(mktemp -d)
 trap 'rm -rf -- "$out"' EXIT
-cargo build --offline --locked --release --target-dir "$out" --features tn-app/files \
+cargo build --offline --locked --release --target-dir "$out" --features tn-app/desktop \
     --bin tn --bin tn-node --bin tn-agent --bin tn-recovery --bin tn-app --bin trust-share --bin kerux
 for name in tn tn-node tn-agent tn-recovery tn-app trust-share kerux; do
     file="$out/release/$name"

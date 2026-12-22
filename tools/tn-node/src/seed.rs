@@ -53,7 +53,7 @@ pub fn run(home: &Path, order: &Path, objects: &Path) -> Result<()> {
         "retired or staged operator"
     );
     let policy: Policy = store::load(order)?;
-    let lab = runtime::Network::open(&home.join("ids"))?;
+    let lab = service_host::Network::open(&home.join("ids"))?;
     let network = lab.authority()?;
     let ids = lab.wallet("ids")?;
     let root = identity::collections::Collections::new(&lab.providers, &ids, network.issuer)

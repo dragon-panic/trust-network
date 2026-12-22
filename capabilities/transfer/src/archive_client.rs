@@ -3,7 +3,7 @@ use anyhow::{Result, ensure};
 use archive::{Archive, Inventory};
 use crypto::{Address, Id, Signed, Wallet};
 use objects::Parcel;
-use runtime::Network;
+use service_host::Network;
 
 pub struct ArchiveClient<'a> {
     pub network: &'a Network,

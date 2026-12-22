@@ -24,8 +24,9 @@ orders.workspace = true
 payment.workspace = true
 relay.workspace = true
 reputation.workspace = true
-runner.workspace = true
-runtime.workspace = true
+file-inspection.workspace = true
+service-host.workspace = true
+transit.workspace = true
 records.workspace = true
 screening.workspace = true
 standing.workspace = true
@@ -36,7 +37,7 @@ transfer.workspace = true
 [dev-dependencies]
 tn-node = { path = "../tools/tn-node" }
 market.workspace = true
-tn-app = { path = "../applications/tn-app", features = ["files"] }
+tn-app = { path = "../applications/tn-app" }
 local-storage.workspace = true
 client.workspace = true
 trust-network = { path = ".." }

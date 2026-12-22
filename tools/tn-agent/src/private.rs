@@ -29,17 +29,39 @@ pub struct Keys {
 }
 
 impl Session<'_> {
-    pub fn private(&mut self, domain: Domain, access: Access) -> Result<Reply> {
+    pub fn private(
+        &mut self,
+        domain: Domain,
+        access: Access,
+        selected: Option<trust_network::agent::Key>,
+    ) -> Result<Reply> {
         let collection = domain.collection;
         let target = Target {
             network: Some(domain.issuer.id),
             collection: Some(collection.collection),
             ..Default::default()
         };
-        ensure!(
-            self.app.manager && self.app.allows(Operation::Private, "", "", &target),
-            "private access denied"
-        );
+        if let Some(key) = selected {
+            let (op, schema) = match &access {
+                Access::Initialize => (Operation::PrivateInit, None),
+                Access::Seal { schema, .. } | Access::Read { schema, .. } => {
+                    (Operation::PrivateValue, Some(schema.as_str()))
+                }
+                _ => anyhow::bail!("management operation"),
+            };
+            ensure!(
+                key.credential.id == collection.subject
+                    && self
+                        .app
+                        .allows(op, &key.identity, &key.name, &Target { schema, ..target }),
+                "private value outside persona or scope"
+            );
+        } else {
+            ensure!(
+                self.app.manager && self.app.allows(Operation::Private, "", "", &target),
+                "private access denied"
+            );
+        }
         if let Access::Copy { stored } = access {
             let record = &stored.record.body;
             let old = record.item.collection;
@@ -126,7 +148,7 @@ impl Session<'_> {
                 "Encrypt {schema:?} for item {key} after revision {expected} with key {last}"
             ),
             Access::Read { stored, schema } => format!(
-                "Release {schema:?} from item {} revision {} to the requesting manager",
+                "Release {schema:?} from item {} revision {} to the requesting application",
                 stored.record.body.item.key, stored.record.body.revision
             ),
         };

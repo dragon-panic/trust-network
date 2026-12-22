@@ -1,4 +1,5 @@
 """Use tn-ipc-test experiment. The test needs working Unix sockets before confinement."""
+import json
 import os
 from pathlib import Path
 import select
@@ -9,21 +10,17 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-BUILD = ROOT / "target/tn-confined"
+BUILD = ROOT / "target/tn-media"
 BINS = BUILD / "release"
-
-
-def build(manifest, name, feature):
-    subprocess.run(["cargo", "build", "--offline", "--locked", "--release",
-                    "--manifest-path", manifest, "--target-dir", BUILD,
-                    "-p", name, "--features", feature], check=True, cwd=ROOT)
+sys.path.insert(0, str(ROOT / "applications/tn-app/linux"))
+import install
 
 
 def check_policy(tmp, media):
     probe = Path(tmp) / "probe"
     subprocess.run(["cc", "-Wall", "-Wextra", "-Werror", *(["-DTN_MEDIA"] if media else []),
-                    HERE / "worker/probe.c",
-                    HERE / "worker/policy.c", "-lseccomp", "-o", probe], check=True)
+                    ROOT / "tests/application-runtime/probe.c",
+                    install.LINUX / "policy.c", "-lseccomp", "-o", probe], check=True)
     canary = Path(tmp) / "private"
     canary.write_bytes(b"AA")
     with canary.open("rb") as inherited:
@@ -39,11 +36,11 @@ with tempfile.TemporaryDirectory() as tmp:
     check_policy(tmp, False)
     check_policy(tmp, True)
 
-build(ROOT / "Cargo.toml", "tn-app", "signed")
-build(HERE / "Cargo.toml", "tn-worker", "restricted")
+if "TN_APP_BIN" not in os.environ:
+    install.build(BUILD)
 # A file in place of the dedicated input pipe must fail before processing even an empty stream.
 with open("/dev/null", "rb") as invalid:
-    failed = subprocess.run([BINS / "tn-worker"], stdin=invalid, capture_output=True, timeout=5)
+    failed = subprocess.run([BINS / "tn-worker", "--load"], stdin=invalid, capture_output=True, timeout=5)
     assert failed.returncode != 0 and not failed.stdout
 # Verify that the actual worker added a filter, even under the IPC launcher.
 def status(pid):
@@ -52,10 +49,16 @@ def status(pid):
 
 
 parent = status("self")
-worker = subprocess.Popen([BINS / "tn-worker"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+worker = subprocess.Popen([BINS / "tn-worker", "--load"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, env={}, cwd="/")
 try:
-    payload = b'[null,{"Open":[[{"id":1,"label":"A","item":1,"seconds":3}],"List"]}]'
+    package = (HERE / "fixtures/player.tnapp").read_bytes()
+    assert select.select([worker.stdout], [], [], 10)[0]
+    assert worker.stdout.read(4) == b"TNR2"
+    worker.stdin.write(struct.pack("<I", len(package)) + package)
+    worker.stdin.flush()
+    payload = json.dumps([[], {"Open": {"available": ["Recordings", "Presentation"],
+                                         "shortcuts": [], "request": None}}]).encode()
     worker.stdin.write(struct.pack("<I", len(payload)) + payload)
     worker.stdin.flush()
     assert select.select([worker.stdout], [], [], 10)[0]
@@ -70,5 +73,4 @@ finally:
     worker.kill()
     worker.wait()
 
-subprocess.run([sys.executable, HERE / "verify.py", BINS], check=True)
-subprocess.run([sys.executable, HERE / "signed.py", BINS], check=True)
+subprocess.run([sys.executable, "-B", ROOT / "tests/application-runtime/player.py", BINS], check=True)

@@ -1,15 +1,18 @@
 //! Only the local operator can supply file paths. The guest sees display
 //! labels and opaque item references. A sibling owns the window and audio.
+use app_runtime::helper::Helper;
+pub mod screening;
 use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use std::{
     io::{ErrorKind, Read, Result, Write},
     os::unix::fs::MetadataExt,
     path::PathBuf,
-    process::{Child, Command, Stdio},
+    process::{Child, Stdio},
     thread::sleep,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+#[derive(Clone)]
 pub struct Entry {
     pub label: String,
     adapter: Option<Adapter>,
@@ -18,6 +21,7 @@ pub struct Entry {
     pub seconds: u32,
 }
 
+#[derive(Clone)]
 struct Adapter {
     slot: usize,
     segment: u32,
@@ -38,22 +42,23 @@ struct Description {
 // Read at most one small list from the fixed installed adapter. The guest
 // cannot select a helper, request a rescan or see paths and revision pins.
 pub fn catalog(path: PathBuf) -> Result<Vec<Entry>> {
-    let mut child = Command::new(std::env::current_exe()?.with_file_name("tn-source"))
-        .env_clear()
-        .arg(&path)
-        .arg("list")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()?;
-    let result = describe(&mut child, path);
+    let mut child = Helper::Source.spawn(|command| {
+        command
+            .env_clear()
+            .arg(&path)
+            .arg("list")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+    })?;
+    let result = receive(&mut child, WAIT);
     let _ = child.kill();
     let _ = child.wait();
-    result
+    describe(result?, path)
 }
 
-fn describe(child: &mut Child, path: PathBuf) -> Result<Vec<Entry>> {
-    let end = Instant::now() + WAIT;
+fn receive(child: &mut Child, timeout: Duration) -> Result<Vec<u8>> {
+    let end = Instant::now() + timeout;
     let mut data = Vec::new();
     let mut output = child.stdout.take().unwrap();
     fcntl_setfl(&output, fcntl_getfl(&output)? | OFlags::NONBLOCK)?;
@@ -73,6 +78,10 @@ fn describe(child: &mut Child, path: PathBuf) -> Result<Vec<Entry>> {
             _ => return Err(ErrorKind::InvalidData.into()),
         }
     }
+    Ok(data)
+}
+
+fn describe(data: Vec<u8>, path: PathBuf) -> Result<Vec<Entry>> {
     let rows: Vec<Description> = serde_json::from_slice(&data)?;
     if !(1..=9).contains(&rows.len()) {
         return Err(ErrorKind::InvalidData.into());
@@ -114,7 +123,6 @@ fn expired(through: u64) -> bool {
 }
 
 impl Entry {
-    #[cfg(feature = "files")]
     pub fn sealed(file: &std::fs::File, seconds: u32) -> Self {
         use std::os::fd::AsRawFd;
         Self {
@@ -163,33 +171,51 @@ pub struct Player {
     deadline: Option<Instant>,
     ready: bool,
     pub started: bool,
-    pub seeking: bool,
 }
 
 const WAIT: Duration = Duration::from_secs(3);
 
 impl Player {
+    // Viewer must reject an incomplete installation before fetching a stream.
+    // The presenter checks the decoder again when opening the actual session.
+    pub fn check_installation() -> Result<()> {
+        Helper::Presenter.check()?;
+        Helper::Decoder.check()
+    }
+
     pub fn launch(file: &Entry, target: Option<u32>) -> Result<Self> {
-        let path = std::env::current_exe()?.with_file_name("tn-present");
-        let mut command = Command::new(path);
-        command
-            .arg(&file.path)
-            .arg(file.seconds.to_string())
-            .arg(target.unwrap_or(0).to_string())
-            .arg(&file.revision);
+        if file
+            .adapter
+            .as_ref()
+            .is_some_and(|adapter| expired(adapter.through))
+        {
+            return Err(ErrorKind::PermissionDenied.into());
+        }
+        Helper::Decoder.check()?;
         if let Some(adapter) = &file.adapter {
-            if expired(adapter.through) {
-                return Err(ErrorKind::PermissionDenied.into());
+            if adapter.slot == 0 {
+                Helper::Screening
+            } else {
+                Helper::Source
+            }
+            .check()?;
+        }
+        let child = Helper::Presenter.spawn(|command| {
+            command
+                .arg(&file.path)
+                .arg(file.seconds.to_string())
+                .arg(target.unwrap_or(0).to_string())
+                .arg(&file.revision);
+            if let Some(adapter) = &file.adapter {
+                command
+                    .arg(adapter.slot.to_string())
+                    .arg(adapter.segment.to_string());
             }
             command
-                .arg(adapter.slot.to_string())
-                .arg(adapter.segment.to_string());
-        }
-        let child = command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()?;
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null());
+        })?;
         let player = Self {
             child,
             through: file.adapter.as_ref().map(|a| a.through),
@@ -197,7 +223,6 @@ impl Player {
             deadline: Some(Instant::now() + WAIT),
             ready: false,
             started: false,
-            seeking: target.is_some(),
         };
         let input = player.child.stdin.as_ref().unwrap();
         let output = player.child.stdout.as_ref().unwrap();
@@ -281,5 +306,44 @@ impl Drop for Player {
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expiry_blocks_listing_seek_and_paused_playback() {
+        let description = |through: u64| {
+            let rows = serde_json::json!([{
+                "label": "Film", "seconds": 4, "revision": "a".repeat(64),
+                "segment": 2, "through": through, "profile": "webm-av1-opus-320x180-25-mono"
+            }]);
+            describe(rows.to_string().into_bytes(), PathBuf::new())
+        };
+        assert!(description(0).is_err());
+        let mut film = description(u64::MAX).unwrap().remove(0);
+        film.adapter.as_mut().unwrap().through = 0;
+        assert!(
+            matches!(Player::launch(&film, Some(2)), Err(e) if e.kind() == ErrorKind::PermissionDenied)
+        );
+
+        // A paused presenter has no progress deadline. Expiry must still
+        // interrupt the session before the host waits for another frame.
+        let child = std::process::Command::new("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut player = Player {
+            child,
+            through: Some(0),
+            response: Vec::new(),
+            deadline: None,
+            ready: true,
+            started: true,
+        };
+        assert!(matches!(player.poll(4), Err(e) if e.kind() == ErrorKind::PermissionDenied));
     }
 }

@@ -3,7 +3,7 @@ use anyhow::{Result, ensure};
 use std::{fs, os::unix::fs::DirBuilderExt, path::Path};
 use {
     crypto::{Credential, Id, Signed, Wallet},
-    runtime::Network,
+    service_host::Network,
     store::atomic_write,
     store::load,
 };

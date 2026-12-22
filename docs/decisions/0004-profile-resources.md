@@ -6,7 +6,7 @@ Accepted on 2026-12-12.
 
 Mira lets a film society app read her watchlist and follow changes. She lets a player open one entry. Neither needs her other records. If she switches players, the new player should understand the same entry. If she withdraws the society's subscription, its next poll should fail even on an open circuit.
 
-The original [Identity Data Service (IDS)](../../services/identity/src/lib.rs) associated credentials and kept one current signed descriptor per identity. Publishing a [route](../../services/runtime/src/directory_host.rs) could replace a profile description. Applications arranged their own storage. Our [permission vocabularies](../protocols/service-profiles.md) identified the target of an operation but said little about the items applications can exchange.
+The original [Identity Data Service (IDS)](../../services/identity/src/lib.rs) associated credentials and kept one current signed descriptor per identity. Publishing a [route](../../services/service-host/src/directory_host.rs) could replace a profile description. Applications arranged their own storage. Our [permission vocabularies](../protocols/service-profiles.md) identified the target of an operation but said little about the items applications can exchange.
 
 ## Decisions
 

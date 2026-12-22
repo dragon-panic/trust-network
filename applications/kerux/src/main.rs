@@ -10,7 +10,7 @@ use {
         catalog::{self, Catalog},
         indexed, membership, meter,
     },
-    runtime::Network,
+    service_host::Network,
     store::load,
     transfer::Reader,
 };
@@ -323,7 +323,7 @@ fn main() -> Result<()> {
             owner,
             action,
         } => action.run(&Network::open(&network)?, &owner)?,
-        Action::ServeIds { network } => runtime::endpoint::serve_resources(
+        Action::ServeIds { network } => service_host::endpoint::serve_resources(
             &Network::open(&network)?,
             io::stdin().lock(),
             io::stdout().lock(),
@@ -370,49 +370,20 @@ fn main() -> Result<()> {
             output,
             resume,
         } => {
-            use {
-                crypto::{Signed, Wallet},
-                payment::budget::Limit,
-                swarm,
-            };
             let lab = Network::open(&network)?;
-            let viewer: Wallet = load(&wallet)?;
-            let pass: membership::Pass = load(&pass)?;
-            let edition: Signed<indexed::Edition> = load(&edition)?;
-            let offer = &pass.purchase.offer;
-            edition.verify(offer.issuer)?;
-            edition.body.validate()?;
-            anyhow::ensure!(
-                edition.reference()? == offer.body.edition
-                    && edition.body.root == offer.body.root
-                    && edition.body.logical_bytes == offer.body.logical_bytes,
-                "membership covers another edition"
-            );
-            let child = pass.issue(&lab, &viewer)?;
-            let limit = Limit {
-                payer: viewer.id(),
-                purpose: offer.body.edition,
-                cap,
-            };
-            let mut source = swarm::download::Download::for_screening(
-                &lab,
-                &viewer,
-                &suppliers,
-                &session,
-                child.share.root,
-                limit,
-            )?;
-            source.replace_order = replace_order;
-            source.clearing_peer = clearing_peer;
-            let screening = indexed::Screening {
-                publisher: offer.issuer,
-                member: viewer.id(),
-                edition: &edition,
-                child: &child,
+            let (playback, metrics) = indexed::Paid {
+                lab: &lab,
+                viewer: &load(&wallet)?,
+                pass: &load(&pass)?,
+                edition: &load(&edition)?,
+                suppliers: &suppliers,
                 session: &session,
-            };
-            let playback = screening.play(
-                &source,
+                cap,
+                replace_order,
+                clearing_peer,
+                approved: None,
+            }
+            .play(
                 &media::Selection {
                     start,
                     count,
@@ -424,7 +395,7 @@ fn main() -> Result<()> {
             )?;
             eprintln!(
                 "{}",
-                serde_json::json!({"playback":playback,"network":source.metrics})
+                serde_json::json!({"playback":playback,"network":metrics})
             );
         }
         Action::Offer {
@@ -530,7 +501,7 @@ fn main() -> Result<()> {
             resume,
         } => {
             let reader: crypto::Wallet = load(&wallet)?;
-            let pins: runtime::Attachment = load(&attachment)?;
+            let pins: service_host::Attachment = load(&attachment)?;
             let source = indexed::Local::new(&blocks, &session);
             let screening = indexed::Screening {
                 publisher: pins.role(&publisher)?,

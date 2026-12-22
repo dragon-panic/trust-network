@@ -95,6 +95,14 @@ impl Installation {
             persona,
             app,
         ))?);
+        self.open_space(scope)
+    }
+    /// Local-only work has neither a signing identity nor a network. It
+    /// cannot join a network scope by choosing a matching application name.
+    pub fn local_scope(&self, app: &str) -> Result<Space> {
+        self.open_space(Address::of(&serde_json::to_vec(&("tn/local-only/1", app))?))
+    }
+    fn open_space(&self, scope: Address) -> Result<Space> {
         let dir = self.dir.join("private").join(scope.to_string());
         private(&dir)?;
         let mut input = [self.key.as_slice(), scope.as_bytes()].concat();
@@ -261,6 +269,7 @@ mod tests {
                 .is_none()
         );
         for mut b in [
+            host.local_scope("Files")?,
             host.scope(net, owner, "Player")?,
             host.scope(net, Id::new()?, "Files")?,
             host.scope(Wallet::new()?.credential(), owner, "Files")?,

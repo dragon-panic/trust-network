@@ -215,24 +215,105 @@ impl Session<'_> {
         Ok(Reply::Signature(signed.signature))
     }
 
+    fn selected(&self, handle: trust_network::Id) -> Result<Key> {
+        let (token, key) = self
+            .approval
+            .as_ref()
+            .and_then(|a| a.signer.as_ref())
+            .context("no handle")?;
+        ensure!(*token == handle, "wrong handle");
+        Ok(key.clone())
+    }
+
+    fn reader(
+        &mut self,
+        key: Key,
+        details: &trust_network::agent::reader::Reader,
+        previous: Option<&Signed<trust_network::authorization::Grant>>,
+        op: crate::policy::Operation,
+    ) -> Result<Reply> {
+        use trust_network::authorization::{Grant, Revoke};
+        let grant = details.grant()?;
+        let c = details.collection;
+        ensure!(key.credential.id == c.subject, "wrong owner");
+        let info = format!(
+            "reader {} IDS {} key {} collection {}/{} item {} rights {:?} through {} inclusive",
+            details.reader,
+            details.provider.id,
+            Address::of(&details.provider.key),
+            c.subject,
+            c.collection,
+            details
+                .item
+                .map(|id| id.to_string())
+                .unwrap_or_else(|| "all".into()),
+            grant.rights,
+            grant.through
+        );
+        let target = Target {
+            service: Some(details.provider),
+            collection: Some(c.collection),
+            ..Default::default()
+        };
+        if let Some(signed) = previous {
+            ensure!(
+                signed.issuer.id == key.credential.id && signed.body == grant,
+                "wrong grant"
+            );
+            signed.verify(signed.issuer)?;
+            let claim = Revoke {
+                grant: signed.reference()?,
+            };
+            self.sign(key, serde_json::to_string(&claim)?, op, |_: &Revoke| {
+                Ok((target, format!("Withdraw {info} grant {}", claim.grant)))
+            })
+        } else {
+            ensure!(
+                grant.through
+                    >= std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)?
+                        .as_secs(),
+                "expired grant"
+            );
+            self.sign(key, serde_json::to_string(&grant)?, op, |_: &Grant| {
+                Ok((target, format!("Grant {info}")))
+            })
+        }
+    }
+
     pub fn dispatch(&mut self, request: trust_network::agent::Request) -> Result<Reply> {
         use trust_network::agent::Request;
         let (key, schema, body) = match request {
             Request::Choose { different } => return self.choose(different),
             Request::Activate { recognized } => return self.activate(recognized),
+            Request::Check { handle } => {
+                return Ok(Reply::Selected(self.selected(handle)?.credential.id));
+            }
+            Request::ReaderAs {
+                handle,
+                details,
+                previous,
+            } => {
+                ensure!(details.item.is_some(), "only item readers");
+                return self.reader(
+                    self.selected(handle)?,
+                    &details,
+                    previous.as_deref(),
+                    crate::policy::Operation::ItemReader,
+                );
+            }
+            Request::PrivateAs {
+                handle,
+                domain,
+                operation,
+            } => {
+                return self.private(domain, operation, Some(self.selected(handle)?));
+            }
             Request::SignAs {
                 handle,
                 schema,
                 body,
-            } => {
-                let (token, key) = self
-                    .approval
-                    .as_ref()
-                    .and_then(|a| a.signer.as_ref())
-                    .context("no handle")?;
-                ensure!(*token == handle, "wrong handle");
-                (key.clone(), schema, body)
-            }
+            } => (self.selected(handle)?, schema, body),
             Request::Lock => {
                 ensure!(
                     self.app.allows(Lock, "", "", &Target::default()),
@@ -272,56 +353,14 @@ impl Session<'_> {
                 details,
                 previous,
             } => {
-                use crate::policy::Operation::Reader;
-                use trust_network::authorization::{Grant, Revoke};
-                let grant = details.grant()?;
-                let c = details.collection;
-                ensure!(key.credential.id == c.subject, "wrong owner");
-                let info = format!(
-                    "reader {} IDS {} key {} collection {}/{} item {} rights {:?} through {} inclusive",
-                    details.reader,
-                    details.provider.id,
-                    Address::of(&details.provider.key),
-                    c.subject,
-                    c.collection,
-                    details
-                        .item
-                        .map(|id| id.to_string())
-                        .unwrap_or_else(|| "all".into()),
-                    grant.rights,
-                    grant.through
+                return self.reader(
+                    key,
+                    &details,
+                    previous.as_deref(),
+                    crate::policy::Operation::Reader,
                 );
-                let target = Target {
-                    service: Some(details.provider),
-                    collection: Some(c.collection),
-                    ..Default::default()
-                };
-                return if let Some(signed) = previous {
-                    ensure!(
-                        signed.issuer.id == key.credential.id && signed.body == grant,
-                        "wrong grant"
-                    );
-                    signed.verify(signed.issuer)?;
-                    let claim = Revoke {
-                        grant: signed.reference()?,
-                    };
-                    self.sign(key, serde_json::to_string(&claim)?, Reader, |_: &Revoke| {
-                        Ok((target, format!("Withdraw {info} grant {}", claim.grant)))
-                    })
-                } else {
-                    ensure!(
-                        grant.through
-                            >= std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)?
-                                .as_secs(),
-                        "expired grant"
-                    );
-                    self.sign(key, serde_json::to_string(&grant)?, Reader, |_: &Grant| {
-                        Ok((target, format!("Grant {info}")))
-                    })
-                };
             }
-            Request::Private { domain, operation } => return self.private(domain, operation),
+            Request::Private { domain, operation } => return self.private(domain, operation, None),
             Request::Applications => return self.applications(),
             Request::Manage {
                 application,

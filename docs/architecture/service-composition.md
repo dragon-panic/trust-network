@@ -32,7 +32,7 @@ The [collection](../../services/collection) accepts Mira's signed first edition.
 
 For this file, the offer allows up to 60 KiB at two credits per KiB. The [payment service](../../services/payment/src/lib.rs) sets aside 120 credits and signs the reservation. Another order cannot spend those credits.
 
-The [runner](../../services/runner/src/lib.rs) records Mira's grant. When Jo submits the offer and acceptance, the runner checks his credential, scope, deadline, fee ceiling and remaining delegated budget. It records acceptance and the amount committed under the grant in one decision. The custodian owns the account balance. The runner owns the budget Jo can commit under this grant.
+The [runner](../../services/file-inspection/src/lib.rs) records Mira's grant. When Jo submits the offer and acceptance, the runner checks his credential, scope, deadline, fee ceiling and remaining delegated budget. It records acceptance and the amount committed under the grant in one decision. The custodian owns the account balance. The runner owns the budget Jo can commit under this grant.
 
 The runner retrieves and decrypts the file, then signs its length, digest and eligible KiB against the order and offer. The publisher checks the digest before issuing the private ticket. If the runner loses archive access halfway through publication, a job and reservation can already exist. Restoring access and retrying the saved draft lets the publisher finish without ordering a second job.
 

@@ -273,10 +273,7 @@ mod tests {
     use super::*;
 
     fn declaration() -> Declaration {
-        serde_json::from_str(include_str!(
-            "../../../../experiments/local-applications/fixtures/notes.json"
-        ))
-        .unwrap()
+        serde_json::from_str(include_str!("../../../guest-kit/fixtures/notes.json")).unwrap()
     }
 
     #[test]

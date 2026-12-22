@@ -24,7 +24,7 @@ impl From<Mode> for cas::Mode {
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Write Kerux v1 ciphertext blocks and export a private root share after all writes succeed.
+    /// Write v1 ciphertext blocks and export a private root share after all writes succeed.
     Pack {
         file: PathBuf,
         blocks: PathBuf,

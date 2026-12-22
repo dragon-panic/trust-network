@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use trust_network::{
     publications::{Draft, Entry, Form, Reference, Review},
     resolution::Assignment,
+    resources::Collection,
 };
 
 #[derive(Serialize, Deserialize)]
@@ -12,6 +13,8 @@ struct Pending {
     record: Signed<Record>,
     assignment: Assignment,
     package: super::super::Pin,
+    #[serde(default)]
+    work: Option<works::Slot>,
 }
 
 impl Access<'_> {
@@ -108,13 +111,34 @@ impl Access<'_> {
         Ok(false)
     }
 
+    fn placement_target(&self, address: &str) -> Result<Collection> {
+        if address == sdk::work::COLLECTION {
+            return Ok(Collection::named(self.subject(), sdk::work::COLLECTION));
+        }
+        Ok(self.address(address)?.item().collection)
+    }
+
+    fn can_release(&self, collection: Collection, schema: &str) -> bool {
+        collection.subject == self.subject()
+            && (schema == sdk::SCHEMA
+                || (sdk::work::SCHEMAS.contains(&schema)
+                    && collection == Collection::named(self.subject(), sdk::work::COLLECTION)))
+    }
+
+    fn last_work(&self) -> Result<(works::Slot, Exact)> {
+        self.space.load("accepted-work")?.context("no recent work")
+    }
+
     pub(super) fn preview_edit(&self, request: &Edit, rows: &mut Vec<String>) -> Result<()> {
         ensure!(!self.offline, "offline");
         match request {
+            Edit::Work(w) => self.preview_work(w, rows)?,
             Edit::Submit(s) => {
                 let (document, draft) = self.prepare(s)?;
+                let pack = draft.stream.is_some() && self.supplier().is_some();
+                let action = if pack { "Prepare" } else { "Sign" };
                 rows.push(format!(
-                    "Sign one {:?} edition at {} expected r{} -> r{} ({})",
+                    "{action} one {:?} edition at {} expected r{} -> r{} ({})",
                     document.form,
                     self.uri(self.address(&s.destination)?),
                     s.expected,
@@ -144,14 +168,24 @@ impl Access<'_> {
                     }
                 }
                 rows.push(serde_json::to_string(&document)?);
-                rows.push(format!(
-                    "Proposed record {}",
-                    draft.approval(self.issuer())?
-                ));
+                if pack {
+                    rows.push("Check any predecessor at the IDS and prepare a new encrypted Merkle tree locally? Signing, storage and public release are separate.".into());
+                } else {
+                    rows.push(format!(
+                        "Proposed record {}",
+                        draft.approval(self.issuer())?
+                    ));
+                }
             }
             Edit::Reconcile => {
-                let pending: Pending =
-                    self.space.load("submission")?.context("no pending write")?;
+                let Some((_, pending)) = self.unresolved()? else {
+                    if self.decision_pending() {
+                        return self.preview_check(rows);
+                    }
+                    let (slot, pin) = self.last_work()?;
+                    rows.push(format!("Recover the last locally accepted work {} for {} / {} into this draft? This may replace its reference. No public status check.", self.uri(Link::Revision(pin)), slot.entry_id, slot.name));
+                    return Ok(());
+                };
                 rows.push(format!(
                     "Check signed revision {} at the assigned IDS without resubmitting?",
                     self.uri(Link::Revision(self.pin(&pending)?))
@@ -173,29 +207,27 @@ impl Access<'_> {
             }
             Edit::Disclose(address) => {
                 rows.push(format!(
-                    "Look up the current placement of {} for review?",
-                    self.uri(self.address(address)?)
+                    "Look up the current placement of {address} (collection {}) for review?",
+                    self.placement_target(address)?.collection
                 ));
             }
             Edit::Release(decision) => {
                 let edition = self.exact(&decision.address)?;
                 ensure!(
-                    edition.schema == sdk::SCHEMA
-                        && edition.item.collection.subject == self.subject(),
-                    "wrong author"
+                    self.can_release(edition.item.collection, &edition.schema),
+                    "wrong publication collection"
                 );
                 rows.push(format!(
-                    "Inspect {} at the IDS for public release? This only reads the exact edition.",
-                    decision.address
+                    "Inspect {} at the IDS for public release? For a streamed selection, look up the selected Archive {}. No upload.",
+                    decision.address, self.supplier().map(|id| id.to_string()).as_deref().unwrap_or("(none)")
                 ));
             }
             Edit::Suspend(decision) => {
                 let address = self.address(&decision.address)?;
                 ensure!(
                     matches!(address, Link::Address { .. })
-                        && address.schema() == sdk::SCHEMA
-                        && address.item().collection.subject == self.subject(),
-                    "wrong author"
+                        && self.can_release(address.item().collection, address.schema()),
+                    "wrong publication collection"
                 );
                 rows.push(format!(
                     "Suspend public access to {} at sequence {}? Existing copies remain.",
@@ -214,10 +246,17 @@ impl Access<'_> {
         Ok(())
     }
 
+    fn unresolved(&self) -> Result<Option<(&'static str, Pending)>> {
+        for journal in ["work-submission", "submission"] {
+            if let Some(pending) = self.space.load(journal)? {
+                return Ok(Some((journal, pending)));
+            }
+        }
+        Ok(None)
+    }
+
     pub(super) fn pending(&self) -> bool {
-        self.space
-            .load::<Pending>("submission")
-            .is_ok_and(|p| p.is_some())
+        self.unresolved().is_ok_and(|p| p.is_some()) || self.decision_pending()
     }
 
     fn pin(&self, p: &Pending) -> Result<Exact> {
@@ -228,46 +267,37 @@ impl Access<'_> {
                 && item.collection.collection == p.assignment.collection,
             "wrong context"
         );
-        Record::verify(&p.record, p.record.issuer, item, sdk::SCHEMA)
+        Record::verify(&p.record, p.record.issuer, item, &p.record.body.schema)
     }
 
     pub(super) fn edit(&self, request: Edit) -> Result<Reply> {
         let client = &self.client;
         let signer = client.signer;
         let text = match request {
+            Edit::Work(w) => return self.write_work(w),
             Edit::Submit(selection) => {
                 ensure!(
                     self.space.load::<Pending>("submission")?.is_none(),
                     "unresolved submission"
                 );
                 let (_, draft) = self.prepare(&selection)?;
-                let approved = draft.approval(self.issuer())?;
-                let guest = self.page.guest.as_ref().context("worker lost")?;
-                let accepted = client.submit(draft, approved, |record, assignment| {
-                    ensure!(guest.live() && guest.waiting(), "worker lost");
-                    signer.check()?;
-                    self.space.save(
-                        "submission",
-                        &Pending {
-                            network: self.issuer(),
-                            record: record.clone(),
-                            assignment: assignment.clone(),
-                            package: guest.pin.clone(),
-                        },
-                    )
-                })?;
-                #[cfg(feature = "test-interrupt")]
-                if std::env::var_os("TN_INTERRUPT_EDITION").is_some() {
-                    std::process::exit(86);
+                if draft.stream.is_some() && self.supplier().is_some() {
+                    return self.pack(draft);
                 }
-                self.space.remove("submission")?;
-                format!(
-                    "Signed edition accepted {}",
-                    self.uri(Link::Revision(accepted))
-                )
+                return self.submit(draft, None);
             }
             Edit::Reconcile => {
-                let p: Pending = self.space.load("submission")?.context("no pending write")?;
+                let Some((journal, p)) = self.unresolved()? else {
+                    if self.decision_pending() {
+                        return self.check_decision();
+                    }
+                    let (slot, pin) = self.last_work()?;
+                    return Ok(Reply::Work(self.accepted(
+                        slot,
+                        pin,
+                        "Recovered accepted work. Public status unchecked",
+                    )));
+                };
                 let pin = self.pin(&p)?;
                 let stored = client
                     .network
@@ -275,7 +305,17 @@ impl Access<'_> {
                     .client()
                     .inspect(pin.item, None)?;
                 if stored.record == p.record {
-                    self.space.remove("submission")?;
+                    if let Some(slot) = &p.work {
+                        self.space.save("accepted-work", &(slot, &pin))?;
+                    }
+                    self.space.remove(journal)?;
+                    if let Some(slot) = p.work {
+                        return Ok(Reply::Work(self.accepted(
+                            slot,
+                            pin,
+                            "Work reconciled. Check public release separately",
+                        )));
+                    }
                     format!(
                         "Signed edition reconciled {}",
                         self.uri(Link::Revision(pin))
@@ -283,13 +323,12 @@ impl Access<'_> {
                 } else {
                     ensure!(stored.record.body.revision >= pin.revision, "unconfirmed");
                     self.space.save(&format!("conflict/{}", pin.digest), &p)?;
-                    self.space.remove("submission")?;
+                    self.space.remove(journal)?;
                     "Competing revision retained. Saved the submitted record privately.".into()
                 }
             }
             Edit::Disclose(address) => {
-                let (assignment, digest) =
-                    client.placement(self.address(&address)?.item().collection)?;
+                let (assignment, digest) = client.placement(self.placement_target(&address)?)?;
                 return Ok(Reply::Confirm(Request::Placement(
                     Box::new(assignment),
                     digest,
@@ -317,17 +356,11 @@ impl Access<'_> {
                 ));
             }
             Edit::Release(d) => {
-                let document = client.inspect_release(&self.exact(&d.address)?)?;
-                return Ok(Reply::Confirm(Request::Release(Box::new((d, document)))));
+                return self.inspect_release(d);
             }
             Edit::Suspend(d) => {
-                let proof = client.network.change_release(
-                    signer,
-                    &self.address(&d.address)?,
-                    d.expected,
-                    None,
-                )?;
-                format!("Suspended at sequence {}", proof.observation.body.sequence)
+                let sequence = self.decide(self.address(&d.address)?, d.expected, None)?;
+                format!("Suspended at sequence {sequence}")
             }
             Edit::Seed((address, directory)) => {
                 let target = self.address(&address)?;
@@ -354,5 +387,60 @@ impl Access<'_> {
             }
         };
         Ok(Reply::Text(text))
+    }
+
+    pub(super) fn submit(&self, draft: Draft, stock: Option<streams::Stock>) -> Result<Reply> {
+        let accepted = self.submit_record(draft, stock, None)?;
+        Ok(Reply::Text(format!(
+            "Signed edition accepted {}",
+            self.uri(Link::Revision(accepted))
+        )))
+    }
+
+    pub(super) fn submit_record(
+        &self,
+        draft: Draft,
+        stock: Option<streams::Stock>,
+        work: Option<works::Slot>,
+    ) -> Result<Exact> {
+        let journal = if work.is_some() {
+            "work-submission"
+        } else {
+            "submission"
+        };
+        ensure!(
+            self.space.load::<Pending>(journal)?.is_none(),
+            "unresolved submission"
+        );
+        let client = &self.client;
+        let signer = client.signer;
+        let approved = draft.approval(self.issuer())?;
+        let guest = self.page.guest.as_ref().context("worker lost")?;
+        let accepted = client.submit(draft, approved, |record, assignment| {
+            ensure!(guest.live() && guest.waiting(), "worker lost");
+            signer.check()?;
+            if let Some(stock) = stock {
+                stock.save(&self.space, record.reference()?)?;
+            }
+            self.space.save(
+                journal,
+                &Pending {
+                    work: work.clone(),
+                    network: self.issuer(),
+                    record: record.clone(),
+                    assignment: assignment.clone(),
+                    package: guest.pin.clone(),
+                },
+            )
+        })?;
+        #[cfg(feature = "test-interrupt")]
+        if std::env::var_os("TN_INTERRUPT_EDITION").is_some() {
+            std::process::exit(86);
+        }
+        if let Some(slot) = work {
+            self.space.save("accepted-work", &(slot, &accepted))?;
+        }
+        self.space.remove(journal)?;
+        Ok(accepted)
     }
 }

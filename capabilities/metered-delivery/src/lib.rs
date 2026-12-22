@@ -7,16 +7,16 @@ use std::collections::BTreeSet;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BlockProfile {
     #[default]
-    KeruxFixed,
+    CasFixed,
     LabArchive,
 }
 impl BlockProfile {
     fn is_default(&self) -> bool {
-        *self == Self::KeruxFixed
+        *self == Self::CasFixed
     }
     pub fn accepts(self, bytes: u32) -> bool {
         match self {
-            Self::KeruxFixed => matches!(bytes, 4096 | 262144),
+            Self::CasFixed => matches!(bytes, 4096 | 262144),
             Self::LabArchive => (40..=objects::BLOCK as u32 + 40).contains(&bytes),
         }
     }

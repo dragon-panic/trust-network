@@ -10,7 +10,7 @@ For restricted Wasm and playback, follow the [installed helper checks](applicati
 
 For UDP probes, signed reads, QUIC relays, workshop screenings, shared budgets and contention across disposable Linux network namespaces, use the separate [virtual network lab](netlab/README.md).
 
-The [acceptance harness](acceptance/main.rs) runs `trust-share`, `kerux`, `tn`, `tn-app`, `tn-node`, `tn-agent` and `tn-recovery` offline. It discovers [features](../features) recursively. A scenario gets its own temporary directory. Participant scenarios need Linux Unix sockets and access to peer executable metadata in `/proc`. Run `tests/architecture/verify.sh` for the [agent custody and policy checks](architecture/agent.py). Missing step definitions fail the run. To run a package’s linked scenario file, pass its repository-relative path after `--input`.
+The [acceptance harness](acceptance/main.rs) runs `trust-share`, [service-fixture](fixtures), `tn`, `tn-app`, `tn-node`, `tn-agent` and `tn-recovery` offline. It discovers [features](../features) recursively. A scenario gets its own temporary directory. Participant scenarios need Linux Unix sockets and access to peer executable metadata in `/proc`. Run `tests/architecture/verify.sh` for the [agent custody and policy checks](architecture/agent.py). Missing step definitions fail the run. To run a package’s linked scenario file, pass its repository-relative path after `--input`.
 
 ```sh
 cargo test --locked --offline --test spec -- --input features/applications/personas.feature
@@ -34,7 +34,7 @@ The [persona feature](../features/applications/personas.feature) runs eight scen
 
 [Delegated access](../features/services/resource_access.feature) exercises the [separate client](architecture/consumer), a subscription on an open circuit, restart and refusal of a delegate-only signature. The [integration tests](integration/identity_resources.rs) check snapshot pagination, scoped cursors and expiry.
 
-The [authorization scenario](../features/services/authorization.feature) distinguishes filing a withdrawal in an IDS from delivering it to Collection. The [paid delegation scenario](../features/applications/kerux_operators.feature) checks five independent receipts, a household outage and a second grant for the same film. [Run with process isolation](../docs/applications/kerux-operators.md).
+The [authorization scenario](../features/services/authorization.feature) distinguishes filing a withdrawal in an IDS from delivering it to Collection. The [paid delegation scenario](../features/services/media_operators.feature) checks five independent receipts, a household outage and a second grant for the same film. [Run with process isolation](../docs/experiments/media-operators.md).
 
 ## Write a scenario
 

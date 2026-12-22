@@ -28,7 +28,7 @@ cargo fetch --locked --manifest-path applications/guest-kit/Cargo.toml
 "$trial/rebuild-desktop.sh"
 ```
 
-[rebuild-desktop.sh](rebuild-desktop.sh) compares the [portable releases](fixtures/), including [Player and Screenings](../../applications/guest-kit/desktop/src/player.rs), byte for byte. The [packer](../../applications/guest-kit/pack/src/main.rs) rejects imports. See [release declarations](#reproduce-the-portable-guests) and [installation review](../../applications/tn-app/linux/#release-admission) before replacing a fixture.
+[rebuild-desktop.sh](rebuild-desktop.sh) compares the [portable releases](../../applications/guest-kit/fixtures/), including [Player and Screenings](../../applications/guest-kit/desktop/src/player.rs), byte for byte. The [packer](../../applications/guest-kit/pack/src/main.rs) rejects imports. See [release declarations](#reproduce-the-portable-guests) and [installation review](../../applications/tn-app/linux/#release-admission) before replacing a fixture.
 
 ## Repeat the comparison
 
@@ -81,7 +81,7 @@ Both signed components run with two files and with two cached editions. The test
 
 For a device timing check, run `"$HOME/.local/bin/tn-ipc-test" --timings apps offline-full`. This finishes each replay and checks every second of a continuous 40-second screening. The direct source check seeks to ten seconds. The walkthrough and decoder comparison also keep their original 40-second fixture.
 
-Follow the [desktop walkthrough](../../docs/applications/tn-app.md#play-cached-kerux-films-offline) to watch the films. See [results and limits](../../docs/experiments/local-applications.md#offline-screening).
+Follow the [desktop walkthrough](../../docs/applications/tn-app.md#play-a-selection-in-the-desktop) to watch the films. See [results and limits](../../docs/experiments/local-applications.md#offline-screening).
 
 ## Check a live screening
 
@@ -91,7 +91,7 @@ Use the same [media prerequisites](media/README.md) and [IPC launcher](../../tes
 "$HOME/.local/bin/tn-ipc-test" apps live
 ```
 
-The first screening checks catalog disclosure, admission and the archive allowance. It changes the price during approval and interrupts a real delivery. The independent Kerux CLI checks the viewer's receipts, the archive debit, clearing after two filings, the seek checkpoint and withdrawal. The second screening verifies an indexed membership, a change from three signed household offers to two, an edition-wide cap and replay from paid blocks. See the [operator setup](../../docs/applications/tn-app.md#use-a-local-screening-service).
+The first screening checks catalog disclosure, admission and the archive allowance. It changes the price during approval and interrupts a real delivery. The independent service fixture checks the viewer's receipts, the archive debit, clearing after two filings, the seek checkpoint and withdrawal. The second screening verifies an indexed membership, a change from three signed household offers to two, an edition-wide cap and replay from paid blocks. See the [host controls](../../docs/applications/tn-app.md#check-metered-delivery-in-the-service-lab).
 
 ## Verify Files and Viewer
 
@@ -109,7 +109,7 @@ The [trial](files_trial.py) creates two participant installations, independent F
 "$HOME/.local/bin/tn-ipc-test" apps publications story
 ```
 
-[Publication recovery](publications.py) drops the host after IDS acceptance, inspects the exact revision independently and exercises direct and mirrored reads, signed reviews, private follows, saved copies and offline extraction. [The invitation](combined.py) uses two installations with separate vaults and the same network attachment. The short story uses Sidebar, Notes and a one-second clip. Use `apps matrix` to run all four Home and editor combinations against local services with four-second playback. The faster `apps roundtrip` checks all four with scripted service replies. The operator and agent receive finite test answers. Run these only through the IPC launcher.
+[Publication recovery](publications.py) drops the host after IDS acceptance, inspects the exact revision independently and exercises direct and mirrored reads, signed reviews, private follows, saved copies and offline extraction. With Archive enabled it also checks a nine-entry Merkle selection, interrupts release and suspension, and counts orders across a reader change and a reorder. [The invitation](combined.py) uses two installations with separate vaults and the same network attachment. The short story uses Sidebar, Notes and a one-second clip. Use `apps matrix` to run all four Home and editor combinations against local services with four-second playback. The faster `apps roundtrip` checks all four with scripted service replies. The operator and agent receive finite test answers. Run these only through the IPC launcher.
 
 ## Build the photo fixtures
 

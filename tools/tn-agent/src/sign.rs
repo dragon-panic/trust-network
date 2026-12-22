@@ -458,6 +458,12 @@ impl Session<'_> {
                     b.validate(issuer, b.item, &b.schema)?;
                     let collection = b.item.collection.collection;
                     let mut links = String::new();
+                    if b.schema == trust_network::community::CHANGE {
+                        let seat: trust_network::community::Seat = serde_json::from_value(b.content.json()?)?;
+                        ensure!(seat.club.authority == issuer && seat.record(b.revision)? == *b, "invalid roster decision");
+                        links.push_str(&format!("\nClub roster on {} at desk {} for {} key {} · reader {} editor {} through {}",
+                            seat.club.network.id,seat.club.desk.id,seat.person.id,Address::of(&seat.person.key),seat.reader,seat.editor,seat.through));
+                    }
                     for (relation, link) in b.content.links() {
                         let subject = link.item().collection.subject;
                         let address = trust_network::resources::address::ResourceAddress { network: None, link: link.clone() };

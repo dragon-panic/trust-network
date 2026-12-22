@@ -61,7 +61,7 @@ def desktop(app, here, supplier, persona, release, *options):
             app.tn("app", "bind", "tn-app", persona)
         if app.tn("app", "show", "tn-app")["active"] != persona:
             app.tn("app", "use", "tn-app", persona)
-    return ["tn-app", "--network", "home", "--packages", here / "fixtures",
+    return ["tn-app", "--network", "home", "--packages", here.parents[1] / "applications/guest-kit/fixtures",
             "--shortcut", release.title(), "--supplier", supplier, *options]
 
 
@@ -117,7 +117,10 @@ def trial(root, bins, here):
         exact = root / "exact.link"
         run(home, "mira", f"link\nexact\n{exact}\nyes\n")
         assert exact.stat().st_mode & 0o777 == 0o600
-        assert "unsupported format" in run(home, "mira", "play\nyes\n", release="viewer", errors=True)
+        before = traffic()
+        unsupported = run(home, "mira", "play\n", release="viewer", errors=True)
+        assert "unsupported format" in unsupported and "Read private letter.txt" not in unsupported
+        assert traffic() == before
         open_link = f"received\nopen\n{link}\nyes\n"
         assert "Unavailable" in run(home, "lee", open_link, errors=True)
         limited = run(home, "jo", open_link + "download\nyes\nyes\n", "--quota", "0", errors=True)
@@ -154,7 +157,7 @@ def trial(root, bins, here):
             assert "Plums   r2" in run(home, "mira", "refresh\n")
             print("New installation edited the publication and removed only its own download", flush=True)
             film = root / "film"
-            subprocess.run(["sh", here.parent / "kerux/kerux-fixture.sh", film], check=True)
+            subprocess.run(["sh", here.parents[1] / "tests/media/short.sh", film], check=True)
             folder = root / "folder"
             folder.mkdir()
             shutil.copy(film / "film.webm", folder / "film.webm")
@@ -167,7 +170,8 @@ def trial(root, bins, here):
             assert "Private link saved" in shared
             totals = [traffic()]
             for app in (home, home, other):
-                output = run(app, "lee", "play\nyes\n4\nyes\nwait\n", release="viewer")
+                output = run(app, "lee", "play\nyes\nyes\nwait\n", release="viewer")
+                assert "Play verified film.webm r1 · 4 s" in output, output
                 assert "Playing Verified recording" in output and "Playback complete" in output, output
                 totals.append(traffic())
             changes = [b-a for a,b in zip(totals, totals[1:])]
@@ -189,7 +193,7 @@ def trial(root, bins, here):
                 assert "Read private film.webm r1" in proc.stdout and "declined" in proc.stdout, proc.stdout[-3800:]
                 assert traffic() == totals[-1]
             print("Files, Resources and a closed picker delivered one exact reference", flush=True)
-            watch = f"received\nopen\n{film_link}\nyes\nplay\nyes\n4\nyes\nwait\n"
+            watch = f"received\nopen\n{film_link}\nyes\nplay\nyes\nyes\nwait\n"
             assert "Playback complete" in run(home, "jo", watch, release="viewer")
             assert traffic() == totals[-1]
             output = run(home, "lee", "local\n", release="viewer")

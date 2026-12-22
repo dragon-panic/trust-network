@@ -34,12 +34,12 @@ pub(crate) enum Decision {
 }
 #[derive(Serialize, Deserialize)]
 enum Wire {
-    KeruxV1(Decision),
+    SwarmV1(Decision),
 }
 
 fn profile(role: &str) -> Result<&'static str> {
     match role {
-        "collection" | "delegate" => Ok("kerux/membership/1"),
+        "collection" | "delegate" => Ok(protocol::profiles::MEMBERSHIP),
         _ => service_host::role_profile(role),
     }
 }
@@ -66,7 +66,7 @@ impl Decision {
         peer: &[std::ffi::OsString],
     ) -> Result<T> {
         let (role, pattern) = self.target();
-        let msg = Wire::KeruxV1(self);
+        let msg = Wire::SwarmV1(self);
         if !peer.is_empty() {
             return transport::with_channel(
                 peer,
@@ -88,7 +88,7 @@ impl Decision {
             role,
             pattern,
             &msg,
-            |service, c, Wire::KeruxV1(d)| d.handle(lab, service, c),
+            |service, c, Wire::SwarmV1(d)| d.handle(lab, service, c),
         )?;
         Ok(serde_json::from_value(answer)?)
     }
@@ -168,6 +168,6 @@ pub fn serve(lab: &Network, role: &str, stream: Stream) -> Result<()> {
         input,
         output,
         &[(role, profile(role)?)],
-        |_, service, c, Wire::KeruxV1(d)| d.handle(lab, service, c),
+        |_, service, c, Wire::SwarmV1(d)| d.handle(lab, service, c),
     )
 }

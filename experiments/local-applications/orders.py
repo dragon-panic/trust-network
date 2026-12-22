@@ -30,7 +30,7 @@ def trial(root, full):
         return json.loads(subprocess.check_output(["python3", "-B", HERE / "parts.py", action, "201"],
                                                   cwd=root, input=compact(data)))
 
-    cmd = ["tn-app", "--network", "home", "--packages", HERE / "fixtures", "--profile",
+    cmd = ["tn-app", "--network", "home", "--packages", HERE.parents[1] / "applications/guest-kit/fixtures", "--profile",
            profile, "--shortcut", "Panels", "--line"]
 
     def changed_terms():

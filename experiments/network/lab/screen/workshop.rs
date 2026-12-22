@@ -127,7 +127,7 @@ fn membership(lab: &Network, offer: Signed<Offer>, app: &Application) -> Result<
     accepted.verify(viewer)?;
     ensure!(accepted.body.offer == offer.reference()?);
     let obligation = Address::of(&serde_json::to_vec(&(
-        "kerux/access/1",
+        "membership/access/1",
         offer.reference()?,
         viewer.id,
     ))?);
@@ -370,7 +370,7 @@ fn serve(config: Workshop) -> Result<()> {
 pub fn fifo() -> Result<()> {
     use endpoint::pipe;
     let lab = provision()?;
-    let (draft, offer) = publish(&lab, "/work/experiments/kerux/kerux_webm.py")?;
+    let (draft, offer) = publish(&lab, "/work/tests/media/webm.py")?;
     let network = lab.wallet("network")?;
     let viewer = Wallet::new()?;
     let provider = lab.attachment.role("cache")?;
@@ -420,23 +420,24 @@ pub fn fifo() -> Result<()> {
         pass: &pass,
         provider,
     };
-    let output = kerux::media::Selection {
+    let output = indexed::Selection {
         output: Some("full.webm".into()),
         ..Default::default()
     };
     let mut wrong = access();
     wrong.viewer = network.credential();
     ensure!(
-        screening
-            .play_network(
-                wrong,
-                |_, _| panic!("invalid member opened Archive"),
-                &output,
-                io::sink()
-            )
-            .is_err()
+        indexed::network::play(
+            &screening,
+            wrong,
+            |_, _| panic!("invalid member opened Archive"),
+            &output,
+            io::sink()
+        )
+        .is_err()
     );
-    let stats = screening.play_network(
+    let stats = indexed::network::play(
+        &screening,
         access(),
         |pattern, request| {
             calls += 1;

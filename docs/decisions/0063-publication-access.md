@@ -17,3 +17,5 @@ Check [mirror evidence](0047-public-mirrors.md) against the chosen network, item
 ## Consequences
 
 The host can request a publication signature without receiving permission to open private follows. The agent cannot distinguish messages on an already authorized circuit. The [desktop](0057-desktop-intents.md) must still check each proposed effect, including disclosure of a subject to a service. The CLI and desktop use the existing IDS, Directory and agent protocols.
+
+[ADR 0067](0067-publication-release-recovery.md) covers the approval and recovery of streamed selections and their public release. [ADR 0068](0068-individual-works.md) adds signatures for six work schemas in the separate works collection.

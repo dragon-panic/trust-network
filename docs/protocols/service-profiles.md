@@ -42,7 +42,7 @@ For example, the following entry in `collection/1` permits a grant to name a sub
 
 The subscriber receives signed releases. Inspection attachments and permission changes stay in the provider's journal. Publishing a release requires separate authority. The [authorization specification](authorization.md) defines the signed representation, exact resource keys, role assignments and withdrawals.
 
-For each grant withdrawal, identify the [relying services and signed receipt](authorization.md#deliver-a-withdrawal). The command's `produces` list gives the receipt schema. For example, `RevokeDelegation` under `kerux/membership/1` produces `authorization/revoked/1` at each recipient.
+For each grant withdrawal, identify the [relying services and signed receipt](authorization.md#deliver-a-withdrawal). The command's `produces` list gives the receipt schema. For example, `RevokeDelegation` under `membership/1` produces `authorization/revoked/1` at each recipient.
 
 A profile may describe operator actions as well as remote requests. Say how each operation can be invoked and which evidence the service accepts. For example, Collection reserves grant administration for its owner even though the profile names the `Grant` command.
 
@@ -133,11 +133,11 @@ The SDK exposes the [catalog](../../crates/trust-protocol/src/profiles.rs) as `p
 
 | Context | Canonical profiles |
 | --- | --- |
-| Network and lookup | [`identity-directory/1`](../services/directory.md), [`directory/1`](../services/record-directory.md), [`tracker/1`](../services/record-directory.md#local-tracking), [`ids/2`](../services/identity.md#read-signed-item-data) including [Merkle editions](merkle-archives.md), `ncs/1`, `kerux/directory/1`, `discovery/1`, `relay/1` |
-| Publication and work | `collection/1`, `file-inspection/1`, `standing/1`, `addition/1`, `photography/1` |
+| Network and lookup | [`identity-directory/1`](../services/directory.md), [`directory/1`](../services/record-directory.md), [`tracker/1`](../services/record-directory.md#local-tracking), [`ids/2`](../services/identity.md#read-signed-item-data) including [Merkle editions](merkle-archives.md), `ncs/1`, `discovery/1`, `relay/1` |
+| Publication and work | [`community/1`](authorization.md#authorize-a-community-program), `collection/1`, `file-inspection/1`, `standing/1`, `addition/1`, `photography/1` |
 | Storage and delivery | [`content-archive/3`](../services/archive.md#check-local-merkle-stock) including [root selection](../services/archive.md#discover-a-pinned-root) and [graph orders](../services/archive.md#buy-a-range-a-whole-graph-or-a-seed-term), `audit/1`, `custody/2`, `keydesk/1`, `metering/1` |
 | Accounts and evidence | `clearing/1`, `payment/1`, `arbitration/1`, `insurance/1`, `reputation/1` |
-| Film society | `kerux/catalog/1`, `kerux/membership/1` |
+| Paid access | `membership/1` |
 
 ## Resource references and named links
 

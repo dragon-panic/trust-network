@@ -8,14 +8,14 @@ use types::{Address, Id};
 pub(super) const INTERVAL: u64 = 64;
 
 pub(super) fn enabled<A: Aggregate>() -> bool {
-    A::PROJECT && std::env::var_os("KERUX_REPLAY").is_none_or(|v| v != "1")
+    A::PROJECT && std::env::var_os("TN_REPLAY").is_none_or(|v| v != "1")
 }
 
 impl<A: Aggregate> Stream<A> {
     pub(super) fn prefix(&self, n: u64) -> Result<Address> {
         use sha2::{Digest, Sha256};
         let mut hash = Sha256::new();
-        hash.update(b"kerux/projection/1");
+        hash.update(b"store/projection/1");
         hash.update(A::projection_name());
         // Event files are immutable. Replacing, truncating or editing any of
         // them invalidates the optimization. Copying a store forces a replay.

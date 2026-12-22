@@ -1,6 +1,9 @@
 //! Imports shared by the cross-package scenarios, scoped to this test package.
+pub mod household;
+pub mod media;
+#[cfg(feature = "service-fixtures")]
+pub mod operators;
 pub use files::{reader, sharing};
-pub use kerux::media;
 pub use service_host::endpoint as transport;
 pub use transfer::archive_client;
 pub use {
@@ -21,7 +24,7 @@ pub mod optional {
     pub use reputation::*;
 }
 pub mod screening {
-    pub use kerux::household;
+    pub use crate::household;
     pub use screening::*;
     pub mod access {
         pub use files::access::*;

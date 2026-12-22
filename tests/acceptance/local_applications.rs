@@ -226,3 +226,39 @@ fn desktop_refusal(w: &mut World) {
             .1;
     }
 }
+
+#[then("Jo can resume the same recording but another persona or revision starts at zero")]
+fn position(w: &mut World) -> Result<()> {
+    use local_storage::Installation;
+    use tn_app::position::Position;
+    use trust_network::{
+        Address, Id, Wallet,
+        resources::{Collection, Content, Payload, Record},
+    };
+    let host = Installation::open(&w.temp.0.join("host"))?;
+    let network = Wallet::new()?.credential();
+    let other = Wallet::new()?.credential();
+    let owner = Wallet::new()?;
+    let jo = Id::new()?;
+    let cut = Record {
+        item: Collection::named(owner.id(), "recordings").item(Address::of(b"trio")),
+        schema: "personal/sealed-webm/1".into(),
+        revision: 1,
+        content: Content::Data(Payload::of(b"the same bytes")),
+    };
+    let first = owner.sign(cut.clone())?;
+    let next = owner.sign(Record { revision: 2, ..cut })?;
+    let open = |network, persona, cut| Position::open(&host, network, persona, cut, 4);
+    let mut current = open(network, jo, &first)?;
+    current.remember(2)?;
+    assert!(current.remember(4).is_err());
+    drop(current);
+    assert_eq!(open(network, owner.id(), &first)?.current(), 0);
+    assert_eq!(open(other, jo, &first)?.current(), 0);
+    assert_eq!(open(network, jo, &next)?.current(), 0);
+    let mut replacement = open(network, jo, &first)?;
+    assert_eq!(replacement.current(), 2);
+    replacement.remember(0)?;
+    assert_eq!(open(network, jo, &first)?.current(), 0);
+    Ok(())
+}

@@ -57,7 +57,34 @@ pub struct Endorsement {
 }
 
 #[derive(Deserialize)]
+pub enum WorkSource {
+    Text(String),
+    Selected(Item),
+    Rendition(Item),
+}
+
+#[derive(Deserialize)]
+pub struct WriteWork {
+    pub destination: String,
+    pub entry_id: String,
+    pub name: String,
+    pub expected: u64,
+    pub source: WorkSource,
+    pub publish: Option<u64>,
+}
+
+#[derive(serde::Serialize)]
+pub struct AcceptedWork {
+    pub entry_id: String,
+    pub name: String,
+    pub address: String,
+    pub revision: u64,
+    pub status: String,
+}
+
+#[derive(Deserialize)]
 pub enum EditionRequest {
+    Work(WriteWork),
     Submit(Selection),
     Reconcile,
     Review(Endorsement),
@@ -101,6 +128,8 @@ pub struct ReadingMark {
 
 #[derive(Deserialize)]
 pub enum ReadingRequest {
+    OpenReference(u32),
+    ReturnToList,
     Direct(String),
     Public(Lookup),
     Save((String, String)),

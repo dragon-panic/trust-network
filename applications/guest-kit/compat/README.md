@@ -1,6 +1,6 @@
 # Independent host exercise
 
-Use only the synthetic inputs in this bundle. The host must admit the two inspected 1.0.0 releases and the exact `tn:host-trial@0.7.0` sandbox. The bundle contains their WIT, original components, reviewed JSON declarations and signed packages. Compare the supplied pins against a trusted checkout. Anyone can sign with this developer key.
+Use only the synthetic inputs in this bundle. The host must admit the two inspected 1.0.0 releases and the exact `tn:host-trial@0.9.0` sandbox. The bundle contains their WIT, original components, reviewed JSON declarations and signed packages. Compare the supplied pins against a trusted checkout. Anyone can sign with this developer key.
 
 A package starts with the Ed25519 signature (64 bytes) and the unsigned little-endian declaration length (4 bytes). The signed message is ASCII `tn-local-fixture-v1`, a zero byte and that many JSON bytes. The declaration file adds a trailing newline. Check the pinned publisher, signature, declaration, release, component length, digest and world. Reject all imports. Bind the single application export. Neither reference host transforms the component before compilation.
 

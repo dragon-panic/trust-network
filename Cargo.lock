@@ -882,34 +882,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kerux"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "serde",
- "serde_json",
- "sha2",
- "trust-archive",
- "trust-archive-client",
- "trust-circuit",
- "trust-content-addressing",
- "trust-core",
- "trust-crypto",
- "trust-directory",
- "trust-encrypted-objects",
- "trust-local-storage",
- "trust-metering",
- "trust-payment",
- "trust-protocol",
- "trust-service-host",
- "trust-store",
- "trust-swarm",
- "trust-transfer",
- "trust-transport",
-]
-
-[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1798,6 +1770,7 @@ dependencies = [
  "trust-crypto",
  "trust-directory",
  "trust-identity",
+ "trust-keydesk",
  "trust-local-storage",
  "trust-metrics",
  "trust-payment",
@@ -2198,6 +2171,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "trust-media-delivery"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "trust-archive",
+ "trust-archive-client",
+ "trust-circuit",
+ "trust-content-addressing",
+ "trust-core",
+ "trust-crypto",
+ "trust-encrypted-objects",
+ "trust-metering",
+ "trust-payment",
+ "trust-protocol",
+ "trust-service-host",
+ "trust-store",
+ "trust-swarm",
+ "trust-transfer",
+ "trust-transport",
+ "trust-webm",
+]
+
+[[package]]
 name = "trust-metered-delivery"
 version = "0.1.0"
 dependencies = [
@@ -2445,9 +2443,9 @@ name = "trust-tests"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "clap",
  "cucumber",
  "futures",
- "kerux",
  "serde",
  "serde_json",
  "sha2",
@@ -2461,6 +2459,7 @@ dependencies = [
  "trust-client",
  "trust-collection",
  "trust-content-addressing",
+ "trust-core",
  "trust-crypto",
  "trust-directory",
  "trust-discovery",
@@ -2470,10 +2469,12 @@ dependencies = [
  "trust-insurance",
  "trust-lab",
  "trust-local-storage",
+ "trust-media-delivery",
  "trust-metering",
  "trust-network",
  "trust-orders",
  "trust-payment",
+ "trust-protocol",
  "trust-record-directory",
  "trust-relay",
  "trust-reputation",
@@ -2484,6 +2485,8 @@ dependencies = [
  "trust-swarm",
  "trust-transfer",
  "trust-transit",
+ "trust-transport",
+ "trust-webm",
 ]
 
 [[package]]
@@ -2541,6 +2544,20 @@ dependencies = [
  "trust-core",
  "trust-crypto",
  "trust-protocol",
+]
+
+[[package]]
+name = "trust-webm"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "sha2",
+ "trust-content-addressing",
+ "trust-crypto",
+ "trust-encrypted-objects",
+ "trust-store",
 ]
 
 [[package]]

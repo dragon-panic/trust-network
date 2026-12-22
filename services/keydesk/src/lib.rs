@@ -1,4 +1,5 @@
 //! A publisher can entrust reissuance of a private share to a surviving service.
+pub mod community;
 use anyhow::{Result, ensure};
 use protocol::authorization::RevocationReceipt;
 use serde::{Deserialize, Serialize};

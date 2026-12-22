@@ -16,13 +16,10 @@ use trust_network::{
 
 pub const SCHEMA: &str = "trial/app-release/1";
 pub const MAX_PACKAGE: usize = 2 * 1024 * 1024;
-pub const INTERFACE: &str = "tn:host-trial@0.7.0";
-pub const SQUARE: &[u8] =
-    include_bytes!("../../../experiments/local-applications/fixtures/square.tnapp");
-pub const V13: &[u8] =
-    include_bytes!("../../../experiments/local-applications/fixtures/crop-previous.tnapp");
-pub const V14: &[u8] =
-    include_bytes!("../../../experiments/local-applications/fixtures/crop.tnapp");
+pub const INTERFACE: &str = "tn:host-trial@0.9.0";
+pub const SQUARE: &[u8] = include_bytes!("../../guest-kit/fixtures/square.tnapp");
+pub const V13: &[u8] = include_bytes!("../../guest-kit/fixtures/crop-previous.tnapp");
+pub const V14: &[u8] = include_bytes!("../../guest-kit/fixtures/crop.tnapp");
 
 #[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -67,7 +64,7 @@ fn metadata(app: &str) -> (&'static str, &'static str, &'static str, &'static st
 fn declaration(app: &str, version: &str) -> Result<(&'static [u8], Vec<String>)> {
     if app == "Panels" && version == "1.0" {
         return Ok((
-            include_bytes!("../../../experiments/local-applications/fixtures/panels.tnapp"),
+            include_bytes!("../../guest-kit/fixtures/panels.tnapp"),
             vec![
                 "unit-price".into(),
                 "quantity".into(),

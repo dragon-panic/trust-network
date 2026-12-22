@@ -1,4 +1,4 @@
-//! Private fixture support shared with the local application trials.
+//! Local Application Host support shared with the application checks.
 //! This crate is outside the participant SDK and exposes no execution service.
 #[cfg(feature = "desktop")]
 pub mod estimate;
@@ -6,5 +6,7 @@ pub mod estimate;
 pub mod garden;
 #[cfg(feature = "desktop")]
 pub mod kit;
+#[cfg(feature = "desktop")]
+pub mod position;
 #[cfg(feature = "desktop")]
 pub mod studio;

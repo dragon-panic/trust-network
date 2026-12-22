@@ -1,10 +1,17 @@
 //! Playback depends on an instance. The test provider owns an accepted job.
 use super::{Context, Desktop, Page};
-use crate::media::{Entry, Player, Update};
+use crate::media::{Entry, Player, Recording, Update};
 use std::{
     collections::HashMap,
     time::{Duration, Instant},
 };
+
+pub(super) enum Selection {
+    Catalog(usize),
+    File(Box<Recording>),
+    Publication(Box<Recording>),
+    Photo(std::fs::File),
+}
 
 pub struct Playback {
     owner: Context,
@@ -13,8 +20,9 @@ pub struct Playback {
     position: u32,
     paused: bool,
     source: Entry,
-    // Keep the sealed anonymous file alive across presenter restarts on seek.
-    recording: Option<std::fs::File>,
+    recording: Option<Box<Recording>>,
+    photo: Option<std::fs::File>,
+    public: bool,
     checked: Instant,
 }
 
@@ -89,36 +97,53 @@ pub enum Transport {
 }
 
 impl Activity {
-    pub fn play(&mut self, page: &Page, slot: usize) -> bool {
-        let Some(film) = self.films.get(slot).cloned() else {
-            return false;
-        };
-        let source = match &self.screening {
-            Some(service) => match service.prepare(film) {
-                Ok(source) => source,
-                Err(_) => return false,
-            },
-            None => film,
-        };
-        self.start(page, source, None)
-    }
-
-    pub fn start(&mut self, page: &Page, source: Entry, recording: Option<std::fs::File>) -> bool {
+    // Both paths enter here after the source-specific disclosures and
+    // approvals. A private file must never consult a configured paid source.
+    pub(super) fn present(&mut self, page: &Page, selection: Selection) -> bool {
         if page.lost() {
             return false;
         }
+        let public = matches!(&selection, Selection::Publication(_) | Selection::Photo(_));
+        let mut photo = None;
+        let (source, position, recording) = match selection {
+            Selection::Catalog(slot) => {
+                let Some(film) = self.films.get(slot).cloned() else {
+                    return false;
+                };
+                let source = match &self.screening {
+                    Some(service) => match service.prepare(film) {
+                        Ok(source) => source,
+                        Err(_) => return false,
+                    },
+                    None => film,
+                };
+                (source, 0, None)
+            }
+            Selection::Photo(file) => {
+                let source = Entry::photo(&file);
+                photo = Some(file);
+                (source, 0, None)
+            }
+            Selection::File(recording) | Selection::Publication(recording) => (
+                Entry::sealed(&recording.file, recording.position.duration()),
+                recording.position.current(),
+                Some(recording),
+            ),
+        };
         self.playback = None;
-        let Ok(player) = Player::launch(&source, None) else {
+        let Ok(player) = Player::launch(&source, Some(position)) else {
             return false;
         };
         self.playback = Some(Playback {
             owner: page.context,
             instance: page.instance,
             player,
-            position: 0,
+            position,
             paused: false,
             source,
             recording,
+            photo,
+            public,
             checked: Instant::now(),
         });
         true
@@ -126,6 +151,14 @@ impl Activity {
 
     pub fn controls(&self, subject: &str) -> Option<String> {
         let p = self.playback.as_ref()?;
+        if p.photo.is_some() {
+            let state = if p.player.started {
+                "Showing"
+            } else {
+                "Opening"
+            };
+            return Some(format!("{subject}  {state} photograph  F6 Close"));
+        }
         let state = if p.paused {
             "Paused"
         } else if p.player.started {
@@ -173,6 +206,11 @@ impl Desktop {
             self.notice = "No playback";
             return;
         };
+        if p.photo.is_some() {
+            self.activity.playback = Some(p);
+            self.notice = "Use Stop to close the photograph";
+            return;
+        }
         let command = match command {
             Toggle if p.paused => Resume,
             Toggle => Pause,
@@ -223,8 +261,18 @@ impl Desktop {
             self.activity.playback = None;
             return true;
         };
-        if p.recording.is_some() && p.checked.elapsed() >= Duration::from_secs(1) {
-            if !page.files.as_ref().is_some_and(|f| f.live().is_ok()) {
+        if (p.recording.is_some() || p.public) && p.checked.elapsed() >= Duration::from_secs(1) {
+            let authorized = if p.public {
+                self.library
+                    .work
+                    .as_ref()
+                    .and_then(|w| w.files.as_ref())
+                    .and_then(|f| f.signer.as_ref())
+                    .is_some_and(|s| s.check().is_ok())
+            } else {
+                page.files.as_ref().is_some_and(|f| f.live().is_ok())
+            };
+            if !authorized {
                 self.notice = "Playback authorization lost";
                 self.activity.playback = None;
                 return true;
@@ -232,7 +280,18 @@ impl Desktop {
             p.checked = Instant::now();
         }
         match p.player.poll(p.source.seconds) {
+            Ok(Some(Update::Displayed)) if p.photo.is_some() => {
+                p.player.started = true;
+                p.paused = true;
+                return true;
+            }
+            Ok(Some(Update::Displayed)) => self.notice = "Unexpected photo reply",
             Ok(Some(Update::Playing(pos))) => {
+                if let Some(recording) = &mut p.recording
+                    && recording.position.remember(pos).is_err()
+                {
+                    self.notice = "Could not save playback position";
+                }
                 p.player.started = true;
                 p.position = pos;
                 p.paused = false;
@@ -244,7 +303,15 @@ impl Desktop {
                 return true;
             }
             Ok(None) => return false,
-            Ok(Some(Update::Ended)) => self.notice = "Playback complete",
+            Ok(Some(Update::Ended)) => {
+                self.notice = if let Some(recording) = &mut p.recording
+                    && recording.position.remember(0).is_err()
+                {
+                    "Playback complete · could not clear saved position"
+                } else {
+                    "Playback complete"
+                };
+            }
             Ok(Some(Update::Closed)) => self.notice = "Playback closed",
             Err(_) => self.notice = "Playback unavailable",
         }

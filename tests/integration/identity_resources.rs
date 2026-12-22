@@ -1,4 +1,3 @@
-use kerux::media::{Edition, watchlist::Entry};
 use serde::{Deserialize, Serialize};
 use trust_network::{
     Address, Credential, Id, Inventory, Result, Signed, Statement, Wallet,
@@ -6,6 +5,7 @@ use trust_network::{
     resolution::{Lookup, Resolution},
     resources::{Collection, Content, Exact, MAX_VALUE_BYTES, Record},
 };
+use trust_tests::media::{Edition, watchlist::Entry};
 
 #[derive(Serialize, Deserialize)]
 struct Vectors {

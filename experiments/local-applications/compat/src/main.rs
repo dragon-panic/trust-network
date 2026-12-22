@@ -36,8 +36,8 @@ fn inspect(
     core: bool,
 ) -> Result<Installed, &'static str> {
     let expected = match name {
-        "Notes" => include_str!("../../fixtures/notes.json"),
-        "Caller" => include_str!("../../fixtures/caller.json"),
+        "Notes" => include_str!("../../../../applications/guest-kit/fixtures/notes.json"),
+        "Caller" => include_str!("../../../../applications/guest-kit/fixtures/caller.json"),
         _ => return Err("unknown package"),
     };
     let data =
@@ -52,7 +52,7 @@ fn inspect(
     }
     let d: Declaration = serde_json::from_slice(raw).map_err(|_| "manifest")?;
     let bytes = &data[end..];
-    if d.interface != "tn:host-trial@0.7.0"
+    if d.interface != "tn:host-trial@0.9.0"
         || d.world != "sandbox"
         || d.app != name
         || d.state != "private-1"
@@ -80,7 +80,7 @@ fn inspect(
     let ty = component.component_type();
     if ty.imports(engine).len() != 0
         || ty.exports(engine).map(|x| x.0).collect::<Vec<_>>()
-            != ["tn:host-trial/application@0.7.0"]
+            != ["tn:host-trial/application@0.9.0"]
     {
         return Err("interface");
     }

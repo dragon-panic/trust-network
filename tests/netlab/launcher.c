@@ -91,7 +91,7 @@ int main(int argc, char **argv) {
     } else if (!strcmp(argv[1], "screen-a") || !strcmp(argv[1], "screen-b")
                || !strcmp(argv[1], "screen-exit") || !strcmp(argv[1], "capacity") || !strcmp(argv[1], "race")) {
         workload(4, ROOT "/target/debug/examples/workshop-screen", S_IXUSR);
-        workload(5, ROOT "/experiments/kerux/kerux_webm.py", S_IRUSR);
+        workload(5, ROOT "/tests/media/webm.py", S_IRUSR);
     } else if (!strcmp(argv[1], "note")) {
         workload(4, ROOT "/target/debug/acceptance/tn", S_IXUSR);
         workload(5, ROOT "/target/debug/acceptance/tn-node", S_IXUSR);

@@ -1,9 +1,9 @@
-package tn:host-trial@0.7.0;
+package tn:host-trial@0.9.0;
 
 // See docs/architecture/host-interface.md for the rules for a turn.
 // The component exports one interface and imports no system services.
 interface application {
-    enum feature { intents, text, navigation, library, presentation, jobs, files, organize, recordings, screening, editions, reading, images, recipes, prices, orders }
+    enum feature { intents, text, navigation, library, presentation, jobs, files, organize, recordings, editions, reading, images, recipes, prices, orders }
     record shortcut {
         id: u32,
         label: string,
@@ -56,7 +56,24 @@ interface application {
     }
     record decision { address: string, expected: u64 }
     record endorsement { address: string, text: string, public: bool }
+    variant work-source { text(string), selected(item), rendition(item) }
+    record write-work {
+        destination: string,
+        entry-id: string,
+        name: string,
+        expected: u64,
+        source: work-source,
+        publish: option<u64>,
+    }
+    record accepted-work {
+        entry-id: string,
+        name: string,
+        address: string,
+        revision: u64,
+        status: string,
+    }
     variant edition-request {
+        work(write-work),
         submit(selection),
         reconcile,
         review(endorsement),
@@ -86,6 +103,8 @@ interface application {
         entry-id: string,
     }
     variant reading-request {
+        open-reference(u32),
+        return-to-list,
         direct(string),
         public(lookup),
         save(tuple<string, string>),
@@ -133,11 +152,6 @@ interface application {
         previous: option<item>,
         value: string,
     }
-    enum screening-action { quote, admit, status, reconcile }
-    record screening-request {
-        action: screening-action,
-        target: item,
-    }
     record rectangle {
         left: u32,
         top: u32,
@@ -175,7 +189,6 @@ interface application {
         price(u32),
         order(order-request),
         recordings,
-        screening(screening-request),
         navigate(u32),
         overview,
         list-items,
@@ -191,6 +204,8 @@ interface application {
     }
     enum refusal { unavailable, denied, cancelled, conflict, failed, indeterminate }
     variant outcome {
+        work(accepted-work),
+        edition(tuple<string, list<shortcut>>),
         image(dimensions),
         price(unit-price),
         stock(tuple<u32, u32>),

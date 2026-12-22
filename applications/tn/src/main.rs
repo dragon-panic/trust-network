@@ -2,6 +2,7 @@ mod actions;
 mod backup;
 mod browser;
 mod catalog;
+mod community;
 mod display;
 mod edit;
 mod federation;
@@ -122,6 +123,9 @@ enum Command {
     /// Request an initial assignment from the attached operator.
     #[command(subcommand)]
     Collection(CollectionCommand),
+    /// Inspect membership or replace a club member's permissions.
+    #[command(subcommand)]
+    Community(community::Command),
     /// Navigate signed records using the selected context.
     Browse,
     /// Match local service profiles to a schema or a verified item.
@@ -484,6 +488,7 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
         Command::Access(action) => private::access::run(home, ctx, action),
         Command::Vault(action) => private::passwords::vault(home, ctx, action),
         Command::Password(args) => private::passwords::password(home, ctx, args),
+        Command::Community(action) => community::run(Session::open(home, ctx)?, action),
         Command::Publication(action) => publication::run(home, ctx, action),
         Command::Private(action) => private::run(home, ctx, action),
         Command::Init {

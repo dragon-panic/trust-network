@@ -134,9 +134,17 @@ impl Entry {
         }
     }
 
+    pub fn photo(file: &std::fs::File) -> Self {
+        Self {
+            label: "Photograph".into(),
+            revision: "rgb".into(),
+            ..Self::sealed(file, 1)
+        }
+    }
+
     pub fn local(path: PathBuf, seconds: u32, number: usize) -> Result<Self> {
         let info = path.symlink_metadata()?;
-        if !info.is_file() || info.len() > 64 << 20 {
+        if !info.is_file() || info.len() > MAX_RECORDING {
             return Err(ErrorKind::InvalidInput.into());
         }
         let revision = format!(
@@ -158,6 +166,7 @@ impl Entry {
 }
 
 pub enum Update {
+    Displayed,
     Playing(u32),
     Paused(u32),
     Ended,
@@ -174,6 +183,117 @@ pub struct Player {
 }
 
 const WAIT: Duration = Duration::from_secs(3);
+
+pub struct Recording {
+    // Keep the anonymous file alive across presenter restarts on seek.
+    pub file: std::fs::File,
+    pub position: tn_app::position::Position,
+}
+
+pub fn sealed_file(bytes: &[u8]) -> Result<std::fs::File> {
+    use rustix::fs::{MemfdFlags, SealFlags, fcntl_add_seals, memfd_create};
+    // A crash before the presenter starts must not leave a plaintext file.
+    let mut file = std::fs::File::from(memfd_create(
+        "recording",
+        MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+    )?);
+    file.write_all(bytes)?;
+    fcntl_add_seals(
+        &file,
+        SealFlags::WRITE | SealFlags::GROW | SealFlags::SHRINK | SealFlags::SEAL,
+    )?;
+    Ok(file)
+}
+
+pub const MAX_PHOTO: u64 = 32 << 20;
+
+pub fn photo(bytes: &[u8], png: bool) -> Result<Vec<u8>> {
+    if bytes.is_empty() || bytes.len() as u64 > MAX_PHOTO {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let mut plane = vec![0; 8 + 960 * 720 * 3];
+    transform(
+        if png { "--png" } else { "--jpeg" },
+        b"TNI1",
+        bytes,
+        &mut plane,
+    )?;
+    let width = u32::from_le_bytes(plane[..4].try_into().unwrap());
+    let height = u32::from_le_bytes(plane[4..8].try_into().unwrap());
+    if !(1..=960).contains(&width) || !(1..=720).contains(&height) {
+        return Err(ErrorKind::InvalidData.into());
+    }
+    plane.truncate(8 + (width * height * 3) as usize);
+    Ok(plane)
+}
+
+fn transform(mode: &str, ready: &[u8; 4], bytes: &[u8], output: &mut [u8]) -> Result<()> {
+    let decoder = Helper::Decoder.spawn(|command| {
+        command
+            .env_clear()
+            .arg(mode)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+    })?;
+    app_runtime::child_io::exchange_into(decoder, ready, bytes, WAIT, output)
+}
+
+pub fn rendition(bytes: &[u8], png: bool) -> anyhow::Result<(Vec<u8>, String)> {
+    let plane = photo(bytes, png)?;
+    let width = u32::from_le_bytes(plane[..4].try_into().unwrap());
+    let height = u32::from_le_bytes(plane[4..8].try_into().unwrap());
+    let mut encoded = vec![0; 4 + (3 << 20)];
+    transform("--encode-png", b"TNE1", &plane, &mut encoded)?;
+    let size = u32::from_le_bytes(encoded[..4].try_into().unwrap()) as usize;
+    anyhow::ensure!(size > 0 && size <= encoded.len() - 4, "invalid rendition");
+    let output = encoded[4..4 + size].to_vec();
+    anyhow::ensure!(photo(&output, true)? == plane, "different rendition pixels");
+    let gray: Vec<u8> = plane[8..]
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|p| ((u16::from(p[0]) * 77 + u16::from(p[1]) * 150 + u16::from(p[2]) * 29) >> 8) as u8)
+        .collect();
+    let preview = tn_app::kit::preview(
+        &gray,
+        width,
+        height,
+        tn_app::kit::Rectangle {
+            left: 0,
+            top: 0,
+            width,
+            height,
+        },
+    )?;
+    Ok((
+        output,
+        format!(
+            "Flattened PNG {width} x {height}. Only visible RGB pixels. Grayscale preview\n{preview}"
+        ),
+    ))
+}
+
+pub const MAX_RECORDING: u64 = 64 << 20;
+
+pub fn recording_length(bytes: &[u8]) -> Result<u32> {
+    if bytes.is_empty() || bytes.len() as u64 > MAX_RECORDING {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let decoder = Helper::Decoder.spawn(|command| {
+        command
+            .env_clear()
+            .arg("--duration")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+    })?;
+    let [seconds] = app_runtime::child_io::exchange(decoder, b"TNL1", bytes, WAIT)?;
+    if !(1..=40).contains(&seconds) {
+        return Err(ErrorKind::InvalidData.into());
+    }
+    Ok(seconds.into())
+}
 
 impl Player {
     // Viewer must reject an incomplete installation before fetching a stream.
@@ -267,6 +387,10 @@ impl Player {
         }
         if !self.ready {
             return Err(ErrorKind::InvalidData.into());
+        }
+        if !self.started && line == b"DISPLAYED" {
+            self.deadline = None;
+            return Ok(Some(Update::Displayed));
         }
         if self.started && line == b"ENDED" {
             return Ok(Some(Update::Ended));

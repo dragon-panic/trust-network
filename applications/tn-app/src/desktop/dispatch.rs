@@ -6,7 +6,12 @@ use super::{
     sandbox::{Entry, Input, Intent, Item, Outcome, Sandbox},
 };
 
-use app_runtime::{ScreeningAction, ScreeningRequest};
+use crate::media::screening::DeliveryAction;
+
+struct DeliveryRequest {
+    pub action: DeliveryAction,
+    pub target: Item,
+}
 
 pub struct Request {
     caller: u64,
@@ -42,7 +47,8 @@ enum Choice {
     Pick(u64, Vec<Revision>),
     Recordings(u64),
     Session(u64, Option<Item>),
-    Screening(u64, ScreeningRequest, bool),
+    DeliveryMenu(u64, Item),
+    Screening(u64, DeliveryRequest, bool),
     Spend(u64, Item),
     Seek(u64, u32),
     Information,
@@ -109,7 +115,11 @@ impl Desktop {
     fn dialog(&mut self, title: String, rows: Vec<String>, kind: Choice) {
         let rows = if matches!(
             kind,
-            Choice::Handler(..) | Choice::Pick(..) | Choice::Defaults(..) | Choice::Information
+            Choice::Handler(..)
+                | Choice::Pick(..)
+                | Choice::DeliveryMenu(..)
+                | Choice::Defaults(..)
+                | Choice::Information
         ) {
             rows
         } else {
@@ -233,6 +243,7 @@ impl Desktop {
                     self.accept_image(request)
                 }
                 Choice::Publication(prompt) if yes => self.accept_publication(*prompt),
+                Choice::Publication(prompt) => self.decline_publication(*prompt),
                 Choice::List(instance) if instance == self.page.instance => self.list(yes),
                 Choice::Save(op, text) => self.save(op, text, yes),
                 Choice::Return(id, r)
@@ -270,6 +281,17 @@ impl Desktop {
                         };
                     }
                 }
+                Choice::DeliveryMenu(id, target) if self.page.instance == id => {
+                    let action = match d.focus {
+                        0 => return self.approve_session(Some(target)),
+                        1 => DeliveryAction::Quote,
+                        2 => DeliveryAction::Admit,
+                        3 => DeliveryAction::Status,
+                        4 => DeliveryAction::Reconcile,
+                        _ => return self.refuse("Cancelled"),
+                    };
+                    self.ask_screening(DeliveryRequest { action, target });
+                }
                 Choice::Information => (),
                 Choice::Pick(instance, items) if self.page.instance == instance => {
                     if let Some(r) = items.get(d.focus) {
@@ -281,7 +303,10 @@ impl Desktop {
                 _ => self.refuse("Denied"),
             },
             Event::Back => {
-                if matches!(d.kind, Choice::Handler(..) | Choice::Pick(..)) {
+                if matches!(
+                    d.kind,
+                    Choice::Handler(..) | Choice::Pick(..) | Choice::DeliveryMenu(..)
+                ) {
                     self.refuse("Cancelled");
                 }
             }
@@ -769,7 +794,7 @@ impl Desktop {
         rows
     }
 
-    pub fn ask_screening(&mut self, request: ScreeningRequest) {
+    fn ask_screening(&mut self, request: DeliveryRequest) {
         let Some(slot) = self
             .recording_slot(&request.target)
             .filter(|_| self.activity.screening.is_some())
@@ -777,7 +802,7 @@ impl Desktop {
             return self.refuse("Unavailable");
         };
         let mut rows = self.service_rows(Some(&self.activity.films[slot]));
-        use ScreeningAction::*;
+        use DeliveryAction::*;
         rows.push(
             match request.action {
                 Quote => "Show the delivery terms to this application?",
@@ -794,7 +819,7 @@ impl Desktop {
         );
     }
 
-    fn screening(&mut self, request: ScreeningRequest, paid: bool) {
+    fn screening(&mut self, request: DeliveryRequest, paid: bool) {
         let Some(slot) = self.recording_slot(&request.target) else {
             return self.refuse("Unavailable");
         };
@@ -802,7 +827,7 @@ impl Desktop {
         let Some(service) = &self.activity.screening else {
             return self.refuse("Unavailable");
         };
-        if service.paid_membership && matches!(request.action, ScreeningAction::Admit) && !paid {
+        if service.paid_membership && matches!(request.action, DeliveryAction::Admit) && !paid {
             self.dialog(
                 "Buy this membership once?".into(),
                 self.service_rows(Some(film)),
@@ -896,6 +921,31 @@ impl Desktop {
     }
 
     pub fn request_session(&mut self, item: Option<Item>) {
+        if let Some(target) = &item
+            && self.activity.screening.is_some()
+        {
+            let Some(slot) = self.recording_slot(target) else {
+                return self.refuse("Unavailable");
+            };
+            self.dialog(
+                format!("Delivery / {}", self.activity.films[slot].label),
+                [
+                    "Play",
+                    "Quote",
+                    "Request admission",
+                    "Delivery status",
+                    "Reconcile receipts",
+                ]
+                .map(String::from)
+                .into(),
+                Choice::DeliveryMenu(self.page.instance, target.clone()),
+            );
+            return;
+        }
+        self.approve_session(item);
+    }
+
+    fn approve_session(&mut self, item: Option<Item>) {
         let description = if let Some(item) = &item {
             let Some(slot) = self.recording_slot(item) else {
                 return self.refuse("Unavailable");
@@ -962,8 +1012,10 @@ impl Desktop {
 
     fn begin_session(&mut self, item: Option<Item>) {
         let accepted = if let Some(item) = item {
-            self.recording_slot(&item)
-                .is_some_and(|slot| self.activity.play(&self.page, slot))
+            self.recording_slot(&item).is_some_and(|slot| {
+                self.activity
+                    .present(&self.page, super::activity::Selection::Catalog(slot))
+            })
         } else {
             self.activity
                 .provider

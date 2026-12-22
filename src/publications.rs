@@ -1,6 +1,7 @@
 //! Signed selections and local reading decisions. A reference carries no authority.
 mod operations;
 mod reader;
+pub mod work;
 use crate::{
     Address, Credential, Id, Result, Signed, Signer,
     resources::{

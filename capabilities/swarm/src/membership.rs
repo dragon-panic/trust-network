@@ -33,7 +33,7 @@ pub struct Offer {
     pub receipts: Vec<Address>,
 }
 impl Statement for Offer {
-    const SCHEMA: &'static str = "kerux/access-offer/1";
+    const SCHEMA: &'static str = "membership/offer/1";
 }
 
 fn deposit_path(lab: &Network, offer: &Signed<Offer>) -> Result<PathBuf> {
@@ -49,7 +49,7 @@ pub struct Acceptance {
     pub offer: Address,
 }
 impl Statement for Acceptance {
-    const SCHEMA: &'static str = "kerux/membership-purchase/1";
+    const SCHEMA: &'static str = "membership/purchase/1";
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -67,7 +67,7 @@ pub struct Activation {
     pub posting: Address,
 }
 impl Statement for Activation {
-    const SCHEMA: &'static str = "kerux/membership-activation/1";
+    const SCHEMA: &'static str = "membership/activation/1";
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -89,7 +89,7 @@ fn funding(lab: &Network, offer: &Signed<Offer>, viewer: Credential) -> Result<F
     );
     // Retry identity follows the member and exact signed offer.
     let obligation = Address::of(&serde_json::to_vec(&(
-        "kerux/access/1",
+        "membership/access/1",
         offer.reference()?,
         viewer.id,
     ))?);
@@ -229,7 +229,7 @@ pub struct Confirmation {
     pub through: u64,
 }
 impl Statement for Confirmation {
-    const SCHEMA: &'static str = "kerux/continuing-membership/1";
+    const SCHEMA: &'static str = "membership/confirmation/1";
 }
 impl Pass {
     fn confirmation(&self, lab: &Network, actor: Credential) -> Result<Confirmation> {

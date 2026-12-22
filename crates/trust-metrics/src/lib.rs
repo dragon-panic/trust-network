@@ -10,7 +10,7 @@ use std::{
 fn sink() -> Option<&'static Mutex<std::fs::File>> {
     static FILE: OnceLock<Option<Mutex<std::fs::File>>> = OnceLock::new();
     FILE.get_or_init(|| {
-        let path = std::env::var_os("KERUX_COUNTERS")?;
+        let path = std::env::var_os("TN_COUNTERS")?;
         OpenOptions::new()
             .append(true)
             .create(true)
@@ -45,7 +45,7 @@ struct Link {
 pub fn reply(bytes: u64) -> anyhow::Result<()> {
     use std::io::{Read, Seek};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
-    let Some(path) = std::env::var_os("KERUX_EXPERIMENT_LINK") else {
+    let Some(path) = std::env::var_os("TN_EXPERIMENT_LINK") else {
         return Ok(());
     };
     let mut file = OpenOptions::new().read(true).write(true).open(path)?;

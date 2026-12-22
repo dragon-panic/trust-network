@@ -24,16 +24,16 @@ These measurements are checks on output and accounting. Several drivers ran conc
 | [Content index](../../experiments/storage/cas-index.py) | SHA-256 matched for 32 MiB and 256 MiB. The larger read peaked at 6,276 KiB. |
 | [Discovery](../../experiments/storage/cas-discovery.py) | [Measured lookup costs](block-market.md#directory-lookup) separate local and forwarded exchanges. |
 | [Paid swarm](../../experiments/storage/cas-paid-swarm.feature) | Two or more households served concurrent requests. The 32 MiB output recovered without duplicate reads and the final balances matched. |
-| [Indexed media](../../experiments/kerux/kerux-indexed-memory.py) | Both 32- and 256-segment plays matched their source hashes. The larger play peaked at 7,252 KiB. |
-| [Archive screening](../../experiments/kerux/kerux-performance.feature) | With 80 ms of added round-trip delay, the ten-minute programme decoded 3,000 frames. First frame arrived at 0.573 seconds. The driver recorded zero stalls and four correct concurrent seeks. |
-| [Archive history](../../experiments/kerux/kerux-history.py) | Median decision time was 165 microseconds over events 3–19 and 3,644 microseconds over events 271–287. Journal replay still has a cost. |
+| [Indexed media](../../experiments/media/indexed-memory.py) | Both 32- and 256-segment plays matched their source hashes. The larger play peaked at 7,252 KiB. |
+| [Archive screening](../../experiments/media/performance.feature) | With 80 ms of added round-trip delay, the ten-minute programme decoded 3,000 frames. First frame arrived at 0.573 seconds. The driver recorded zero stalls and four correct concurrent seeks. |
+| [Archive history](../../experiments/media/history.py) | Median decision time was 165 microseconds over events 3–19 and 3,644 microseconds over events 271–287. Journal replay still has a cost. |
 | [Batch costs](../../tools/trust-bench) and [season](../../experiments/network/season.py) | The batch driver generated its CSV across block sizes and positions. The funded season and near miss passed their original scenarios. |
 
 The [reproduction guide](../architecture/workspace.md) includes the separate long-running inputs. The original experiment baselines remain in their own files.
 
 ## Purchase accounting
 
-The [release cost driver](../../experiments/kerux/kerux-cost.py) ran 48 cold purchases of the same 32 MiB content, varying payment and custody history independently. Each verified read required 130 dispatches and posted 33,280 credits. The driver removed the projections and compared balances and signed spending statements against journal replay.
+The [release cost driver](../../experiments/media/cost.py) ran 48 cold purchases of the same 32 MiB content, varying payment and custody history independently. Each verified read required 130 dispatches and posted 33,280 credits. The driver removed the projections and compared balances and signed spending statements against journal replay.
 
 | Mode | Median events read | Median circuit openings | Median elapsed seconds |
 | --- | ---: | ---: | ---: |
@@ -41,11 +41,11 @@ The [release cost driver](../../experiments/kerux/kerux-cost.py) ran 48 cold pur
 | Snapshot | 194,502 | 425 | 1.784 |
 | Batch | 174,054 | 329 | 3.450 |
 
-Batching removed 96 circuit openings at the median and still took longer in this run. The [individual observations and binary digest](../../experiments/kerux/workspace-cost-measurements.json) allow the counts to be checked independently of host load.
+Batching removed 96 circuit openings at the median and still took longer in this run. The [individual observations and binary digest](../../experiments/media/workspace-cost-measurements.json) allow the counts to be checked independently of host load.
 
 ## Isolated organizer exit
 
-The [unchanged exit feature](../../experiments/kerux/kerux-exit.feature) passed with the final release binaries. The [report](../../experiments/kerux/workspace-exit-measurements.json) records hashes, timing, faults and independently verified settlement for each attempt. Committed credits count the comparison's obligations across participants, including held retention. Jo's personal delivery cap covers only his own delivery.
+The [unchanged exit feature](../../experiments/media/exit.feature) passed with the final release binaries. The [report](../../experiments/media/workspace-exit-measurements.json) records hashes, timing, faults and independently verified settlement for each attempt. Committed credits count the comparison's obligations across participants, including held retention. Jo's personal delivery cap covers only his own delivery.
 
 | Case | Frames | Output bytes | Committed credits | Result |
 | --- | ---: | ---: | ---: | --- |

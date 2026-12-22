@@ -157,7 +157,7 @@ With build `771844fde3dc8df1`, the [full acceptance run](../../experiments/sandb
 
 The IP filter stays active. Tracker waits observe timers on local services. The [isolated tracker run](../../experiments/sandbox/trackers.txt) passed all six scenarios. During profiling, two other runs observed two additional fallback calls in the linked recovery case after the primary returned. See the [renewal check and repetitions](#tracker-reliability).
 
-The [focused run](../../experiments/sandbox/focused.txt) used acceptance build `771844fde3dc8df1` and passed all six [transit](../../features/network/transit.feature) and four [Kerux operator](../../features/applications/kerux_operators.feature) scenarios. Checking the program digests took 111 milliseconds. The total for both features was 10.368 seconds. A [repeat with the same binaries](../../experiments/sandbox/focused-repeat.txt) took 6.500 seconds, including 77 milliseconds for artifact checks. Another invocation of the same programs with ordinary scheduling passed 20 scenarios across personas, resource access and transit.
+The [focused run](../../experiments/sandbox/focused.txt) used acceptance build `771844fde3dc8df1` and passed all six [transit](../../features/network/transit.feature) and four [Kerux operator](../../features/services/media_operators.feature) scenarios. Checking the program digests took 111 milliseconds. The total for both features was 10.368 seconds. A [repeat with the same binaries](../../experiments/sandbox/focused-repeat.txt) took 6.500 seconds, including 77 milliseconds for artifact checks. Another invocation of the same programs with ordinary scheduling passed 20 scenarios across personas, resource access and transit.
 
 The original [builder](../../tests/sandbox/build_spec.py) left 151 MiB of programs and a manifest. It used a development profile with the two signature dependencies optimized. To separate the effect of those settings from compilation, we measured Cucumber alone in two test builds with the same ten focused scenarios. The ordinary settings took 30.428 seconds and the optimized dependencies took 7.162 seconds. Launching the programs directly also avoids compiling the harness or applications on each run. These are individual observations under varying load.
 
@@ -210,9 +210,9 @@ Measure release sizes in a temporary directory. The strip command acts only on t
 set -eu
 out=$(mktemp -d)
 trap 'rm -rf -- "$out"' EXIT
-cargo build --offline --locked --release --target-dir "$out" --features tn-app/desktop \
-    --bin tn --bin tn-node --bin tn-agent --bin tn-recovery --bin tn-app --bin trust-share --bin kerux
-for name in tn tn-node tn-agent tn-recovery tn-app trust-share kerux; do
+cargo build --offline --locked --release --target-dir "$out" --features tn-app/desktop,trust-tests/service-fixtures \
+    --bin tn --bin tn-node --bin tn-agent --bin tn-recovery --bin tn-app --bin trust-share --bin service-fixture
+for name in tn tn-node tn-agent tn-recovery tn-app trust-share service-fixture; do
     file="$out/release/$name"
     stat -c '%n %s' "$file"
     strip --strip-all "$file"

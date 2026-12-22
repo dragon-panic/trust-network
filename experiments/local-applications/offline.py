@@ -11,7 +11,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 from prepare import BIN, HERE, ROOT, WALLET, command, prepare
-from media.test import install, OUT
+from media.test import build_trial, OUT
 from media.reads import watch_reads
 from media import desktop
 
@@ -124,11 +124,11 @@ def main(full):
         check_source(library, expected, first_block, seek)
         for guest in ("Player", "Screenings"):
             with watch_reads(films[0]) as first:
-                desktop.trace(PLAYER, HERE / "fixtures", guest,
+                desktop.trace(PLAYER, HERE.parents[1] / "applications/guest-kit/fixtures", guest,
                               ["--film", films[0], str(seconds), "--film", films[1], "4"],
                               films[1], "Local film 2", finish_replay=full)
                 assert not first()
-        desktop.cached(PLAYER, HERE / "fixtures", library, seconds, seek, full=full)
+        desktop.cached(PLAYER, HERE.parents[1] / "applications/guest-kit/fixtures", library, seconds, seek, full=full)
         assert before == digest(away) and audit == digest(home)
         away.rename(lab)
         balance = command(lab, "trust-share", "swarm", "balance", "village", "jo")
@@ -141,5 +141,5 @@ if __name__ == "__main__":
     parser.add_argument("--full", action="store_true", help="time the full 40 seconds and every replay")
     args = parser.parse_args()
     if "TN_APP_BIN" not in os.environ:
-        install.build(OUT, playback="headless", source=True)
+        build_trial()
     main(args.full)

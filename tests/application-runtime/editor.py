@@ -25,7 +25,7 @@ def build():
         subprocess.run([kit / "build.sh", "notes"], cwd=tmp, check=True,
                        env={**os.environ, "CARGO_TARGET_DIR": str(kit / "target")})
         return package((kit / "target/notes.wasm").read_bytes(), "Letter",
-                       interface="tn:host-trial@0.7.0", world="sandbox", state="private-1",
+                       interface="tn:host-trial@0.9.0", world="sandbox", state="private-1",
                        release="1.0.0", features=[], optional=["text"],
                        offers=[["create", None, "text/plain"], ["edit", "text/plain", "text/plain"]])
 

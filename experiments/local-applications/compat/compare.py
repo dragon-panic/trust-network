@@ -79,7 +79,7 @@ def terminal(case, fixtures):
 
 with tempfile.TemporaryDirectory() as tmp:
     fixtures = Path(tmp)
-    originals = root / "fixtures"
+    originals = kit / "fixtures"
     shutil.copyfile(originals / "sidebar.tnapp", fixtures / "sidebar.tnapp")
     for stem in ("caller", "notes"):
         data = ((args.rebuilt or originals) / (stem + ".wasm")).read_bytes()

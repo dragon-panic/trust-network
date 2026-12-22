@@ -80,6 +80,10 @@ def missing_or_substituted(player, film, work):
     fake.chmod(0o700)
     for name in ("tn-worker", "tn-present", "tn-decode", "tn-source", "tn-screen"):
         helper = home / name
+        if name in ("tn-screen", "tn-source") and not helper.exists():
+            option = "--screenings" if name == "tn-source" else "--screening-service"
+            assert line(home, "--profile", work / "profile", option, work).returncode
+            continue
         helper.rename(work / name)
         for substituted in (False, True):
             if substituted:
@@ -166,7 +170,7 @@ def main(text, player):
     assert not edited.returncode and "Text: Text only" in edited.stdout
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        subprocess.run(["sh", ROOT / "experiments/kerux/kerux-fixture.sh", work / "film"], check=True)
+        subprocess.run(["sh", ROOT / "tests/media/short.sh", work / "film"], check=True)
         film = work / "film/film.webm"
         no_delivery(text, film)
         missing_or_substituted(player, film, work)

@@ -2,7 +2,7 @@
 
 The [transit service](../../services/transit/src/) hosts the operator's forwarding and purchasing decisions. A live relay needs a link to each neighbor and an agreement that covers both directions. A missed call or a refused request can consume capacity. A paid route gives its buyer no right to enroll, read an item or unlock a film.
 
-The participant CLI defaults to [local IPC](../architecture/transport.md). Use the [LAN reader](../applications/tn-node.md#serve-one-reader-on-a-private-lan) for a configured peer. The [workshop lab](../experiments/virtual-links.md#change-carriers-during-playback) composes the Rust transit interfaces with an Archive and Kerux. It uses simulated accounts and private service installations.
+The participant CLI defaults to [local IPC](../architecture/transport.md). Use the [LAN reader](../applications/tn-node.md#serve-one-reader-on-a-private-lan) for a configured peer. The [workshop lab](../experiments/virtual-links.md#change-carriers-during-playback) composes the Rust transit interfaces with an Archive and the [WebM reader](../../capabilities/webm). It uses simulated accounts and private service installations.
 
 ## Install a path
 
@@ -25,7 +25,7 @@ The treasurer pins buyers and carriers in one signed delegation. Every device ge
 
 The workshop subtracts settled charges and the full maximum of every open commitment. One cent per decimal GB equals one nanocent per accepted byte. A price of five cents per GB and a reservation for 8,000,000 bytes hold 40,000,000 nanocents. A final reading of 1,900,000 bytes costs 9,500,000 nanocents and frees 30,500,000. Keep the original provider's signed offer and the exact commitment, installation, directional frame history and closing reading for a dispute. The [independent examples](../../interop/transit.py) cover these signed terms.
 
-The counted unit is a byte of accepted downstream link payload. It includes service TLS and encrypted application framing. Exclude the link header, packet headers, transport retries, upstream requests and separate management traffic. A new application attempt can legitimately consume more capacity. An Archive dispatch independently attests to an order. Verify the block hash before caching it. Only a complete output segment advances Kerux's checkpoint.
+The counted unit is a byte of accepted downstream link payload. It includes service TLS and encrypted application framing. Exclude the link header, packet headers, transport retries, upstream requests and separate management traffic. A new application attempt can legitimately consume more capacity. An Archive dispatch independently attests to an order. Verify the block hash before caching it. Only a complete output segment advances the viewer’s checkpoint.
 
 Send a signed withdrawal for each commitment to its own enforcing operator. Retry the same command if necessary. The operator closes the allocation and returns a signed final reading even after restart. Until the workshop verifies that reading, `balance().pending` shows the outstanding maximum and whether withdrawal is pending. Lease expiry ends forwarding but cannot certify how many bytes were accepted. A missing answer leaves the outcome unknown. Use `reconcile` and `final_reading` with the saved request ID. A refusal for insufficient funds or expired terms cannot trigger a purchase on a different path by itself.
 

@@ -24,7 +24,7 @@ pub(super) fn start(ops: &Operators, name: &str, kind: &str, flags: &[&str]) -> 
     let mut node = Node(
         Command::new(binary("tn-node"))
             .current_dir(&ops.root)
-            .env("KERUX_COUNTERS", ops.root.join(format!("{name}.traffic")))
+            .env("TN_COUNTERS", ops.root.join(format!("{name}.traffic")))
             .args(["--home", name, kind, "--network", "pin"])
             .args(flags)
             .stdin(Stdio::piped())

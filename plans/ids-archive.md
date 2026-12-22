@@ -151,7 +151,7 @@ These checks cover the block market independently of the IDS profile. An IDS can
 
 The [independent SDK consumer](../tests/architecture/consumer/) verified direct and repacked delivery, followed an exact attachment in a structured document, read the final 37 bytes, interrupted a copy after 8,192 bytes and verified all 1,600,000 bytes on a new circuit. The test rejects duplicate cache purchases. The [operator scenarios](../tests/acceptance/block_market.rs) also move the collection with the supplier stopped and exercise independent cache fill and eviction. The [recovery trial](../experiments/network/recovery.py) checks missing and restored payloads.
 
-The [market measurements](../docs/experiments/block-market.md) record two runs and the costs of discovery. Personal services use zero-price terms. The [custody trial](../experiments/storage/agent-market.py) checks signed paid orders without access to participant wallets. The [independent exit verifier](../experiments/kerux/verify-exit.py) checks supplier loss, resale and settlement. [Files](file-sharing.md#verification) uses local IPC and separate participant homes.
+The [market measurements](../docs/experiments/block-market.md) record two runs and the costs of discovery. Personal services use zero-price terms. The [custody trial](../experiments/storage/agent-market.py) checks signed paid orders without access to participant wallets. The [independent exit verifier](../experiments/media/verify-exit.py) checks supplier loss, resale and settlement. [Files](file-sharing.md#verification) uses local IPC and separate participant homes.
 
 The workspace run passed all 219 scenarios and 887 steps across 38 features. The separate architecture run checked the dependency graph, individual package builds and external client. The focused item run also covers the interrupted document attachment.
 
@@ -164,6 +164,6 @@ Reproduce with the [offline launcher](../tests/sandbox/README.md) from the repos
 "$HOME/.local/bin/tn-ipc-test" spec features/services/archive.feature features/services/archive_interop.feature features/services/cas_swarm.feature features/applications/file_sharing.feature
 "$HOME/.local/bin/tn-ipc-test" spec features/network/service_registration.feature features/services/record_directory.feature features/services/block_market.feature features/services/item_data.feature
 "$HOME/.local/bin/tn-ipc-test" spec features/applications/recovery.feature features/applications/paid_media.feature
-"$HOME/.local/bin/tn-ipc-test" experiment experiments/storage/agent-market.py experiments/kerux/verify-exit.py experiments/storage/measure-market.py experiments/storage/cas-discovery.py
+"$HOME/.local/bin/tn-ipc-test" experiment experiments/storage/agent-market.py experiments/media/verify-exit.py experiments/storage/measure-market.py experiments/storage/cas-discovery.py
 "$HOME/.local/bin/tn-ipc-test" workspace
 ```

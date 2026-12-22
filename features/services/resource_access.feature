@@ -1,6 +1,6 @@
 Feature: Each application gets only the access Mira chose
 
-  Scenario: A player can open one film from Kerux
+  Scenario: A player can open one film from a media service
     Given Mira saved two films and granted the player access to one entry
     When the player opens that entry through the SDK
     Then it sees the selected edition and note

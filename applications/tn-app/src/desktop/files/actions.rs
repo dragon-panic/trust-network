@@ -2,7 +2,7 @@ use super::*;
 use crate::storage::{atomic, cache::Saved, picker::Review};
 use library::{LIBRARY, Write as Job};
 use std::collections::BTreeSet;
-use trust_network::{Address, resources::Payload};
+use trust_network::{Address, community, resources::Payload};
 
 fn numbers(value: &str, limit: usize) -> Result<Vec<usize>> {
     let mut selected = vec![];
@@ -34,12 +34,57 @@ fn choose(entries: &[Entry]) -> Result<Vec<Entry>> {
     ensure!(!picks.is_empty(), "no selection");
     Ok(picks.into_iter().map(|i| entries[i].clone()).collect())
 }
-fn audience(doc: &mut Description) -> Result<()> {
-    let choice =
-        input("Reader GUIDs separated by spaces, or anyone for a forwardable secret link")?;
+fn audience(desk: &Desk, doc: &mut Description) -> Result<()> {
+    let choice = input(
+        "Up to 8 named reader GUIDs (fixed list), anyone for a forwardable secret link, or community",
+    )?;
     doc.transferable = choice == "anyone";
     doc.readers.clear();
-    if doc.transferable {
+    doc.community = None;
+    if choice == "community" {
+        let id = input("Community desk GUID")?.parse()?;
+        desk.approve(&format!("Disclose your identity to desk {id} to verify authority to publish for the club and check your share placement"))?;
+        let account = &desk.account;
+        let client = community::Client::locate(&account.network, &account.signer, id)?;
+        let status = client.status(None)?;
+        let club = status.club;
+        if club.authority != account.signer.credential() {
+            let seat = community::Seat::verify(
+                status.seat.as_ref().context("club editor required")?,
+                club,
+            )?;
+            ensure!(
+                seat.editor
+                    && seat.through >= shares::now()?
+                    && seat.person == account.signer.credential(),
+                "club editor required"
+            );
+        }
+        let route = account
+            .network
+            .open_collection(&account.signer, account.collection(library::SHARES))?;
+        let provider = route
+            .resolution()
+            .body
+            .assignment
+            .as_ref()
+            .context("missing placement")?
+            .locator
+            .ids;
+        let history = match input("Back issues for future members (yes/no)")?.as_str() {
+            "yes" => community::History::IncludeEarlier,
+            "no" => community::History::SinceJoining,
+            _ => anyhow::bail!("choose a back issue policy"),
+        };
+        doc.community = Some(community::Policy {
+            club,
+            provider,
+            assignment: route.revision(),
+            history,
+            through: 0,
+        });
+        doc.readers.push(id);
+    } else if doc.transferable {
         println!(
             "Anyone receiving this file may forward it. Access ends at expiry or withdrawal. Saved keys cannot be recalled."
         );
@@ -49,7 +94,10 @@ fn audience(doc: &mut Description) -> Result<()> {
             ensure!(!doc.readers.contains(&id), "duplicate reader");
             doc.readers.push(id);
         }
-        ensure!(!doc.readers.is_empty(), "choose a reader");
+        ensure!(
+            (1..=8).contains(&doc.readers.len()),
+            "choose 1 to 8 named readers"
+        );
     }
     let seconds = input("Access lifetime in seconds (blank 604800)")?;
     let seconds = if seconds.is_empty() {
@@ -64,6 +112,9 @@ fn audience(doc: &mut Description) -> Result<()> {
     doc.through = shares::now()?
         .checked_add(seconds)
         .context("expiry overflow")?;
+    if let Some(policy) = &mut doc.community {
+        policy.through = doc.through;
+    }
     Ok(())
 }
 
@@ -77,7 +128,9 @@ fn describe(doc: &Description) {
     );
     println!(
         "Audience {}",
-        if doc.transferable {
+        if let Some(policy) = &doc.community {
+            shares::terms(policy)
+        } else if doc.transferable {
             "Anyone with the link".into()
         } else {
             doc.readers
@@ -400,6 +453,7 @@ impl Desk {
             p.doc.clone()
         } else {
             Description {
+                community: None,
                 title: String::new(),
                 description: String::new(),
                 tags: vec![],
@@ -409,6 +463,7 @@ impl Desk {
                 through: 0,
             }
         };
+        println!("Share limits · 16 files · 8 named readers · 32 KiB encrypted description");
         let title = input("Title (blank keeps the current title)")?;
         if !title.is_empty() {
             doc.title = title;
@@ -438,10 +493,15 @@ impl Desk {
             }
             doc.members = choose(&all)?;
         }
-        let change =
-            prior.is_none() || input("Change readers and rotate the share key [yes/no]")? == "yes";
+        ensure!(
+            (1..=16).contains(&doc.members.len()),
+            "choose 1 to 16 files"
+        );
+        let change = prior.is_none()
+            || doc.community.is_some()
+            || input("Change readers and rotate the share key [yes/no]")? == "yes";
         if change {
-            audience(&mut doc)?;
+            audience(self, &mut doc)?;
         }
         if let Some(p) = &prior {
             println!("Current revision {}", p.pin.revision);
@@ -457,7 +517,9 @@ impl Desk {
             "select retain in the private library before sharing a direct file"
         );
         self.approve("Publish this description and ordered membership")?;
-        if change {
+        if doc.community.is_some() {
+            self.approve("Grant this desk access to the encrypted playlist only. Use Save link to release the fresh key separately")?;
+        } else if change {
             self.approve(
                 "Authorize only the listed readers for this item, with key release separate",
             )?;
@@ -483,7 +545,14 @@ impl Desk {
         }
         let pin = self.account.dispatch(&self.space, &job)?;
         println!("Accepted share revision {} · {}", pin.revision, pin.digest);
-        self.page("shares")
+        self.page("shares")?;
+        // The refreshed list is in item order. Save link must operate on
+        // the revision just reviewed, even when it falls on a later page.
+        if let Some(index) = self.shares.iter().position(|share| share.pin == pin) {
+            self.selected = index % PAGE;
+            self.skip = index - self.selected;
+        }
+        Ok(())
     }
     fn issue(&mut self, i: usize) -> Result<()> {
         let p = &self.shares[i];
@@ -499,6 +568,21 @@ impl Desk {
             .read(p.pin.item, library::SHARE)?;
         ensure!(library::exact(&current)? == p.pin, "share changed, refresh");
         self.account.check_provider(p)?;
+        if let Some(policy) = &p.doc.community {
+            describe(&p.doc);
+            self.approve(&format!("Entrust the key for {} r{} to the desk and publish for this club? The desk and authorized readers can keep copies after withdrawal. {}", p.doc.title,p.pin.revision,shares::terms(policy)))?;
+            p.publish_to_club(&self.account)?;
+            println!("Community issue confirmed");
+            println!(
+                "Exact program {}",
+                p.address(self.account.network.issuer.id, true)
+            );
+            println!(
+                "Following program {}",
+                p.address(self.account.network.issuer.id, false)
+            );
+            return Ok(());
+        }
         let kind = input("Link type (exact or following)")?;
         ensure!(
             matches!(kind.as_str(), "exact" | "following"),
@@ -510,13 +594,56 @@ impl Desk {
             "Release the key for {} r{} in this private {kind} link",
             p.doc.title, p.pin.revision
         ))?;
-        atomic(
-            &path,
-            &serde_json::to_vec(&p.link(self.account.network.issuer.id, kind == "exact"))?,
-            false,
-        )?;
+        let link = p.link(self.account.network.issuer.id, kind == "exact")?;
+        atomic(&path, &serde_json::to_vec(&link)?, false)?;
         println!("Private link saved");
+        println!("Share address for a listing (no key) {}", link.address);
         Ok(())
+    }
+
+    // These rows come from an authenticated description. A later fetch
+    // still checks that the exact revision is current before reading bytes.
+    fn check_playback(&self, i: usize) -> Result<()> {
+        let entry = match self.page.as_str() {
+            "library" => self.library.get(i).map(|p| &p.entry),
+            "local" => self.saved.get(i).map(|s| &s.2),
+            "received" => self
+                .received
+                .as_ref()
+                .and_then(|(_, _, doc)| doc.members.get(i)),
+            _ => None,
+        }
+        .context("select a saved recording")?;
+        ensure!(entry.stream.mime() == "video/webm", "unsupported format");
+        ensure!(
+            (1..=crate::media::MAX_RECORDING).contains(&entry.stream.length()),
+            "unsupported recording size"
+        );
+        crate::media::Player::check_installation().context("playback unavailable")
+    }
+
+    fn prepare_recording(&self, entry: &Entry, pin: &Exact, bytes: &[u8]) -> Result<Recording> {
+        ensure!(entry.stream.mime() == "video/webm", "unsupported format");
+        let seconds = crate::media::recording_length(bytes).context("unsupported recording")?;
+        let position = tn_app::position::Position::open(
+            &Installation::open(&self.home.join("app-host"))?,
+            self.account.network.issuer,
+            self.account.signer.id(),
+            &entry.stream.author,
+            seconds,
+        )?;
+        let start = match position.current() {
+            0 => String::new(),
+            at => format!("Resume at {at} s · "),
+        };
+        self.approve(&format!(
+            "{start}Play verified {} r{} · {seconds} s · save position locally for this persona",
+            entry.name, pin.revision
+        ))?;
+        Ok(Recording {
+            file: crate::media::sealed_file(bytes)?,
+            position,
+        })
     }
 
     fn fetch(&mut self, i: usize) -> Result<(Exact, Entry, Vec<u8>)> {
@@ -685,8 +812,28 @@ impl Desk {
             FileAction::Link => self.issue(i)?,
             FileAction::OpenLink => {
                 self.received = None;
-                let t = ticket(Path::new(&input("Private link file")?))?;
-                self.approve("Open the selected IDS share, without downloading its members")?;
+                let path = input("Private link file (or community)")?;
+                let t = if path == "community" {
+                    let desk = input("Community desk GUID")?.parse()?;
+                    let address = input("Program address")?;
+                    let network = &self.account.network;
+                    let target = trust_network::publications::select(network.issuer.id, &address)?;
+                    ensure!(target.schema() == library::SHARE, "expected a program");
+                    self.approve(&format!(
+                        "Check your membership for {address} at desk {desk}"
+                    ))?;
+                    let issue = community::Client::locate(network, &self.account.signer, desk)?
+                        .inspect(&target)?;
+                    self.approve(&format!(
+                        "Request a key and open the titles without downloading members? {}",
+                        shares::terms(&issue.policy)
+                    ))?;
+                    AccessLink::Community(Box::new(issue))
+                } else {
+                    let ticket = ticket(Path::new(&path))?;
+                    self.approve("Open the selected IDS share, without downloading its members")?;
+                    AccessLink::Personal(ticket)
+                };
                 let (pin, doc) = t.read(&self.account.network, &self.account.signer)?;
                 println!(
                     "Publisher {} · {} · r{}",
@@ -714,7 +861,7 @@ impl Desk {
             }
             FileAction::Verify | FileAction::Download | FileAction::Play | FileAction::Save => {
                 if cmd == FileAction::Play {
-                    crate::media::Player::check_installation().context("playback unavailable")?;
+                    self.check_playback(i)?;
                 }
                 let (pin, entry, sealed) = self.fetch(i)?;
                 let mut bytes = entry.stream.open(&sealed)?;
@@ -762,14 +909,10 @@ impl Desk {
                         self.retry_uploads(self.uploads()?)?;
                     }
                     FileAction::Play => {
-                        ensure!(entry.stream.mime() == "video/webm", "unsupported format");
-                        let seconds =
-                            input("Recording length in whole seconds (1 to 40)")?.parse()?;
-                        self.approve(&format!(
-                            "Play verified {} r{} with the restricted decoder",
-                            entry.name, pin.revision
-                        ))?;
-                        self.recording = Some((sealed_recording(&bytes, seconds)?, seconds));
+                        let recording = self.prepare_recording(&entry, &pin, &bytes);
+                        crypto::wipe(&mut bytes);
+                        self.recording = Some(Box::new(recording?));
+                        return Ok(());
                     }
                     _ => {
                         if self.page == "shares" {
@@ -791,23 +934,4 @@ impl Desk {
         }
         Ok(())
     }
-}
-
-fn sealed_recording(bytes: &[u8], seconds: u32) -> Result<fs::File> {
-    use rustix::fs::{MemfdFlags, SealFlags, fcntl_add_seals, memfd_create};
-    ensure!(
-        (1..=40).contains(&seconds) && bytes.len() <= 64 << 20,
-        "unsupported duration or size"
-    );
-    // A crash before the presenter starts must not leave a plaintext file.
-    let mut file = fs::File::from(memfd_create(
-        "recording",
-        MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
-    )?);
-    file.write_all(bytes)?;
-    fcntl_add_seals(
-        &file,
-        SealFlags::WRITE | SealFlags::GROW | SealFlags::SHRINK | SealFlags::SEAL,
-    )?;
-    Ok(file)
 }

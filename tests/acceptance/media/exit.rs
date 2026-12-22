@@ -4,12 +4,12 @@ fn results(w: &World) -> Result<Value> {
     load(&w.temp.0.join("results.json"))
 }
 
-#[given("a release trial over 16 MiB and four paced Kerux exit comparisons")]
+#[given("a release trial over 16 MiB and four paced media exit comparisons")]
 fn comparisons(w: &mut World) -> Result<()> {
-    let script = crate::root().join("experiments/kerux/kerux-exit.py");
+    let script = crate::root().join("experiments/media/exit.py");
     let mut cmd = Command::new("python3");
     cmd.arg(script);
-    if let Some(path) = std::env::var_os("KERUX_EXIT_RUN") {
+    if let Some(path) = std::env::var_os("TN_EXIT_RUN") {
         cmd.arg(path).arg("--suite").arg("--existing");
     } else {
         cmd.arg(w.temp.0.join("trials")).arg("--suite");

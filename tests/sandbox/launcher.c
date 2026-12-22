@@ -80,13 +80,13 @@ static char *source(const char *path, int directory) {
 // Pin only the fixed acceptance programs and their manifest. Reject
 // symlinks even in intermediate components of the host target path.
 static const char *programs[] = {
-    "spec", "kerux", "trust-share", "tn", "tn-app", "tn-agent", "tn-node",
+    "spec", "service-fixture", "trust-share", "tn", "tn-app", "tn-agent", "tn-node",
     "tn-recovery", "outside-client", "note-reader", "manifest.json"
 };
 
 static const char *applications[] = {
-    "spec", "kerux", "trust-share", "tn", "tn-agent", "tn-node", "tn-app",
-    "tn-worker", "tn-decode", "tn-present", "tn-screen", "tn-source",
+    "spec", "service-fixture", "trust-share", "tn", "tn-agent", "tn-node", "tn-app",
+    "tn-app-text", "tn-worker", "tn-decode", "tn-present", "tn-screen", "tn-source",
     "tn-compat", "tn-present-display", "tn-present-fault", "tn-decode-compare",
     "admissions.json", "manifest.json"
 };

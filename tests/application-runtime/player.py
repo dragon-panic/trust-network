@@ -22,15 +22,11 @@ def rows():
 
 def replay(worker, stem):
     data = (FIXTURES / f"{stem}.tnapp").read_bytes()
-    service = stem == "screenings"
-    available = ["Presentation", "Recordings"] + (["Screening"] if service else [])
+    available = ["Presentation", "Recordings"]
     events = [dict(Open=dict(available=available, request=None, shortcuts=[])),
               dict(Activate=1), dict(Reply=dict(Entries=rows())), dict(Activate=2),
               dict(Reply=dict(Refused="Denied")), dict(Activate=101), dict(Activate=2),
               dict(Reply=dict(Completed=None))]
-    if service:
-        for i in range(3, 7):
-            events.extend([dict(Activate=i), dict(Reply=dict(Content="Receipt"))])
     events.extend([dict(Activate=1), dict(Reply=dict(Entries=rows()[::-1])), dict(Activate=2)])
 
     def run(requests, malformed=False):
@@ -57,6 +53,8 @@ def replay(worker, stem):
         proposal = None
         if "Entries" in event.get("Reply", {}):
             entries = event["Reply"]["Entries"]
+            assert all(control["Button"][0] not in range(3, 7)
+                       for control in result["controls"] if "Button" in control)
             target = entries[0]["target"]
             for i, row in enumerate(entries):
                 mark = "*" if not i else " "
@@ -67,9 +65,6 @@ def replay(worker, stem):
             target = entries[1]["target"]
         elif activation == 2:
             proposal = dict(Present=target)
-        elif activation in range(3, 7):
-            action = ["Quote", "Admit", "Status", "Reconcile"][activation-3]
-            proposal = dict(Screening=dict(action=action, target=target))
         assert result["proposal"] == proposal, (event, result)
     assert run(stream) == expected and run(stream) == expected
     for malformed in [b"\0", struct.pack("<I", 262145), frame(b"{}"), frame(b"["),

@@ -18,7 +18,7 @@ cp -R applications/guest-kit "$kit"
 )
 ```
 
-Skip the installation and fetch when the toolchain and dependencies are already available. The build itself runs offline. The [packer](../../applications/guest-kit/pack/src/main.rs) checks imports and prints the export, size and digest of each component. Expect `tn:host-trial/application@0.7.0`, zero imports, `target/notes.wasm` (53,031 bytes) and `target/caller.wasm` (54,987 bytes).
+Skip the installation and fetch when the toolchain and dependencies are already available. The build itself runs offline. The [packer](../../applications/guest-kit/pack/src/main.rs) checks imports and prints the export, size and digest of each component. Expect `tn:host-trial/application@0.9.0`, zero imports, `target/notes.wasm` (55,245 bytes) and `target/caller.wasm` (57,246 bytes).
 
 ## Follow one turn
 
@@ -50,13 +50,13 @@ Both implementations use Wasmtime with synthetic service data. The terminal host
 
 Use a disposable [text installation](../../applications/tn-app/linux/) and keep its directory under the installer’s control. [Letter](../../tests/application-runtime/editor.py) builds in a temporary copy of the kit with a line count beside its draft. It has the same Create and Edit offers as Notes, a different component and a separate private state. Its test signing key is public. Only the installer can approve a package.
 
-With Rust 1.89.0 selected, reproduce the 57,607-byte component and the supplied signed package. The test compares every byte. The digest below identifies this exact reviewed example. Never use a digest supplied by an unknown attachment as an approval.
+With Rust 1.89.0 selected, reproduce the 59,962-byte component and the supplied signed package. The test compares every byte. The digest below identifies this exact reviewed example. Never use a digest supplied by an unknown attachment as an approval.
 
 ```sh
 python3 -B tests/application-runtime/editor.py
 bin="$PWD/target/tn-installed"
 letter=tests/application-runtime/letter.tnapp
-digest=a700f44101a5294c1f9676da030989d68622437c9eea059cc4e3967c49be345b
+digest=a2474c7b9598a987e3bbc0b097e02b35efdbe12397a1b9803a732a4164517794
 inbox=$(mktemp -d)
 "$bin/tn-app" releases inspect "$letter"
 "$bin/tn-app" releases receive "$letter" "$digest" "$inbox/letter.tnapp"

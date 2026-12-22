@@ -9,7 +9,7 @@ RELEASES = {
     "Square": (["images", "recipes"], [], []),
     "Panels": ([], ["prices", "orders"], []),
     "Player": (["recordings", "presentation"], [], []),
-    "Screenings": (["recordings", "presentation"], ["screening"], []),
+    "Screenings": (["recordings", "presentation"], [], []),
     "Sessions": (["intents"], ["presentation", "jobs"], []),
     "Sidebar": (["navigation"], [], []),
     "Shortcuts": (["navigation"], [], []),
@@ -29,7 +29,7 @@ RELEASES = {
 
 def sign(name, filename, version, required, optional, offers):
     data = package((FIXTURES / (filename + ".wasm")).read_bytes(), name,
-                   interface="tn:host-trial@0.7.0", world="sandbox", state="private-1",
+                   interface="tn:host-trial@0.9.0", world="sandbox", state="private-1",
                    release=version, features=required, optional=optional, offers=offers)
     raw = data[68:68 + struct.unpack_from("<I", data, 64)[0]]
     for suffix, body in [(".tnapp", data), (".json", raw + b"\n")]:

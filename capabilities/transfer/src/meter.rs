@@ -52,7 +52,7 @@ pub struct Account {
     pub accrued_picodollars: u64,
 }
 impl Statement for Account {
-    const SCHEMA: &'static str = "kerux/stream-account/1";
+    const SCHEMA: &'static str = "metering/stream-account/1";
 }
 pub const BATCH_SIZE: usize = 3;
 
@@ -189,7 +189,7 @@ pub struct Filing {
     pub report: Address,
 }
 impl Statement for Filing {
-    const SCHEMA: &'static str = "kerux/dispatch-filing/1";
+    const SCHEMA: &'static str = "metering/dispatch-filing/1";
 }
 
 pub fn file_dispatch(

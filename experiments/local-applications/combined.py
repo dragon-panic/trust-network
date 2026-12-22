@@ -35,7 +35,7 @@ def trial(root, film, nav, editor, seconds):
 
     def run(app, name, events, offline=False, denied=False):
         cmd = ["tn-app", "--network", "home", "--line", "--home", nav, "--shortcut", name,
-               "--packages", HERE / "fixtures"]
+               "--packages", HERE.parents[1] / "applications/guest-kit/fixtures"]
         cmd.extend(["--offline"] if offline else ["--supplier", supplier])
         result = subprocess.run(cmd, cwd=app.root, env=app.env, text=True, capture_output=True,
                                 input="\n".join(["enter", *events, "quit", ""]), timeout=100)
@@ -88,12 +88,13 @@ def trial(root, film, nav, editor, seconds):
                 assert receipt, saved[-2000:]
                 accepted[path.name] = receipt[1]
                 if path == film:
-                    play = ("play", "yes", str(seconds), "yes", "wait")
+                    play = ("play", "yes", "yes", "wait")
                     for name in ("Viewer", "Wave"):
                         if name == "Wave":
                             refused = files(author, "play", "no", name=name, denied=True)
                             assert "declined" in refused and "Playing Verified" not in refused
                         out = files(author, *play, name=name)
+                        assert f"Play verified trio.webm r1 · {seconds} s" in out, out[-2500:]
                         assert "Read private trio.webm r1" in out and "Playback complete" in out, out[-2500:]
             print("Viewer and Wave opened r1 under separate approvals", flush=True)
 
@@ -174,7 +175,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         seconds = 4 if args.matrix else 1
-        subprocess.run(["python3", "-B", HERE.parent / "kerux/kerux_webm.py", "--fixture",
+        subprocess.run(["python3", "-B", HERE.parents[1] / "tests/media/webm.py", "--fixture",
                         root / "film", "320x180", "25", "1", str(seconds), "1100k", "96k"], check=True)
         film = root / "trio.webm"
         shutil.copy(root / "film/film.webm", film)

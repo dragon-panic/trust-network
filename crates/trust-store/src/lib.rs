@@ -166,7 +166,7 @@ impl<A: Aggregate> Stream<A> {
     }
 
     fn snapshot_locked(&self, cache: &Snapshot<A>) -> Result<Arc<A>> {
-        if std::env::var_os("KERUX_REPLAY").is_some_and(|v| v == "1") {
+        if std::env::var_os("TN_REPLAY").is_some_and(|v| v == "1") {
             return Ok(Arc::new(self.current()?.1));
         }
         let mut slot = cache.0.lock().unwrap();
@@ -250,6 +250,25 @@ pub fn load<T: DeserializeOwned>(path: &Path) -> Result<T> {
         File::open(path).with_context(|| format!("opening {}", path.display()))?,
     )
     .with_context(|| format!("reading {}", path.display()))
+}
+
+/// Keep the first complete proposal across retries. Check that the returned
+/// proposal matches the caller's inputs before using it.
+pub fn prepared<T: Serialize + DeserializeOwned>(
+    path: &Path,
+    create: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    if !path.try_exists()? {
+        let value = create()?;
+        match atomic_write(path, &serde_json::to_vec(&value)?) {
+            Ok(()) => return Ok(value),
+            Err(e)
+                if e.downcast_ref::<std::io::Error>()
+                    .is_some_and(|io| io.kind() == std::io::ErrorKind::AlreadyExists) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    load(path)
 }
 
 /// Retry a completed local write without replacing somebody else's file.

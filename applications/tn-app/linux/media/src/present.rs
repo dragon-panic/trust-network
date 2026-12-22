@@ -38,6 +38,8 @@ mod display {
     unsafe extern "C" {
         fn display_init(headless: i32) -> i32;
         fn display_closed() -> i32;
+        fn display_photo(headless: i32, rgb: *const u8, width: i32, height: i32) -> i32;
+        fn display_redraw() -> i32;
         #[cfg(feature = "headless")]
         fn display_test_close();
         fn display_pause(pause: i32) -> i32;
@@ -54,6 +56,29 @@ mod display {
         pub fn open() -> Result<Self> {
             check(unsafe { display_init(i32::from(cfg!(feature = "headless"))) } == 0)?;
             Ok(Self)
+        }
+
+        pub fn photo(rgb: &[u8], width: u32, height: u32) -> Result<Self> {
+            check(
+                (1..=960).contains(&width)
+                    && (1..=720).contains(&height)
+                    && rgb.len() == (3 * width * height) as usize,
+            )?;
+            check(
+                unsafe {
+                    display_photo(
+                        i32::from(cfg!(feature = "headless")),
+                        rgb.as_ptr(),
+                        width as i32,
+                        height as i32,
+                    )
+                } == 0,
+            )?;
+            Ok(Self)
+        }
+
+        pub fn redraw(&self) -> Result<()> {
+            check(unsafe { display_redraw() } == 0)
         }
 
         #[cfg(feature = "headless")]
@@ -483,6 +508,40 @@ fn play(
     }
 }
 
+fn show_photo(path: &Path) -> Result<()> {
+    let Input::File(file) = &mut Input::open(path, Some("sealed"), None, 0)? else {
+        return Err(ErrorKind::InvalidData.into());
+    };
+    let mut dimensions = [0; 8];
+    file.read_exact(&mut dimensions)?;
+    let w = u32::from_le_bytes(dimensions[..4].try_into().unwrap());
+    let h = u32::from_le_bytes(dimensions[4..].try_into().unwrap());
+    check((1..=960).contains(&w) && (1..=720).contains(&h))?;
+    let mut rgb = vec![0; (w * h * 3) as usize];
+    file.read_exact(&mut rgb)?;
+    check(file.read(&mut [0])? == 0)?;
+    let display = display::Display::photo(&rgb, w, h)?;
+    println!("READY");
+    let mut shown = false;
+    loop {
+        if display.closed() {
+            println!("CLOSED");
+            return Ok(());
+        }
+        match control()? {
+            Some(b'g') if !shown => {
+                display.redraw()?;
+                shown = true;
+                println!("DISPLAYED");
+            }
+            Some(b'q') => return Ok(()),
+            None if shown => display.redraw()?,
+            _ => (),
+        }
+        sleep(Duration::from_millis(40));
+    }
+}
+
 fn run() -> Result<()> {
     let mut args = env::args_os().skip(1);
     let path = args.next().ok_or(ErrorKind::InvalidInput)?;
@@ -517,6 +576,10 @@ fn run() -> Result<()> {
         (None, 0)
     };
     check(args.next().is_none() && (1..=40).contains(&seconds) && skip < seconds)?;
+    if revision.as_deref() == Some("rgb") {
+        check(slot.is_none() && skip == 0 && seconds == 1)?;
+        return show_photo(Path::new(&path));
+    }
     play(
         Path::new(&path),
         seconds * 25,

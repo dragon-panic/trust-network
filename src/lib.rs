@@ -135,4 +135,5 @@ pub use protocol::{
     profiles, resolution, resources,
 };
 pub use transport::{Channel, Refusal, with_channel};
+pub mod community;
 pub mod publications;

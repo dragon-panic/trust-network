@@ -11,7 +11,7 @@ import tempfile
 
 LINUX = Path(__file__).resolve().parent
 ROOT = LINUX.parents[2]
-FIXTURES = ROOT / "experiments/local-applications/fixtures"
+FIXTURES = ROOT / "applications/guest-kit/fixtures"
 PINS = ("TN_WORKER_SHA256", "TN_PRESENTER_SHA256", "TN_DECODER_SHA256", "TN_SOURCE_SHA256", "TN_SCREEN_SHA256")
 
 
@@ -36,7 +36,7 @@ def seed_inventory(out):
     path.replace(out / "admissions.json")
 
 
-def build(target, *, playback=None, source=False, debug=False):
+def build(target, *, playback=None, debug=False, test_pins=None):
     """Return the program directory and build inputs for nested Cargo checks."""
     target = target.resolve()
     out = target / ("debug" if debug else "release")
@@ -46,12 +46,8 @@ def build(target, *, playback=None, source=False, debug=False):
         shutil.copy(target / "release/tn-worker", out / "tn-worker")
     seed_inventory(out)
     pins = {"TN_WORKER_SHA256": sha256(out / "tn-worker")}
-    if source:
-        cargo(target, ROOT, "-p", "kerux", "--example", "tn-source", "--example", "tn-screen",
-              release=not debug)
-        for name, pin in [("tn-source", "TN_SOURCE_SHA256"), ("tn-screen", "TN_SCREEN_SHA256")]:
-            shutil.copy(out / "examples" / name, out / name)
-            pins[pin] = sha256(out / name)
+    if test_pins:
+        pins.update(test_pins)
     if playback:
         media = LINUX / "media"
         cargo(target, media, "--bin", "tn-decode", release=not debug)
@@ -80,13 +76,13 @@ def copy_packages(inventory, packages):
 
 
 def install(destination, target, playback, participant=False):
-    out, _ = build(target, playback=playback, source=bool(playback))
+    out, _ = build(target, playback=playback)
     programs = ["tn-app", "tn-worker"]
     if participant:
         cargo(target, ROOT, "-p", "tn", "-p", "tn-agent", "-p", "tn-node")
         programs.extend(["tn", "tn-agent", "tn-node"])
     if playback:
-        programs.extend(["tn-present", "tn-decode", "tn-source", "tn-screen"])
+        programs.extend(["tn-present", "tn-decode"])
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.exists():
         raise FileExistsError(destination)
@@ -118,7 +114,7 @@ def main():
     if args.build_only and args.participant:
         parser.error("--participant requires an installation directory")
     if args.build_only:
-        build(args.target_dir, playback=args.playback, source=bool(args.playback))
+        build(args.target_dir, playback=args.playback)
     else:
         install(args.directory, args.target_dir, args.playback, args.participant)
 

@@ -1,5 +1,6 @@
 //! Signed introductions, service descriptors and encrypted request frames.
 pub mod authorization;
+pub mod community;
 pub mod directory;
 pub mod federation;
 pub mod profiles;

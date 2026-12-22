@@ -52,7 +52,7 @@ pub(super) fn configured_service(
     command
         .current_dir(root)
         .args(["--home", name, role, "--network", "client/networks/home"])
-        .env("KERUX_COUNTERS", root.join(format!("{name}.traffic")));
+        .env("TN_COUNTERS", root.join(format!("{name}.traffic")));
     for peer in peers {
         command.arg("--peer").arg(peer.to_string());
     }

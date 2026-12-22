@@ -1,5 +1,7 @@
 # Portable application guest kit
 
+The [reviewed packages](fixtures/) include the signed release, its component and its declaration. The Linux installer checks the release digest against its own review list. Rebuilding or signing a new package does not admit it.
+
 Copy this directory to a new location. Use the official Linux x86-64 Rust 1.89.0 release with the wasm32-unknown-unknown standard library. Fetch the locked dependencies once. Run from this directory.
 
 ```sh

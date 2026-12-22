@@ -6,6 +6,8 @@ You'll play both people on one Linux account. The operator runs the network and 
 
 Use invented details and a fresh private home. This reference implementation can change storage formats between builds. Keep anything you need elsewhere. If someone already operates your network, you can [join by invitation](docs/applications/invitations.md) after building.
 
+For mixed posts, photographs, recordings and downloads, continue after the exercise with [Publisher and Reader](docs/applications/tn-app.md#publish-a-post-and-a-recording-together). The optional playback helpers need [additional libraries](experiments/local-applications/media/README.md).
+
 ## Build on Linux
 
 Use Rust 1.89 or later with Cargo, a linker, the libsodium and zlib development libraries, Bash, GNU coreutils and Python 3.8 or later. On Debian or Ubuntu, install these alongside Rust.

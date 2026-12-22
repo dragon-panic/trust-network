@@ -88,6 +88,8 @@ def malformed(binary, film):
         assert data != film
         result = subprocess.run([binary], input=data, capture_output=True, timeout=5)
         assert result.returncode == 1 and result.stdout.startswith(b"TND1")
+        probe = subprocess.run([binary, "--duration"], input=data, capture_output=True, timeout=5)
+        assert probe.returncode == 1 and probe.stdout == b"TNL1"
     with open("/dev/null", "rb") as invalid:
         result = subprocess.run([binary], stdin=invalid, capture_output=True, timeout=5)
         assert result.returncode and not result.stdout
@@ -105,13 +107,17 @@ def main():
                   ffmpeg=run("ffmpeg", "-version").decode().splitlines()[0],
                   executable_bytes={name: path.stat().st_size for name, path in programs.items()})
     with tempfile.TemporaryDirectory() as temp:
-        for name, script, count in [("short", "kerux-fixture.sh", 100),
-                                    ("long", "kerux-indexed-film.sh", 1000)]:
+        for name, script, count in [("short", "short.sh", 100),
+                                    ("long", "indexed.sh", 1000)]:
             directory = Path(temp) / name
             begin = time.monotonic()
-            run("sh", ROOT / "experiments/kerux" / script, directory)
+            run("sh", ROOT / "tests/media" / script, directory)
             elapsed = time.monotonic() - begin
             film = (directory / "film.webm").read_bytes()
+            for binary in programs.values():
+                probe = subprocess.run([binary, "--duration"], input=film, capture_output=True,
+                                       timeout=5, check=True)
+                assert probe.stdout == b"TNL1" + bytes([count // 25]) and not probe.stderr
             result[name] = check(name, film, 0, count, programs)
             result[name]["encode_s"] = round(elapsed, 4)
             if name == "short":

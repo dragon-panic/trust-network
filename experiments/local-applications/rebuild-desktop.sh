@@ -6,8 +6,8 @@ apps="sidebar shortcuts notes quill publisher caller resources sessions files vi
 ../../applications/guest-kit/build.sh $apps
 for app in $apps; do
     if [ "${1-}" = --update ]; then
-        install -m 644 "$CARGO_TARGET_DIR/$app.wasm" fixtures/
+        install -m 644 "$CARGO_TARGET_DIR/$app.wasm" ../../applications/guest-kit/fixtures/
     fi
-    cmp "$CARGO_TARGET_DIR/$app.wasm" "fixtures/$app.wasm"
+    cmp "$CARGO_TARGET_DIR/$app.wasm" "../../applications/guest-kit/fixtures/$app.wasm"
 done
 python3 -B desktop_packages.py "$@"

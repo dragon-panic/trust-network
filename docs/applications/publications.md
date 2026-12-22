@@ -2,7 +2,7 @@
 
 Start with a [personal network](../../GETTING_STARTED.md#start-a-personal-network), the selected persona and both consoles running. The editor writes a signed IDS item. A reader needs permission to resolve its collection and read that item. A separate [item grant](private-collections.md) can let someone open a recording without giving them your journal. A journal can describe a notebook the visitor cannot open.
 
-For the installed Publisher, Reader and Gazette packages, follow [Publish and read an edition](tn-app.md#publish-and-read-an-edition). The CLI below uses the same [SDK operations](../../src/publications/operations.rs) independently.
+For the installed Publisher, Reader and Gazette packages, follow [Publish and read an edition](tn-app.md#publish-and-read-an-edition). To publish individual files and text from an existing feed, [add the works collection](tn-app.md#publish-a-post-and-a-recording-together). The CLI below uses the same [SDK operations](../../src/publications/operations.rs) independently.
 
 ## Prepare home
 
@@ -81,7 +81,7 @@ A visitor selects a pinned network and runs `tn publication home SUBJECT` to der
 
 Use `tn publication follow reading "$address" --max-age 120` and `tn publication refresh reading "$FOLLOW" --public --directory GUID` to check one public source. Omit the Directory for a fresh public check. These options are explicit on each refresh. A public lookup discloses interest to the chosen operator. A direct private read still requires its own permissions.
 
-For a recording, the [SDK example](../../tests/acceptance/publications.rs) packs a Merkle tree, submits the signed item stream, deposits objects with a zero-price Archive and verifies an independent download before releasing the exact pin and root-bound material. Anyone with the release can decrypt those objects. Encrypt restricted editions separately. The editor's ordinary streamed JSON uses direct IDS delivery and has no public Merkle root.
+For a recording, the [SDK example](../../tests/acceptance/publications.rs) packs a Merkle tree, submits the signed item stream, deposits objects with a zero-price Archive and verifies an independent download before releasing the exact pin and root-bound material. Anyone with the release can decrypt those objects. Encrypt restricted editions separately. The CLI's ordinary streamed JSON has no public Merkle root. The [desktop](tn-app.md) can prepare [a separate public tree](../decisions/0067-publication-release-recovery.md) for a large selection when started with `--supplier ARCHIVE_GUID` before signing. Use that profile to release the edition. Public readers select a supplier independently.
 
 ## Keep a cut and move to another reader
 

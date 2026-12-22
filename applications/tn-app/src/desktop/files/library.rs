@@ -170,13 +170,17 @@ impl Account {
         println!("Library key collection for recovery · {}", keys.collection);
         Ok(())
     }
-    pub fn current_key(&self, space: &Space) -> Result<Secret> {
+    fn key_record(&self) -> Result<Stored> {
         let c = self.collection(KEYS);
         let stored = self
             .network
             .open_collection(&self.signer, c)?
             .client()
             .read(c.item(Address::of(KEY.as_bytes())), private::SCHEMA)?;
+        Ok(stored)
+    }
+    pub fn current_key(&self, space: &Space) -> Result<Secret> {
+        let stored = self.key_record()?;
         let secret = self.unlock(stored.clone())?;
         space.save("key-record", &stored)?;
         Ok(secret)
@@ -245,6 +249,18 @@ impl Account {
         Ok(items)
     }
 
+    pub fn copy_selected(&self, pin: &Exact, cache: &Local) -> Result<(String, Vec<u8>)> {
+        let secret = self.unlock(self.key_record()?)?;
+        let entry = self.selected(&secret, pin)?.entry;
+        ensure!(
+            entry.stream.author.body.item == entry.data.item
+                && entry.stream.author.reference()? == entry.data.digest,
+            "different source record"
+        );
+        let sealed = self.read_private(&entry, cache)?;
+        let bytes = entry.stream.open(&sealed)?;
+        Ok((entry.name, bytes))
+    }
     pub fn selected(&self, secret: &Secret, pin: &Exact) -> Result<Personal> {
         ensure!(
             pin.item.collection == self.collection(LIBRARY) && pin.schema == ENTRY,

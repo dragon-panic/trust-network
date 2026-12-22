@@ -1,0 +1,26 @@
+[package]
+name = "trust-media-delivery"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+archive.workspace = true
+market.workspace = true
+objects.workspace = true
+cas.workspace = true
+circuit.workspace = true
+crypto.workspace = true
+payment.workspace = true
+protocol.workspace = true
+service-host.workspace = true
+screening.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+store.workspace = true
+swarm.workspace = true
+transfer.workspace = true
+transport.workspace = true
+types.workspace = true
+webm.workspace = true

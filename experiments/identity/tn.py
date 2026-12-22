@@ -13,8 +13,8 @@ import sys
 import tempfile
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "kerux"))
-from kerux_operators import Operators, write
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests/media"))
+from operators import Operators, write
 
 
 @contextmanager
@@ -171,5 +171,5 @@ if __name__ == "__main__":
     parser.add_argument("--browse", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="tn-") as root:
-        with Operators(root, args.bin / "kerux", args.bin / "trust-share") as operators:
+        with Operators(root, args.bin / "service-fixture", args.bin / "trust-share") as operators:
             trial(operators, (args.bin / "tn").resolve(), args.browse)

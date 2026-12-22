@@ -41,7 +41,7 @@ def trial(count, mode, expiry=False):
         base = Path(folder)
         log = base / "traffic"
         log.touch()
-        env = dict(os.environ, KERUX_COUNTERS=str(log))
+        env = dict(os.environ, TN_COUNTERS=str(log))
         command = [BIN / "tn", "--home", base / "client", "-o", "json"]
         pin = base / "client/networks/home"
         sp.run([*command, "init", "--network", "home", "--console-stdin"], check=True,

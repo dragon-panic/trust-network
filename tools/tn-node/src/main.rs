@@ -132,6 +132,14 @@ enum Action {
         #[arg(long)]
         policy: PathBuf,
     },
+    /// Serve one club's roster and issue keys to eligible readers.
+    Community {
+        #[arg(long)]
+        network: PathBuf,
+        /// Recognized persona allowed to change the roster.
+        #[arg(long)]
+        authority: crypto::Id,
+    },
     /// Run a signed record directory. Omit peers for local storage only.
     Directory {
         #[arg(long)]
@@ -628,6 +636,9 @@ fn main() -> Result<()> {
             withdraw,
         } => return standalone::advertise(&home, directory, *hash, *ttl, *withdraw),
         Action::Tracker { network, policy } => return tracker::run(&home, network, policy),
+        Action::Community { network, authority } => {
+            return standalone::community(&home, network, *authority);
+        }
         Action::Directory { network, peer } => return standalone::directory(&home, network, peer),
         Action::Host { network, supplier } => return provider::run(&home, network, *supplier),
         Action::Import { package } => return provider::import(&home, package, false),
@@ -714,6 +725,7 @@ fn main() -> Result<()> {
         | Action::Cache { .. }
         | Action::Advertise { .. }
         | Action::Tracker { .. }
+        | Action::Community { .. }
         | Action::Directory { .. }
         | Action::Host { .. } => unreachable!(),
     }

@@ -1,6 +1,6 @@
 use super::*;
+use indexed::Selection;
 use indexed::{Screening, network::Access};
-use kerux::media::Selection;
 use market::{Reply, Request};
 
 fn open(
@@ -122,10 +122,11 @@ pub fn laptop() -> Result<()> {
     let mut interrupted = None;
     let mut first_us = 0;
     let mut cut = None;
-    let result = screening.play_network(
+    let result = indexed::network::play(
+        &screening,
         access(archive),
         |pattern, request| {
-            calls+=1;
+            calls += 1;
             let blocks = cached(session)?;
             if first_us == 0 && blocks > 0 {
                 first_us = start.elapsed().as_micros();
@@ -232,23 +233,33 @@ fn resume_screening(state: Resume) -> Result<()> {
     let mut calls = 0;
     let mut recovered = false;
     let mut next_us = 0;
-    let continued = screening.play_network(access(archive), |pattern, request| {
-        calls+=1;
-        if !recovered {
-            ensure!(matches!(&request, Request::Fetch{order, offset:0, ..} if *order == interrupted.0),
-                "changed Archive order");
-        }
-        if next_us == 0 && cached(session)? > 2 {
-            next_us = resume.elapsed().as_micros();
-        }
-        let reply = channel.call(pattern, &request)?;
-        if !recovered {
-            let Reply::Part { dispatch, .. } = &reply else { anyhow::bail!("lost dispatch") };
-            ensure!(dispatch.reference()? == interrupted.1);
-            recovered = true;
-        }
-        Ok(reply)
-    }, &output, io::sink())?;
+    let continued = indexed::network::play(
+        &screening,
+        access(archive),
+        |pattern, request| {
+            calls += 1;
+            if !recovered {
+                ensure!(
+                    matches!(&request, Request::Fetch{order, offset:0, ..} if *order == interrupted.0),
+                    "changed Archive order"
+                );
+            }
+            if next_us == 0 && cached(session)? > 2 {
+                next_us = resume.elapsed().as_micros();
+            }
+            let reply = channel.call(pattern, &request)?;
+            if !recovered {
+                let Reply::Part { dispatch, .. } = &reply else {
+                    anyhow::bail!("lost dispatch")
+                };
+                ensure!(dispatch.reference()? == interrupted.1);
+                recovered = true;
+            }
+            Ok(reply)
+        },
+        &output,
+        io::sink(),
+    )?;
     if next_us == 0 {
         next_us = resume.elapsed().as_micros();
     }
@@ -294,7 +305,8 @@ fn resume_screening(state: Resume) -> Result<()> {
     let service_us = service.elapsed().as_micros();
     let mut first_us = 0;
     let mut calls = 0;
-    let full = other.play_network(
+    let full = indexed::network::play(
+        &other,
         access(provider),
         |pattern, request| {
             calls += 1;

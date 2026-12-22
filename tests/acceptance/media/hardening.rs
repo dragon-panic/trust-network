@@ -84,7 +84,7 @@ fn archive_files_alone(w: &mut World) -> Result<()> {
     fs::rename(&pass, &offline_pass)?;
     let file = || {
         r.ok(
-            crate::kerux_bin(),
+            crate::service_fixture(),
             &[
                 "file-dispatches",
                 "village",
@@ -118,7 +118,7 @@ fn clearing_loss(w: &mut World) -> Result<()> {
     r.admit("2000000")?;
     r.open("catalog-a")?;
     use std::{io::Read, process::Stdio};
-    let mut player = Command::new(crate::kerux_bin())
+    let mut player = Command::new(crate::service_fixture())
         .args([
             "play",
             "listing",
@@ -205,7 +205,7 @@ fn play_offer(r: &Run<'_>, pass: &str, wallet: &str, selection: &[&str]) -> Resu
     ];
     args.extend_from_slice(selection);
     args.extend_from_slice(&["--", crate::share_bin(), "serve", "village"]);
-    r.cmd(crate::kerux_bin(), &args)
+    r.cmd(crate::service_fixture(), &args)
 }
 
 fn refused(result: Output, reason: &str) -> Result<()> {
@@ -237,11 +237,13 @@ fn fallback_consent(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let replicate = ["replicate", "village", "edition"];
     ensure!(
-        !r.cmd(crate::kerux_bin(), &replicate)?.status.success(),
+        !r.cmd(crate::service_fixture(), &replicate)?
+            .status
+            .success(),
         "replica accepted custody without capacity"
     );
     r.ok(
-        crate::kerux_bin(),
+        crate::service_fixture(),
         &[
             "capacity",
             "village",
@@ -252,12 +254,12 @@ fn fallback_consent(w: &mut World) -> Result<()> {
             "2000000",
         ],
     )?;
-    r.ok(crate::kerux_bin(), &replicate)?;
+    r.ok(crate::service_fixture(), &replicate)?;
     let pass: trust_tests::media::meter::Pass = load(&w.temp.0.join("pass"))?;
     let lab = Lab::open(&w.temp.0.join("village"))?;
     assert_eq!(traffic_at(&lab, "archive-b")?, 0);
     r.ok(
-        crate::kerux_bin(),
+        crate::service_fixture(),
         &[
             "admit",
             "village",
@@ -325,7 +327,7 @@ fn fallback_resume(w: &mut World) -> Result<()> {
         "resumed film differs from continuous WebM"
     );
     let invoice = r.ok(
-        crate::kerux_bin(),
+        crate::service_fixture(),
         &[
             "reconcile",
             "fallback",
@@ -369,7 +371,7 @@ fn historical_filing(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let reconcile = |wallet: &str| {
         r.cmd(
-            crate::kerux_bin(),
+            crate::service_fixture(),
             &[
                 "reconcile",
                 "pass",
@@ -416,7 +418,7 @@ fn refresh_offer(w: &mut World) -> Result<()> {
         "pass does not cover viewer",
     )?;
     let status = r.ok(
-        crate::kerux_bin(),
+        crate::service_fixture(),
         &[
             "status",
             "pass",
@@ -433,7 +435,7 @@ fn refresh_offer(w: &mut World) -> Result<()> {
     assert_eq!(status.archive.body.spendable_bytes, 0);
     assert_eq!(status.archive.body.dispatched_bytes, r.traffic()?);
     r.ok(
-        crate::kerux_bin(),
+        crate::service_fixture(),
         &[
             "admit", "village", "edition", "reader", "--bytes", "500000", "renewed",
         ],
@@ -466,7 +468,7 @@ fn withdraw_keys(w: &mut World) -> Result<()> {
         &["--key-cache", "private-share", "--count", "1"],
         "first.webm",
     )?;
-    r.ok(crate::kerux_bin(), &["withdraw", "village", "pass"])?;
+    r.ok(crate::service_fixture(), &["withdraw", "village", "pass"])?;
     Ok(())
 }
 
@@ -566,7 +568,7 @@ fn reject_bad_order(w: &mut World) -> Result<()> {
             row[1]["body"]["entries"][0]["bytes"] = 0.into();
             fs::write(path, serde_json::to_vec(&row)?)?;
             let result = r.cmd(
-                crate::kerux_bin(),
+                crate::service_fixture(),
                 &[
                     "file-dispatches",
                     "village",
@@ -597,7 +599,7 @@ fn report(r: &Run<'_>, peer: &[&str]) -> Result<Value> {
     ];
     args.extend_from_slice(peer);
     Ok(serde_json::from_slice(
-        &r.ok(crate::kerux_bin(), &args)?.stdout,
+        &r.ok(crate::service_fixture(), &args)?.stdout,
     )?)
 }
 
@@ -674,7 +676,7 @@ fn interrupt_outputs(w: &mut World) -> Result<()> {
         String::from_utf8_lossy(&file.stderr)
     );
     assert_eq!(r.read("play.webm")?, r.read("source/cut-00.webm")?);
-    let mut player = Command::new(crate::kerux_bin())
+    let mut player = Command::new(crate::service_fixture())
         .args([
             "play",
             "listing",

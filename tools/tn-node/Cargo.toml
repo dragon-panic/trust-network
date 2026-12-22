@@ -17,6 +17,7 @@ circuit.workspace = true
 crypto.workspace = true
 directory.workspace = true
 identity.workspace = true
+keydesk.workspace = true
 rustix = { workspace = true, features = ["process"] }
 protocol.workspace = true
 service-host.workspace = true

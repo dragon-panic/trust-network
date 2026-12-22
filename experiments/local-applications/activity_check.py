@@ -12,7 +12,7 @@ sys.path.insert(0, str(root / "applications/tn-app/tests"))
 from terminal import Terminal
 
 app = Path(sys.argv[1]).resolve() / "tn-app"
-base = [app, "--demo", "--packages", here / "fixtures", "--library"]
+base = [app, "--demo", "--packages", here.parents[1] / "applications/guest-kit/fixtures", "--library"]
 sessions = ["enter", "next", "enter", *(["next"] * 4), "enter"]
 job = sessions + ["activate 3", "yes"]
 activity = ["nav", "activate 11"]
@@ -41,7 +41,7 @@ assert "Provider: cancellation accepted" not in out
 os.environ.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
 with tempfile.TemporaryDirectory() as tmp:
     film = Path(tmp) / "trial"
-    subprocess.run(["sh", root / "experiments/kerux/kerux-fixture.sh", film], check=True)
+    subprocess.run(["sh", root / "tests/media/short.sh", film], check=True)
     out = run(sessions + ["activate 1", "enter", "activate 2", "no"],
               "--film", film / "film.webm", "4")
     assert "Denied" in out and "Starting" not in out and "Playing" not in out

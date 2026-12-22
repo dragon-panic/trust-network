@@ -32,7 +32,7 @@ enum Action {
     /// Operate a participant and contract for partial custody.
     #[command(subcommand)]
     Swarm(swarm_cli::Command),
-    /// Pack, compose, and verify Kerux v1 indexed CAS files.
+    /// Pack, compose, and verify v1 indexed CAS files.
     #[command(subcommand)]
     Cas(cas_cli::Command),
     /// Create a private network, its attachment and its local wallets.

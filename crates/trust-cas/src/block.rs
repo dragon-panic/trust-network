@@ -1,4 +1,4 @@
-//! Kerux CAS Wire v1 stored bytes. The block hash covers nonce, ciphertext and tag.
+//! CAS Wire v1 stored bytes. The block hash covers nonce, ciphertext and tag.
 use super::Mode;
 use anyhow::{Result, ensure};
 use crypto::{self, Address};

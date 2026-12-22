@@ -452,7 +452,7 @@ fn query(pins: Attachment, actor: impl Signer, peer: Vec<std::ffi::OsString>) ->
         });
         let supported = matches!(
             entry["edition_schema"].as_str(),
-            Some("kerux/vod-webm-av1-opus/1" | "kerux/vod-webm-av1-opus/2")
+            Some("media/archive-webm-av1-opus/1" | "media/indexed-webm-av1-opus/1")
         );
         let valid_note = entry
             .get("note")

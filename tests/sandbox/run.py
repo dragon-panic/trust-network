@@ -34,7 +34,7 @@ QUICK = [
 INTEGRATION = [
     Path("features", path + ".feature") for path in (
         "applications/private_collections", "services/block_market",
-        "applications/personas", "services/recovery", "applications/kerux_operators",
+        "applications/personas", "services/recovery", "services/media_operators",
         "applications/tn", "network/devices", "services/archive_resources",
         "applications/file_sharing", "applications/personal_network",
         "services/accounts", "services/archive", "applications/publications",
@@ -262,7 +262,8 @@ def execute(args):
                 run(*test, "--", "--input", feature)
     if args.suite == "experiment":
         with measure("build"):
-            run("cargo", "build", "--workspace", "--locked", "--offline")
+            run("cargo", "build", "--workspace", "--locked", "--offline",
+                "--features", "trust-tests/service-fixtures")
         for script in args.paths:
             with measure("experiment", script=str(script)):
                 run("python3", script)

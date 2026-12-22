@@ -43,9 +43,9 @@ def check():
     names = {p["name"] for p in local.values()}
     providers = {"trust-transit", "trust-file-inspection", "trust-service-host"}
     required = providers | {"trust-app-runtime",
-                "trust-cas", "trust-archive-client", "trust-local-storage", "trust-custody", "tn-app",
+                "trust-cas", "trust-webm", "trust-media-delivery", "trust-archive-client", "trust-local-storage", "trust-custody", "tn-app",
                 "trust-network", "trust-payment", "trust-identity", "trust-directory", "trust-record-directory",
-                "trust-circuit", "trust-swarm", "trust-share", "kerux", "trust-calculator", "tn", "tn-agent", "tn-node", "trust-backup", "trust-recovery"}
+                "trust-circuit", "trust-swarm", "trust-share", "trust-calculator", "tn", "tn-agent", "tn-node", "trust-backup", "trust-recovery"}
     if required - names:
         failures.append(f"missing packages {sorted(required - names)}")
     for key, pkg in local.items():
@@ -76,8 +76,6 @@ def check():
                     denied |= (len(chain) == 2 and dest != "trust-network") or layers[dep] not in {"sdk", "crates"}
                 if name == "tn-node":
                     denied |= layers[dep] in {"applications", "tools", "tests"}
-                if name == "trust-cli" and dest == "kerux":
-                    denied = True
                 if name in {"trust-network", "trust-recovery"} and dest == "trust-backup":
                     denied = True
                 if name in {"tn-app", "trust-app-runtime", "trust-network"} and dest in providers:

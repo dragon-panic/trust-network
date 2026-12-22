@@ -161,9 +161,9 @@ fn binary(name: &str) -> String {
         .into_string()
         .unwrap()
 }
-fn kerux_bin() -> &'static str {
+fn service_fixture() -> &'static str {
     static BIN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    BIN.get_or_init(|| binary("kerux"))
+    BIN.get_or_init(|| binary("service-fixture"))
 }
 fn share_bin() -> &'static str {
     static BIN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -193,7 +193,7 @@ fn prepare_for_cargo_test() {
         "--offline",
         "--locked",
         "--bin",
-        "kerux",
+        "service-fixture",
         "--bin",
         "trust-share",
         "--bin",
@@ -201,7 +201,7 @@ fn prepare_for_cargo_test() {
         "--bin",
         "tn-app",
         "--features",
-        "tn-app/desktop",
+        "tn-app/desktop,trust-tests/service-fixtures",
         "--bin",
         "tn-agent",
         "--bin",

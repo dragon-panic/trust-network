@@ -1,6 +1,6 @@
-# Kerux screening, household pricing and season experiments
+# Screening, household pricing and season experiments
 
-These experiments test interrupted delivery, catalog exit and the viewer’s bill. The season and its participants are fictional. The protocol runs use real signatures, provider-local journals, pipes and encrypted bytes. The calculations below state the example tariffs and assumptions. [Household pricing](../../applications/kerux/src/household.rs) · [Executable scenarios](../../features/services/screening.feature)
+These experiments test interrupted delivery, catalog exit and the viewer’s bill. The season and its participants are fictional. The protocol runs use real signatures, provider-local journals, pipes and encrypted bytes. The calculations below state the example tariffs and assumptions. [Household pricing](../../tests/src/household.rs) · [Executable scenarios](../../features/services/screening.feature)
 
 | Experiment | Acceptance criterion | Result |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ A file-sharing ticket includes the secret. The membership path gives the catalog
 
 ## What the viewer can see on the bill
 
-For the fictional 32-hour month, jazz accounts for 16 delivered hours including one hour of abandoned buffer. History accounts for eight. An access membership already covers eight more hours of creator compensation. A local replay adds zero delivery. The 72 decimal GB cost $0.72. With the $2 service allowance, the $15.99 subscription leaves $13.27 for ordinary eligible creators. The metered offer pays $0.40 for each of the 24 eligible hours, or $9.60. Both statements then add an explicit $5 of support. Allocations use integer microdollars and distribute rounding remainders deterministically. [Household projection](../../applications/kerux/src/household.rs)
+For the fictional 32-hour month, jazz accounts for 16 delivered hours including one hour of abandoned buffer. History accounts for eight. An access membership already covers eight more hours of creator compensation. A local replay adds zero delivery. The 72 decimal GB cost $0.72. With the $2 service allowance, the $15.99 subscription leaves $13.27 for ordinary eligible creators. The metered offer pays $0.40 for each of the 24 eligible hours, or $9.60. Both statements then add an explicit $5 of support. Allocations use integer microdollars and distribute rounding remainders deterministically. [Household projection](../../tests/src/household.rs)
 
 In a second month the jazz and history payees each receive half of the $13.27 pool. A willing jazz audience and a rebated audience can produce identical quantities. An automatic rule freezing every 50% beneficiary would hold $6.635 of legitimate jazz earnings in the fan example. With a documented induced allocation, the sample offer excludes that weight and distributes the pool to the remaining eligible work. The $0.72 delivery charge remains. Steering half a pool captures $6.635 per recruited viewer, leaving $3.635 after a $3 rebate before operating costs. The recruitment payment alone breaks even at 22.61% of this pool. The pricing code accepts the eligibility finding as input. A delivery counter has no evidence for producing it. I would start the pilot with metered screenings and explicit support, then give subscribers a statement and review process before enabling automatic creator pools. [Eligibility examples](../../tests/acceptance/screening.rs)
 
@@ -67,4 +67,4 @@ Run the following after the [file transfer](../../applications/trust-share/READM
 cmp "$work/cut.bin" "$work/member-copy"
 ```
 
-The local wire profile uses the lab's JSON signatures and encryption. The interruption fixture pads real encrypted blocks to the Kerux example sizes. Its second encoding stands in for an alternate rendition of the same logical interval. The clearinghouse trusts the authorized reader's coverage attestation and never sees the secret index. For actual video decoding, run the [four-second screening](../applications/kerux-streaming.md).
+The local wire profile uses the lab's JSON signatures and encryption. The interruption fixture pads real encrypted blocks to the Kerux example sizes. Its second encoding stands in for an alternate rendition of the same logical interval. The clearinghouse trusts the authorized reader's coverage attestation and never sees the secret index. For actual video decoding, run the [four-second screening](../experiments/media-streaming.md).

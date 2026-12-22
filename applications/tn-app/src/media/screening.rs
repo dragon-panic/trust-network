@@ -1,7 +1,7 @@
 //! The trusted operator chooses the network and roles. Only the fixed adapter
 //! can turn a reference into a pass or authorize delivery to the presenter.
 use super::{Adapter, Entry, expired, receive};
-use app_runtime::{ScreeningAction, helper::Helper};
+use app_runtime::helper::Helper;
 use serde::{Deserialize, de::DeserializeOwned};
 use std::{
     io::{ErrorKind, Result},
@@ -9,6 +9,14 @@ use std::{
     process::Stdio,
     time::Duration,
 };
+
+#[derive(Clone, Copy)]
+pub(crate) enum DeliveryAction {
+    Quote,
+    Admit,
+    Status,
+    Reconcile,
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -103,12 +111,12 @@ impl Service {
             .collect()
     }
 
-    pub fn perform(&self, action: ScreeningAction, film: &Entry) -> Result<String> {
+    pub fn perform(&self, action: DeliveryAction, film: &Entry) -> Result<String> {
         let verb = match action {
-            ScreeningAction::Quote => "quote",
-            ScreeningAction::Admit => "admit",
-            ScreeningAction::Status => "status",
-            ScreeningAction::Reconcile => "reconcile",
+            DeliveryAction::Quote => "quote",
+            DeliveryAction::Admit => "admit",
+            DeliveryAction::Status => "status",
+            DeliveryAction::Reconcile => "reconcile",
         };
         call(&self.path, &[verb, &self.pin, &film.revision])
     }

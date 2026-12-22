@@ -1,6 +1,7 @@
 //! Portable guest instances. The host supplies an inspected release and
 //! retains authority over each effect and each referenced service revision.
 pub mod admission;
+pub mod child_io;
 pub mod files;
 pub mod helper;
 pub mod publications;
@@ -56,6 +57,8 @@ pub enum Input {
 
 #[derive(Serialize)]
 pub enum Outcome {
+    Work(publications::AcceptedWork),
+    Edition((String, Vec<Shortcut>)),
     Image(selections::Dimensions),
     Price(selections::UnitPrice),
     Stock((u32, u32)),
@@ -96,27 +99,12 @@ impl Control {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
-pub enum ScreeningAction {
-    Quote,
-    Admit,
-    Status,
-    Reconcile,
-}
-
-#[derive(Deserialize)]
-pub struct ScreeningRequest {
-    pub action: ScreeningAction,
-    pub target: Item,
-}
-
 #[derive(Deserialize)]
 pub enum Effect {
     Image(selections::ImageRequest),
     Price(u32),
     Order(selections::OrderRequest),
     Recordings,
-    Screening(ScreeningRequest),
     Present(Item),
     StartJob,
     Invoke(Intent),
@@ -194,7 +182,6 @@ impl Features {
             Effect::Order(_) => "Orders",
             Effect::Navigate(_) | Effect::Overview => "Navigation",
             Effect::Recordings => "Recordings",
-            Effect::Screening(_) => "Screening",
             Effect::Present(_) => "Presentation",
             Effect::StartJob => "Jobs",
             Effect::ListItems => "Library",

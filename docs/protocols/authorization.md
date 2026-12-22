@@ -76,7 +76,7 @@ The `inline` commitment and the streamed `Data` variant each contain `length, sh
 
 Use a positive unsigned 64-bit revision. The first submission expects zero. Each edit or removal signs the next revision. A reader supplies the recognized owner credential, expected address and schema to `resources::Record::verify`. It checks the subject against the issuer and returns an exact reference. To bookmark that revision, sign a second record with schema `ids/exact/1` containing the compact JSON of the reference. Use `Exact::verify` when the target is retrieved. A different revision at the same address fails that check.
 
-A `media/watchlist-entry/1` value is compact JSON with `edition_schema, edition, note`. The edition is the digest of a signed `kerux/vod-webm-av1-opus/1` or `kerux/vod-webm-av1-opus/2` envelope. The note is null or up to 4,096 UTF-8 bytes. A `archive/inventory/1` filing contains the complete signed inventory. Verify the outer filing with the holder's credential and the inner receipt with the archive's credential. [Run the signed examples](../../tests/README.md#reproduce-the-signed-resource-examples).
+A `media/watchlist-entry/1` value is compact JSON with `edition_schema, edition, note`. The edition is the digest of a signed `media/archive-webm-av1-opus/1` or `media/indexed-webm-av1-opus/1` envelope. The note is null or up to 4,096 UTF-8 bytes. A `archive/inventory/1` filing contains the complete signed inventory. Verify the outer filing with the holder's credential and the inner receipt with the archive's credential. [Run the signed examples](../../tests/README.md#reproduce-the-signed-resource-examples).
 
 ### Directory evidence
 
@@ -102,7 +102,7 @@ Track each recipient as pending until its receipt verifies. A lost reply can mea
 | --- | --- | --- |
 | Collection or IDS | `collection/1` or `ids/2` | Reference of the signed grant |
 | Key desk | `keydesk/1` | Reference of the signed membership |
-| [Paid delegation recipients](../applications/kerux-operators.md#withdraw-a-paid-delegation) | `kerux/membership/1` | Reference of the signed access offer |
+| [Paid delegation recipients](../experiments/media-operators.md#withdraw-a-paid-delegation) | `membership/1` | Reference of the signed access offer |
 
 The runner returns its own `function/revocation/1` with `grant, entry` for the purchase cutoff. The network signs a separate `ncs/permission/1` decision with `actor, service, allowed, revision`. The revision counts changes to that pair, starting at zero for default denial. Check the signer and pair and retain the latest revision. A later permission change can reopen connectivity. The [IRS signs a separate decision](../services/directory.md#route-two-private-calendars) for permission to locate a private collection.
 
@@ -110,7 +110,7 @@ The runner returns its own `function/revocation/1` with `grant, entry` for the p
 
 Collection serializes grants, withdrawals and writes in its collection stream. An unknown withdrawal fails. Repeating a recorded withdrawal succeeds without another event. Replaying a withdrawn grant fails. Another grant for the same permission survives. Each query and cursor poll uses the same snapshot for authorization and content. A withdrawal applies to subsequent snapshots, including requests on open circuits. An earlier reply can still arrive. Revocation cannot recover copies already delivered.
 
-The [runner](../../services/file-inspection) interprets `AcceptOrder` under a specialized signed purchase grant. It binds a delegate credential, verifies the offer and enforces per-order and cumulative limits when recording acceptance. Revocation leaves earlier accepted orders intact. The [Archive market](../services/archive.md) records a dispatch for `Fetch` under the supplier’s quote for a block hash. An admitted buyer needs no permission from the depositor. IDS item access, key release and [metered screening](../applications/kerux-hardening.md) have their own authorities.
+The [runner](../../services/file-inspection) interprets `AcceptOrder` under a specialized signed purchase grant. It binds a delegate credential, verifies the offer and enforces per-order and cumulative limits when recording acceptance. Revocation leaves earlier accepted orders intact. The [Archive market](../services/archive.md) records a dispatch for `Fetch` under the supplier’s quote for a block hash. An admitted buyer needs no permission from the depositor. IDS item access, key release and [metered screening](../experiments/media-hardening.md) have their own authorities.
 
 ## Delegate access to identity resources
 
@@ -126,6 +126,16 @@ Under `ids/2`, a private collection starts with owner access alone. The IDS acce
 Grants, withdrawals and edits share a collection stream. Each request uses one view of that stream. Once withdrawal commits, subsequent requests relying on that grant fail even on an open circuit. An earlier reply can still arrive. Another valid grant survives. A withdrawn grant stays withdrawn after restart. Repeating its withdrawal succeeds. Only an accepted command changes authority. A grant or proposed credential filed as an ordinary signed value has no effect on either service.
 
 An item grant conveys no collection access. `List` includes bodies on pages. Direct reads require `Read`. A subscription alone returns a cursor and change notices. Withdrawing the read right stops further bodies. Withdrawing the subscription stops both polls and snapshot continuations. A retained read right still permits ordinary reads or lists within its own scope. See the [snapshot protocol](../services/identity.md#follow-changes) and [executable cases](../../features/services/resource_access.feature).
+
+## Authorize a community program
+
+The [community/1 profile](../../crates/trust-protocol/src/community.rs) uses authenticated requests. All operations check the current credentials for caller, chair and desk. A club pins the network, chair and desk credentials in that order. Status returns these pins and the caller's signed seat or null. Only the chair can request another person's seat.
+
+The `SetSeat` command carries `Set` with the chair's signed `Record` for schema `community/seat/1`. Derive its item in the chair's `tn-roster` collection by hashing compact JSON of the schema, club and person's GUID as an array. Use the compact JSON seat as the value. The chair replaces both roles with an inclusive Unix deadline or removes both with deadline zero. The first revision is one. Reject gaps and competing changes. Recover an exact retry. The desk stores decisions in a private journal.
+
+`Publish` carries the exact share pin, policy and program key. Require the program signer to be the chair or a current editor. Read the signed share under the desk's own item grant. Check provider, assignment revision and exact pin. The encrypted `personal/share/1` value starts with four FF octets followed by the 32-byte SHA-256 of the compact JSON array of `community/issue/1`, policy and the SHA-256 address of the program key. The remaining bytes use the ordinary owner header and sealed description. Verify the commitment before accepting a key or opening the description. Replaying the same issue and key preserves release order.
+
+`Inspect` requires an active reader seat and a matching exact or following link. It returns the eligible issue without a key. `SinceJoining` requires continuous membership since release. `IncludeEarlier` permits later admission. `Open` requires that same exact issue, a fresh read by the desk at the pinned placement and a second reader check before returning the stored record and key. The [client](../../src/community.rs) verifies the record and commitment. The desktop also checks the policy against the decrypted description. See [community access](../decisions/0069-community-access.md).
 
 ## Verify a collection handoff
 

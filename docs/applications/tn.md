@@ -79,7 +79,7 @@ Use `--home`, `TN_HOME` or the default `~/.tn` for both processes. To end the se
 
 Use a [verified invitation](invitations.md) or a trusted operator file. Check the [connection method](../architecture/transport.md) and issuer with the operator. A missing adapter, offline endpoint or refusal leaves your selected context unchanged.
 
-Obtain a trusted [operator attachment](kerux-operators.md#wire-examples-for-the-operator-profile) and the agreed recovery signer's public credential. Set `ATTACHMENT` and `RECOVERY` to those files.
+Obtain a trusted [operator attachment](../experiments/media-operators.md#wire-examples-for-the-operator-profile) and the agreed recovery signer's public credential. Set `ATTACHMENT` and `RECOVERY` to those files.
 
 ```sh
 "$tn" network attach village "$ATTACHMENT"
@@ -140,6 +140,10 @@ Run the [persona scenarios](../../features/applications/personas.feature) with d
 ```sh
 cargo test --locked --offline --test spec -- --input features/applications/personas.feature
 ```
+
+## Manage a club roster
+
+Use `tn community status DESK` to see your signed roles and deadline. The chair can inspect another seat and replace either or both roles with [a revision check](communities.md#start-a-desk).
 
 ## Rotate on one network
 
@@ -233,7 +237,7 @@ The [walkthrough](../../experiments/identity/tn.py) creates a network, two separ
 Run from the repository root after [setup](../../GETTING_STARTED.md#build-on-linux).
 
 ```sh
-cargo build --locked --offline -p tn -p tn-agent -p kerux -p trust-cli
+cargo build --locked --offline -p tn -p tn-agent -p trust-tests --features trust-tests/service-fixtures -p trust-cli
 python3 experiments/identity/tn.py --browse
 ```
 

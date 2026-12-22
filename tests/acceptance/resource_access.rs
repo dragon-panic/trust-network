@@ -1,11 +1,7 @@
-use super::{World, identity_resources::prepare, kerux_bin};
+use super::{World, identity_resources::prepare, service_fixture};
 use anyhow::{Context, Result, ensure};
 use circuit::Circuit;
 use cucumber::{given, then, when};
-use kerux::media::{
-    Edition, Segment,
-    watchlist::{self, Entry},
-};
 use lab::Lab;
 use std::{fs, process::Command};
 use trust_network::{
@@ -15,6 +11,10 @@ use trust_network::{
         Change, Collection, Content, Cursor, Item, Notice, Query, Record, Request, Submission,
         Target,
     },
+};
+use trust_tests::media::{
+    Edition, Segment,
+    watchlist::{self, Entry},
 };
 
 #[derive(Default)]
@@ -82,7 +82,7 @@ fn save(w: &mut World) -> Result<()> {
         })?;
         let path = lab.path.join(title);
         fs::write(&path, serde_json::to_vec(&edition)?)?;
-        let result = Command::new(kerux_bin())
+        let result = Command::new(service_fixture())
             .arg("watchlist")
             .arg(&lab.path)
             .arg("save")
@@ -104,7 +104,7 @@ fn save(w: &mut World) -> Result<()> {
             Some(title.into()),
         )?);
     }
-    let result = Command::new(kerux_bin())
+    let result = Command::new(service_fixture())
         .arg("watchlist")
         .arg(&lab.path)
         .args([
@@ -131,7 +131,7 @@ fn player(w: &mut World) -> Result<()> {
         .arg(lab.path.join("wallets/player.json"))
         .arg("--watchlist")
         .arg(first(w)?.key.to_string())
-        .arg(kerux_bin())
+        .arg(service_fixture())
         .arg("serve-ids")
         .arg(&lab.path)
         .output()?;
@@ -161,7 +161,7 @@ fn restricted(w: &mut World) -> Result<()> {
         }
         Ok(())
     })?;
-    let result = Command::new(kerux_bin())
+    let result = Command::new(service_fixture())
         .current_dir(&lab.path)
         .args([
             "play",
@@ -171,7 +171,7 @@ fn restricted(w: &mut World) -> Result<()> {
             "attachment.json",
             "wallets/player.json",
             "--",
-            kerux_bin(),
+            service_fixture(),
             "serve-ids",
             ".",
         ])

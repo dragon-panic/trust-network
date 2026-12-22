@@ -63,7 +63,7 @@ Use the supported WebM fixture to exercise video and audio. From the repository 
 
 ```sh
 work=$(mktemp -d)
-sh experiments/kerux/kerux-fixture.sh "$work/film"
+sh tests/media/short.sh "$work/film"
 printf '%s\n' "$work/film/film.webm"
 ```
 
@@ -73,7 +73,9 @@ Import the printed file as Mira and approve its private save. Quit Files. Start 
 tn-app --network home --shortcut Viewer --supplier "$supplier" --tui
 ```
 
-Open Viewer and choose **Open library**. Select the recording, choose **Play**, approve the read, enter `4` seconds and approve playback. Viewer supports the [restricted player format](tn-app.md#play-a-trusted-local-film) with a whole-second duration of 1 to 40 seconds and a 64 MiB input limit. The host passes a sealed in-memory file to the presenter. Use the [desktop playback controls](tn-app.md#check-what-keeps-running) to pause, resume, seek or stop. In a line script insert `wait` before `quit` to watch the whole recording. It has its own local list and independently opens the library key, description and file through IDS. A warm service cache can supply blocks after verification. A missing key, denied read or unsupported format ends the operation.
+Open Viewer and choose **Open library**. Select the recording, choose **Play**, approve the read and check the duration before approving playback. The restricted decoder measures the recording. A known unsupported format or size stops the request before delivery. Viewer supports the [restricted player format](tn-app.md#play-a-trusted-local-film) with a whole-second duration of 1 to 40 seconds and a 64 MiB input limit. The host passes a sealed in-memory file to the presenter. Use the [desktop playback controls](tn-app.md#check-what-keeps-running) to pause, resume, seek or stop. In a line script insert `wait` before `quit` to watch the whole recording. It has its own local list and independently opens the library key, description and file through IDS. A warm service cache can supply blocks after verification. A missing key, denied read or unsupported format ends the operation.
+
+If you stop partway through, the host remembers the [last presented second](../decisions/0066-playback-position.md) privately for this persona on this installation. Open the same recording through Viewer or Wave and approve a fresh read. Check the resume point before approving playback. Finishing clears the position. A new signed cut starts at zero.
 
 ### Open the same resource from another application
 
@@ -86,10 +88,18 @@ Open the exact item with the SDK. Check the revision and signed payload against 
 ## Give Jo a link
 
 1. Reopen Files as Mira. In **Private IDS** select a row and use **Share**. To assemble a collection, choose **New share** and enter member numbers in order, such as `2 1`. Each member stays independently selectable.
-2. Enter a title, description, space-separated tags and Jo's GUID. Use a blank lifetime for seven days. Review the author, type, size and audience. Approve publication and reader access separately. The operator may also need to admit the reader to service circuits and allow assignment lookup. These approvals never transfer the owner's library key.
+2. Enter a title, description, space-separated tags and Jo's GUID. For a fixed group, enter up to eight reader GUIDs separated by spaces. Check each GUID in the proposed audience. Later membership changes require an explicit edit and new links. Use a blank lifetime for seven days. Review the author, type, size and audience. Approve publication and reader access separately. The operator may also need to admit the reader to service circuits and allow assignment lookup. These approvals never transfer the owner's library key.
 3. Select the publication in **Shared by me**. Use **Save link**, then `following` for the latest description under this key or `exact` to pin this revision. Supply a new filename outside the participant home and approve key release. Send the owner-only file privately. A named link still requires the reader's credential.
 4. Quit Files, run `tn app use tn-app jo` and open the Files shortcut again. Set up Jo's library. Use **Received**, **Open link**, enter the link filename and approve opening the share. Select a member. Choose **Download** to verify and retain that revision in Jo's Files workspace. Choose **Save** to put it in Jo's private IDS library. Each is optional.
 5. In Jo's **Local files** list, select a saved download and choose **Share** to publish it under a new title. The original author stays visible. This reuses the retained stream without uploading the recording again. Independent retention is necessary if Jo needs supply beyond the current agreement.
+
+To list a protected program in a public feed, copy only **Share address for a listing** from the host after saving a named link. The address reveals the publisher and item. It contains no key. Give Jo the owner-only file privately. In [Publisher](tn-app.md#publish-a-post-and-a-recording-together) add the address as a reference. Keep the title, description and reference name suitable for the whole audience. Jo can open the entry in Reader with his own selected persona.
+
+```sh
+tn-app --network home --shortcut Reader --private-link /path/to/jo.link --supplier "$supplier" --tui
+```
+
+Read the public edition and select that reference, or paste the share address and choose **Open directly**. Approve revealing the protected titles to the current reader. Select a member, check the original author and approve the read. The host checks the grant, expiry and exact share revision again before block delivery. A saved following link can move to a newer share when you reopen it. An exact reference in the feed still requires that exact revision. Reader plays supported recordings, displays plain text and offers other private files through `--export NEW_FILE`. Use Files to keep an offline copy.
 
 For **anyone with the link**, type `anyone` at the audience prompt. The operator admits a separate signing identity for this link. Anyone holding the file can forward it or act as that reader until expiry or withdrawal. The link has no authority to spend the publisher's credits. A visitor with a trusted network pin at `$TN_HOME/networks/home` can use the link without a personal vault.
 
@@ -100,6 +110,14 @@ tn-app --network home --shortcut Files --guest /path/to/private.link --supplier 
 In the visitor session open Files and choose **Open library**. Approve the selected link, choose a member and use **Download**.
 
 Use **Search** for titles, tags, descriptions, names, author GUIDs or media types. Use **Details** to see members and **Verify** to verify a selected stream. Use **Edit share** to change the description, reorder members or rotate the key for a new audience. Blank fields keep their values. A dash clears a description or tags. Supply new links after rotation. **Stop sharing** withdraws reader grants and retires this publication. A person who already kept the stream key and root can still obtain and decrypt available ciphertext. Removing a local copy with **Remove local copy** has no effect on the publication.
+
+### Share a private playlist
+
+Choose **New share** in Files, select three retained recordings in order and approve a named audience. Save a following link and deliver it privately. Jo can open the link in Viewer under **Received**, select the second recording and choose **Play**. Use **Download** in Viewer to keep that cut for offline use in Viewer. With **Edit share**, put that recording first. The following link opens the new order. A saved position stays with the recording. A link pinned to the previous revision refuses the substitution.
+
+After preparing the [application checks](../../tests/sandbox/README.md#check-local-applications), run `~/.local/bin/tn-ipc-test apps playlist` to repeat the [three-installation exercise](../../tests/application-runtime/playlist.py).
+
+For a changing audience, [use a club desk](communities.md). Members can join after publication if you allow back issues. A separate named invitation remains independent of club membership.
 
 ## Restart, move or recover
 

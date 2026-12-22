@@ -28,7 +28,7 @@ def trial(root):
         flags = ["--network", network] if network else []
         if different:
             flags.append("--different")
-        result = subprocess.run(["tn-app", "--packages", HERE / "fixtures",
+        result = subprocess.run(["tn-app", "--packages", HERE.parents[1] / "applications/guest-kit/fixtures",
                                  "--line", "--profile", profile, *flags],
                                 env=env, cwd=root, timeout=60, text=True, capture_output=True,
                                 input="\n".join([*events, "quit", ""]))

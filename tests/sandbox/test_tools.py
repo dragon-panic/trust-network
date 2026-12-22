@@ -84,6 +84,19 @@ class ProgramTests(unittest.TestCase):
             self.assertTrue((home / "tn-worker").stat().st_mode & 0o100)
             self.assertFalse((home / "tn-present").exists())
 
+    def test_playback_install_leaves_operator_adapters_in_the_lab(self):
+        installer = build_apps.install
+        with tempfile.TemporaryDirectory() as root:
+            out = Path(root)
+            home = out / "playback"
+            programs = {"tn-app", "tn-worker", "tn-decode", "tn-present"}
+            for name in programs | {"tn-source", "tn-screen"}:
+                (out / name).write_bytes(name.encode())
+            with patch.object(installer, "build", return_value=(out, {})) as build:
+                installer.install(home, out, "display")
+            build.assert_called_once_with(out, playback="display")
+            self.assertEqual({p.name for p in home.iterdir()}, programs | {"admissions.json", "packages"})
+
     def test_presenter_and_host_pin_the_selected_helpers(self):
         with tempfile.TemporaryDirectory() as root:
             target = Path(root)
@@ -99,6 +112,8 @@ class ProgramTests(unittest.TestCase):
                 name = args[1]
                 variant = args[-1]
                 (release / name).write_text(name + variant)
+                if name == "tn-app":
+                    captured["text"] = dict(pins or {})
                 if name == "tn-present":
                     captured[variant] = dict(pins or {})
 
@@ -113,6 +128,7 @@ class ProgramTests(unittest.TestCase):
                 self.assertEqual(host[key], build_apps.install.sha256(files[name]))
                 if role in ("SCREEN", "SOURCE", "DECODER"):
                     self.assertEqual(captured["headless"][key], host[key])
+            self.assertEqual(captured["text"], {"TN_WORKER_SHA256": host["TN_WORKER_SHA256"]})
             self.assertFalse(captured["headless,test-helpers"])
             self.assertNotEqual(files["tn-present-fault"].read_bytes(), files["tn-present"].read_bytes())
 

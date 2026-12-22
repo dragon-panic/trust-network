@@ -58,6 +58,10 @@ Choose the smallest [group or check](applications.py) that covers the change. Gr
 | `apps` or `apps contracts` | `forms`, `player`, `editions` use real signed guests with scripted replies |
 | `apps installed` | `draft`, `images`, `releases`, `desktop`, `preferences`, `roundtrip` cover installation, recovery and the four Home and editor pairs |
 | `apps integration` | `notes`, `orders`, `publications` use local services, scoped agents and interrupted work |
+| `apps text-playlist` | Publish three recordings with the text-only host and decline playback before the first delivery |
+| `apps playlist` | Three recordings, named readers, reorder, resume in another player and withdraw while retaining an offline copy |
+| `apps community` | Four installations, separate editor and reader seats, new and former members, changed programs, desk outage, restart and withdrawal |
+| `apps mixed` | Publish and correct a post, follow from another installation, open a mixed feed, compare photo pixels and attachments, replay offline and withdraw a work |
 | `apps story` | Publish and withdraw one invitation, verify private access and play a one-second offline copy |
 | `apps matrix` | Repeat the service story for all four pairs with four-second media |
 | `apps distribution` or `apps economics` | Archive delivery and curation, or catalog and supplier comparisons |
@@ -67,7 +71,7 @@ Choose the smallest [group or check](applications.py) that covers the change. Gr
 | `apps offline-full` | Finish all four replays, seek to ten seconds and time continuous playback of all 40 seconds |
 | `apps isolation`, `apps helpers`, `apps activity`, `apps compat` | Kernel policies, helper substitution, session ownership or independent host compatibility |
 
-The test host includes explicit interruption hooks. Its virtual-device presenter verifies its own sources and decoder. Each run uses private copies and only reviewed packages. Rebuild with `--apps` when compiled inputs, helper pins, the review list or packages change. A plain acceptance build updates only `spec`. See [ADR 0065](../../docs/decisions/0065-application-checks.md).
+The text-only host pins just the worker. The playback test host includes explicit interruption hooks. Its virtual-device presenter verifies its own sources and decoder. Each run uses private copies and only reviewed packages. Rebuild with `--apps` when compiled inputs, helper pins, the review list or packages change. A plain acceptance build updates only `spec`. See [ADR 0065](../../docs/decisions/0065-application-checks.md).
 
 ## Other checks
 
@@ -132,5 +136,5 @@ When using Codex with restricted networking, give recurring approval only to the
 ## What a test can reach
 
 - The launcher starts a fresh network and PID namespace, clears the environment, closes extra descriptors and disconnects stdin. A [seccomp filter](https://man7.org/linux/man-pages/man3/seccomp_rule_add.3.html) permits only Unix socket creation and blocks io_uring. Even loopback TCP and UDP are unavailable.
-- The source trees, manifests and `/usr` are read-only. From `target/`, `spec` gets ten executables and a manifest. The separate `apps` set has sixteen executables, an approval file and a manifest. Other checks receive the read-only Cargo registry. The host home, Git metadata, agent settings, host `/tmp` and runtime directory are absent. Keep private files and live host sockets out of mounted trees. Read-only mounts can still expose existing contents.
+- The source trees, manifests and `/usr` are read-only. From `target/`, `spec` gets ten executables and a manifest. The separate `apps` set has seventeen executables, an approval file and a manifest. Other checks receive the read-only Cargo registry. The host home, Git metadata, agent settings, host `/tmp` and runtime directory are absent. Keep private files and live host sockets out of mounted trees. Read-only mounts can still expose existing contents.
 - The test workspace is `/work`. A private tmpfs at `/work/target` holds temporary files, homes and sockets. Both `TMPDIR` and the guest `/tmp` point into that tree. The tests use real processes, executable files and `/proc` inside this namespace. They cannot contact another installation through the host's abstract socket namespace.

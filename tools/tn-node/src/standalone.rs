@@ -217,7 +217,10 @@ where
         json!({"status":"ready","service":wallet.credential(),"guid":wallet.id().to_string(),"profile":profile})
     );
     io::stdout().flush()?;
-    let bounded = matches!(profile, ARCHIVE | protocol::profiles::TRACKER);
+    let bounded = matches!(
+        profile,
+        ARCHIVE | protocol::profiles::TRACKER | protocol::profiles::COMMUNITY
+    );
     thread::spawn(move || {
         loop {
             if let Ok(pipe) = listener.accept() {
@@ -339,4 +342,53 @@ pub fn cache(
         json!({"hash":hash,"through":through,"bytes":bytes.len(),"upstream_bytes":upstream,"cost":0})
     );
     Ok(())
+}
+
+pub fn community(home: &Path, attachment: &Path, authority: Id) -> Result<()> {
+    use protocol::{
+        community::{Club, SCHEMA},
+        profiles::COMMUNITY,
+    };
+    run(home, attachment, "community", COMMUNITY, "access", |lab| {
+        let network = lab.authority()?;
+        let desk = keydesk::community::Desk::at(
+            &lab.providers,
+            Club {
+                network: network.issuer,
+                desk: lab.attachment.role("community")?,
+                authority: network.resolve(authority)?.credential,
+            },
+        )?;
+        Ok(move |lab: &Network, stream: transport::endpoint::Stream| {
+            let network = lab.authority()?;
+            let (input, output) = stream.split();
+            endpoint::serve(
+                lab,
+                input,
+                output,
+                &[("community", COMMUNITY)],
+                |_, host, caller, request| {
+                    desk.handle(
+                        caller,
+                        request,
+                        |id| Ok(network.resolve(id)?.credential),
+                        |issue| {
+                            let item = issue.pin.item;
+                            let mut route = network.open_collection_at(
+                                host,
+                                item.collection,
+                                Some(issue.policy.provider),
+                            )?;
+                            ensure!(
+                                route.revision() == issue.policy.assignment,
+                                "assignment changed"
+                            );
+                            route.client().read(item, SCHEMA)
+                        },
+                        types::now,
+                    )
+                },
+            )
+        })
+    })
 }

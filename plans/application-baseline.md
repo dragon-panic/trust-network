@@ -8,7 +8,7 @@ Use this ledger to check a replacement before retiring its old command. The numb
 
 | Original entry and world | Permission, state and failure to preserve | Check and replacement |
 | --- | --- | --- |
-| [Service endpoints](../features/applications/kerux_operators.feature), operator relay | Match signed role, profile and caller. Recover payment projections, outstanding deliveries and revocation across restart. Keep subprocess forwarding local. | Stage 1 repeats the operator scenarios with the Service Host. The [architecture review](../tests/architecture/connections.py) tracks local dials. |
+| [Service endpoints](../features/services/media_operators.feature), operator relay | Match signed role, profile and caller. Recover payment projections, outstanding deliveries and revocation across restart. Keep subprocess forwarding local. | Stage 1 repeats the operator scenarios with the Service Host. The [architecture review](../tests/architecture/connections.py) tracks local dials. |
 | [Transit](../features/network/transit.feature) | Standing agreement, path, budget hold and provider allocation. Enforce capacity, label, sequence and lease, recover a lost final reading once and reject a second spend. | Stage 1 repeats controlled journal races, metering and scheduler tests with the transit crate. |
 | [Inspection orders](../features/services/orders.feature) | Keep the runner role, grant cutoff, bounded delegate, request reference, result signature and pickup deadline. Matching retries recover acceptance. Changed terms conflict. | Stage 1 repeats orders against the file inspection crate. |
 | [List and Screening successors](../applications/guest-kit/desktop/src/player.rs) · player · default, `--component`, `--signed` | Selection, redraw, play, availability, pause, tick, resume, stop, refresh, switch and quit. Hold no approval across refresh or lost worker. Check tampered declaration, signature, payload and oversized frames. | Stages 2, 3, 6 and 8 carry [native steps](../features/applications/local_applications.feature) and their [worker replay](../experiments/local-applications/media/desktop.py), [signature](../tests/application-runtime/player.py) and [worker failures](../applications/tn-app/tests/failure.py) to installed releases. |
@@ -57,7 +57,7 @@ From the repository root, cache the [guest and worker dependencies](../experimen
 ```sh
 python3 -B tests/sandbox/build_spec.py --apps
 /home/dragon/.local/bin/tn-ipc-test spec --jobs 4 \
-  features/applications/kerux_operators.feature features/network/transit.feature \
+  features/services/media_operators.feature features/network/transit.feature \
   features/services/orders.feature features/applications/desktop.feature \
   features/applications/local_applications.feature features/applications/personas.feature
 /home/dragon/.local/bin/tn-ipc-test apps matrix files images distribution economics orders-full

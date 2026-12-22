@@ -153,7 +153,6 @@ pub fn run(args: impl Iterator<Item = OsString>) -> io::Result<()> {
                 "prices",
                 "reading",
                 "recordings",
-                "screening",
                 "jobs",
                 "files",
                 "organize",

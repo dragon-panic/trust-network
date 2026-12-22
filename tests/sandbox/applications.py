@@ -32,6 +32,10 @@ CHECKS = {
     "orders": (LOCAL / "orders.py", "--smoke"),
     "orders-full": (LOCAL / "orders.py",),
     "publications": (LOCAL / "publications.py",),
+    "text-playlist": (RUNTIME / "playlist.py", "--text"),
+    "playlist": (RUNTIME / "playlist.py",),
+    "mixed": (RUNTIME / "mixed.py",),
+    "community": (RUNTIME / "community.py",),
     "story": (LOCAL / "combined.py",),
     "matrix": (LOCAL / "combined.py", "--matrix"),
     "files": (LOCAL / "files.py",),
@@ -71,13 +75,14 @@ def execute(directory, checks, measure):
             text = root / "text"
             text.mkdir()
             install.copy_packages(directory / "admissions.json", text / "packages")
-            for name in ("tn-app", "tn-worker", "admissions.json"):
+            for name in ("tn-worker", "admissions.json"):
                 shutil.copy(directory / name, text)
             player = root / "player"
             shutil.copytree(text, player)
             # Reading /proc/self/exe after a host rebuild can yield a deleted
             # path on a pinned mount. Use stable sibling paths in this guest.
-            variants = {"tn-present-display", "tn-present-fault", "tn-decode-compare"}
+            shutil.copy(directory / "tn-app-text", text / "tn-app")
+            variants = {"tn-app-text", "tn-present-display", "tn-present-fault", "tn-decode-compare"}
             for name in PROGRAMS:
                 if name not in variants and not (player / name).exists():
                     shutil.copy(directory / name, player)
@@ -95,7 +100,7 @@ def execute(directory, checks, measure):
                 folder.mkdir(parents=True)
                 shutil.copy(directory / (binary + "-" + suffix), folder / binary)
             shutil.copy(directory / "tn-decode", media / "desktop/release/tn-decode")
-        env = dict(os.environ, TN_APP_BIN=str(player), TN_TEST_BIN=str(player))
+        env = dict(os.environ, TN_APP_BIN=str(player), TN_TEST_BIN=str(player), TN_TEXT_BIN=str(text))
         for check in checks:
             script, *args = CHECKS[check]
             if check == "helpers":

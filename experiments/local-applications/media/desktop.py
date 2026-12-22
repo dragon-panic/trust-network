@@ -1,4 +1,4 @@
-"""Play the same selected local files or verified Kerux cache through both guests."""
+"""Play the same selected local files or verified media cache through both guests."""
 from pathlib import Path
 import os
 import shutil
@@ -177,5 +177,5 @@ if __name__ == "__main__":
     here = Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory() as folder:
         film = Path(folder) / "trial"
-        subprocess.run(["sh", here.parents[1] / "kerux/kerux-fixture.sh", film], check=True)
-        local(Path(sys.argv[1]).resolve(), here.parent / "fixtures", film / "film.webm")
+        subprocess.run(["sh", here.parents[2] / "tests/media/short.sh", film], check=True)
+        local(Path(sys.argv[1]).resolve(), here.parents[2] / "applications/guest-kit/fixtures", film / "film.webm")

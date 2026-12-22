@@ -15,7 +15,7 @@ mod workshop;
 use anyhow::{Context, Result, ensure};
 use client::{Attachment, routes::Target};
 use crypto::{Address, Credential, Id, Signed, Wallet};
-use kerux::media::{indexed, membership};
+use delivery::{indexed, membership};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use service_host::{
     Network,

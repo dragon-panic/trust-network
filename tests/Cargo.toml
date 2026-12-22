@@ -4,7 +4,34 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 
+[features]
+service-fixtures = []
+
+[[bin]]
+name = "service-fixture"
+path = "fixtures/services/main.rs"
+required-features = ["service-fixtures"]
+test = false
+
+[[example]]
+name = "tn-screen"
+path = "fixtures/tn-screen.rs"
+
+[[example]]
+name = "tn-source"
+path = "fixtures/tn-source.rs"
+
 [dependencies]
+clap.workspace = true
+transport.workspace = true
+types.workspace = true
+protocol.workspace = true
+sha2.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+anyhow.workspace = true
+market.workspace = true
+webm.workspace = true
 archive.workspace = true
 objects.workspace = true
 audit.workspace = true
@@ -13,12 +40,12 @@ circuit.workspace = true
 clearing.workspace = true
 collection.workspace = true
 crypto.workspace = true
+delivery.workspace = true
 directory.workspace = true
 discovery.workspace = true
 files.workspace = true
 identity.workspace = true
 insurance.workspace = true
-kerux.workspace = true
 lab.workspace = true
 orders.workspace = true
 payment.workspace = true
@@ -36,17 +63,12 @@ transfer.workspace = true
 
 [dev-dependencies]
 tn-node = { path = "../tools/tn-node" }
-market.workspace = true
 tn-app = { path = "../applications/tn-app" }
 local-storage.workspace = true
 client.workspace = true
 trust-network = { path = ".." }
-anyhow.workspace = true
 cucumber.workspace = true
 futures.workspace = true
-serde.workspace = true
-serde_json.workspace = true
-sha2.workspace = true
 
 [[test]]
 name = "spec"

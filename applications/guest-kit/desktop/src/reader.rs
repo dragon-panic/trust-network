@@ -21,6 +21,8 @@ fn request(id: u32, f: &[String]) -> Result<ReadingRequest, String> {
     let age = || f[2].parse().map_err(|_| "Enter an age in seconds");
     let collection = f[4].clone();
     Ok(match id {
+        1000.. => OpenReference(id - 1000),
+        14 => ReturnToList,
         1 => Direct(address),
         2 => Public(Lookup {
             address,
@@ -68,15 +70,35 @@ impl Guest for App {
             return Err("invalid saved form".into());
         }
         let mut message = String::new();
+        let mut references = vec![];
         let mut proposal = None;
         match input {
             Event::Open(_) => (),
             Event::Change((id, text)) => fields[id as usize - 100] = text,
             Event::Activate(99) => (),
+            Event::Activate(id @ (15 | 16)) => {
+                let current = fields[9].parse::<u32>().unwrap_or(1);
+                let page = if id == 15 {
+                    current.saturating_sub(1).max(1)
+                } else {
+                    current.saturating_add(1)
+                };
+                fields[9] = page.to_string();
+                proposal = Some(Effect::Reading(ReadingRequest::Page(page)));
+            }
             Event::Activate(id) => match request(id, &fields) {
-                Ok(request) => proposal = Some(Effect::Reading(request)),
+                Ok(request) => {
+                    if !matches!(request, ReadingRequest::Page(_)) {
+                        fields[9] = "1".into();
+                    }
+                    proposal = Some(Effect::Reading(request));
+                }
                 Err(e) => message = e,
             },
+            Event::Reply(Outcome::Edition((text, choices))) => {
+                message = text;
+                references = choices;
+            }
             Event::Reply(Outcome::Content(text)) => message = text,
             Event::Reply(Outcome::Refused(reason)) => message = format!("{reason:?}"),
             _ => return Err("invalid reply".into()),
@@ -92,7 +114,7 @@ impl Guest for App {
         let mut controls = form(LABELS, &fields);
         let mut actions = vec![
             button(1, "Open directly"),
-            button(2, "Read public edition"),
+            button(2, "Read public edition or work"),
             button(3, "Save public copy"),
             button(4, "Verify saved copy"),
             button(5, "Extract saved copy"),
@@ -104,14 +126,22 @@ impl Guest for App {
             button(11, "Read private state"),
             button(12, "Group open editions"),
             button(13, "Show page"),
+            button(14, "Return to last list"),
         ];
         if cfg!(feature = "gazette") {
             actions.rotate_left(5);
             controls.insert(0, Control::Label("Gazette / Subscriptions".into()));
         }
         controls.extend(actions);
+        for entry in references {
+            controls.push(button(1000 + entry.id, &format!("Open {}", entry.label)));
+        }
         if !message.is_empty() {
-            result(&mut controls, &message);
+            for line in message.lines() {
+                result(&mut controls, if line.is_empty() { " " } else { line });
+            }
+            controls.push(button(15, "Previous page"));
+            controls.push(button(16, "Next page"));
             controls.push(button(99, "Back to form"));
         }
         Ok(Frame {

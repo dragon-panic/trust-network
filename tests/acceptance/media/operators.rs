@@ -12,11 +12,11 @@ fn empty(w: &mut World) -> Result<()> {
 #[when("the library imports a conflicting record and Jo changes credentials after its withdrawal")]
 fn trial(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    let script = crate::root().join("experiments/kerux/kerux_operators.py");
+    let script = crate::root().join("tests/media/operators.py");
     let script = script.to_str().unwrap();
     let result = r.ok(
         "python3",
-        &[script, ".", crate::kerux_bin(), crate::share_bin()],
+        &[script, ".", crate::service_fixture(), crate::share_bin()],
     )?;
     fs::write(r.0.join("decisions.json"), result.stdout)?;
     Ok(())
@@ -46,11 +46,11 @@ fn fresh(w: &mut World) -> Result<()> {
 )]
 fn screening(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    let script = crate::root().join("experiments/kerux/kerux_screen.py");
+    let script = crate::root().join("tests/media/screen.py");
     let script = script.to_str().unwrap();
     let result = r.ok(
         "python3",
-        &[script, ".", crate::kerux_bin(), crate::share_bin()],
+        &[script, ".", crate::service_fixture(), crate::share_bin()],
     )?;
     fs::write(r.0.join("screen.json"), result.stdout)?;
     Ok(())
@@ -81,7 +81,7 @@ fn refusals(w: &mut World) -> Result<()> {
 
 fn rebuild(r: &Run<'_>) -> Result<Vec<u8>> {
     Ok(r.ok(
-        crate::kerux_bin(),
+        crate::service_fixture(),
         &["operator", "rebuild", "town", "payment"],
     )?
     .stdout)
@@ -144,11 +144,17 @@ fn repaired(w: &mut World) -> Result<()> {
 
 #[when("Mira retries the withdrawal while Jo presents a previously signed confirmation")]
 fn withdraw_delegation(w: &mut World) -> Result<()> {
-    let script = crate::root().join("experiments/kerux/kerux_revocation.py");
+    let script = crate::root().join("tests/media/revocation.py");
     let script = script.to_str().unwrap();
     let result = Run(&w.temp.0).ok(
         "python3",
-        &["-B", script, ".", crate::kerux_bin(), crate::share_bin()],
+        &[
+            "-B",
+            script,
+            ".",
+            crate::service_fixture(),
+            crate::share_bin(),
+        ],
     )?;
     fs::write(w.temp.0.join("withdrawal.json"), result.stdout)?;
     Ok(())
@@ -166,7 +172,7 @@ fn delegation_receipts(w: &mut World) -> Result<()> {
     for (i, name) in ["delegate", "collection"].iter().enumerate() {
         let pin: Credential = load(&dir.join(format!("public/{name}.json")))?;
         let receipt = load(&dir.join(format!("mira/withdrawal/{}.json", pin.id)))?;
-        RevocationReceipt::verify(&receipt, pin, "kerux/membership/1", reference)?;
+        RevocationReceipt::verify(&receipt, pin, "membership/1", reference)?;
         assert_eq!(report["acknowledged"][i], serde_json::to_value(pin.id)?);
     }
     Ok(())

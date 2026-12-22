@@ -1,5 +1,5 @@
 //! An approval to browse yields references and labels. Only a separate
-//! activation can propose playback, admission or reconciliation.
+//! activation can propose presentation of one bound item.
 use super::*;
 
 const FILM: &str = "video/webm";
@@ -23,14 +23,10 @@ impl Guest for App {
         let mut proposal = None;
         let mut status = String::new();
         match event {
-            Event::Open(start) => {
-                let services =
-                    cfg!(feature = "screenings") && start.available.contains(&Feature::Screening);
-                state = vec![u8::from(services), 0];
-            }
+            Event::Open(_) => state = vec![0],
             Event::Reply(Outcome::Entries(entries)) => {
-                state.truncate(2);
-                state[1] = 0;
+                state.truncate(1);
+                state[0] = 0;
                 for entry in entries {
                     if entry.target.schema != FILM {
                         return Err("unsupported recording".into());
@@ -45,39 +41,27 @@ impl Guest for App {
                 }
             }
             Event::Activate(1) => proposal = Some(Effect::Recordings),
-            Event::Activate(id @ 100..=131) => state[1] = (id - 100) as u8,
-            Event::Activate(id) => {
-                let token = rows(&state[2..])?
-                    .get(state[1] as usize)
+            Event::Activate(id @ 100..=131) => state[0] = (id - 100) as u8,
+            Event::Activate(2) => {
+                let token = rows(&state[1..])?
+                    .get(state[0] as usize)
                     .ok_or("choose a recording")?
                     .0;
                 let target = Item {
                     token,
                     schema: FILM.into(),
                 };
-                proposal = Some(if id == 2 {
-                    Effect::Present(target)
-                } else {
-                    use ScreeningAction::*;
-                    let action = match id {
-                        3 => Quote,
-                        4 => Admit,
-                        5 => Status,
-                        6 => Reconcile,
-                        _ => return Err("button".into()),
-                    };
-                    Effect::Screening(ScreeningRequest { action, target })
-                });
+                proposal = Some(Effect::Present(target));
             }
             Event::Reply(Outcome::Completed(None)) => (),
             Event::Reply(Outcome::Refused(reason)) => status = format!("{reason:?}"),
             Event::Reply(Outcome::Content(message)) => status = message,
             _ => return Err("event".into()),
         }
-        let items = rows(&state[2..])?;
+        let items = rows(&state[1..])?;
         let mut controls = vec![];
         for (n, (_, name)) in items.iter().enumerate() {
-            let mark = if n == state[1] as usize { "*" } else { " " };
+            let mark = if n == state[0] as usize { "*" } else { " " };
             controls.push(Control::Button((
                 100 + n as u32,
                 format!("{mark} {}  {name}", n + 1),
@@ -85,16 +69,6 @@ impl Guest for App {
         }
         if !items.is_empty() {
             controls.push(Control::Button((2, "Play selected".into())));
-            if state[0] == 1 {
-                for (id, label) in [
-                    (3, "Quote"),
-                    (4, "Request admission"),
-                    (5, "Delivery status"),
-                    (6, "Reconcile receipts"),
-                ] {
-                    controls.push(Control::Button((id, label.into())));
-                }
-            }
         }
         let title = if cfg!(feature = "screenings") {
             "Browse screenings"

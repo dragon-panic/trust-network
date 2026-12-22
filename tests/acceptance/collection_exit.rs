@@ -5,10 +5,6 @@ use super::{
 use anyhow::{Result, ensure};
 use cucumber::{given, then, when};
 use files::photo::{self, Crop, Photo};
-use kerux::media::{
-    Edition, Segment,
-    watchlist::{self, Entry},
-};
 use service_host::endpoint::pipe;
 use std::collections::BTreeMap;
 use trust_network::{
@@ -19,6 +15,10 @@ use trust_network::{
         transfer::{Handoff, Package, Status},
     },
     routing::RoutedCollection,
+};
+use trust_tests::media::{
+    Edition, Segment,
+    watchlist::{self, Entry},
 };
 
 #[derive(Default)]

@@ -13,6 +13,7 @@ use trust_network::{
     Authority, Credential, Id, Signed, Signer, Wallet,
     agent::reader::Reader,
     authorization::{Grant, Revoke},
+    community::{self, Issue, Key, Policy},
     local_operator::{self, Request},
     resolution::Registration,
     resources::{address::ResourceAddress, *},
@@ -24,6 +25,8 @@ pub fn now() -> Result<u64> {
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Description {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub community: Option<Policy>,
     pub title: String,
     pub description: String,
     pub tags: Vec<String>,
@@ -48,6 +51,15 @@ impl Description {
                 && (!self.transferable || self.readers.len() == 1),
             "invalid audience or member count"
         );
+        if let Some(policy) = &self.community {
+            ensure!(
+                policy.club.network == network.issuer
+                    && policy.through == self.through
+                    && !self.transferable
+                    && self.readers == [policy.club.desk.id],
+                "invalid community audience"
+            );
+        }
         let mut ids = BTreeSet::new();
         for m in &self.members {
             m.verify(network)?;
@@ -83,7 +95,7 @@ pub struct Published {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ticket {
-    address: String,
+    pub(super) address: String,
     key: [u8; 32],
     bearer: Option<Vec<u8>>,
 }
@@ -97,6 +109,7 @@ impl Drop for Ticket {
 }
 
 fn split(value: &[u8]) -> Result<(&[u8], &[u8])> {
+    let value = community::payload(value)?;
     let n = u32::from_be_bytes(value.get(..4).context("missing header")?.try_into()?) as usize;
     ensure!(n <= value.len() - 4, "invalid header length");
     Ok(value[4..].split_at(n))
@@ -112,7 +125,23 @@ fn decrypt(pin: &Exact, bytes: &[u8], key: &[u8; 32]) -> Result<Description> {
     )?)?)
 }
 impl Published {
-    pub fn link(&self, network: Id, exact: bool) -> Ticket {
+    pub fn publish_to_club(&self, account: &Account) -> Result<()> {
+        let policy = self.doc.community.clone().context("choose a community")?;
+        let client = community::Client {
+            network: &account.network,
+            signer: &account.signer,
+            desk: policy.club.desk,
+        };
+        client.publish(
+            &Issue {
+                pin: self.pin.clone(),
+                policy,
+            },
+            Key(self.admin.key),
+        )
+    }
+
+    pub fn address(&self, network: Id, exact: bool) -> String {
         let link = if exact {
             Link::Revision(self.pin.clone())
         } else {
@@ -121,20 +150,89 @@ impl Published {
                 schema: SHARE.into(),
             }
         };
-        Ticket {
-            address: ResourceAddress {
-                network: Some(network),
-                link,
-            }
-            .to_string(),
+        ResourceAddress {
+            network: Some(network),
+            link,
+        }
+        .to_string()
+    }
+
+    pub fn link(&self, network: Id, exact: bool) -> Result<Ticket> {
+        ensure!(
+            self.doc.community.is_none(),
+            "a club program has no personal ticket"
+        );
+        Ok(Ticket {
+            address: self.address(network, exact),
             key: self.admin.key,
             bearer: self.admin.bearer.clone(),
-        }
+        })
     }
     pub fn active(&self) -> Result<bool> {
         Ok(now()? <= self.doc.through)
     }
 }
+pub enum AccessLink {
+    Personal(Ticket),
+    Community(Box<Issue>),
+}
+impl AccessLink {
+    pub fn read(&self, network: &Authority, reader: &impl Signer) -> Result<(Exact, Description)> {
+        match self {
+            Self::Personal(t) => t.read(network, reader),
+            Self::Community(issue) => read_community(network, reader, issue),
+        }
+    }
+}
+
+pub fn read_community(
+    network: &Authority,
+    reader: &impl Signer,
+    issue: &Issue,
+) -> Result<(Exact, Description)> {
+    let client = community::Client {
+        network,
+        signer: reader,
+        desk: issue.policy.club.desk,
+    };
+    let (stored, key) = client.open(issue)?;
+    let doc = decrypt(
+        &issue.pin,
+        stored
+            .record
+            .body
+            .content
+            .inline()
+            .context("invalid program")?,
+        &key.0,
+    )?;
+    ensure!(
+        doc.community.as_ref() == Some(&issue.policy) && doc.through >= now()?,
+        "invalid or expired policy"
+    );
+    doc.validate(network)?;
+    Ok((issue.pin.clone(), doc))
+}
+
+pub fn terms(policy: &Policy) -> String {
+    let history = match policy.history {
+        community::History::SinceJoining => {
+            "readers must have been members at release and still be members"
+        }
+        community::History::IncludeEarlier => "new readers can open earlier issues",
+    };
+    format!(
+        "Club {} key {} · desk {} key {} · active reader at each open through {} · {history} · IDS {} assignment {}",
+        policy.club.authority.id,
+        trust_network::Address::of(&policy.club.authority.key),
+        policy.club.desk.id,
+        trust_network::Address::of(&policy.club.desk.key),
+        policy.through,
+        policy.provider.id,
+        policy.assignment
+    )
+}
+
 impl Ticket {
     pub fn bearer(&self) -> Result<Option<Wallet>> {
         self.bearer.as_deref().map(Wallet::from_json).transpose()
@@ -157,7 +255,9 @@ impl Ticket {
         open.copy(&(), &mut raw)?;
         let doc = decrypt(open.pin(), &raw, &self.key)?;
         ensure!(
-            doc.readers.contains(&reader.id()) && doc.transferable == self.bearer.is_some(),
+            doc.community.is_none()
+                && doc.readers.contains(&reader.id())
+                && doc.transferable == self.bearer.is_some(),
             "not an authorized reader"
         );
         ensure!(doc.through >= now()?, "share expired");
@@ -169,6 +269,8 @@ impl Ticket {
 #[derive(Serialize, Deserialize)]
 pub struct Pending {
     pub(super) record: Signed<Record>,
+    #[serde(default)]
+    community_assignment: Option<u64>,
     provider: Credential,
     revoke: Vec<Signed<Revoke>>,
     grant: Vec<Signed<Grant>>,
@@ -194,6 +296,13 @@ impl Account {
                 )?)?;
                 let doc = decrypt(&pin, bytes, &admin.key)?;
                 doc.validate(&self.network)?;
+                if let Some(policy) = &doc.community {
+                    Issue {
+                        pin: pin.clone(),
+                        policy: policy.clone(),
+                    }
+                    .verify(&stored, &Key(admin.key))?;
+                }
                 ensure!(
                     doc.readers
                         .iter()
@@ -238,6 +347,14 @@ impl Account {
     ) -> Result<Pending> {
         let c = self.collection(SHARES);
         let provider = self.provider(c)?;
+        let community_assignment = match doc.as_ref().and_then(|d| d.community.as_ref()) {
+            Some(policy) => {
+                ensure!(provider == policy.provider, "community provider changed");
+                Some(policy.assignment)
+            }
+            None => None,
+        };
+        let change_access = change_access || doc.as_ref().is_some_and(|d| d.community.is_some());
         let item = prior.map_or(c.item(address()?), |p| p.pin.item);
         let revision = prior.map_or(1, |p| p.pin.revision + 1);
         if let Some(p) = prior {
@@ -314,6 +431,9 @@ impl Account {
             let mut bytes = (header.len() as u32).to_be_bytes().to_vec();
             bytes.extend(header);
             bytes.extend(aead::seal(&admin.key, &ad, &serde_json::to_vec(&doc)?)?);
+            if let Some(policy) = &doc.community {
+                bytes = community::envelope(policy, &admin.key, &bytes)?;
+            }
             ensure!(
                 bytes.len() <= MAX_VALUE_BYTES,
                 "encoded share exceeds 32 KiB, select fewer members or readers"
@@ -330,6 +450,7 @@ impl Account {
         })?;
         Ok(Pending {
             record,
+            community_assignment,
             provider,
             revoke,
             grant,
@@ -344,6 +465,11 @@ impl Account {
             .network
             .open_collection_at(&self.signer, c, Some(job.provider))?;
         let revision = route.revision();
+        ensure!(
+            job.community_assignment
+                .is_none_or(|approved| approved == revision),
+            "community assignment changed, review the publication again"
+        );
         let mut client = route.client();
         if let Some(bytes) = &job.bearer {
             let guest = Wallet::from_json(bytes)?;
@@ -363,7 +489,14 @@ impl Account {
             let reader = signed.body.subject;
             for service in [self.network.issuer.id, job.provider.id]
                 .into_iter()
-                .chain(self.suppliers.iter().copied())
+                // The desk reads the encrypted description at the IDS.
+                // Each reader arranges their own Archive access.
+                .chain(
+                    self.suppliers
+                        .iter()
+                        .copied()
+                        .filter(|_| job.community_assignment.is_none()),
+                )
             {
                 local_operator::permit(&self.network, reader, service, true)?;
             }
@@ -375,7 +508,13 @@ impl Account {
                     allowed: true,
                 },
             )?;
-            client.grant(Target::Item(body.item), signed.clone())?;
+            let receipt = client.grant(Target::Item(body.item), signed.clone())?;
+            #[cfg(feature = "test-interrupt")]
+            if std::env::var_os("TN_INTERRUPT_GRANT").is_some() {
+                println!("Grant accepted {receipt}");
+                std::process::exit(86);
+            }
+            space.save(&format!("grant/{receipt}"), signed)?;
         }
         let mut history: Vec<Exact> = space.load("history")?.unwrap_or_default();
         if !history.contains(&pin) {

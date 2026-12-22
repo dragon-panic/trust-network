@@ -1,10 +1,6 @@
 use super::World;
 use anyhow::{Context, Result};
 use cucumber::{given, then, when};
-use kerux::media::{
-    Edition, Segment,
-    watchlist::{self, Entry},
-};
 use lab::Lab;
 use std::{fs, sync::Barrier};
 use trust_network::{
@@ -13,6 +9,10 @@ use trust_network::{
         Collection, Content, Definition, Exact, Page, Query, Record, Reply, Request, Stored,
         Submission,
     },
+};
+use trust_tests::media::{
+    Edition, Segment,
+    watchlist::{self, Entry},
 };
 
 const RATING: &str = "reviews/rating/1";
@@ -512,7 +512,7 @@ fn fetch_page(w: &mut World) -> Result<()> {
     let provider = lab.attachment.role("ids")?;
     let network = lab.attachment.role("network")?;
     let command = [
-        crate::kerux_bin().into(),
+        crate::service_fixture().into(),
         "serve-ids".into(),
         lab.path.clone().into_os_string(),
     ];

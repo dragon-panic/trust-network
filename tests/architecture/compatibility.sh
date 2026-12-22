@@ -1,7 +1,7 @@
 #!/bin/sh
 # Compare two built releases without writing to any existing installation.
 set -eu
-old=${1:?expected a directory containing the earlier trust-share and kerux executables}
+old=${1:?expected a directory containing the earlier trust-share executable}
 new=${2:?expected a directory containing the current executables}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -13,8 +13,6 @@ compare_help() {
     "$new/$name" "$@" --help > "$work/new.help"
     cmp "$work/old.help" "$work/new.help"
 }
-compare_help kerux
-compare_help kerux operator
 compare_help trust-share
 compare_help trust-share cas
 compare_help trust-share swarm

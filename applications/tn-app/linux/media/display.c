@@ -77,3 +77,34 @@ void display_quit(void) {
     SDL_DestroyWindow(window);
     SDL_Quit();
 }
+
+// A photo needs no sound device. Only the fixed RGB plane crosses into SDL.
+int display_photo(int headless, const unsigned char *rgb, int w, int h) {
+    if (w < 1 || h < 1 || w > 960 || h > 720)
+        return -1;
+    if (headless && !SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE))
+        return -1;
+    if (!SDL_Init(SDL_INIT_VIDEO))
+        return -1;
+    const char *video = SDL_GetCurrentVideoDriver();
+    if (!video || (!headless && (!strcmp(video, "dummy") || !strcmp(video, "offscreen"))))
+        return -1;
+    window = SDL_CreateWindow("TN | Photograph", 960, 744, 0);
+    if (!window || !(renderer = SDL_CreateRenderer(window, "software")))
+        return -1;
+    picture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STATIC, w, h);
+    return picture && SDL_UpdateTexture(picture, NULL, rgb, w * 3) ? 0 : -1;
+}
+
+int display_redraw(void) {
+    float w, h;
+    if (!SDL_GetTextureSize(picture, &w, &h))
+        return -1;
+    float scale = SDL_min(960.f / w, 720.f / h);
+    SDL_FRect area = {(960 - scale*w)/2, (720 - scale*h)/2, scale*w, scale*h};
+    return SDL_SetRenderDrawColor(renderer, 14, 21, 30, 255) && SDL_RenderClear(renderer) &&
+        SDL_RenderTexture(renderer, picture, NULL, &area) &&
+        SDL_SetRenderDrawColor(renderer, 222, 237, 239, 255) &&
+        SDL_RenderDebugText(renderer, 12, 728, "TN   Photograph    Q close") &&
+        SDL_RenderPresent(renderer) ? 0 : -1;
+}

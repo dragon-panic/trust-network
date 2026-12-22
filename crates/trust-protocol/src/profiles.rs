@@ -80,6 +80,8 @@ fn reference(kind: &str) -> Resource {
     Resource::Reference(kind.into())
 }
 
+pub const MEMBERSHIP: &str = "membership/1";
+pub const COMMUNITY: &str = "community/1";
 pub const IRS: &str = "identity-directory/1";
 pub const ARCHIVE: &str = "content-archive/3";
 pub const TRACKER: &str = "tracker/1";
@@ -285,6 +287,16 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
             ],
         ),
         profile(
+            COMMUNITY,
+            vec![
+                query("Status", Service),
+                command("SetSeat", id("Person")),
+                command("Publish", reference("IdsItem")),
+                query("Inspect", reference("IdsItem")),
+                query("Open", reference("IdsItem")),
+            ],
+        ),
+        profile(
             "keydesk/1",
             vec![
                 command("Deposit", reference("Root")),
@@ -389,17 +401,7 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
             ],
         ),
         profile(
-            "kerux/catalog/1",
-            vec![
-                command("List", reference("Edition")),
-                command("Withdraw", reference("Edition")),
-                query("Browse", Service),
-                query("Get", reference("Edition")),
-                query("IndexedEditionV1", reference("Edition")),
-            ],
-        ),
-        profile(
-            "kerux/membership/1",
+            MEMBERSHIP,
             vec![
                 command("Deposit", reference("Offer")),
                 acknowledged(
@@ -411,16 +413,6 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
                 command("Activate", reference("Offer")),
                 query("Confirm", reference("Offer")),
                 query("Issue", reference("Offer")),
-            ],
-        ),
-        profile(
-            "kerux/directory/1",
-            vec![
-                query("Resolve", id("Identity")),
-                query("Route", id("Identity")),
-                command("Admit", id("Endpoint")),
-                command("Rotate", id("Identity")),
-                command("Advertise", id("Identity")),
             ],
         ),
     ]
@@ -442,10 +434,10 @@ impl Descriptor {
 pub fn for_role(role: &str) -> Option<&'static ServiceProfile> {
     find(match role {
         "calculator" => "addition/1",
-        "catalog" | "catalog-a" | "catalog-b" => "kerux/catalog/1",
+        "community" => COMMUNITY,
         "runner" => "file-inspection/1",
         "archive" | "archive-b" => ARCHIVE,
-        "delegate" => "kerux/membership/1",
+        "delegate" => MEMBERSHIP,
         "network" => IRS,
         "ids" => "ids/2",
         "ncs" => "ncs/1",

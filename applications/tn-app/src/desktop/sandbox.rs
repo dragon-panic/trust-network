@@ -113,7 +113,7 @@ pub fn verify(bytes: &[u8]) -> io::Result<Declaration> {
             .chain(&d.optional)
             .all(|name| identifier(name))
         || d.optional.iter().any(|f| f == "navigation")
-        || d.interface != "tn:host-trial@0.7.0"
+        || d.interface != "tn:host-trial@0.9.0"
         || d.world != "sandbox"
         || !component.starts_with(b"\0asm\x0d\0\x01\0")
         || component.len() > 1 << 20

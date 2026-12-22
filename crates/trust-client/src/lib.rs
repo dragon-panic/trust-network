@@ -44,7 +44,7 @@ impl Attachment {
             .with_context(|| format!("unknown role {name}"))
     }
 }
-pub const PROFILE: &str = "kerux/operators/1";
+pub const PROFILE: &str = "tn/operators/1";
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Authority {
@@ -120,7 +120,7 @@ pub struct Answer {
     pub reply: Reply,
 }
 impl Statement for Answer {
-    const SCHEMA: &'static str = "kerux/directory-decision/1";
+    const SCHEMA: &'static str = "irs/directory-decision/1";
 }
 
 impl Authority {

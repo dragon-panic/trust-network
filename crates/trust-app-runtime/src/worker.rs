@@ -1,10 +1,8 @@
 //! One outstanding call on private pipes to the operator-installed sibling.
-use rustix::{
-    event::{PollFd, PollFlags, Timespec, poll},
-    fs::{OFlags, fcntl_getfl, fcntl_setfl},
-};
+use crate::child_io::{expect, nonblocking, receive, send};
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use std::{
-    io::{self, Read, Write},
+    io,
     os::fd::{AsFd, OwnedFd},
     process::{Child, Stdio},
     time::{Duration, Instant},
@@ -13,77 +11,6 @@ use std::{
 const MAX_FRAME: usize = 256 * 1024;
 const STARTUP: Duration = Duration::from_secs(2);
 const CALL: Duration = Duration::from_millis(250);
-
-fn nonblocking(pipe: &impl AsFd) -> io::Result<()> {
-    fcntl_setfl(pipe, fcntl_getfl(pipe)? | OFlags::NONBLOCK)?;
-    Ok(())
-}
-
-// A short transfer never renews the budget. Poll alone is insufficient for
-// writes larger than the available space in the kernel pipe buffer.
-fn wait(pipe: &impl AsFd, flags: PollFlags, end: Instant) -> io::Result<()> {
-    loop {
-        let left = end
-            .checked_duration_since(Instant::now())
-            .ok_or(io::ErrorKind::TimedOut)?;
-        let timeout = Timespec::try_from(left).unwrap();
-        match poll(&mut [PollFd::new(pipe, flags)], Some(&timeout)) {
-            Ok(0) => return Err(io::ErrorKind::TimedOut.into()),
-            Ok(_) => return Ok(()),
-            Err(rustix::io::Errno::INTR) => continue,
-            Err(e) => return Err(e.into()),
-        }
-    }
-}
-
-fn send(pipe: &mut (impl Write + AsFd), mut bytes: &[u8], end: Instant) -> io::Result<()> {
-    while !bytes.is_empty() {
-        wait(pipe, PollFlags::OUT, end)?;
-        match pipe.write(bytes) {
-            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
-            Ok(n) => bytes = &bytes[n..],
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
-                ) =>
-            {
-                continue;
-            }
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(())
-}
-
-fn receive(pipe: &mut (impl Read + AsFd), mut bytes: &mut [u8], end: Instant) -> io::Result<()> {
-    while !bytes.is_empty() {
-        wait(pipe, PollFlags::IN, end)?;
-        match pipe.read(bytes) {
-            Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
-            Ok(n) => bytes = &mut bytes[n..],
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
-                ) =>
-            {
-                continue;
-            }
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(())
-}
-
-fn expect(child: &mut Child, expected: &[u8; 4], end: Instant) -> io::Result<()> {
-    let mut header = [0; 4];
-    receive(child.stdout.as_mut().unwrap(), &mut header, end)?;
-    if &header != expected {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
-    Ok(())
-}
 
 /// A host adapter can detect EOF while a participant reviews a request.
 /// The adapter cannot read or write the worker protocol.

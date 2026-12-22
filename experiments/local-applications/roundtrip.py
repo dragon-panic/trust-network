@@ -10,7 +10,7 @@ sys.path.insert(0, str(here.parents[1] / "applications/tn-app/tests"))
 from terminal import Terminal
 
 app = Path(sys.argv[1]).resolve() / "tn-app"
-base = [app, "--demo", "--packages", here / "fixtures", "--library"]
+base = [app, "--demo", "--packages", here.parents[1] / "applications/guest-kit/fixtures", "--library"]
 publish = ["enter", "next", "enter", "next", "enter"]
 write = publish + ["activate 1"]
 notes = write + ["enter", "change 7 Friday at six", "activate 9"]

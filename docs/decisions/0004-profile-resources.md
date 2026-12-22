@@ -39,7 +39,7 @@ The IDS checks the signature at admission. Readers independently verify every re
 
 If Mira saves an archive receipt, she signs the record containing or referencing the archive's original signed receipt. Mira's signature establishes which receipt she filed. The archive's signature establishes what it agreed to retain.
 
-For example, a watchlist entry uses the schema `media/watchlist-entry/1`. Its value contains the schema and reference of a publisher-signed [Kerux edition](../../applications/kerux/src/media/mod.rs) and an optional note. Editing the note advances the entry's revision. The pinned edition stays the same. Playing it still requires the edition and a valid pass. A saved position is a viewer preference, distinct from the player's [local record of bytes written](../../applications/kerux/src/media/progress.rs).
+For example, a watchlist entry uses the schema `media/watchlist-entry/1`. Its value contains the schema and reference of a publisher-signed [Kerux edition](../../capabilities/media-delivery/src/lib.rs) and an optional note. Editing the note advances the entry's revision. The pinned edition stays the same. Playing it still requires the edition and a valid pass. A saved position is a viewer preference, distinct from the player's [local record of bytes written](../../capabilities/webm/src/progress.rs).
 
 ### Give every collection a permissioned query and change interface
 

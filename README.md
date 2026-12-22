@@ -56,7 +56,7 @@ The software is pre-release. Use disposable data. [Storage and protocol formats 
 
 - **Run a personal network.** [Invite Jo to a screening](GETTING_STARTED.md). Sign a note, publish a link and see what Jo can read before and after you grant access.
 - **Hire a service.** [Share a rough cut](applications/trust-share/README.md#run-a-transfer), verify the inspection fee and repeat pickup. Then [change archive hosts](applications/trust-share/README.md#change-archive-hosts) and keep the same ticket.
-- **Play a film.** [Ask Kerux for the third second](applications/kerux/README.md#stream-a-kerux-film) or [share a personal recording](docs/applications/files.md) with Files and Viewer.
+- **Share a recording.** [Send a private playlist](docs/applications/files.md), [publish a post with a recording](docs/applications/tn-app.md#publish-a-post-and-a-recording-together) or [share with a changing club](docs/applications/communities.md).
 - **Build a client.** [Check whether everyone fits](docs/applications/first-application.md) in a 42-seat room. The calculator adds the group sizes. Your Rust application owns the seating rule.
 - **Change the implementation.** [Write a scenario and run the tests](CONTRIBUTING.md). The [workspace map](docs/architecture/workspace.md) shows which package owns each decision.
 

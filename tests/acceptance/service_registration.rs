@@ -53,7 +53,7 @@ fn enroll(w: &mut World) -> Result<()> {
     fs::create_dir(&home)?;
     fs::write(home.join("wallet.json"), serde_json::to_vec(&owner)?)?;
     let pins = serde_json::json!({
-        "profile": "kerux/operators/1", "collection": owner.id(),
+        "profile": "tn/operators/1", "collection": owner.id(),
         "roles": {"network":ops.authority.issuer,"add":owner.credential(),"subtract":owner.credential()},
         "networks": {"village":ops.authority},
     });

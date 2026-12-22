@@ -23,7 +23,7 @@ revision = subprocess.check_output(
 paths.extend(subprocess.check_output(
     ["git", "ls-tree", "--name-only", revision, "--",
      "plans/desktop.md", "plans/application-platform.md", "plans/application-baseline.md",
-     "plans/application-consolidation.md"],
+     "plans/application-consolidation.md", "plans/content-publishing.md"],
     cwd=site.parent, text=True,
 ).splitlines())
 citations = {
@@ -32,9 +32,11 @@ citations = {
     "trust-internet-design.txt": "docs/trust-network-design.md",
     "trust-internet-publishing.txt": "docs/trust-network-publishing.md",
     "kerux-exit.txt": "docs/experiments/kerux-exit.md",
-    "kerux-exit-measurements.json": "experiments/kerux/kerux-exit-measurements.json",
+    "kerux-exit-measurements.json": "experiments/media/kerux-exit-measurements.json",
     "identity-resources.txt": "docs/experiments/identity-resources.md",
     "first-application.txt": "docs/applications/first-application.md",
+    "desktop-publishing.txt": "docs/applications/tn-app.md",
+    "communities.txt": "docs/applications/communities.md",
     "files.txt": "docs/applications/files.md",
     "publication-guide.txt": "docs/applications/publications.md",
     "publication-proofs.txt": "docs/protocols/publications.md",

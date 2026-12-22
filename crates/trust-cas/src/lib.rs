@@ -72,7 +72,7 @@ fn store(
 }
 
 fn spool() -> Result<File> {
-    let path = std::env::temp_dir().join(format!("kerux-index-{}", Id::new()?));
+    let path = std::env::temp_dir().join(format!("cas-index-{}", Id::new()?));
     let file = OpenOptions::new()
         .read(true)
         .write(true)

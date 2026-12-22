@@ -1,4 +1,4 @@
-Feature: Kerux streams a member's chosen edition
+Feature: Media services stream a member's chosen edition
   The publisher signs the cut, each catalog chooses its listings, and the archive sells bounded delivery.
 
   Scenario: A member seeks to an independently decodable segment

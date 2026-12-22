@@ -48,7 +48,7 @@ fn read(
     let double = std::env::var("TN_DOUBLE").ok();
     command
         .current_dir(root)
-        .env("KERUX_COUNTERS", root.join("readers.traffic"))
+        .env("TN_COUNTERS", root.join("readers.traffic"))
         .env("TN_MEASURE_OPEN", "1")
         .args([
             "network/attachment.json",

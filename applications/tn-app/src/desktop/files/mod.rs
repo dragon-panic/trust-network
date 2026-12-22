@@ -1,15 +1,20 @@
 mod actions;
 mod library;
+mod named;
+pub(super) use library::SHARE;
+pub(super) use named::{Member, Named};
 mod retention;
 mod shares;
 use super::{Context as DesktopContext, Revision, sandbox::Sandbox};
+use crate::media::Recording;
 use crate::storage::{Installation, Space, cache::Local};
 use anyhow::{Context, Result, ensure};
 use app_runtime::files::{FileAction, FileLocation, FilePage, FileRequest};
 use app_runtime::worker::Watch;
 use library::{Account, Entry, Personal, Secret, safe_name};
 use serde::{Deserialize, Serialize};
-use shares::{Description, Published, Ticket};
+pub(super) use shares::terms;
+use shares::{AccessLink, Description, Published, Ticket};
 use std::{
     fs,
     io::{self, BufRead, Read, Write},
@@ -89,6 +94,7 @@ struct Draft {
     name: String,
     bytes: u64,
 }
+
 pub(super) struct Desk {
     _lock: fs::File,
     organizer: bool,
@@ -98,7 +104,7 @@ pub(super) struct Desk {
     account: Account,
     home: PathBuf,
     worker: Watch,
-    recording: Option<(fs::File, u32)>,
+    recording: Option<Box<Recording>>,
     app: String,
     key: Option<Secret>,
     space: Space,
@@ -107,7 +113,7 @@ pub(super) struct Desk {
     shares: Vec<Published>,
     saved: Vec<(Id, Exact, Entry)>,
     drafts: Vec<Draft>,
-    received: Option<(Ticket, Exact, Description)>,
+    received: Option<(AccessLink, Exact, Description)>,
     page: String,
     filter: String,
     selected: usize,
@@ -216,7 +222,9 @@ impl Desk {
                     } else {
                         "Expired"
                     };
-                    let audience = if s.doc.transferable {
+                    let audience = if s.doc.community.is_some() {
+                        "community".into()
+                    } else if s.doc.transferable {
                         "link".into()
                     } else {
                         format!("{} named", s.doc.readers.len())
@@ -331,6 +339,8 @@ impl Desk {
 pub(super) struct Options {
     pub suppliers: Vec<Id>,
     pub guest: Option<PathBuf>,
+    pub private_link: Option<PathBuf>,
+    pub community: Option<Id>,
     pub quota: Option<u64>,
     pub offline: bool,
 }
@@ -344,6 +354,28 @@ pub(super) struct Settings {
 }
 
 impl Settings {
+    pub(super) fn copy_for_publication(&self, pin: &Exact) -> Result<(String, Vec<u8>)> {
+        ensure!(
+            !self.options.offline && self.options.guest.is_none(),
+            "online owner required"
+        );
+        let signer = self.signer.clone().context("choose a persona")?;
+        signer.check()?;
+        let account = Account {
+            network: self.network.clone(),
+            signer: FileSigner::Participant(signer),
+            suppliers: self.options.suppliers.clone(),
+        };
+        let installation = Installation::open(&self.home.join("app-host"))?;
+        let cache = installation.cache(self.options.quota.unwrap_or(512 << 20))?;
+        let (name, bytes) = account.copy_selected(pin, &cache)?;
+        ensure!(
+            serde_json::from_slice::<Ticket>(&bytes).is_err(),
+            "protected link"
+        );
+        Ok((name, bytes))
+    }
+
     pub fn resolve(&self, revision: &Revision) -> Option<&Exact> {
         let pin = self
             .pins
@@ -411,7 +443,7 @@ impl Settings {
                     "Publisher {} · {} r{} · expires {}",
                     pin.item.collection.subject, doc.title, pin.revision, doc.through
                 );
-                received = Some((ticket, pin, doc));
+                received = Some((AccessLink::Personal(ticket), pin, doc));
             }
             FileSigner::Visitor(buyer)
         } else {
@@ -827,10 +859,10 @@ impl super::Desktop {
         }
         let desk = page.files.as_mut().context("closed library")?;
         let snapshot = desk.snapshot(config, guest)?;
-        if let Some((file, seconds)) = desk.recording.take() {
-            let entry = crate::media::Entry::sealed(&file, seconds);
+        if let Some(recording) = desk.recording.take() {
             ensure!(
-                self.activity.start(page, entry, Some(file)),
+                self.activity
+                    .present(page, super::activity::Selection::File(recording)),
                 "playback unavailable"
             );
         }

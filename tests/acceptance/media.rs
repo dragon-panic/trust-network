@@ -21,13 +21,13 @@ use trust_tests::{
 // Every scenario gets independent files, including the tests that corrupt cuts.
 struct Film(Vec<(std::ffi::OsString, Vec<u8>)>);
 
-static SHORT: LazyLock<Result<Film>> = LazyLock::new(|| Film::encode("kerux-fixture.sh"));
-static INDEXED: LazyLock<Result<Film>> = LazyLock::new(|| Film::encode("kerux-indexed-film.sh"));
+static SHORT: LazyLock<Result<Film>> = LazyLock::new(|| Film::encode("short.sh"));
+static INDEXED: LazyLock<Result<Film>> = LazyLock::new(|| Film::encode("indexed.sh"));
 
 impl Film {
     fn encode(script: &str) -> Result<Self> {
         let work = super::Sandbox::default();
-        let script = crate::root().join("experiments/kerux").join(script);
+        let script = crate::root().join("tests/media").join(script);
         Run(&work.0).ok("sh", &[script.to_str().context("fixture path")?, "source"])?;
         let mut files = Vec::new();
         for file in fs::read_dir(work.0.join("source"))? {
@@ -77,7 +77,7 @@ impl Run<'_> {
     }
     fn admit(&self, cap: &str) -> Result<()> {
         self.ok(
-            crate::kerux_bin(),
+            crate::service_fixture(),
             &[
                 "admit", "village", "edition", "reader", "--bytes", cap, "pass",
             ],
@@ -87,14 +87,14 @@ impl Run<'_> {
     fn browse(&self, catalog: &str) -> Result<Vec<u8>> {
         Ok(self
             .ok(
-                crate::kerux_bin(),
+                crate::service_fixture(),
                 &[
                     "browse",
                     catalog,
                     "village/attachment.json",
                     "village/wallets/observer.json",
                     "--",
-                    crate::kerux_bin(),
+                    crate::service_fixture(),
                     "serve-catalog",
                     "village",
                     catalog,
@@ -104,7 +104,7 @@ impl Run<'_> {
     }
     fn open(&self, catalog: &str) -> Result<()> {
         self.ok(
-            crate::kerux_bin(),
+            crate::service_fixture(),
             &[
                 "open",
                 catalog,
@@ -113,7 +113,7 @@ impl Run<'_> {
                 "village/attachment.json",
                 "village/wallets/reader.json",
                 "--",
-                crate::kerux_bin(),
+                crate::service_fixture(),
                 "serve-catalog",
                 "village",
                 catalog,
@@ -132,7 +132,7 @@ impl Run<'_> {
         ];
         args.extend_from_slice(selection);
         args.extend_from_slice(&["--", crate::share_bin(), "serve", "village"]);
-        self.cmd(crate::kerux_bin(), &args)
+        self.cmd(crate::service_fixture(), &args)
     }
     fn stats(&self, select: &[&str], file: &str) -> Result<Value> {
         let o = self.play("village/wallets/reader.json", select)?;
@@ -142,7 +142,7 @@ impl Run<'_> {
     }
     fn account(&self) -> Result<Signed<Account>> {
         let r = self.ok(
-            crate::kerux_bin(),
+            crate::service_fixture(),
             &[
                 "reconcile",
                 "pass",
@@ -165,7 +165,7 @@ impl Run<'_> {
     }
     fn status(&self) -> Result<trust_tests::media::meter::Status> {
         let result = self.ok(
-            crate::kerux_bin(),
+            crate::service_fixture(),
             &[
                 "status",
                 "pass",
@@ -192,8 +192,8 @@ impl Run<'_> {
         boundary: &str,
         number: usize,
     ) -> Result<Output> {
-        let script = crate::root().join("experiments/kerux/kerux-link.py");
-        let result = Command::new(crate::kerux_bin())
+        let script = crate::root().join("tests/media/link.py");
+        let result = Command::new(crate::service_fixture())
             .args(args)
             .args(["--", "python3"])
             .arg(script)
@@ -275,12 +275,15 @@ fn published(w: &mut World) -> Result<()> {
         "Night screening",
         "edition",
     ];
-    let first = r.ok(crate::kerux_bin(), &publish)?.stdout;
-    assert_eq!(r.ok(crate::kerux_bin(), &publish)?.stdout, first);
+    let first = r.ok(crate::service_fixture(), &publish)?.stdout;
+    assert_eq!(r.ok(crate::service_fixture(), &publish)?.stdout, first);
     for catalog in ["catalog-a", "catalog-b"] {
         assert_eq!(
-            r.ok(crate::kerux_bin(), &["list", "village", catalog, "edition"])?
-                .stdout,
+            r.ok(
+                crate::service_fixture(),
+                &["list", "village", catalog, "edition"]
+            )?
+            .stdout,
             first
         );
     }
@@ -325,7 +328,7 @@ fn accounting(w: &mut World) -> Result<()> {
     assert_eq!(bytes, r.traffic()?);
     let quote: Value = serde_json::from_slice(
         &r.ok(
-            crate::kerux_bin(),
+            crate::service_fixture(),
             &["quote", "village/attachment.json", "pass"],
         )?
         .stdout,
@@ -350,7 +353,7 @@ fn exit(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     r.admit("2000000")?;
     r.ok(
-        crate::kerux_bin(),
+        crate::service_fixture(),
         &["unlist", "village", "catalog-a", &r.id()?],
     )?;
     assert!(r.browse("catalog-a")?.is_empty());
@@ -389,18 +392,18 @@ fn survivor(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     // The catalog can choose its listings without any issuer or network-admin private wallet.
     r.ok(
-        crate::kerux_bin(),
+        crate::service_fixture(),
         &["list", "library", "catalog-b", "edition"],
     )?;
     let rows = r.ok(
-        crate::kerux_bin(),
+        crate::service_fixture(),
         &[
             "browse",
             "catalog-b",
             "village/attachment.json",
             "village/wallets/reader.json",
             "--",
-            crate::kerux_bin(),
+            crate::service_fixture(),
             "serve-catalog",
             "library",
             "catalog-b",
@@ -408,7 +411,7 @@ fn survivor(w: &mut World) -> Result<()> {
     )?;
     assert!(String::from_utf8(rows.stdout)?.contains(&r.id()?));
     r.ok(
-        crate::kerux_bin(),
+        crate::service_fixture(),
         &[
             "open",
             "catalog-b",
@@ -417,7 +420,7 @@ fn survivor(w: &mut World) -> Result<()> {
             "village/attachment.json",
             "village/wallets/reader.json",
             "--",
-            crate::kerux_bin(),
+            crate::service_fixture(),
             "serve-catalog",
             "library",
             "catalog-b",
@@ -498,22 +501,22 @@ fn second_publisher(w: &mut World) -> Result<()> {
         "Jo's cut",
         "jo-edition",
     ];
-    assert!(!r.cmd(crate::kerux_bin(), &args)?.status.success());
+    assert!(!r.cmd(crate::service_fixture(), &args)?.status.success());
     r.ok(
-        crate::kerux_bin(),
+        crate::service_fixture(),
         &["capacity", "village", "jo", "--bytes", "2000000"],
     )?;
-    r.ok(crate::kerux_bin(), &args)?;
+    r.ok(crate::service_fixture(), &args)?;
     assert!(
         !r.cmd(
-            crate::kerux_bin(),
+            crate::service_fixture(),
             &["list", "village", "catalog-b", "jo-edition"]
         )?
         .status
         .success()
     );
     r.ok(
-        crate::kerux_bin(),
+        crate::service_fixture(),
         &[
             "list",
             "--publisher",
@@ -530,7 +533,7 @@ fn independent(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let e: Signed<Edition> = load(&w.temp.0.join("jo-edition"))?;
     r.ok(
-        crate::kerux_bin(),
+        crate::service_fixture(),
         &[
             "open",
             "--publisher",
@@ -541,14 +544,14 @@ fn independent(w: &mut World) -> Result<()> {
             "village/attachment.json",
             "village/wallets/reader.json",
             "--",
-            crate::kerux_bin(),
+            crate::service_fixture(),
             "serve-catalog",
             "village",
             "catalog-b",
         ],
     )?;
     r.ok(
-        crate::kerux_bin(),
+        crate::service_fixture(),
         &[
             "admit",
             "--publisher",

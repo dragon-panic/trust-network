@@ -77,6 +77,10 @@ For [scoped federation](federation.md), review the source and recipient pins, su
 
 Use the [recovery guide](recovery.md) while the agent and operator are stopped. The trusted agent invokes the sibling node to check both service identities and export the exact directory and storage cutoffs. No software key leaves either role without separate operator confirmation. The separate encrypted archive covers the entire local IDS and selected private states. A final export writes a durable retirement marker. Keep the fenced home private. Only resume from a [verified final cutoff](recovery.md#planned-retirement-and-continuity) at the original path after excluding every other writer. If that evidence is unavailable, [start a new authority](recovery.md#unplanned-loss).
 
+## Run a community desk
+
+Use [a separate home and roster authority](communities.md#start-a-desk) for each club. The desk requires an online network and access to the current IDS for each program it opens. Its private journal contains the roster and program keys.
+
 ## Run a record directory
 
 Use [tn-node directory](../services/record-directory.md#run-a-provider) to host signed records in a separate home. The service has its own credential and accepts optional peer GUIDs. The network console approves enrollment and circuit admission separately.

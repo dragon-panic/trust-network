@@ -11,7 +11,7 @@ import tempfile
 import time
 
 SIGNATURE_PACKAGES = ("curve25519-dalek", "ed25519-dalek")
-PROGRAMS = ("kerux", "trust-share", "tn", "tn-app", "tn-agent", "tn-node", "tn-recovery")
+PROGRAMS = ("service-fixture", "trust-share", "tn", "tn-app", "tn-agent", "tn-node", "tn-recovery")
 
 
 def profile():
@@ -33,7 +33,7 @@ def compile_programs(target):
     common = profile()
     bins = [flag for name in PROGRAMS for flag in ("--bin", name)]
     subprocess.run(["cargo", "build", *common, "--target-dir", target,
-                    "--features", "tn-app/desktop", *bins], check=True)
+                    "--features", "tn-app/desktop,trust-tests/service-fixtures", *bins], check=True)
     subprocess.run(["cargo", "build", *common, "--target-dir", target,
                     "-p", "trust-tests", "--example", "note-reader"], check=True)
     output = subprocess.check_output([

@@ -1,0 +1,16 @@
+# Service fixtures
+
+The [desktop](../../docs/applications/tn-app.md#publish-a-post-and-a-recording-together) publishes posts and recordings. These fixtures provision disposable homes for testing delivery, accounting, delegation, resource moves and recovery. Keep their wallets and private shares inside the lab.
+
+The [acceptance builder](../sandbox/build_spec.py) enables the [process fixture](services/main.rs) explicitly. To build it independently run the following from the root.
+
+```sh
+cargo build --locked --offline -p trust-tests --features service-fixtures --bin service-fixture --bin trust-share -p trust-cli
+target/debug/service-fixture --help
+```
+
+[Operator tests](../media/operators.py) run separate processes so a scenario can rotate keys, interrupt a payment or stop a supplier. The [watchlist](../src/media/watchlist.rs) exercises moving a signed IDS resource. Desktop reading state lives in the [reader](../../src/publications/reader.rs).
+
+Only the playback trials pin the [cache reader](tn-source.rs) and [live delivery adapter](tn-screen.rs) in a test host. The two processes have different authority. Neither ships with the participant installation.
+
+[WebM fixtures](../media) · [Independent operators](../../docs/experiments/media-operators.md) · [Indexed delivery](../../docs/experiments/media-indexed.md) · [Recovery](../../docs/experiments/media-hardening.md)

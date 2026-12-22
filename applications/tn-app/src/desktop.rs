@@ -394,9 +394,6 @@ impl Desktop {
                 enabled.push("jobs");
             }
         }
-        if self.activity.screening.is_some() {
-            enabled.push("screening");
-        }
         if !self.activity.films.is_empty() || self.activity.screening.is_some() {
             enabled.push("presentation");
             if self.library.work.is_some() {
@@ -772,7 +769,6 @@ impl Desktop {
             Some(Effect::Order(request)) if !nav => self.ask_order(request),
             Some(Effect::Image(request)) if !nav => self.ask_image(request),
             Some(Effect::Files(request)) if !nav => self.file_request = Some((instance, request)),
-            Some(Effect::Screening(request)) if !nav => self.ask_screening(request),
             Some(Effect::Recordings) if !nav => self.ask_recordings(),
             Some(Effect::Present(item)) if !nav => self.request_session(Some(item)),
             Some(Effect::StartJob) if !nav => self.request_session(None),

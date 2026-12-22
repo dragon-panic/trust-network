@@ -193,13 +193,11 @@ fn shared_install(w: &mut World) -> Result<()> {
     for (name, package) in [
         (
             "files",
-            include_bytes!("../../../../experiments/local-applications/fixtures/files.tnapp")
-                .as_slice(),
+            include_bytes!("../../../../applications/guest-kit/fixtures/files.tnapp").as_slice(),
         ),
         (
             "viewer",
-            include_bytes!("../../../../experiments/local-applications/fixtures/viewer.tnapp")
-                .as_slice(),
+            include_bytes!("../../../../applications/guest-kit/fixtures/viewer.tnapp").as_slice(),
         ),
     ] {
         let mut objects = Objects::new();
@@ -285,7 +283,7 @@ fn shared_install(w: &mut World) -> Result<()> {
     assert_eq!(fs::read(home.join("interface"))?, library);
     assert_eq!(
         fs::read(home.join("viewer"))?,
-        include_bytes!("../../../../experiments/local-applications/fixtures/viewer.tnapp")
+        include_bytes!("../../../../applications/guest-kit/fixtures/viewer.tnapp")
     );
     Ok(())
 }

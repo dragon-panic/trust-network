@@ -1,6 +1,7 @@
 //! One restricted decoder per approved stream. stdout carries video. The
 //! second output carries PCM. Both use the same 40 ms presentation timestamps.
 mod codecs;
+mod photo;
 mod webm;
 
 use codecs::Codecs;
@@ -26,12 +27,44 @@ fn require(valid: bool) -> Result<()> {
     }
 }
 
+// Scan framing only. The full decoder still checks each packet before output.
+// A complete stream starts at the first 7 ms video timestamp and ends with
+// the Opus trim packet. Cold segments are valid only for indexed playback.
+fn duration(input: &mut impl io::BufRead) -> Result<u8> {
+    let (mut frames, mut packets) = (0u64, 0u64);
+    webm::read(input, |track, time, _, _| {
+        if track == 0x81 {
+            require(time == 7 + frames * 40 && frames < 1000)?;
+            frames += 1;
+        } else {
+            require(time == 7 + packets * 20 + u64::from(packets != 0) && packets <= 2000)?;
+            packets += 1;
+        }
+        Ok(())
+    })?;
+    require(frames != 0 && frames.is_multiple_of(25) && packets == 2 * frames + 1)?;
+    Ok((frames / 25) as u8)
+}
+
 fn run() -> Result<()> {
+    let mode = std::env::args().nth(1);
     // SAFETY: no other thread or descriptor owner. On success the native
     // policy moved the second output to descriptor 3 and closed stderr.
     require(unsafe { tn_restrict_worker() } == 0)?;
     let mut audio = unsafe { File::from_raw_fd(3) };
     let mut video = io::stdout().lock();
+    if let Some(format @ ("--jpeg" | "--png")) = mode.as_deref() {
+        return photo::decode(format == "--png", &mut video);
+    }
+    if mode.as_deref() == Some("--encode-png") {
+        return photo::encode(&mut video);
+    }
+    if mode.as_deref() == Some("--duration") {
+        video.write_all(b"TNL1")?;
+        video.flush()?;
+        video.write_all(&[duration(&mut io::stdin().lock())?])?;
+        return video.flush();
+    }
     let mut codecs = Codecs::new()?;
     video.write_all(b"TND1")?;
     video.flush()?;

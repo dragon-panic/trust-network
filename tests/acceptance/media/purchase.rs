@@ -1,5 +1,8 @@
 use super::*;
-use trust_tests::{media::indexed::Draft, payment::Balance};
+use delivery::{indexed, membership};
+use swarm::retention::Term;
+use trust_tests::{payment::Balance, store::save};
+use webm::indexed::Draft;
 
 fn balance(r: &Run<'_>, who: &str) -> Result<Balance> {
     Ok(serde_json::from_slice(
@@ -8,43 +11,40 @@ fn balance(r: &Run<'_>, who: &str) -> Result<Balance> {
     )?)
 }
 
-fn offer(r: &Run<'_>, providers: &[&str]) -> Result<Output> {
-    let mut args = vec![
-        "offer".to_string(),
-        "village".into(),
-        "staging".into(),
-        "access".into(),
-        "--credits".into(),
-        "100".into(),
-    ];
-    for p in providers {
-        args.extend([
-            "--custody".into(),
-            format!("{p}/offer.json"),
-            format!("{p}.agreement"),
-            format!("{p}.receipt"),
-        ]);
-    }
-    r.cmd(
-        crate::kerux_bin(),
-        &args.iter().map(String::as_str).collect::<Vec<_>>(),
-    )
+fn offer(r: &Run<'_>, providers: &[&str]) -> Result<()> {
+    let lab = Lab::open(&r.0.join("village"))?;
+    let terms = providers
+        .iter()
+        .map(|p| {
+            Ok(Term {
+                offer: load(&r.0.join(format!("{p}/offer.json")))?,
+                agreement: load(&r.0.join(format!("{p}.agreement")))?,
+                receipt: load(&r.0.join(format!("{p}.receipt")))?,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let offer = membership::release(
+        &lab,
+        &lab.wallet("mira")?,
+        &r.0.join("staging"),
+        &terms,
+        100,
+        None,
+    )?;
+    save(&r.0.join("access"), &offer)
 }
 
 #[given("three households with funded overlapping custody of an indexed film")]
 fn custody(w: &mut World) -> Result<()> {
-    super::published(w)?;
     let r = Run(&w.temp.0);
-    r.ok(
-        crate::kerux_bin(),
-        &[
-            "index",
-            "village/wallets/mira.json",
-            "source/film.m3u8",
-            "Night screening",
-            "staging",
-            "indexed",
-        ],
+    r.film(&SHORT, "source")?;
+    r.ok(crate::share_bin(), &["init", "village"])?;
+    indexed::publish(
+        &load(&r.0.join("village/wallets/mira.json"))?,
+        &r.0.join("source/film.m3u8"),
+        "Night screening",
+        &r.0.join("staging"),
+        &r.0.join("indexed"),
     )?;
     let draft: Draft = load(&w.temp.0.join("staging/draft.json"))?;
     r.ok(
@@ -113,39 +113,29 @@ fn custody(w: &mut World) -> Result<()> {
             ],
         )?;
     }
-    let short = offer(&r, &["alice", "bob", "bob"])?;
+    let short = offer(&r, &["alice", "bob", "bob"]).unwrap_err();
     ensure!(
-        !short.status.success() && !w.temp.0.join("access").exists(),
-        "repeated host accepted"
+        short.to_string().contains("repeated custody provider") && !r.0.join("access").exists(),
+        "{short:#}"
     );
-    let complete = offer(&r, &["alice", "bob", "carol"])?;
-    ensure!(
-        complete.status.success(),
-        "{}",
-        String::from_utf8_lossy(&complete.stderr)
-    );
-    Ok(())
+    offer(&r, &["alice", "bob", "carol"])
 }
 
-fn buy(r: &Run<'_>, limit: &str) -> Result<Output> {
-    r.cmd(
-        crate::kerux_bin(),
-        &[
-            "buy",
-            "village",
-            "village/wallets/jo.json",
-            "access",
-            "member",
-            "--max-credits",
-            limit,
-        ],
-    )
+fn buy(r: &Run<'_>, viewer: &str, pass: &str, limit: u64) -> Result<()> {
+    let lab = Lab::open(&r.0.join("village"))?;
+    let issued = membership::buy(
+        &lab,
+        &lab.wallet(viewer)?,
+        load(&r.0.join("access"))?,
+        limit,
+    )?;
+    save(&r.0.join(pass), &issued)
 }
 
 #[when("the key service is unavailable between membership posting and activation")]
 fn interrupted(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
-    assert!(!buy(&r, "99")?.status.success());
+    assert!(buy(&r, "jo", "member", 99).is_err());
     assert_eq!(balance(&r, "jo")?.available, 10000);
     for file in [
         "village/wallets/collection.json",
@@ -155,8 +145,8 @@ fn interrupted(w: &mut World) -> Result<()> {
         let path = w.temp.0.join(file);
         fs::rename(&path, path.with_extension("offline"))?;
     }
-    let result = buy(&r, "100")?;
-    ensure!(!result.status.success() && !w.temp.0.join("member").exists());
+    let result = buy(&r, "jo", "member", 100);
+    ensure!(result.is_err() && !w.temp.0.join("member").exists());
     let jo = balance(&r, "jo")?;
     assert_eq!((jo.available, jo.reserved), (9900, 0));
     Ok(())
@@ -167,32 +157,21 @@ fn recovered(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let dir = w.temp.0.join("village/wallets");
     fs::rename(dir.join("collection.offline"), dir.join("collection.json"))?;
-    let first = buy(&r, "100")?;
-    ensure!(
-        first.status.success(),
-        "{}",
-        String::from_utf8_lossy(&first.stderr)
-    );
+    buy(&r, "jo", "member", 100)?;
     let pass = r.read("member")?;
     fs::remove_file(w.temp.0.join("member"))?;
-    assert!(buy(&r, "100")?.status.success());
+    buy(&r, "jo", "member", 100)?;
     assert_eq!(pass, r.read("member")?);
     assert_eq!(balance(&r, "jo")?.available, 9900);
     assert_eq!(balance(&r, "mira")?.available, 1_000_000 - 36 + 100);
-    let request = |wallet: &str| {
-        r.cmd(
-            crate::kerux_bin(),
-            &["member-share", "village", wallet, "member", "private"],
-        )
+    let request = |name: &str| -> Result<()> {
+        let lab = Lab::open(&r.0.join("village"))?;
+        let pass: membership::Pass = load(&r.0.join("member"))?;
+        save(&r.0.join("private"), &pass.issue(&lab, &lab.wallet(name)?)?)
     };
-    assert!(!request("village/wallets/reader.json")?.status.success());
+    assert!(request("reader").is_err());
     assert!(!w.temp.0.join("private").exists());
-    let response = request("village/wallets/jo.json")?;
-    ensure!(
-        response.status.success(),
-        "{}",
-        String::from_utf8_lossy(&response.stderr)
-    );
+    request("jo")?;
     assert_eq!(r.read("private")?, r.read("staging.offline/share.json")?);
     Ok(())
 }
@@ -210,7 +189,7 @@ fn screen(r: &Run<'_>, session: &str, cap: &str, opts: &[&str]) -> Result<Output
         cap,
     ];
     args.extend_from_slice(opts);
-    r.cmd(crate::kerux_bin(), &args)
+    r.cmd(crate::service_fixture(), &args)
 }
 
 #[when("Jo starts the film and loses a household and the studio")]
@@ -245,13 +224,7 @@ fn ready(w: &mut World) -> Result<()> {
     let entries = ["alice", "bob", "carol"]
         .map(|n| swarm::offer(&r.0.join(format!("{n}/offer.json"))).unwrap());
     fs::write(r.0.join("suppliers"), serde_json::to_vec(&entries)?)?;
-    let purchase = buy(&r, "100")?;
-    ensure!(
-        purchase.status.success(),
-        "{}",
-        String::from_utf8_lossy(&purchase.stderr)
-    );
-    Ok(())
+    buy(&r, "jo", "member", 100)
 }
 
 #[then("Jo finishes the exact cut and replay adds no membership or delivery charge")]
@@ -269,15 +242,7 @@ fn finish(w: &mut World) -> Result<()> {
         String::from_utf8_lossy(&resumed.stderr)
     );
     assert_eq!(r.read("paid.webm")?, r.full()?);
-    let bill = || -> Result<Value> {
-        Ok(serde_json::from_slice(
-            &r.ok(
-                crate::kerux_bin(),
-                &["bill", "village", "village/wallets/jo.json", "member"],
-            )?
-            .stdout,
-        )?)
-    };
+    let bill = || statement(&r);
     let before = bill()?;
     assert_eq!(before["membership"]["body"]["paid"], 100);
     let usage = &before["delivery"]["body"];
@@ -310,14 +275,15 @@ fn spending(r: &Run<'_>) -> Result<Value> {
             .stdout,
     )?)
 }
-fn statement(r: &Run<'_>) -> Result<Value> {
-    Ok(serde_json::from_slice(
-        &r.ok(
-            crate::kerux_bin(),
-            &["bill", "village", "village/wallets/jo.json", "member"],
-        )?
-        .stdout,
+fn bill(r: &Run<'_>, viewer: &str, pass: &str) -> Result<Value> {
+    let lab = Lab::open(&r.0.join("village"))?;
+    let pass: membership::Pass = load(&r.0.join(pass))?;
+    Ok(serde_json::to_value(
+        pass.bill(&lab, &lab.wallet(viewer)?)?,
     )?)
+}
+fn statement(r: &Run<'_>) -> Result<Value> {
+    bill(r, "jo", "member")
 }
 fn exposure(r: &Run<'_>, node: &str) -> Result<Value> {
     Ok(serde_json::from_slice(
@@ -412,7 +378,7 @@ fn lost_post(w: &mut World) -> Result<()> {
     let r = Run(&w.temp.0);
     let before = spending(&r)?;
     let request = before["transfers"][0]["request"].as_str().unwrap();
-    let script = crate::root().join("experiments/kerux/kerux-link.py");
+    let script = crate::root().join("tests/media/link.py");
     let script = script.to_str().unwrap();
     let lost = screen(
         &r,
@@ -467,7 +433,7 @@ fn replay_post(w: &mut World) -> Result<()> {
     for _ in 0..2 {
         let report: Value = serde_json::from_slice(
             &r.ok(
-                crate::kerux_bin(),
+                crate::service_fixture(),
                 &[
                     "reconcile-screen",
                     "village",
@@ -542,10 +508,7 @@ fn lost_block(w: &mut World) -> Result<()> {
         String::from_utf8_lossy(&stopped.stderr)
     );
     let prefix = r.read("paid.webm")?;
-    let status: Value = serde_json::from_slice(
-        &r.ok(crate::kerux_bin(), &["screen-status", "session"])?
-            .stdout,
-    )?;
+    let status = indexed::status(&r.0.join("session"))?;
     assert!(
         status["progress"]
             .as_array()
@@ -662,18 +625,7 @@ fn earn(w: &mut World) -> Result<()> {
         crate::share_bin(),
         &["swarm", "issue", "village", "reader", "2000"],
     )?;
-    r.ok(
-        crate::kerux_bin(),
-        &[
-            "buy",
-            "village",
-            reader,
-            "access",
-            "second",
-            "--max-credits",
-            "100",
-        ],
-    )?;
+    buy(&r, "reader", "second", 100)?;
     let args = [
         "screen",
         "village",
@@ -716,7 +668,7 @@ fn earn(w: &mut World) -> Result<()> {
     assert_eq!(balance(&r, "reader")?.available, 1900);
     for _ in 0..2 {
         assert_eq!(
-            r.ok(crate::kerux_bin(), &args)?.stdout,
+            r.ok(crate::service_fixture(), &args)?.stdout,
             r.read("source/cut-00.webm")?
         );
     }
@@ -730,10 +682,7 @@ fn earn(w: &mut World) -> Result<()> {
     assert_eq!(before["membership"], after["membership"]);
     let earnings = after["lines"]["body"]["earnings"].as_array().unwrap();
     assert_eq!(earnings.len(), 2);
-    let second: Value = serde_json::from_slice(
-        &r.ok(crate::kerux_bin(), &["bill", "village", reader, "second"])?
-            .stdout,
-    )?;
+    let second = bill(&r, "reader", "second")?;
     for posting in earnings {
         assert_eq!(posting["body"]["paid"], 512);
         assert!(

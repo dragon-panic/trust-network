@@ -25,8 +25,8 @@ def prepare(root, library, *, live=False, indexed_cuts=20):
     def swarm(*args):
         return command(root, "trust-share", "swarm", *args)
 
-    def kerux(*args):
-        return command(root, "kerux", *args)
+    def fixture(*args):
+        return command(root, "service-fixture", *args)
 
     command(root, "trust-share", "init", "village")
     swarm("issue", "village", "jo", "10000")
@@ -37,19 +37,19 @@ def prepare(root, library, *, live=False, indexed_cuts=20):
         swarm("enroll", "village", f"{host}/offer.json", "mira", "jo", "reader", "observer")
     shutil.copy(root / "village/attachment.json", library)
     (library / "viewer").write_text("jo")
-    for index, (title, script) in enumerate([("Night screening", "kerux-indexed-film.sh"),
-                                             ("The ferry", "kerux-fixture.sh")], 1):
+    for index, (title, script) in enumerate([("Night screening", "indexed.sh"),
+                                             ("The ferry", "short.sh")], 1):
         if live and index == 1:
             continue
         source = root / f"source{index}"
         options = [str(indexed_cuts)] if index == 1 else []
-        subprocess.run(["sh", ROOT / "experiments/kerux" / script, source, *options], check=True)
+        subprocess.run(["sh", ROOT / "tests/media" / script, source, *options], check=True)
         folder = library / str(index)
         folder.mkdir(mode=0o700)
         staging = root / f"staging{index}"
         publisher = "village/wallets/mira.json"
         edition = folder / "edition"
-        kerux("index", publisher, source / "film.m3u8", title, staging, edition)
+        fixture("index", publisher, source / "film.m3u8", title, staging, edition)
         draft = json.loads((staging / "draft.json").read_bytes())
         terms = []
         for i, host in enumerate(hosts):
@@ -62,11 +62,11 @@ def prepare(root, library, *, live=False, indexed_cuts=20):
             swarm("place", "village", offer, publisher, agreement, staging / "blocks", receipt)
             terms += ["--custody", offer, agreement, receipt]
         access = f"offer{index}"
-        kerux("offer", "village", staging, access, "--credits", "100", *terms)
+        fixture("offer", "village", staging, access, "--credits", "100", *terms)
         if live:
             return
-        kerux("buy", "village", WALLET, access, folder / "pass", "--max-credits", "100")
-        kerux("member-share", "village", WALLET, folder / "pass", folder / "share")
+        fixture("buy", "village", WALLET, access, folder / "pass", "--max-credits", "100")
+        fixture("member-share", "village", WALLET, folder / "pass", folder / "share")
         # Local handoff of ciphertext. No paid network delivery in this trial.
         shutil.copytree(staging / "blocks", folder / "blocks")
     assert json.loads(swarm("balance", "village", "jo"))["available"] == 9800

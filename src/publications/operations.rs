@@ -18,6 +18,57 @@ impl Draft {
     pub fn approval(&self, issuer: Credential) -> Result<Address> {
         Ok(Address::of(&serde_json::to_vec(&(issuer, &self.record))?))
     }
+
+    fn check(&self, issuer: Credential, owner: Credential, approved: Address) -> Result<()> {
+        self.record
+            .validate(owner, self.record.item, &self.record.schema)?;
+        ensure!(
+            self.approval(issuer)? == approved,
+            "publication changed, preview again"
+        );
+        if work::SCHEMAS.contains(&self.record.schema.as_str()) {
+            work::size(&self.record)?;
+            return match (&self.record.content, &self.stream) {
+                (Content::Value(_), None) => Ok(()),
+                (Content::MerkleV1 { payload, .. }, Some(bytes)) => {
+                    ensure!(Payload::of(bytes) == *payload, "wrong work bytes");
+                    work::check_bytes(&self.record.schema, bytes)
+                }
+                _ => anyhow::bail!("invalid work draft"),
+            };
+        }
+        let bytes = match (&self.record.content, &self.stream) {
+            (Content::Document { value, .. }, None) => value,
+            (Content::Data(_) | Content::MerkleV1 { .. }, Some(bytes)) => bytes,
+            _ => anyhow::bail!("expected a publication draft"),
+        };
+        ensure!(bytes.len() <= MAX_DOCUMENT, "publication too large");
+        let doc: Document = serde_json::from_slice(bytes)?;
+        let expected = self
+            .record
+            .revision
+            .checked_sub(1)
+            .context("invalid revision")?;
+        let mut checked = doc.prepare(issuer.id, self.record.item, expected)?;
+        // A publisher can commit to its own ciphertext layout. The approval
+        // includes the exact root and predecessor. Recompute the payload
+        // independently, just as for a direct stream.
+        if let Content::MerkleV1 { root, previous, .. } = self.record.content {
+            let Content::Data(payload) = checked.record.content else {
+                anyhow::bail!("expected a streamed selection")
+            };
+            checked.record.content = Content::MerkleV1 {
+                payload,
+                root,
+                previous,
+            };
+        }
+        ensure!(
+            checked.record == self.record && checked.stream == self.stream,
+            "invalid publication draft"
+        );
+        Ok(())
+    }
 }
 
 impl<S: Signer> Client<'_, S> {
@@ -34,27 +85,7 @@ impl<S: Signer> Client<'_, S> {
             collection.subject == self.signer.id(),
             "owner signature required"
         );
-        ensure!(
-            draft.approval(self.network.issuer)? == approved,
-            "publication changed, preview again"
-        );
-        let bytes = match (&draft.record.content, &draft.stream) {
-            (Content::Document { value, .. }, None) => value,
-            (Content::Data(_), Some(bytes)) => bytes,
-            _ => anyhow::bail!("expected a publication draft"),
-        };
-        ensure!(bytes.len() <= MAX_DOCUMENT, "publication too large");
-        let doc: Document = serde_json::from_slice(bytes)?;
-        let expected = draft
-            .record
-            .revision
-            .checked_sub(1)
-            .context("invalid revision")?;
-        let checked = doc.prepare(self.network.issuer.id, draft.record.item, expected)?;
-        ensure!(
-            checked.record == draft.record && checked.stream == draft.stream,
-            "invalid publication draft"
-        );
+        draft.check(self.network.issuer, self.signer.credential(), approved)?;
         let mut route = self.network.open_collection(self.signer, collection)?;
         let assignment = route
             .resolution()
@@ -324,6 +355,57 @@ mod tests {
     use super::*;
     use crate::{Wallet, publications};
     use serde_json::{Value, json};
+
+    #[test]
+    fn streamed_approval_binds_root_predecessor_and_exact_document() -> Result<()> {
+        let network = Wallet::new()?.credential();
+        let owner = Wallet::new()?.credential();
+        let item = home(network.id, owner.id).link.item();
+        let doc = Document {
+            title: "Program".into(),
+            description: "x".repeat(MAX_VALUE_BYTES),
+            presentation: None,
+            form: Form::OrderedList,
+            entries: vec![],
+        };
+        let mut draft = doc.prepare(network.id, item, 1)?;
+        let Content::Data(payload) = draft.record.content else {
+            panic!("large selection must stream")
+        };
+        let root = Address::of(b"first");
+        let previous = Some(Address::of(b"previous"));
+        draft.record.content = Content::MerkleV1 {
+            payload,
+            root,
+            previous,
+        };
+        let approved = draft.approval(network)?;
+        draft.check(network, owner, approved)?;
+        draft.record.content = Content::MerkleV1 {
+            payload,
+            root: Address::of(b"changed"),
+            previous,
+        };
+        assert!(draft.check(network, owner, approved).is_err());
+        draft.record.content = Content::MerkleV1 {
+            payload,
+            root,
+            previous: None,
+        };
+        assert!(
+            draft
+                .check(network, owner, draft.approval(network)?)
+                .is_err()
+        );
+        draft.record.content = Content::MerkleV1 {
+            payload,
+            root,
+            previous,
+        };
+        draft.stream.as_mut().unwrap().push(b' ');
+        assert!(draft.check(network, owner, approved).is_err());
+        Ok(())
+    }
 
     #[test]
     fn a_mirror_cannot_replace_an_exact_selection_or_extend_its_age() -> Result<()> {

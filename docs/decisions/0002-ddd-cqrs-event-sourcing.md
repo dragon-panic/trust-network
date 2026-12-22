@@ -34,4 +34,4 @@ An earned fee can remain unpaid. Clients need to distinguish those states, retai
 
 Replay costs grow with history. A cached projection can shorten recovery, but it must agree with full replay. A revision gap makes the reconstructed balance unreliable, so the affected query must fail. Other authorities can continue answering from their own intact histories.
 
-The [payment scenarios](../../features/services/accounts.feature) exercise competing reservations and duplicate instructions. The [event history scenarios](../../features/network/event_history.feature) check restart, read-only queries and gaps. The [operator scenarios](../../features/applications/kerux_operators.feature) check recovery after a projection is lost or damaged.
+The [payment scenarios](../../features/services/accounts.feature) exercise competing reservations and duplicate instructions. The [event history scenarios](../../features/network/event_history.feature) check restart, read-only queries and gaps. The [operator scenarios](../../features/services/media_operators.feature) check recovery after a projection is lost or damaged.

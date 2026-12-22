@@ -10,7 +10,7 @@ use std::{
 
 mod style;
 
-pub const USAGE: &str = "tn-app [--network NAME [--different | --guest LINK] [--offline] [--supplier ID] [--quota BYTES] | --demo] [--import FILE] [--export NEW_FILE] [--shortcut APP] [--packages DIR] [--profile DIR] [--film PATH SECONDS ... | --screenings DIR | --screening-service DIR] [--library [--test-provider] [--lose-reply]] [--home NAME|none|failed] [--line|--tui]";
+pub const USAGE: &str = "tn-app [--network NAME [--different | --guest LINK] [--private-link LINK | --community DESK] [--offline] [--supplier ID] [--quota BYTES] | --demo] [--import FILE] [--export NEW_FILE] [--shortcut APP] [--packages DIR] [--profile DIR] [--film PATH SECONDS ...] [--library [--test-provider] [--lose-reply]] [--home NAME|none|failed] [--line|--tui]";
 const SPLIT: usize = 72;
 const NAV: usize = 22;
 const LINE_WIDTH: usize = 120;
@@ -47,6 +47,17 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
             }
             Some("--different") => different = true,
             Some("--offline") => files.offline = true,
+            Some("--community") if files.community.is_none() => {
+                files.community = Some(
+                    args.next()
+                        .and_then(|s| s.to_str()?.parse().ok())
+                        .ok_or_else(|| io::Error::other(USAGE))?,
+                )
+            }
+            Some("--private-link") if files.private_link.is_none() => {
+                files.private_link =
+                    Some(args.next().ok_or_else(|| io::Error::other(USAGE))?.into())
+            }
             Some("--guest") => {
                 files.guest = Some(args.next().ok_or_else(|| io::Error::other(USAGE))?.into())
             }
@@ -79,12 +90,16 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
                     args.next().ok_or_else(|| io::Error::other(USAGE))?,
                 ));
             }
-            Some("--screening-service") if live.is_none() => {
+            Some("--screening-service")
+                if option_env!("TN_SCREEN_SHA256").is_some() && live.is_none() =>
+            {
                 live = Some(std::path::PathBuf::from(
                     args.next().ok_or_else(|| io::Error::other(USAGE))?,
                 ));
             }
-            Some("--screenings") if screenings.is_none() => {
+            Some("--screenings")
+                if option_env!("TN_SOURCE_SHA256").is_some() && screenings.is_none() =>
+            {
                 screenings = Some(args.next().ok_or_else(|| io::Error::other(USAGE))?.into());
             }
             Some("--film") if films.len() < 9 => {
@@ -117,6 +132,18 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
             }
             _ => return Err(io::Error::other(USAGE)),
         }
+    }
+    if files.community.is_some()
+        && (files.private_link.is_some()
+            || network.is_none()
+            || files.guest.is_some()
+            || files.offline)
+    {
+        return Err(io::Error::other(USAGE));
+    }
+    if files.private_link.is_some() && (network.is_none() || files.guest.is_some() || files.offline)
+    {
+        return Err(io::Error::other(USAGE));
     }
     if (import.is_some() || export.is_some()) && (demo || files.guest.is_some()) {
         return Err(io::Error::other(USAGE));

@@ -64,8 +64,7 @@ pub fn install(
     fs::set_permissions(inventory, fs::Permissions::from_mode(0o444))?;
     for (bytes, kind) in [
         (
-            include_bytes!("../../experiments/local-applications/fixtures/sidebar.tnapp")
-                .as_slice(),
+            include_bytes!("../../applications/guest-kit/fixtures/sidebar.tnapp").as_slice(),
             "home",
         ),
         (bundle.release, "application"),

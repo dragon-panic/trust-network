@@ -159,7 +159,7 @@ impl Lab {
                 locator.clone(),
             )?;
             let profile = match role.as_str() {
-                "catalog-a" | "catalog-b" => "kerux/catalog/1",
+                "catalog-a" | "catalog-b" => "fixture/catalog/1",
                 "runner" => "file-inspection/1",
                 "archive" | "archive-b" => "content-archive/3",
                 "calculator" => "addition/1",

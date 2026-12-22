@@ -19,6 +19,8 @@ const LABELS: &[&str] = &[
     "Expected release sequence",
     "Directory GUID",
     "Review text",
+    "Post",
+    "Expected work revision",
 ];
 const WIDTH: usize = 9;
 const FILE: &str = "tn/sealed-file";
@@ -97,6 +99,81 @@ fn append(fields: &mut Vec<String>, item: Option<Item>) -> Result<(), String> {
     Ok(())
 }
 
+fn work(id: u32, f: &[String]) -> Result<WriteWork, String> {
+    let rows = &f[LABELS.len()..];
+    let prior = rows
+        .chunks_exact(WIDTH)
+        .find(|r| r[0] == f[5] && r[3] == f[8]);
+    if prior.is_none() && rows.len() >= 9 * WIDTH {
+        return Err("Remove a reference first".into());
+    }
+    let source = if id == 16 || id == 17 {
+        let row = prior.ok_or("Select text or a file for this entry and reference first")?;
+        let token = Item {
+            schema: row[7].clone(),
+            token: row[8].parse().map_err(|_| "Choose the item again")?,
+        };
+        if id == 17 {
+            WorkSource::Rendition(token)
+        } else {
+            WorkSource::Selected(token)
+        }
+    } else {
+        if f[16].trim().is_empty() {
+            return Err("Write a post first".into());
+        }
+        WorkSource::Text(f[16].clone())
+    };
+    Ok(WriteWork {
+        destination: f[0].clone(),
+        expected: f[17].parse().map_err(|_| "Enter expected work revision")?,
+        entry_id: f[5].clone(),
+        name: f[8].clone(),
+        source,
+        publish: if id == 14 {
+            Some(f[13].parse().map_err(|_| "Enter the release sequence")?)
+        } else {
+            None
+        },
+    })
+}
+
+fn attach(f: &mut Vec<String>, saved: AcceptedWork) -> String {
+    f[12] = saved.address.clone();
+    f[17] = saved.revision.to_string();
+    if let Some(row) = f[LABELS.len()..]
+        .chunks_exact_mut(WIDTH)
+        .find(|r| r[0] == saved.entry_id && r[3] == saved.name)
+    {
+        row[4] = saved.address;
+        row[5] = "as given".into();
+        row[6] = "no".into();
+        row[7].clear();
+        row[8].clear();
+    } else if f.len() < LABELS.len() + 9 * WIDTH {
+        f.extend([
+            saved.entry_id,
+            f[6].clone(),
+            f[7].clone(),
+            saved.name,
+            saved.address,
+            "as given".into(),
+            "no".into(),
+            String::new(),
+            String::new(),
+        ]);
+    } else {
+        return format!(
+            "{} · Draft full. Copy the public decision address.",
+            saved.status
+        );
+    }
+    format!(
+        "{} · Exact reference attached. Review the edition separately.",
+        saved.status
+    )
+}
+
 fn propose(id: u32, f: &mut Vec<String>) -> Result<Option<Effect>, String> {
     let decision = || -> Result<Decision, String> {
         Ok(Decision {
@@ -136,7 +213,9 @@ fn propose(id: u32, f: &mut Vec<String>) -> Result<Option<Effect>, String> {
             })));
         }
         6 => EditionRequest::Submit(collect(f)?),
+        14..=17 => EditionRequest::Work(work(id, f)?),
         7 => EditionRequest::Reconcile,
+        18 => EditionRequest::Disclose("tn-works".into()),
         8 => EditionRequest::Disclose(f[0].clone()),
         9 => EditionRequest::Release(decision()?),
         10 => EditionRequest::Suspend(decision()?),
@@ -171,6 +250,7 @@ pub fn step(state: Vec<u8>, input: Event) -> Result<Frame, String> {
             (10, "as given"),
             (11, "no"),
             (13, "0"),
+            (17, "0"),
         ] {
             f[index] = value.into();
         }
@@ -186,7 +266,12 @@ pub fn step(state: Vec<u8>, input: Event) -> Result<Frame, String> {
                 row[8].clear();
             }
         }
-        Event::Change((id, value)) => f[id as usize - 100] = value,
+        Event::Change((id, value)) => {
+            if matches!(id, 100 | 105 | 108) && f[id as usize - 100] != value {
+                f[17] = "0".into();
+            }
+            f[id as usize - 100] = value;
+        }
         Event::Activate(99) => (),
         Event::Activate(id) => match propose(id, &mut f) {
             Ok(effect) => proposal = effect,
@@ -196,6 +281,7 @@ pub fn step(state: Vec<u8>, input: Event) -> Result<Frame, String> {
             Ok(()) => message = "Reference received".into(),
             Err(e) => message = e,
         },
+        Event::Reply(Outcome::Work(saved)) => message = attach(&mut f, saved),
         Event::Reply(Outcome::Content(text)) => message = text,
         Event::Reply(Outcome::Refused(reason)) => message = format!("{reason:?}"),
         _ => return Err("invalid reply".into()),
@@ -219,6 +305,10 @@ pub fn step(state: Vec<u8>, input: Event) -> Result<Frame, String> {
     };
     let mut controls = form(LABELS, &f);
     controls.extend([
+        button(14, "Publish post"),
+        button(15, "Save post without releasing"),
+        button(16, "Make a separate work from selection"),
+        button(17, "Make a flattened photo from selection"),
         button(1, "Write text"),
         button(4, "Choose text"),
         button(2, "Choose from Files"),
@@ -227,6 +317,7 @@ pub fn step(state: Vec<u8>, input: Event) -> Result<Frame, String> {
         button(6, "Preview edition"),
         button(7, "Reconcile submission"),
         button(8, "Disclose placement"),
+        button(18, "Disclose work placement"),
         button(9, "Release or restore exact edition"),
         button(10, "Suspend release"),
         button(11, "Seed Directory"),

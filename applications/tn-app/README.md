@@ -1,6 +1,6 @@
 # tn-app
 
-The Linux [desktop](../../docs/applications/tn-app.md#take-a-seat) opens the selected Home and runs signed applications in restricted workers. Use the [installer](linux/) to build the host, bind its helpers and install the reviewed packages. The optional playback build supports [local files](../../docs/applications/tn-app.md#play-a-trusted-local-film), [cached screenings](../../docs/applications/tn-app.md#play-cached-kerux-films-offline) and [live Kerux trials](../../docs/applications/tn-app.md#use-a-local-screening-service).
+The Linux [desktop](../../docs/applications/tn-app.md#take-a-seat) opens the selected Home and runs signed applications in restricted workers. Use the [installer](linux/) to build the host, bind its helpers and install the reviewed packages. The optional playback build supports [local files](../../docs/applications/tn-app.md#play-a-trusted-local-film), [saved recordings](../../docs/applications/tn-app.md#play-a-selection-in-the-desktop) and [mixed publications](../../docs/applications/tn-app.md#publish-a-post-and-a-recording-together).
 
 The [console](src/desktop/console.rs) sends keyboard and line commands to the [same host](src/desktop.rs). The [Application Runtime](../../crates/trust-app-runtime/) manages calls, scoped references and worker lifetime. The [session owner](src/desktop/activity.rs) controls the presenter and stops playback on worker loss. A restricted process decodes each stream.
 

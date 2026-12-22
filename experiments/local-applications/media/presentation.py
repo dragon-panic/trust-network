@@ -76,7 +76,7 @@ def trial(exe, path):
 
 with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp)
-    subprocess.run(["sh", ROOT / "experiments/kerux/kerux-fixture.sh", work / "film"], check=True)
+    subprocess.run(["sh", ROOT / "tests/media/short.sh", work / "film"], check=True)
     path = work / "film/film.webm"
     exe = work / "tn-present"
     sibling = work / "tn-decode"

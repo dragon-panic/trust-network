@@ -14,7 +14,7 @@ from sign import package
 sys.path.insert(0, str(HERE.parents[1] / "applications/tn-app/tests"))
 from terminal import Terminal
 
-LETTER = "a700f44101a5294c1f9676da030989d68622437c9eea059cc4e3967c49be345b"
+LETTER = "a2474c7b9598a987e3bbc0b097e02b35efdbe12397a1b9803a732a4164517794"
 
 
 def test(home):
@@ -84,7 +84,7 @@ def test(home):
         admits(altered, False)
     # The same public test key can sign a different declaration over the very
     # same reviewed code. Neither host nor worker may inherit that approval.
-    version = package(raw, "Letter", interface="tn:host-trial@0.7.0", world="sandbox",
+    version = package(raw, "Letter", interface="tn:host-trial@0.9.0", world="sandbox",
                       state="private-2", release="1.0.1", features=[], optional=["text"],
                       offers=[["create", None, "text/plain"], ["edit", "text/plain", "text/plain"]])
     inputs.write_bytes(version)

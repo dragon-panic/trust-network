@@ -476,7 +476,7 @@ impl<'a, S: crypto::Signer + Sync> Download<'a, S> {
         let spend = self.log.state()?;
         // Reuse a circuit for at most four fresh orders won by the same host.
         // Each order is still funded, verified and acknowledged independently.
-        let batching = std::env::var_os("KERUX_BATCH").is_some_and(|v| v == "1");
+        let batching = std::env::var_os("TN_BATCH").is_some_and(|v| v == "1");
         let mut groups: BTreeMap<(Option<Id>, usize), Work> = BTreeMap::new();
         for (i, a) in wanted.into_iter().enumerate() {
             let mut options = offers.remove(&a).unwrap_or_default();

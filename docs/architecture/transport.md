@@ -49,7 +49,7 @@ A client writes a random 36-byte rendezvous ID to the listener and waits for a o
 | Service unavailable | Verify the listener and access to its IPC directory. Retain pins and pending edits for retry. |
 | Explicit refusal | Check recognition, admission, placement and service grants independently. A refusal alone carries no signed evidence of a successful operation. |
 
-The local agent and operator console remain local. The default installation uses no Internet connection, IP listener, DNS, VPN or mesh adapter. The [operator examples](../applications/kerux-operators.md#wire-examples-for-the-operator-profile) and [executable cases](../../features/network/devices.feature) use independent processes.
+The local agent and operator console remain local. The default installation uses no Internet connection, IP listener, DNS, VPN or mesh adapter. The [operator examples](../experiments/media-operators.md#wire-examples-for-the-operator-profile) and [executable cases](../../features/network/devices.feature) use independent processes.
 
 See the [inventory of local calls and listeners](../../tests/architecture/README.md#local-connections) for local setup, subprocess bridges and recovery. The [transport comparison](../../tests/netlab/README.md#read-a-note) exercises public resolution, private lookup, item reads, withdrawal and a selected byte range under the same service rules. A circuit refusal, an item refusal and an interrupted route are separate outcomes.
 

@@ -13,7 +13,7 @@ sys.path.insert(0, str(HERE.parents[1] / "applications/tn-app/tests"))
 from terminal import Terminal
 
 app = Path(sys.argv[1]).resolve() / "tn-app"
-packages = HERE / "fixtures"
+packages = HERE.parents[1] / "applications/guest-kit/fixtures"
 switch = "host\nnext\nnext\nnext\nnext\nenter\nnext\nenter\n"
 open_notes = "enter\nnext\nenter\nenter\n"
 

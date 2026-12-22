@@ -197,6 +197,12 @@ impl Application {
     }
 
     fn enable_publications(&mut self) {
+        let works = Id::for_obligation(trust_network::Address::of(
+            trust_network::publications::work::COLLECTION.as_bytes(),
+        ));
+        for schema in trust_network::publications::work::SCHEMAS {
+            self.scoped_value(Record, Some(works), schema);
+        }
         // A named publication can live outside the well-known home collection.
         self.scoped_value(Record, None, trust_network::publications::SCHEMA);
         self.scoped_value(
@@ -522,7 +528,16 @@ mod tests {
         ));
         assert!(!allows(&app, Record, other, SCHEMA));
         assert!(!allows(&app, Record, reviews, REVIEW));
+        let works =
+            Collection::named(owner, trust_network::publications::work::COLLECTION).collection;
+        for schema in trust_network::publications::work::SCHEMAS {
+            assert!(!allows(&app, Record, works, schema));
+        }
         app.enable_publications();
+        for schema in trust_network::publications::work::SCHEMAS {
+            assert!(allows(&app, Record, works, schema));
+            assert!(!allows(&app, Record, other, schema));
+        }
         assert!(allows(&app, Record, other, SCHEMA));
         assert!(allows(&app, Record, reviews, REVIEW));
         assert!(!allows(&app, Record, other, REVIEW));

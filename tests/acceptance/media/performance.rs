@@ -8,13 +8,13 @@ fn screening_run(w: &World) -> Result<PathBuf> {
     )?))
 }
 
-#[given("a paced Kerux screening run with an 80 millisecond added round trip")]
+#[given("a paced media screening run with an 80 millisecond added round trip")]
 fn paced_measurement(w: &mut World) -> Result<()> {
-    let work = if let Some(existing) = std::env::var_os("KERUX_SCREENING_RUN") {
+    let work = if let Some(existing) = std::env::var_os("TN_SCREENING_RUN") {
         PathBuf::from(existing).canonicalize()?
     } else {
         let work = w.temp.0.join("programme");
-        let script = crate::root().join("experiments/kerux/kerux-screening.py");
+        let script = crate::root().join("experiments/media/screening.py");
         let run = Command::new("python3").arg(script).arg(&work).output()?;
         ensure!(
             run.status.success(),
@@ -81,7 +81,7 @@ fn separate_spending(w: &mut World) -> Result<()> {
     let lab = Lab::open(&path.join("village"))?;
     for (viewer, bytes) in [("reader", main), ("observer", seeks)] {
         let result = r.ok(
-            crate::kerux_bin(),
+            crate::service_fixture(),
             &[
                 "status",
                 viewer,

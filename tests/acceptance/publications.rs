@@ -840,3 +840,141 @@ fn move_publication(w: &mut World) -> Result<()> {
     assert!(refresh(&mut replacement, &mut marks)?.is_none());
     Ok(())
 }
+
+#[then("she corrects a separate work without silently changing its listed cut")]
+fn separate_post(w: &mut World) -> Result<()> {
+    use trust_network::{publications::work, resources::address::ResourceAddress};
+    let root = &w.temp.0;
+    tn(root, &["collection", "create", HOME, "--schema", SCHEMA])?;
+    let home = tn(root, &["publication", "home"])?;
+    let source: ResourceAddress = home.as_str().unwrap().parse()?;
+    let item = work::item(source.link.item(), "venue", "notice")?;
+    assert_ne!(source.link.item().collection, item.collection);
+    tn(
+        root,
+        &[
+            "collection",
+            "create",
+            work::COLLECTION,
+            "--schema",
+            work::POST,
+        ],
+    )?;
+    tn(root, &["collections"])?;
+    let address = format!("{}/{}", work::COLLECTION, item.key);
+    let write = |text: &str, expected: &str| -> Result<()> {
+        fs::write(root.join("notice.txt"), text)?;
+        tn(
+            root,
+            &[
+                "put",
+                &address,
+                "notice.txt",
+                "--schema",
+                work::POST,
+                "--expected",
+                expected,
+            ],
+        )?;
+        Ok(())
+    };
+    write("North door", "0")?;
+    let old = tn(root, &["address", &address, "--pin"])?;
+    let stable = tn(root, &["address", &address])?;
+    let entry = json!({"id":"venue","references":[{"name":"notice","address":old}]});
+    let draft = json!({"title":"Friday","form":"feed","entries":[entry]});
+    fs::write(root.join("list.json"), draft.to_string())?;
+    let edit = [
+        "publication",
+        "edit",
+        "home",
+        "list.json",
+        "--expected",
+        "0",
+    ];
+    let preview = tn(root, &edit)?;
+    let approved = preview["approve"].as_str().unwrap();
+    tn(root, &[edit.as_slice(), &["--approve", approved]].concat())?;
+    write("Garden entrance", "1")?;
+    assert_eq!(
+        tn(root, &["get", stable.as_str().unwrap()])?["value"],
+        "Garden entrance"
+    );
+    denied(root, &["get", old.as_str().unwrap()])?;
+    assert_eq!(
+        tn(root, &["publication", "open", home.as_str().unwrap()])?["document"]["entries"][0],
+        entry
+    );
+    Ok(())
+}
+
+#[then("only the club authority can replace the editor's seat at its current revision")]
+fn club(w: &mut World) -> Result<()> {
+    use super::{binary, personal_network::Node};
+    use std::{
+        io::{BufRead, BufReader},
+        process::{Command, Stdio},
+        time::{SystemTime, UNIX_EPOCH},
+    };
+    let root = &w.temp.0;
+    let chair = tn(root, &["whoami"])?["identity"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    tn(root, &["persona", "create", "editor"])?;
+    let person = tn(root, &["network", "enroll", "editor", "--network", "home"])?["subject"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut process = Node(
+        Command::new(binary("tn-node"))
+            .current_dir(root)
+            .args([
+                "--home",
+                "desk",
+                "community",
+                "--network",
+                "client/networks/home",
+                "--authority",
+                &chair,
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?,
+    );
+    let mut line = String::new();
+    BufReader::new(process.0.stdout.take().unwrap()).read_line(&mut line)?;
+    let ready: serde_json::Value = serde_json::from_str(&line)?;
+    assert_eq!(ready["profile"], "community/1");
+    let desk = ready["guid"].as_str().unwrap();
+    for actor in [chair.as_str(), person.as_str()] {
+        tn(root, &["network", "permit", "home", actor, desk])?;
+    }
+    let through = (SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() + 3600).to_string();
+    let assign = |expected, role| {
+        [
+            "community",
+            "set",
+            desk,
+            &person,
+            "--expected",
+            expected,
+            role,
+            "--through",
+            &through,
+        ]
+    };
+    let edit = assign("0", "--editor");
+    assert_eq!(tn(root, &edit)?["recovered"], false);
+    assert_eq!(tn(root, &edit)?["recovered"], true);
+    denied(root, &assign("0", "--reader"))?;
+    tn(root, &["persona", "use", "editor", "--network", "home"])?;
+    let status = tn(root, &["community", "status", desk])?;
+    assert_eq!(status["seat"]["editor"], true);
+    assert_eq!(status["seat"]["reader"], false);
+    denied(root, &["community", "status", desk, &chair])?;
+    denied(root, &assign("1", "--reader"))?;
+    tn(root, &["persona", "use", "personal", "--network", "home"])?;
+    assert_eq!(tn(root, &assign("1", "--reader"))?["revision"], 2);
+    Ok(())
+}

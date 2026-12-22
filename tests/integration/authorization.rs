@@ -70,7 +70,12 @@ fn each_bundled_service_has_a_permission_vocabulary() -> Result<()> {
                 );
                 service
             }
-            "service-host" => "kerux/directory",
+            // The host serves the ordinary IRS and IDS vocabularies.
+            "service-host" => {
+                assert_eq!(service_host::role_profile("network")?, profiles::IRS);
+                assert_eq!(service_host::role_profile("ids")?, profiles::IDS);
+                continue;
+            }
             // Live transit authorizes a path under a signed budget. It adds
             // no hosted endpoint or permission on the queued relay service.
             "transit" => {
@@ -274,7 +279,7 @@ fn withdrawal_commands_advertise_the_signed_receipt() {
         ("collection/1", "Revoke", receipt),
         ("ids/2", "Withdraw", receipt),
         ("keydesk/1", "Withdraw", receipt),
-        ("kerux/membership/1", "RevokeDelegation", receipt),
+        ("membership/1", "RevokeDelegation", receipt),
         ("file-inspection/1", "Revoke", "function/revocation/1"),
         (
             "identity-directory/1",

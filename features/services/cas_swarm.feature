@@ -1,4 +1,4 @@
-Feature: Participants exchange Kerux indexed CAS objects
+Feature: Participants exchange indexed CAS objects
 
   Scenario: A large file round-trips with a bounded range read
     Given a generated 32 MiB file in an indexed CAS staging directory

@@ -5,16 +5,16 @@ use super::{
 };
 use anyhow::{Result, ensure};
 use cucumber::{given, then, when};
-use kerux::media::{
-    Edition, Segment,
-    watchlist::{self, Entry},
-};
 use serde::Serialize;
 use std::{fs, path::Path, time::Instant};
 use trust_network::{
     Address, Id,
     authorization::{Grant, Rights},
     resources::{Collection, Content, Record, Target},
+};
+use trust_tests::media::{
+    Edition, Segment,
+    watchlist::{self, Entry},
 };
 
 #[derive(Default, Serialize)]

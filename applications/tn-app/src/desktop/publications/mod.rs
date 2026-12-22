@@ -1,8 +1,11 @@
 //! One instance proposes a publication operation. Resolve its selections
 //! locally and bind the answer to the exact preview still on screen.
+mod decisions;
 mod editor;
 mod reader;
-use super::{Desktop, Input, Outcome, Page, work::Work};
+mod streams;
+mod works;
+use super::{Desktop, Input, Outcome, Page, files, work::Work};
 use crate::storage::Space;
 use anyhow::{Context, Result, ensure};
 use app_runtime::publications::{EditionRequest as Edit, ReadingRequest as Read};
@@ -20,14 +23,25 @@ use trust_network::{
 pub(super) struct Session {
     review: Option<Signed<Record>>,
     pages: Vec<String>,
+    selection: Option<Exact>,
+    named: Option<files::Named>,
+    choice_base: u32,
+    first: usize,
+    visible: usize,
     opened: Vec<(Exact, Document)>,
 }
 
 pub(super) enum Request {
     Edit(Edit),
+    SignWork(Box<works::Prepared>),
+    Post(Box<works::Post>),
+    OpenWork(Box<reader::OpenWork>),
+    Club(Box<trust_network::community::Issue>),
     Read(Read),
     Placement(Box<trust_network::resolution::Assignment>, Address),
-    Release(Box<(app_runtime::publications::Decision, Document)>),
+    Stream(Box<streams::Stream>),
+    Retain(Box<streams::Retention>),
+    Release(Box<streams::Preview>),
     Linked(Edit),
     EditApproved(Edit),
     Refresh(Box<reader::Refresh>),
@@ -49,6 +63,9 @@ struct Access<'a> {
 }
 
 enum Reply {
+    Named(files::Named),
+    Present(super::activity::Selection, String),
+    Work(app_runtime::publications::AcceptedWork),
     Text(String),
     Confirm(Request),
     Review(Signed<Record>),
@@ -110,11 +127,65 @@ impl Desktop {
             return self.refuse("Unavailable");
         };
         let text = if pages.len() > 1 {
-            format!("Page {n}/{} {part}", pages.len())
+            format!("Page {n}/{}\n{part}", pages.len())
         } else {
             part.clone()
         };
-        self.send(false, Input::Reply(Outcome::Content(text)));
+        let session = &mut self.page.publications;
+        let Some(base) = session
+            .choice_base
+            .checked_add(session.visible as u32)
+            .filter(|b| *b <= u32::MAX - 1008)
+        else {
+            return self.refuse("Reopen Reader");
+        };
+        session.choice_base = base;
+        session.visible = 0;
+        session.first = (n as usize - 1) * 8;
+        let outcome = if let Some(list) = &session.named {
+            let choices: Vec<_> = list
+                .members
+                .iter()
+                .skip(session.first)
+                .take(8)
+                .enumerate()
+                .map(|(i, m)| app_runtime::Shortcut {
+                    id: base + i as u32 + 1,
+                    label: m.name.clone(),
+                })
+                .collect();
+            session.visible = choices.len();
+            Outcome::Edition((text, choices))
+        } else if let Some((_, doc)) = session
+            .opened
+            .iter()
+            .find(|(pin, _)| Some(pin) == session.selection.as_ref())
+        {
+            let choices: Vec<_> = reader::references(doc)
+                .skip(session.first)
+                .take(8)
+                .enumerate()
+                .map(|(i, (entry, r))| app_runtime::Shortcut {
+                    id: base + i as u32 + 1,
+                    label: format!("{} / {}", entry.id, r.name),
+                })
+                .collect();
+            session.visible = choices.len();
+            Outcome::Edition((text, choices))
+        } else {
+            Outcome::Content(text)
+        };
+        self.send(false, Input::Reply(outcome));
+    }
+
+    pub(super) fn decline_publication(&mut self, prompt: Prompt) {
+        if prompt.instance == self.page.instance
+            && let Request::Post(post) = prompt.request
+        {
+            self.send(false, Input::Reply(Outcome::Work(post.decline())));
+        } else {
+            self.refuse("Denied");
+        }
     }
 
     pub(super) fn accept_publication(&mut self, prompt: Prompt) {
@@ -131,19 +202,16 @@ impl Desktop {
             );
             match prompt.request {
                 Request::Edit(edit) => a.edit(edit),
+                Request::SignWork(prepared) => a.sign_work(*prepared),
+                Request::Post(post) => a.publish_post(*post),
+                Request::OpenWork(work) => a.open_work(*work),
+                Request::Club(issue) => a.open_club(*issue),
                 Request::Read(read) => a.read(read),
                 Request::Linked(edit) => Ok(Reply::Confirm(Request::EditApproved(edit))),
                 Request::EditApproved(edit) => a.edit(edit),
-                Request::Release(preview) => {
-                    let (decision, _) = *preview;
-                    let proof = a
-                        .client
-                        .release(a.exact(&decision.address)?, decision.expected)?;
-                    Ok(Reply::Text(format!(
-                        "Public release sequence {}",
-                        proof.observation.body.sequence
-                    )))
-                }
+                Request::Stream(stream) => a.submit(stream.draft, Some(stream.stock)),
+                Request::Retain(job) => a.retain(*job),
+                Request::Release(preview) => a.release(*preview),
                 Request::Refresh(r) => a.refresh(*r),
                 Request::Placement(assignment, digest) => {
                     a.client.disclose(
@@ -158,19 +226,50 @@ impl Desktop {
             }
         };
         let result = run();
-        let session = &mut self.page.publications;
+        let mut selection = None;
+        let mut named = None;
+        let mut choice_pages = 0;
         let text = match result {
+            Ok(Reply::Work(accepted)) => {
+                self.send(false, Input::Reply(Outcome::Work(accepted)));
+                return;
+            }
             Ok(Reply::Confirm(next)) => return self.propose_publication(next),
             Ok(Reply::Review(signed)) => {
-                session.review = Some(signed);
+                self.page.publications.review = Some(signed);
                 "Signed review ready for this exact revision".into()
             }
+            Ok(Reply::Named(list)) => {
+                let status = format!(
+                    "{} {} · r{} · publisher {} · expires {}",
+                    if list.issue.is_some() {
+                        "Club program"
+                    } else {
+                        "Named share"
+                    },
+                    list.title,
+                    list.pin.revision,
+                    list.pin.item.collection.subject,
+                    list.through
+                );
+                choice_pages = list.members.len().div_ceil(8);
+                named = Some(list);
+                status
+            }
             Ok(Reply::Document(pin, doc, status)) => {
-                if !session.opened.iter().any(|(p, _)| p == &pin) {
-                    if session.opened.len() >= 8 {
-                        session.opened.remove(0);
-                    }
-                    session.opened.push((pin, doc));
+                let session = &mut self.page.publications;
+                choice_pages = reader::references(&doc).count().div_ceil(8);
+                selection = Some(pin.clone());
+                session.opened.retain(|(p, _)| p != &pin);
+                if session.opened.len() >= 8 {
+                    session.opened.remove(0);
+                }
+                session.opened.push((pin, doc));
+                status
+            }
+            Ok(Reply::Present(media, status)) => {
+                if !self.activity.present(&self.page, media) {
+                    return self.refuse("Failed");
                 }
                 status
             }
@@ -182,15 +281,26 @@ impl Desktop {
         };
         // Bound each reply independently of a streamed selection. Turning a
         // page only visits text already released to this instance.
+        let session = &mut self.page.publications;
+        session.selection = selection;
+        session.named = named;
         session.pages.clear();
         let mut part = String::new();
+        // Leave room for line breaks, UTF-8 boundaries, the page counter,
+        // navigation and eight actions in a 64-control guest frame.
+        let mut breaks = 0;
         for c in text.chars() {
-            if part.len() >= 768 {
+            if part.len() >= 768 || breaks >= 6 {
+                breaks = 0;
                 session.pages.push(std::mem::take(&mut part));
             }
+            breaks += usize::from(c == '\n');
             part.push(c);
         }
         session.pages.push(part);
+        while session.pages.len() < choice_pages {
+            session.pages.push("More references".into());
+        }
         self.show_publication_page(1);
     }
 }
@@ -241,15 +351,20 @@ impl Access<'_> {
                 rows.push("Disclose references to other identities in this proposal? Signing requires a separate decision.".into());
                 self.preview_edit(edit, &mut rows)?;
             }
-            Request::Release(preview) => {
-                let (decision, document) = preview.as_ref();
-                rows.push(format!(
-                    "Release or restore {} to everyone after sequence {}?",
-                    decision.address, decision.expected
-                ));
-                rows.push("All references become public. Copies may survive withdrawal.".into());
-                rows.push(serde_json::to_string(document)?);
+            Request::SignWork(prepared) => prepared.show(self, &mut rows)?,
+            Request::Post(post) => post.show(&mut rows),
+            Request::OpenWork(work) => self.preview_open(work, &mut rows)?,
+            Request::Club(issue) => {
+                ensure!(
+                    !self.offline && issue.policy.through >= now()?,
+                    "expired program"
+                );
+                rows.push(files::terms(&issue.policy));
+                rows.push(format!("Request a key for {} and reveal the protected titles to this reader? No member downloads.",self.uri(Link::Revision(issue.pin.clone()))));
             }
+            Request::Stream(stream) => stream.preview(self, &mut rows)?,
+            Request::Retain(job) => job.preview(&mut rows)?,
+            Request::Release(preview) => preview.show(&mut rows)?,
             Request::Refresh(r) => self.preview_refresh(r, &mut rows)?,
 
             Request::Read(read) => self.preview_read(read, &mut rows)?,

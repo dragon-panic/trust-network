@@ -1,6 +1,6 @@
 # Try the local application runner
 
-The Linux desktop opens Home, where you can choose an application. Start with a private draft. You can also [save a note on a network](#save-a-note-on-a-network), [open Files and Viewer](files.md), [publish or follow an edition](#publish-and-read-an-edition), [play a local recording](#play-a-trusted-local-film) or [watch a cached film](#play-cached-kerux-films-offline).
+The Linux desktop opens Home, where you can choose an application. Start with a private draft. You can also [save a note on a network](#save-a-note-on-a-network), [open Files and Viewer](files.md), [publish or follow an edition](#publish-and-read-an-edition), [play a local recording](#play-a-trusted-local-film) or [watch a cached film](#play-a-saved-recording-offline).
 
 ## Take a seat
 
@@ -49,29 +49,15 @@ Follow the [media setup](../../experiments/local-applications/media/README.md) a
 
 The guest sees generic labels, durations and scoped references. An approved seek restarts the presenter and decoder and discards the prefix before the requested time. The device clock drives both interfaces. Closing the window ends the session. A device or decoder failure leaves the selection available for a fresh request.
 
-## Play cached Kerux films offline
+## Play a saved recording offline
 
-Use the [worker prerequisites](#take-a-seat) and [media prerequisites](../../experiments/local-applications/media/README.md). Choose `--test-devices` in place of `--playback` for virtual outputs.
-
-```sh
-work=$(mktemp -d)
-bin="$work/bin"
-python3 -B applications/tn-app/linux/install.py "$bin" --playback
-cargo build --locked --offline -p kerux -p trust-cli
-python3 -B experiments/local-applications/prepare.py "$work/library"
-"$bin/tn-app" --profile "$work/profile" --shortcut Screenings --screenings "$work/library" --tui
-```
-
-Open Screenings, choose **Browse screenings** and allow one listing. Select *Night screening* (40 seconds) or *The ferry* (4 seconds). Try refusing **Play selected**. Ask again and approve. Use [the session controls](#check-what-keeps-running) in the terminal. To watch the second film in line mode, run
+As the selected reader, open [a private program](files.md#share-a-private-playlist) in Viewer and use **Download**. After saving, quit and reopen the same application and persona with the local cache.
 
 ```sh
-printf '%s\n' enter 'activate 1' yes 'activate 101' 'activate 2' yes wait quit |
-  "$bin/tn-app" --profile "$work/profile" --shortcut Screenings --screenings "$work/library" --line
+"$bin/tn-app" --network home --shortcut Viewer --offline --tui
 ```
 
-[Preparation](../../experiments/local-applications/prepare.py) funds three households and buys two memberships for Jo at 100 test credits each. It copies encrypted blocks and previously issued shares. The lab and signing keys go away before playback. Keep the library private. **The shares can decrypt the films without the signing agent.**
-
-The [source](../../applications/kerux/examples/tn-source.rs) verifies the viewer, signed pass, expiry and edition on listing and again on open. Only approved playback reads the share. A seek to 11 seconds starts at the 10-second cut and skips one second. Expiry stops playback. A missing block or changed edition cannot trigger a purchase or a remote read. Repeat preparation in a fresh directory when the grants expire.
+Select the verified copy, choose **Play** and approve opening the saved revision. Playback uses the original author's signed recording. No supplier request or current membership check occurs. Public selections also support [offline replay](#publish-a-post-and-a-recording-together).
 
 ## Check the behavior
 
@@ -242,13 +228,46 @@ In the participant terminal open `tn-app --network home --shortcut Publisher --s
 
 1. In **Publisher** keep `home` or enter your stable publication address. Enter its current revision, initially zero. Choose `single`, `set`, `ordered_list` or `feed`. Enter a title and stable entry ID. Give each reference in the same entry a distinct name. The first row supplies the entry title and summary.
 2. Choose **Write text**, save in the editor and return the item. **Read selected text** needs its own approval. For a recording choose **Choose from Files**, open the library, select its row and use **Return selected file**. You can also enter a canonical IDS address and choose **Add target address**. Use `follow` to drop a revision pin. To attach a review, enter an exact target and review text, approve a public or direct review, then set **Attach signed review** to `yes` before adding it.
-3. Choose **Preview edition**. Review the relationships and the full signed content before approving. References to private files carry no tickets. If the reply is lost, use **Reconcile submission** in the same profile. After reopening a draft remove expired selections and pick them again. The editor allows nine references within the draft size limit. Larger documents and selections with more than eight links use IDS streams.
-4. For an inline edition, choose **Disclose placement** and review the exact locator. Put the accepted exact URI in **Public decision address** and enter the previous release sequence, initially zero. Choose **Release or restore exact edition**. Approve inspection at the IDS, then review the complete selection before making that cut public. Use the stable URI and latest sequence for **Suspend release**. To seed, specify the public address and a Directory GUID. Existing copies can outlive suspension. [Public release](publications.md#release-an-inline-selection) and the [Files link](files.md) need separate decisions.
-5. In **Reader** or **Gazette** enter the stable address. Choose **Open directly** with access to the IDS or **Read public edition**. Leave Directory empty for a fresh lookup. For a mirror enter its GUID and the permitted age in seconds. Use **Show page** for additional text. **Group open editions** compares references locally.
+3. Choose **Preview edition**. Review the relationships and the full signed content before approving. References to private files carry no tickets. If the reply is lost, use **Reconcile submission** in the same profile. After reopening a draft remove expired selections and pick them again. The editor allows nine references within the draft size limit. Larger documents and selections with more than eight links use IDS streams. To make a streamed selection releasable, start Publisher with `--supplier ARCHIVE_GUID` before signing it. Approve preparation, then check the exact Merkle root and selection before signing. Keep this profile and its local release material.
+4. Choose **Disclose placement** and review the exact locator. Put the accepted exact URI in **Public decision address** and enter the previous release sequence, initially zero. Choose **Release or restore exact edition**. Approve inspection at the IDS. For a Merkle edition approve one year of zero-price storage at the first selected Archive. Review the complete selection before making that cut public. Stopping here leaves the encrypted blocks with the supplier. If a reply is lost after releasing or suspending, **Reconcile submission** checks the latest pending decision once any outstanding IDS submission is resolved. Use the stable URI and latest sequence for **Suspend release**. To seed, specify the public address and a Directory GUID. Existing copies can outlive suspension. [Public release](publications.md#release-an-inline-selection) and the [Files link](files.md) need separate decisions.
+5. In **Reader** or **Gazette** enter the stable address. Choose **Open directly** with access to the IDS or **Read public edition or work**. For a streamed public selection, start the reader with `--supplier ARCHIVE_GUID`. Reading or refreshing can request the list's blocks at zero price. Opening the list fetches none of its targets. Leave Directory empty for a fresh lookup. For a mirror enter its GUID and the permitted age in seconds. Use **Show page** for additional text. **Group open editions** compares references locally.
 6. Enter the dedicated private collection GUID to follow. Save the returned key. Paste that key in either reader, choose a refresh and review the destination. For a reading mark, open the entry, supply its ID and leave the state key blank the first time. Use the returned state key to update or read that list later.
 7. To keep a public copy enter the exact address and, for a streamed work, the approved Archive GUID. **Save public copy** verifies the proof and bytes. Restart with `tn-app --network home --offline --shortcut Reader --export NEW_FILE` to verify a historical copy and approve plaintext extraction separately. The path must be unused. Historical verification cannot check current withdrawal.
 
 The [service exercises](../../experiments/local-applications/README.md#verify-publications-and-reader-replacement) use fresh installations. See the [independent participant commands](publications.md) for inspection, private sync and reader moves.
+
+### Publish a post and a recording together
+
+Use the setup above. An existing `tn-publications` feed needs no change. Before starting the scoped desktop agent, use the participant CLI to create a separate collection for original works once. Keep both collections with providers you trust to read their contents.
+
+```sh
+tn collection create tn-works \
+  --schema tn/work/post/1 --schema tn/work/markdown/1 \
+  --schema tn/work/jpeg/1 --schema tn/work/png/1 \
+  --schema tn/work/webm/1 --schema tn/work/file/1
+tn collections
+```
+
+For recordings or files, run a node with `--archive`, import the originals in [Files](files.md) and set `ARCHIVE` to a zero-price supplier GUID. Use a [playback installation](#install-the-restricted-desktop-fixtures) for photo display, flattening or playback. A short post needs neither the supplier nor the playback helpers.
+
+```sh
+tn-app --network home --shortcut Publisher --shortcut Reader --supplier "$ARCHIVE" --tui
+```
+
+1. In **Publisher** choose **Disclose work placement**. Review the current provider and locator. Do this once per assignment. **Disclose placement** covers the list separately.
+2. Keep `home` and `feed`. Enter a title, entry ID `friday` and reference name `notice`. Type “The north door is locked. Use the garden entrance.” in **Post**. Choose **Publish post**. Approve the signed write and then decide whether anyone can read it. **Save post without releasing** stops after acceptance. Either way the draft now cites the exact post and **Public decision address** holds its link. The feed has yet to change.
+3. Keep `friday`, set the reference name to `concert`, and choose **Choose from Files**. Unlock, select the recording and return it. Choose **Make a separate work from selection**. Check the original, byte count, digest and new root before signing. This copies the bytes, including embedded metadata. The original's file name and read keys stay private. Existing permissions stay the same. For a post from a chosen text editor, use **Write text** or **Choose text** and the same copy action.
+4. Keep the new exact address. Enter its own previous release sequence, initially zero. Choose **Release or restore exact edition**. Approve the storage term, then the public key release. Add a UTF-8 `.md` or `.markdown` article, photograph or arbitrary attachment by repeating steps 3 and 4 with distinct reference names. For a JPEG or PNG you can instead choose **Make a flattened photo from selection** before signing. Check the grayscale preview. This creates a color PNG on white up to 960 × 720, omitting original metadata. The pixels themselves can still reveal personal details.
+5. Choose **Preview edition**. Review the list, including any private addresses it mentions. Approve the list and release its own exact address using its own counter. Share the stable feed address for updates, or an exact work address for one cut. To correct the post reuse `friday` and `notice`, enter its current **Expected work revision** and **Expected release sequence**, then publish again. Update the list at its current **Expected revision**. The existing entry ID keeps the correction from triggering another new-entry alert.
+6. In **Reader** enter the feed address, choose **Read public edition or work**, then **Open friday / concert**. Review the author's current public decision and the separate delivery prompt. **Return to last list** recalls the previously opened edition. Use **Next page** for more text or references. You can also paste a work address directly. Reading or following a list fetches no work blocks.
+
+Markdown appears as plain source with line breaks. Links, images and HTML in the text stay inert. The desktop accepts work copies up to 128 MiB. It displays JPEG and PNG inputs up to 32 MiB, 16,384 pixels per side and 16 megapixels, and plays [supported WebM](#play-a-selection-in-the-desktop) up to 64 MiB. Other files require `--export NEW_FILE`. With that option the reader offers verified original bytes for any work. Use a new path for each export. To replay a **Save public copy** recording, reopen the same profile with `--offline`, enter its exact URI and choose **Verify saved copy**. Approve historical playback. No new order or withdrawal check occurs.
+
+To include a protected recording instead, [make a named Files share](files.md#give-jo-a-link) and cite its ordinary share address. Keep its link file private. Reader accepts that file separately through `--private-link PATH` and checks the current grant.
+
+After a lost reply, choose **Reconcile submission**. Resolve outstanding work and list submissions first, then public decisions. With nothing pending, the host offers to put the most recent accepted work back into the draft. Check the entry and reference name before replacing an existing row. This local recovery cannot tell you whether the work is currently public.
+
+Use [a community desk](communities.md) for changing membership. Give Reader `--community DESK` and the ordinary program address. The host asks before disclosing interest and again before requesting the key. Choose one of community access, a named private link or a guest identity per launch.
 
 ### Remember an editor
 
@@ -287,42 +306,18 @@ Use a [playback installation](../../applications/tn-app/linux/) with its sibling
 work=$(mktemp -d)
 bin="$work/bin"
 python3 -B applications/tn-app/linux/install.py "$bin" --playback
-sh experiments/kerux/kerux-fixture.sh "$work/film"
+sh tests/media/short.sh "$work/film"
 "$bin/tn-app" --profile "$work/profile" --shortcut Player \
   --film "$work/film/film.webm" 4 --tui
 ```
 
-Press Enter on Player and choose **Browse recordings**. Allow one list of labels and durations. Select a recording and choose **Play selected**. The host asks before opening the file. You can repeat `--film PATH SECONDS` for up to nine trusted inputs. For a [prepared Kerux cache](#play-cached-kerux-films-offline) use `--screenings DIR` in place of the film arguments. The installed source verifies membership and each selected edition. Both Player and Screenings can open either selection. The [keyboard controls](#check-what-keeps-running) remain available during playback.
+Press Enter on Player and choose **Browse recordings**. Allow one list of labels and durations. Select a recording and choose **Play selected**. The host asks before opening the file. You can repeat `--film PATH SECONDS` for up to nine trusted inputs. To replay an authorized copy, [open the saved recording](#play-a-saved-recording-offline). The [keyboard controls](#check-what-keeps-running) remain available during playback.
 
 For a line transcript replace `--tui` with `--line`. Send `enter`, `activate 1`, `yes`, `activate 100`, `activate 2`, `yes`, `wait` and `quit` on separate lines. Button 100 selects the first recording. Button 101 selects the second.
 
-### Use a local screening service
+### Check metered delivery in the service lab
 
-Use only a disposable full Kerux lab. This adapter has access to the local operator wallets, including the publisher and viewer. It uses the viewer in the service configuration, independently of your desktop profile. The host displays the network and identities for review. Keep the configuration and the resulting passes and receipts private.
-
-Continue from [the four-second film](#play-a-selection-in-the-desktop) in the same shell. For virtual devices install with `--test-devices` instead of `--playback`.
-
-```sh
-cargo build --locked --offline -p kerux -p trust-cli
-target/debug/trust-share init "$work/village"
-target/debug/kerux publish "$work/village" "$work/film/film.m3u8" Lanterns "$work/edition"
-target/debug/kerux list "$work/village" catalog-b "$work/edition"
-mkdir -m 700 "$work/screen"
-cat > "$work/screen/service.json" <<EOF
-{"network":"$work/village","viewer":"jo","publisher":"mira",
- "delivery":{"Archive":{"catalog":"catalog-b","archive":"archive","bytes":4000000,"rate":10}}}
-EOF
-"$bin/tn-app" --profile "$work/profile" --shortcut Screenings \
-  --screening-service "$work/screen" --tui
-```
-
-Open Screenings and choose **Browse screenings**. This identifies Jo to catalog-b. Select Lanterns, inspect **Quote** and choose **Request admission**. The archive quote now uses the signed pass. **Play selected** asks first about disclosure to suppliers, then about delivery charges. This allowance covers at most 4,000,000 ciphertext bytes at 10 picodollars per byte. A seek or a fresh play can debit it again. **Delivery status** compares dispatched and acknowledged bytes. **Reconcile receipts** sends the saved reports for matching. Retry the same filing if the response is lost.
-
-For `--line` use `enter`, then `activate 1` to browse, `activate 100` to select the first film, `activate 3` for a quote, `activate 4` for admission, `activate 2` to play, `wait`, `activate 5` for status, `activate 6` to reconcile and `quit`. Answer each approval separately with `yes` or `no`.
-
-The [household exercise](../../experiments/local-applications/README.md#check-a-live-screening) uses `"delivery":{"Households":{"max_credits":100,"cap":2000}}` with a signed indexed `edition`, membership `offer` and list of signed `suppliers` beside `service.json`. The first ceiling covers membership. The second covers delivery across all sessions for this edition. To approve another attempt after an uncertain order, include its exact `replace_order` address under `Households`. The previous allocation remains. Restart and review the terms again whenever you change suppliers or limits. Keep the directory to recover receipts and paid blocks.
-
-The desktop can list up to nine compatible editions from the first catalog page for one publisher, or one indexed offer. Use the [Kerux WebM profile](kerux-streaming.md#webm-cut-format) with identical whole-second cut durations, 320×180 video at 25 fps, mono sound and a total duration of at most 40 seconds. For offline use select a [prepared cache](#play-cached-kerux-films-offline) explicitly.
+Use [the live service exercise](../../experiments/local-applications/README.md#check-a-live-screening) to test paid delivery with disposable wallets and virtual devices. The lab supplies the operator and cache adapters. In a metered session **Play selected** opens a host menu. Choose **Quote**, **Request admission**, **Play**, **Delivery status** or **Reconcile receipts**. Only a host approval releases the selected summary to the player. Admission, purchase, supplier disclosure and spending are separate decisions. The desktop asks again before a paid seek.
 
 ### Check what keeps running
 
@@ -339,7 +334,7 @@ For a visible window install the playback helpers with real devices. Supply one 
 ```sh
 bin="$PWD/target/tn-display"
 python3 -B applications/tn-app/linux/install.py "$bin" --playback
-sh experiments/kerux/kerux-fixture.sh "$work/film"
+sh tests/media/short.sh "$work/film"
 "$bin/tn-app" --demo --packages "$bin/packages" --library \
   --film "$work/film/film.webm" 4 --test-provider --tui
 ```

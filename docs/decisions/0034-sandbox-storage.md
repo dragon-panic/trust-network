@@ -18,3 +18,5 @@ Jo saves a video from Files to a private IDS collection and closes Files. A comp
 A local service can satisfy both applications without sending payload bytes off the machine. The host can reuse identical verified blocks, while each application sees only resources it can open. A second device can discover the saved item without inheriting the editor's drafts, paths or pending work.
 
 [Files](../applications/files.md) can download an existing share for offline use without writing anything to the recipient's IDS. Editing the download produces private work until the user saves a result to a service. The [storage plan](../../plans/sandbox-storage.md) covers independent access, interrupted saves and cache reuse.
+
+[ADR 0066](0066-playback-position.md) describes how the host remembers playback position across authorized viewers.

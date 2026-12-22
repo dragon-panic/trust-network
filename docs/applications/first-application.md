@@ -95,19 +95,19 @@ For a reader, start with [signed publications](publications.md#implement-a-reade
 
 ## Open one film in another application
 
-Mira wants a second player to open one film. Each lab participant has a wallet. Kerux runs with Mira's wallet, the player with its own. The [outside client](../../tests/architecture/consumer/src/main.rs) builds in a separate workspace with just the SDK. It gets the selected edition key from Mira. It knows the watchlist name and accepted edition schemas.
+Mira wants a second player to open one film. Each lab participant has a wallet. The service fixture runs with Mira's wallet, the player with its own. The [outside client](../../tests/architecture/consumer/src/main.rs) builds in a separate workspace with just the SDK. It gets the selected edition key from Mira. It knows the watchlist name and accepted edition schemas.
 
 Install the [media dependencies](../../CONTRIBUTING.md#prepare-the-workspace). From the repository root, start a fresh lab and publish the short fixture. The share expires in an hour. Keep the signed grant reference so Mira can withdraw it sooner.
 
 ```sh
-cargo build --locked --offline -p kerux -p trust-cli
+cargo build --locked --offline -p trust-tests --features trust-tests/service-fixtures -p trust-cli
 cargo build --locked --offline --manifest-path tests/architecture/consumer/Cargo.toml --target-dir target
 work=$(mktemp -d)
 v="$work/village"
-k=target/debug/kerux
+k=target/debug/service-fixture
 player=target/debug/outside-client
 target/debug/trust-share init "$v"
-sh experiments/kerux/kerux-fixture.sh "$work/source"
+sh tests/media/short.sh "$work/source"
 "$k" publish "$v" "$work/source/film.m3u8" 'Night screening' "$work/edition"
 key=$("$k" watchlist "$v" save "$work/edition" --note 'Friday')
 grant=$("$k" watchlist "$v" share "$key" player "$(( $(date +%s) + 3600 ))")

@@ -11,12 +11,12 @@ An exact `Descriptor` question names a subject and versioned profile at its publ
 Follow [Linux setup](../../GETTING_STARTED.md#build-on-linux) and run from the repository root. The lab assigns Mira's watchlist to the local IDS. Each command opens a fresh session. Keep the temporary directory private.
 
 ```sh
-cargo build --locked --offline -p kerux -p trust-cli
+cargo build --locked --offline -p trust-tests --features trust-tests/service-fixtures -p trust-cli
 work=$(mktemp -d)
 v="$work/village"
-k=target/debug/kerux
+k=target/debug/service-fixture
 target/debug/trust-share init "$v"
-sh experiments/kerux/kerux-fixture.sh "$work/source"
+sh tests/media/short.sh "$work/source"
 "$k" publish "$v" "$work/source/film.m3u8" 'Night screening' "$work/edition"
 key=$("$k" watchlist "$v" save "$work/edition" --note 'Friday')
 "$k" watchlist "$v" open "$key"
@@ -26,25 +26,25 @@ key=$("$k" watchlist "$v" save "$work/edition" --note 'Friday')
 "$k" watchlist "$v" list
 ```
 
-The first read shows revision 1 and Friday. The schema query shows the same key at revision 2 and Sunday. Removal signs revision 3. The final list is empty. The archive still holds the film under its own agreement. [Playing the film](../../applications/kerux/README.md#stream-a-kerux-film) requires separate authority.
+The first read shows revision 1 and Friday. The schema query shows the same key at revision 2 and Sunday. Removal signs revision 3. The final list is empty. The archive still holds the film under its own agreement. [Playing the film](../experiments/media-streaming.md#run-a-screening) requires separate authority.
 
 ## What is signed
 
-The watchlist uses `Collection::named(owner, "media/watchlist/1")`. Take the first 16 bytes of SHA-256 of the UTF-8 name for the collection GUID. Keep the owner's GUID in the address. Kerux verifies the publisher's signature on the edition and uses the SHA-256 of its entire signed envelope as the 32-byte item key.
+The watchlist uses `Collection::named(owner, "media/watchlist/1")`. Take the first 16 bytes of SHA-256 of the UTF-8 name for the collection GUID. Keep the owner's GUID in the address. The service fixture verifies the publisher's signature on the edition and uses the SHA-256 of its entire signed envelope as the 32-byte item key.
 
 The [fixed example](../../interop/identity_resources.json) includes a publisher-signed `edition`, a holder-signed `entry`, an exact `pin` and a signed `removal`. The value inside the entry is compact UTF-8 JSON with the following fields in order.
 
 | Field | Example |
 | --- | --- |
-| `edition_schema` | `kerux/vod-webm-av1-opus/1` |
+| `edition_schema` | `media/archive-webm-av1-opus/1` |
 | `edition` | The same 32 bytes as the item key |
 | `note` | `"Watch on Sunday"` |
 
-The value travels as bytes inside the [signed record](../protocols/authorization.md#signed-bytes-and-references). A provider signs an `ids/accepted/1` receipt containing `record, resolution`, the digests of the two signed envelopes. The [SDK client](../../crates/trust-client/src/resources.rs) verifies the receipt, directory evidence, owner signature, item address and schema before returning the value. Kerux also checks the edition key inside the value. The lookup proves which key and provider the IRS recognized at admission. An older record can still verify after a rotation.
+The value travels as bytes inside the [signed record](../protocols/authorization.md#signed-bytes-and-references). A provider signs an `ids/accepted/1` receipt containing `record, resolution`, the digests of the two signed envelopes. The [SDK client](../../crates/trust-client/src/resources.rs) verifies the receipt, directory evidence, owner signature, item address and schema before returning the value. The service fixture also checks the edition key inside the value. The lookup proves which key and provider the IRS recognized at admission. An older record can still verify after a rotation.
 
 ## Open a collection
 
-Use `kerux serve-ids NETWORK_HOME` as a subprocess endpoint for `with_channel`. Select the IDS credential from the trusted lab attachment and pass the channel, network credential and provider credential to [`resource_channel`](../../crates/trust-client/src/resources.rs). The [Service Host](../../services/service-host/src/endpoint.rs) checks the authenticated caller, addressed provider and interaction pattern. The service obtains fresh recognition for the owner and the exact assignment. A stale provider or placement revision cannot redirect a submission.
+Use `service-fixture serve-ids NETWORK_HOME` as a subprocess endpoint for `with_channel`. Select the IDS credential from the trusted lab attachment and pass the channel, network credential and provider credential to [`resource_channel`](../../crates/trust-client/src/resources.rs). The [Service Host](../../services/service-host/src/endpoint.rs) checks the authenticated caller, addressed provider and interaction pattern. The service obtains fresh recognition for the owner and the exact assignment. A stale provider or placement revision cannot redirect a submission.
 
 | SDK call | Decision |
 | --- | --- |
@@ -99,12 +99,12 @@ cargo test --locked --offline --test spec -- --input features/network/collection
 The [operator fixture](../../tests/acceptance/resource_operators.rs) runs the commands below. In an existing installation use the exact collection name, such as `media/watchlist/1`. Mira needs her own attachment directory (`NETWORK`) and private wallet (`WALLET`). The network operator uses its own `HOME` and public credential files for Mira (`SUBJECT`) and the new IDS (`READER`). The replacement operator uses its own `IDS_HOME`. Share the package privately. It includes earlier values and signed removals, even for entries absent from the current list.
 
 1. **Check the destination first.** Agree on schemas, quota for all revisions and access terms. Enroll the replacement, authorize its circuits and verify its endpoint. The destination file is a JSON [locator](../protocols/authorization.md#directory-evidence) with the new IDS credential and absolute access point. Choose a provider with no previous copy of this collection or a compatible pending backup. A final export freezes the source even if the file transfer later fails. There is no automatic timeout or command to undo that choice.
-2. **Close the source.** Mira runs `kerux operator export-collection NETWORK WALLET NAME PACKAGE --destination LOCATOR`. The source orders the freeze against competing edits under the collection lock. A preceding edit enters the signed checkpoint. Later edits, normal reads and polls stop there, including requests on open circuits. The owner can repeat the export to the same destination while the assignment is current. The SDK's `export` reads history in pages of up to six records and verifies the [checkpoint](../protocols/authorization.md#verify-a-collection-handoff) before returning the package.
-3. **Stage and verify.** The network operator runs `kerux operator permit-lookup HOME SUBJECT NAME READER`. The replacement runs `kerux operator import-collection IDS_HOME PACKAGE > HANDOFF`. It checks the source against the current directory and verifies the complete history before installing it in one event. The network operator withdraws temporary lookup permission with `kerux operator permit-lookup HOME SUBJECT NAME READER --withdraw`, including on failure. Confirm the signed import reports `ReadyForSwitch` at the exported revision.
-4. **Switch one assignment.** The network operator runs `kerux operator switch HOME HANDOFF`. The IRS checks both provider signatures and the exact previous assignment, then advances that assignment alone. The new provider can now resolve it. If the reply is lost, resolve again before retrying. A stale handoff cannot advance it twice.
+2. **Close the source.** Mira runs `service-fixture operator export-collection NETWORK WALLET NAME PACKAGE --destination LOCATOR`. The source orders the freeze against competing edits under the collection lock. A preceding edit enters the signed checkpoint. Later edits, normal reads and polls stop there, including requests on open circuits. The owner can repeat the export to the same destination while the assignment is current. The SDK's `export` reads history in pages of up to six records and verifies the [checkpoint](../protocols/authorization.md#verify-a-collection-handoff) before returning the package.
+3. **Stage and verify.** The network operator runs `service-fixture operator permit-lookup HOME SUBJECT NAME READER`. The replacement runs `service-fixture operator import-collection IDS_HOME PACKAGE > HANDOFF`. It checks the source against the current directory and verifies the complete history before installing it in one event. The network operator withdraws temporary lookup permission with `service-fixture operator permit-lookup HOME SUBJECT NAME READER --withdraw`, including on failure. Confirm the signed import reports `ReadyForSwitch` at the exported revision.
+4. **Switch one assignment.** The network operator runs `service-fixture operator switch HOME HANDOFF`. The IRS checks both provider signatures and the exact previous assignment, then advances that assignment alone. The new provider can now resolve it. If the reply is lost, resolve again before retrying. A stale handoff cannot advance it twice.
 5. **Reopen.** Resolve the original collection with `Authority::open_collection` and use its `client()` to verify earlier acceptances. Compare the signed record with the saved reference. Mira must issue new grants naming the replacement. Check network admission and lookup visibility for each reader. Subscribers start with a fresh [snapshot and cursor](#follow-changes). Other collections keep their grants and cursors. The [photo example](../../tests/acceptance/collection_exit.rs) keeps both the photo and rating feeds running while moving the adjustments.
 
-Kerux reports each live external edition reference on standard error during export. A saved entry identifies the edition. It carries no film, pass, decryption key, archive contract or output checkpoint. An unavailable archive can leave the film unplayable after a successful move. The provider signs custody evidence for the records alone.
+The service fixture reports each live external edition reference on standard error during export. A saved entry identifies the edition. It carries no film, pass, decryption key, archive contract or output checkpoint. An unavailable archive can leave the film unplayable after a successful move. The provider signs custody evidence for the records alone.
 
 ## Recover from a backup
 

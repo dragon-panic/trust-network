@@ -52,7 +52,7 @@ parent = status("self")
 worker = subprocess.Popen([BINS / "tn-worker", "--load"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, env={}, cwd="/")
 try:
-    package = (HERE / "fixtures/player.tnapp").read_bytes()
+    package = (HERE.parents[1] / "applications/guest-kit/fixtures/player.tnapp").read_bytes()
     assert select.select([worker.stdout], [], [], 10)[0]
     assert worker.stdout.read(4) == b"TNR2"
     worker.stdin.write(struct.pack("<I", len(package)) + package)

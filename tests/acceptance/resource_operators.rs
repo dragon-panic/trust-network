@@ -1,6 +1,6 @@
 //! A network operator and two independent storage processes. Only the
 //! provisioning harness can open all three homes.
-use super::kerux_bin;
+use super::service_fixture;
 use anyhow::{Context, Result, ensure};
 use circuit::Ncs;
 use directory::{ChangeProof, Directory, KeyChange, Locator, Registration};
@@ -81,7 +81,7 @@ impl Operators {
                 &ops.hosts[name]
             };
             let pins = serde_json::json!({
-                "profile":"kerux/operators/1","collection":admin.id(),
+                "profile":"tn/operators/1","collection":admin.id(),
                 "roles":{"network":admin.credential(),"ids":wallet.credential()},
                 "networks":{"village":ops.authority},
             });
@@ -101,8 +101,8 @@ impl Operators {
         ensure!(!self.running.contains_key(name), "operator already running");
         let path = self.endpoint(name);
         let role = if name == NETWORK { NETWORK } else { "ids" };
-        let child = Command::new(kerux_bin())
-            .env("KERUX_COUNTERS", self.root.join("traffic"))
+        let child = Command::new(service_fixture())
+            .env("TN_COUNTERS", self.root.join("traffic"))
             .args(["operator", "serve"])
             .arg(self.root.join(name))
             .arg(role)
@@ -195,7 +195,7 @@ impl Operators {
 
 impl Operators {
     pub fn command(&self, args: &[&str]) -> Result<Vec<u8>> {
-        let output = Command::new(kerux_bin())
+        let output = Command::new(service_fixture())
             .arg("operator")
             .args(args)
             .current_dir(&self.root)

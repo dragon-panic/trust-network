@@ -42,10 +42,10 @@ def vectors(proof):
     def value(body):
         return {"Value": list(compact(body))}
 
-    edition = sign(printer, "kerux/vod-webm-av1-opus/1", {
+    edition = sign(printer, "media/archive-webm-av1-opus/1", {
         "title": "The ferry", "root": digest(b"ferry"),
         "segments": [{"bytes": 188, "duration_us": 1000000}]})
-    entry = {"edition_schema": "kerux/vod-webm-av1-opus/1", "edition": digest(compact(edition)),
+    entry = {"edition_schema": "media/archive-webm-av1-opus/1", "edition": digest(compact(edition)),
              "note": "Watch on Sunday"}
     key = digest(b"watch later")
     schema = "media/watchlist-entry/1"

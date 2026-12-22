@@ -18,14 +18,14 @@ Use `trust_network` for the public client API. For a provider implementation, se
 | `optional.rs` | [Discovery](../../services/discovery), [relay](../../services/relay), [insurance](../../services/insurance) and [reputation](../../services/reputation). |
 | `archive.rs`, `audit.rs`, `archive_client.rs` | [Inventory contracts](../../crates/trust-archive-contracts), [bounded objects](../../capabilities/encrypted-objects), [archive](../../services/archive), [audit](../../services/audit) and [transfer client](../../capabilities/transfer/src/archive_client.rs). |
 | `cas/`, `swarm/` | [Indexed objects](../../capabilities/content-addressing), [custody terms](../../crates/trust-custody), [record Directory](../../services/record-directory) and [swarm](../../capabilities/swarm). The Directory owns peer routing. The swarm coordinates household purchases. |
-| `screening/`, `media/meter.rs` | [Metered contracts](../../capabilities/metered-delivery), [metering service](../../services/metering), [key desk](../../services/keydesk) and [transfer handlers](../../capabilities/transfer/src/meter.rs). Kerux keeps playback recovery and household economics. |
+| `screening/`, `media/meter.rs` | [Metered contracts](../../capabilities/metered-delivery), [metering service](../../services/metering), [key desk](../../services/keydesk) and [transfer handlers](../../capabilities/transfer/src/meter.rs). The [WebM capability](../../capabilities/webm) owns output recovery. The [household comparison](../../tests/src/household.rs) runs in tests. |
 | `sharing.rs`, `reader.rs`, `replica.rs` | [File application](../../applications/trust-share) owns the ticket, outbox, receipt and replica choices. [Transfer](../../capabilities/transfer) owns shared requests and reader channels. |
-| `media/`, `operators/`, `bin/kerux.rs` | [Kerux](../../applications/kerux) owns editions, catalogs and playback. [Swarm membership](../../capabilities/swarm/src/membership.rs) validates continuing access and [decision dispatch](../../capabilities/swarm/src/decisions.rs) routes funding, delivery and access requests. |
+| `media/`, `operators/`, `bin/kerux.rs` | [WebM](../../capabilities/webm) verifies editions. [Delivery](../../capabilities/media-delivery) handles supplier changes and accounting. The original catalog is a [service fixture](../../tests/fixtures). [Swarm membership](../../capabilities/swarm/src/membership.rs) validates continuing access and [decision dispatch](../../capabilities/swarm/src/decisions.rs) routes funding, delivery and access requests. |
 | `main.rs`, `cas_cli.rs`, `swarm_cli.rs` | [CLI](../../tools/trust-cli) retains the `trust-share` executable and delegates to the application, capabilities and provisioning tool. |
 
 ## Commands, scenarios and fixtures
 
-`cargo build --release --locked` builds the original `target/release/trust-share` and `target/release/kerux` paths, plus `trust-calculator` for a single streamed query. Select the executable explicitly when using Cargo, for example `cargo run --bin trust-share -- --help`. The original `cargo run --example screening_cost` now resolves to [trust-bench](../../tools/trust-bench).
+`cargo build --release --locked` builds `target/release/trust-share`, plus `trust-calculator` for a single streamed query. Select the executable explicitly when using Cargo, for example `cargo run --bin trust-share -- --help`. The original `cargo run --example screening_cost` now resolves to [trust-bench](../../tools/trust-bench).
 
 The [15 feature files](../../features) moved under network, services and applications. The acceptance runner starts in the repository root and discovers them recursively. Use the new relative path when selecting a single feature. The [two archive regressions](../../tests/integration) still consume the same formats and the [original signed vectors](../../interop/vectors.json). The [Python implementation](../../interop) remains separate from Cargo.
 
@@ -33,7 +33,7 @@ The [experiment index](../../experiments) links to the relocated drivers. Previo
 
 ## Data compatibility
 
-With both releases on hand, run `tests/architecture/compatibility.sh OLD_BIN_DIR NEW_BIN_DIR` from the repository root. Each directory must contain `kerux` and `trust-share`. The script compares command help and exchanges a 45 KiB publication, receipt and journal across versions in each direction. It retries pickup and checks that the ledger and job status stay unchanged.
+With both releases on hand, run `tests/architecture/compatibility.sh OLD_BIN_DIR NEW_BIN_DIR` from the repository root. Each directory must contain `trust-share`. The script compares command help and exchanges a 45 KiB publication, receipt and journal across versions in each direction. It retries pickup and checks that the ledger and job status stay unchanged.
 
 There is no database conversion. The old and new versions use the same credential encoding, signed field order, schema constants, ledger events, stream paths and projection identities. [Two-way compatibility](../../tests/architecture/compatibility.sh) exercises publication, cross-version pickup, offline receipt verification, reopening and retry. The isolated exit trial separately checks the money against the retained signed observations and rebuilds projections from owner-local events.
 

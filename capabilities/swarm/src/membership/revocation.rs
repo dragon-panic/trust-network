@@ -9,7 +9,7 @@ use service_host::Network;
 use std::path::Path;
 use store::{Aggregate, Stream};
 
-const PROFILE: &str = "kerux/membership/1";
+use protocol::profiles::MEMBERSHIP as PROFILE;
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Withdrawal {

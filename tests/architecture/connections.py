@@ -16,7 +16,7 @@ REVIEWED = {
     "tools/tn-node/src/provider.rs": "local_path local_path",
     "tools/tn-node/src/recovery.rs": "local_path",
     "tools/tn-node/src/standalone.rs": "pipe listen",
-    "applications/kerux/src/operators/mod.rs": "pipe listen",
+    "tests/src/operators/mod.rs": "pipe listen",
     "services/service-host/src/lib.rs": "connect_local",
     "services/recovery/src/main.rs": "pipe listen",
     "crates/trust-client/src/recovery.rs": "connect_local",

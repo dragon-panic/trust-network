@@ -104,7 +104,7 @@ with tempfile.TemporaryDirectory() as directory:
     (root / "admissions.json").chmod(0o444)
     film = root / "film"
     film.touch()
-    args = [host, "--packages", app.parents[1] / "experiments/local-applications/fixtures",
+    args = [host, "--packages", app.parents[1] / "applications/guest-kit/fixtures",
             "--shortcut", "Player", "--profile", root / "profile", "--film", film, "4"]
 
     def run(fault, commands):

@@ -28,7 +28,7 @@ def export(dest):
     shutil.copyfile(HERE / "photo-kit.md", dest / "README.md")
     with (dest / "SHA256SUMS").open("w") as checks:
         for name in ("crop-previous.wasm", "crop.wasm", "square.wasm"):
-            data = (HERE / "fixtures" / name).read_bytes()
+            data = (HERE.parents[1] / "applications/guest-kit/fixtures" / name).read_bytes()
             print(hashlib.sha256(data).hexdigest(), " target/" + name, file=checks)
     script = dest / "build.sh"
     script.write_text('''#!/bin/sh

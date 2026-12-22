@@ -26,10 +26,13 @@ def key(output, label):
     return match[1]
 
 
-def trial(root):
+def trial(root, archive):
     app = Installation(root, BIN)
     app.tn("init", "--network", "home", "--console-stdin", data=app.password * 2)
-    with serve(app, ["tn", "start", "--records"], b"yes\n"*160, ["stop"]) as ready:
+    services = ["tn", "start", "--records"]
+    if archive:
+        services.append("--archive")
+    with serve(app, services, b"yes\n"*320, ["stop"]) as ready:
         directory = json.loads(ready)["directory"]
         with serve(app, ["tn-agent", "serve"], app.password + b"yes\n"*180, ["agent", "lock"]):
             for name in ("mira", "lee"):
@@ -44,11 +47,11 @@ def trial(root):
             reading = app.tn(*lee, "private", "create", "reading")["collection"]
         print("Two personas, publication collection and private reading collection ready", flush=True)
 
-        def desktop(name, *events, interrupt=False, profile="work", flags=(), person=None):
+        def desktop(name, *events, interrupt=None, profile="work", flags=(), person=None):
             person = person or ("mira" if name == "Publisher" else "lee")
             env = dict(app.env)
             if interrupt:
-                env["TN_INTERRUPT_EDITION"] = "1"
+                env[f"TN_INTERRUPT_{interrupt}"] = "1"
             if "--offline" not in flags:
                 binding = app.tn("app", "show", "tn-app")
                 assert not binding["manager"]
@@ -56,7 +59,7 @@ def trial(root):
                     app.tn("app", "bind", "tn-app", person)
                 if binding["active"] != person:
                     app.tn("app", "use", "tn-app", person)
-            cmd = ["tn-app", "--network", "home", "--packages", HERE / "fixtures", "--profile", root / profile,
+            cmd = ["tn-app", "--network", "home", "--packages", HERE.parents[1] / "applications/guest-kit/fixtures", "--profile", root / profile,
                    "--shortcut", name, "--line", *flags]
             result = subprocess.run(cmd, env=env, cwd=root, capture_output=True, text=True,
                                     timeout=100, input="\n".join(["enter", *events, "quit", ""]))
@@ -78,7 +81,7 @@ def trial(root):
             target = app.tn("address", "notes/" + note["key"], "--pin")
             # Restart discards the invocation token. Select the address explicitly.
             desktop("Publisher", "activate 200", "change 109 " + target, "activate 3",
-                    "activate 6", "yes", interrupt=True)
+                    "activate 6", "yes", interrupt="EDITION")
             edition = app.tn("publication", "open", home)
             exact = edition["exact"]
             assert edition["document"]["title"] == "Orchard gates"
@@ -137,7 +140,8 @@ def trial(root):
                 return (home.split("?")[0].rsplit("/", 1)[0] + "/" + sha256(label.encode()).hexdigest()
                         + "?schema=tn/publication/1")
 
-            for form, count in [("single", 1), ("set", 2), ("ordered_list", 9)]:
+            forms = [("single", 1), ("set", 2), ("ordered_list", 9)]
+            for form, count in (forms if not archive else []):
                 dest = destination(form)
                 edits = ["change 100 " + dest, "change 102 " + form, "change 103 Regional " + form,
                          "change 109 " + exact, "change 110 follow"]
@@ -160,12 +164,84 @@ def trial(root):
                 direct = desktop("Reader", "change 100 " + dest, "activate 1", "yes", "activate 12", "yes",
                                  person="mira", profile="author")
                 assert "Direct edition" in direct and "1 distinct targets" in direct, direct[-2900:]
-            print("Addressed singles, sets, ordered streams, exact reviews, following links and grouping verified", flush=True)
+            if not archive:
+                print("Addressed singles, sets, ordered streams, exact reviews, following links and grouping verified", flush=True)
+                return
+
+            supplier = json.loads(ready)["supplier"]
+            # One order per selection block, regardless of how many works it names.
+            def inventory():
+                return {p: p.stat().st_mtime_ns for p in app.home.rglob("market/blocks/*") if p.is_file()}
+
+            def orders():
+                return len(list(app.home.rglob("market/orders/*/*.json")))
+
+            def streamed(name, *events, profile="program", **kwargs):
+                return desktop(name, *events, flags=["--supplier", supplier], profile=profile, **kwargs)
+
+            program = destination("concert")
+            def arrange(revision, order):
+                inputs = ["change 100 " + program, f"change 101 {revision}", "change 102 ordered_list",
+                          "change 103 Concert", "change 109 " + exact]
+                for i in order:
+                    inputs.extend([f"change 105 song-{i}", "activate 3"])
+                return inputs + ["activate 6", "yes", "yes"]
+
+            streamed("Publisher", *arrange(0, range(9)), interrupt="EDITION")
+            resource = "tn-publications/" + sha256(b"concert").hexdigest()
+            first = app.tn("address", resource, "--pin")
+            backing = inventory()
+            propose = ["change 112 " + first, "activate 9", "yes"]
+            out = streamed("Publisher", "activate 7", "yes", *propose, "no")
+            assert "Signed edition reconciled" in out and "Denied" in out and inventory() == backing, out[-2800:]
+            out = streamed("Publisher", *propose, "yes", "no")
+            held = inventory()
+            assert held.keys() > backing.keys() and "Storage confirmed" in out and "Denied" in out, out[-2800:]
+            read = ["change 100 " + program, "activate 2", "yes"]
+            out = streamed("Reader", *read)
+            assert "Public sequence" not in out and not orders(), out[-2400:]
+            streamed("Publisher", *propose, "yes", "yes", interrupt="RELEASE")
+            out = streamed("Publisher", "activate 7", "no", "activate 7", "yes")
+            assert "Denied" in out and "Public release reconciled at sequence 1" in out, out[-2800:]
+            assert inventory() == held and not orders()
+            out = desktop("Reader", *read, profile="no-supplier")
+            assert "Failed" in out and not orders(), out[-2400:]
+            out = streamed("Reader", *read, "change 104 " + reading, "activate 6", "yes")
+            assert "Public sequence 1" in out and "song-0" in out and orders() == len(held) - len(backing), out[-2800:]
+            follow = key(out, "Private follow")
+            refresh = ["change 104 " + reading, "change 105 " + follow, "activate 9", "yes", "yes"]
+            out = streamed("Gazette", *refresh)
+            text = "".join(line.partition("|")[2].strip() for line in out.splitlines())
+            assert "New entries []" in text and "song-0" in text, text[-1400:]
+            before = orders()
+            out = streamed("Reader", *refresh)
+            assert "No new entries" in out and orders() == before, out[-2800:]
+            out = streamed("Publisher", *arrange(1, reversed(range(9))), profile="reorder")
+            assert "Signed edition accepted" in out, out[-2800:]
+            second = app.tn("address", resource, "--pin")
+            out = streamed("Publisher", "change 112 " + second, "change 113 1", "activate 9",
+                           "yes", "yes", "yes", profile="reorder")
+            assert "Public release sequence 2" in out and inventory().items() >= held.items(), out[-2800:]
+            out = streamed("Reader", *refresh)
+            text = "".join(line.partition("|")[2].strip() for line in out.splitlines())
+            assert "New entries []" in text and text.index("song-8") < text.index("song-7") and orders() > before, text[-1400:]
+            before = orders()
+            out = streamed("Reader", "change 100 " + first, "activate 2", "yes")
+            assert "Failed" in out and orders() == before, out[-2400:]
+            streamed("Publisher", "change 112 " + program, "change 113 2", "activate 10", "yes",
+                     interrupt="RELEASE")
+            out = streamed("Publisher", "activate 7", "yes")
+            assert "Suspension reconciled at sequence 3" in out, out[-2400:]
+            out = streamed("Gazette", *refresh)
+            assert "Withdrawn sequence 3" in out and orders() == before, out[-2400:]
+            assert app.tn(*lee, "publication", "public", home)["exact"] == exact
+            print("Public ordered stream verified, recovered and reordered. No alerts or target delivery on reorder", flush=True)
 
 
 if __name__ == "__main__":
     require_offline()
     if "TN_APP_BIN" not in os.environ:
         build()
-    with tempfile.TemporaryDirectory() as tmp:
-        trial(Path(tmp))
+    for archive in (True, False):
+        with tempfile.TemporaryDirectory() as tmp:
+            trial(Path(tmp), archive)

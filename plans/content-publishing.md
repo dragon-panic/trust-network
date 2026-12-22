@@ -1,6 +1,6 @@
 # Publish mixed media and retire Kerux
 
-**Implementation plan · 21 December 2026** · [Publishing](../docs/trust-network-publishing.md) · [Communities](../docs/trust-network-communities.md) · [Desktop](../docs/trust-network-desktop.md)
+**Completed · 22 December 2026** · [Publishing](../docs/trust-network-publishing.md) · [Communities](../docs/trust-network-communities.md) · [Desktop](../docs/trust-network-desktop.md)
 
 Nightingale posts a change of venue, writes a long account of Friday's concert and publishes three recordings. Jo follows her once. He sees all three entries in the same feed. He can recommend the essay, save the second recording and assemble a listening order of his own. Neither of them has to choose a platform according to the length of the text or the kind of attachment.
 
@@ -75,7 +75,7 @@ Reuse the [publication document](../src/publications.rs) and [stable and exact r
 
 - [x] Retire the application package, CLI, special guest requests, dedicated helper builds and operator-only launch paths. Update the [installer](../applications/tn-app/linux/install.py), [sandbox builder](../tests/sandbox/build_apps.py), launcher inventories, manifests, lockfiles, fixtures, guides, site and examples with their callers. Keep reviewed releases and regular test inputs independent of experimental drivers.
 - [x] Review [profile names](../crates/trust-protocol/src/profiles.rs), signed records, journals and [stored block encoding](../crates/trust-cas/src/block.rs) individually. Apply [pre-release compatibility](../docs/decisions/0006-pre-release-compatibility.md) across producers, consumers and vectors together. Keep original names in historical evidence where needed.
-- [ ] Audit tracked references and the workspace dependency graph. Confirm that normal builds, installation, help and supported workflows require no Kerux executable, package, operator setup or special media service. Verify affected links and current instructions from an extracted source archive.
+- [x] Audit tracked references and the workspace dependency graph. Confirm that normal builds, installation, help and supported workflows require no Kerux executable, package, operator setup or special media service. Verify affected links and current instructions from an extracted source archive.
 
 **Exit test.** Install text-only and playback configurations from clean sources. Repeat the private program, public mixed feed, membership changes and independent service tests. Verify that the text-only installation can publish a recording and decline playback before delivery. Report exactly which services and devices were exercised.
 
@@ -173,3 +173,15 @@ Acceptance build `c602a4ffcead00a4` passed 38 scenarios and 128 steps across ind
 The workspace has 55 packages. The [test package](../tests/fixtures) provides an opt-in process fixture for interruption and operator cases. The installer takes its reviewed desktop packages directly from the [guest kit](../applications/guest-kit/fixtures). All 19 reproduced. The [launcher](../tests/sandbox/README.md) verifies a separate stock text-only host alongside the playback test host. Neither normal installation needs a catalog operator, playback pass or trial source adapter.
 
 Application build `74f7b23129128f45` passed the [text-only program](../tests/application-runtime/playlist.py), private playlist, mixed feed, changing community, installed, integration, Files, approval, helper failure and compatibility checks. The text-only publisher shared three recordings and a refusal delivered zero bytes. The installed participants used separate homes on local IPC with a local IDS, Archive, key desk and agents. Playback used SDL virtual devices. The architecture suite checked the independent SDK, signing permissions and service boundaries. No physical display, sound device or live payment network was used.
+
+### Stage 5 verified · 22 December 2026
+
+The [download](../site/sources/trust-network.tar.gz) was built from implementation commit `96d8cb2`. Its archive comment and revision file matched. All 16 citations matched their archive members byte for byte. All 3,821 local Markdown references within that snapshot and 191 site links and assets resolved. The paper still names the original experiment and points to its relocated data.
+
+An empty extraction passed the dependency check and locked offline workspace build. Help for the four normal entry points omitted the retired commands. With the experiments tree moved outside the checkout, the participant installer built text and virtual playback installations in new directories. Both contained the CLI, agent, node, desktop, worker and reviewed packages. Playback added only the decoder and presenter. The installed checks covered forms, photo edits, player restart, malformed packages, missing and substituted helpers, device recovery and presenter loss.
+
+With the experiments restored, the independent SDK walkthrough opened Friday's entry and refused access after withdrawal. The Archive walkthrough returned the exact third second and identical reconciled bills. The indexed walkthrough fetched six blocks for the cold seek, resumed after seven segments and replayed all 20 segments from cache with zero fetches. These walkthroughs used the debug service fixture, a local subprocess transport and FFmpeg.
+
+The independent workspace run passed 61 features, 279 scenarios and 1,004 steps, plus 138 other tests. Cargo ignored one disk and timing experiment. After moving the reviewed guests, system build `5f38531bc92d1dfb` repeated all 279 scenarios and 1,004 steps. The application suite also passed the service story, live and offline trials and media checks, including 100 and 1,000 frames compared with FFmpeg. Formatting, scoped Clippy, the architecture and SDK checks and 24 build and launcher tests passed.
+
+The remaining product name in executable code is the authenticated [block encoding](../docs/protocols/merkle-archives.md#check-a-path) and its independent vector. Historical plans, decisions, trial reports and timings retain their original attribution. Use fresh lab homes for the updated pre-release records.

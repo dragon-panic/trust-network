@@ -1,5 +1,7 @@
 # Build a portable editor and caller
 
+For a first application, [build, test and run a counter](../guides/application-development.md). This walkthrough covers an editor and a caller that exchange a document reference.
+
 Notes can write an invitation. Caller needs a reference to the accepted revision. Try refusing Caller’s read after agreeing to the save. The service should have one write, and Caller should still have no text.
 
 ## Build outside the checkout

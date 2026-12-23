@@ -2,7 +2,7 @@
 
 Start with a decision someone needs to make. When two groups ask for the last seats, who can promise them? When a payment reply goes missing, who knows whether the money moved? Follow that decision through a test, the service that owns it and the evidence its caller gets back.
 
-To build an application, [start with the Wasm guest kit](docs/applications/portable-guest.md). To write a native client, [try the standalone SDK](docs/applications/first-application.md). To operate the software, [run a personal network](GETTING_STARTED.md). This guide covers changes to the reference implementation.
+To build an application, [follow the application developer guide](docs/guides/application-development.md). To write a native client, [try the standalone SDK](docs/applications/first-application.md). To operate the software, [run a personal network](GETTING_STARTED.md). This guide covers changes to the reference implementation.
 
 ## Prepare the workspace
 

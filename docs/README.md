@@ -1,6 +1,6 @@
 # Trust Network documentation
 
-[Project overview](../README.md) · [Run your own network](../GETTING_STARTED.md) · [Build a Wasm application](applications/portable-guest.md) · [Build a native client](applications/first-application.md) · [Contribute to the implementation](../CONTRIBUTING.md)
+[Project overview](../README.md) · [Run your own network](../GETTING_STARTED.md) · [Build a Wasm application](guides/application-development.md) · [Build a native client](applications/first-application.md) · [Contribute to the implementation](../CONTRIBUTING.md)
 
 To try one thing, [publish a Friday invitation](../GETTING_STARTED.md#publish-a-friday-invitation) after saving your first note, [transfer a file](../tools/trust-share/README.md#run-a-transfer) in a disposable lab or [run a scenario](../CONTRIBUTING.md#make-a-small-change) with existing steps.
 
@@ -28,6 +28,7 @@ Start with [The Trust Internet](trust-network-design.md) for the institutions, p
 
 | Directory | Question it answers | Start here |
 | --- | --- | --- |
+| [`guides/`](guides/) | How do I build and test a project from start to finish? | [Build, test and run a Trust Network application](guides/application-development.md) |
 | [`protocols/`](protocols/) | What must independent participants agree on to interoperate? | [Service profiles](protocols/service-profiles.md), [permission inventory](protocols/permission-inventory.md), [publication proofs](protocols/publications.md), [Merkle editions](protocols/merkle-archives.md), [authorization](protocols/authorization.md), [private values](protocols/private-collections.md), [recovery exchanges](protocols/recovery.md) and [participant backups](protocols/backup.md) |
 | [`architecture/`](architecture/) | How do the parts fit together? | [Connection methods](architecture/transport.md), [follow a file inspection](architecture/service-composition.md) or [explore the Rust workspace](architecture/workspace.md) |
 | [`services/`](services/) | What does a particular service provide and guarantee? | [Calculator](services/calculator.md), [IRS](services/directory.md), [record directory](services/record-directory.md), [identity data](services/identity.md), [Archive](services/archive.md), [live transit](services/transit.md) and [recovery providers](services/recovery.md) |
@@ -50,7 +51,7 @@ The [experiment guide](../experiments/README.md) explains how to reproduce the t
 
 ## Where to put a document
 
-Keep the project invitation in the root README, the participant and operator walkthrough in `GETTING_STARTED.md` and shared development practices in `CONTRIBUTING.md`. Put application developer tutorials in `docs/applications/`.
+Keep the project invitation in the root README, the participant and operator walkthrough in `GETTING_STARTED.md` and shared development practices in `CONTRIBUTING.md`. Put end-to-end developer walkthroughs in [`docs/guides/`](guides/). Keep instructions for specific applications and participant tasks in [`docs/applications/`](applications/).
 
 Choose the directory by the question the reader brings. For example, the protocol defines how to describe a permission. The Archive guide explains why a verified block delivery can earn a fee. The file inspection walkthrough shows how the archive, runner and payment provider work together.
 

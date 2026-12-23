@@ -2,6 +2,8 @@
 
 Each directory with a [declaration](notes/declaration.json) builds one Wasm application. Its Rust entry point, such as [Notes](notes/src/lib.rs), receives events through the [guest kit](../guest-kit/) and returns a view. Native programs and trusted adapters live under [runtime](../runtime/).
 
+Starting a new project? [Build, test and run a counter](../docs/guides/application-development.md) using a private copy of the kit.
+
 ## Build one application
 
 Use Linux x86-64 Rust 1.89.0 with the `wasm32-unknown-unknown` target. Keep `applications/` and `guest-kit/` side by side. From their parent, fetch both sets of locked dependencies once and build the editor.

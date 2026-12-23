@@ -3,7 +3,7 @@
   "features": [
     "intents"
   ],
-  "interface": "tn:host-trial@0.12.0",
+  "interface": "tn:host@1.0.0",
   "offers": [],
   "optional": [
     "text"

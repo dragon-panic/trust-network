@@ -1,125 +1,160 @@
-//! Local recommendations. A directory carries signed reviews and resource
-//! links. Resolving a link, contacting a supplier and installing are separate.
-use crate::kit;
+//! Discover releases in an ordinary publication. Opening the selection
+//! resolves no targets and grants no permission to install or run code.
+use crate::{kit, releases};
 use anyhow::{Context, Result, ensure};
-use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use trust_network::{
-    Address, Credential, Id, Signed, Signer, Statement,
-    resources::{Content, Exact, Item, Link, Record, Relation},
+    Address, Credential, Id, Signed,
+    publications::{Document, Review, select},
+    resources::{Exact, Link, Payload, Record},
 };
 
-pub const SCHEMA: &str = "trial/app-directory/1";
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Review {
+#[derive(Debug)]
+pub struct Endorsement {
+    pub reviewer: Id,
+    pub digest: Address,
     pub edition: Exact,
     pub text: String,
 }
 
-impl Statement for Review {
-    const SCHEMA: &'static str = "trial/app-review/1";
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Entry {
-    pub note: String,
-    pub review: Signed<Review>,
-}
-
-pub fn publish(
-    curator: &impl Signer,
-    item: Item,
-    revision: u64,
-    entries: Vec<(Link, Entry)>,
-) -> Result<Signed<Record>> {
-    ensure!(
-        item.collection.subject == curator.id() && (1..=8).contains(&entries.len()),
-        "invalid directory"
-    );
-    let (links, notes): (Vec<_>, Vec<_>) = entries
-        .into_iter()
-        .enumerate()
-        .map(|(i, (target, entry))| {
-            (
-                Relation {
-                    name: format!("app-{i}"),
-                    target,
-                },
-                entry,
-            )
-        })
-        .unzip();
-    let directory = curator.sign(Record {
-        item,
-        revision,
-        schema: SCHEMA.into(),
-        content: Content::Document {
-            definition: None,
-            links,
-            value: serde_json::to_vec(&notes)?,
-        },
-    })?;
-    Record::verify(&directory, directory.issuer, item, SCHEMA)?;
-    Ok(directory)
-}
-
-#[derive(Serialize)]
+#[derive(Debug)]
 pub struct Path {
+    pub network: Id,
     pub directory: Exact,
+    pub entry: String,
+    pub reference: String,
+    pub summary: Option<Arc<str>>,
     pub target: Link,
-    pub reviewer: Id,
-    pub review: Address,
-    pub entry: Entry,
+    pub review: Option<Endorsement>,
 }
 
 impl Path {
-    /// A stable recommendation can outlive the edition its reviewer tried.
-    /// Return the exact selected edition and whether that review covers it.
+    /// Compare an independently verified selection with the recommendation.
+    /// A stable address can outlive the edition its reviewer tried.
+    pub fn covers(&self, network: Id, selected: &Exact) -> Result<bool> {
+        ensure!(
+            network == self.network && self.target.matches(selected),
+            "wrong recommended release"
+        );
+        Ok(self.review.as_ref().is_some_and(|r| &r.edition == selected))
+    }
+
     pub fn check(&self, publisher: Credential, release: &kit::PublicLink) -> Result<(Exact, bool)> {
         let selected = release.pin(publisher, self.target.item())?;
-        ensure!(self.target.matches(&selected), "wrong recommended release");
-        let reviewed = self.entry.review.body.edition == selected;
+        let reviewed = self.covers(self.network, &selected)?;
         Ok((selected, reviewed))
     }
 }
 
+/// Use the curator's and reviewers' independently recognized credentials.
+/// The fetch callback supplies only the publication itself for streamed sets.
 pub fn browse(
+    network: Id,
+    source: &Link,
     curator: Credential,
-    item: Item,
     record: &Signed<Record>,
+    fetch: impl FnOnce(Payload) -> Result<Vec<u8>>,
     recognized: impl Fn(Id) -> Option<Credential>,
 ) -> Result<Vec<Path>> {
-    let directory = Record::verify(record, curator, item, SCHEMA)?;
-    let Content::Document { links, value, .. } = &record.body.content else {
-        anyhow::bail!("expected directory")
-    };
-    let notes: Vec<Entry> = serde_json::from_slice(value)?;
-    ensure!(
-        !links.is_empty() && links.len() == notes.len(),
-        "missing annotations"
-    );
-    links
-        .iter()
-        .zip(notes)
-        .map(|(link, entry)| {
-            let reviewer = entry.review.issuer.id;
-            entry
-                .review
-                .verify(recognized(reviewer).context("unknown reviewer")?)?;
-            let target = link.target.clone();
-            ensure!(
-                target.schema() == kit::SCHEMA && target.matches(&entry.review.body.edition),
-                "unrelated review"
-            );
-            Ok(Path {
+    let (directory, document) = Document::open(network, source, curator, record, fetch)?;
+    let mut paths = Vec::new();
+    for entry in document.entries {
+        // A streamed entry can have many references sharing one long summary.
+        let summary: Option<Arc<str>> = entry.summary.map(Arc::from);
+        for reference in entry.references {
+            let target = select(network, &reference.address)?;
+            if !matches!(target.schema(), kit::SCHEMA | releases::SCHEMA) {
+                continue;
+            }
+            let review = if let Some(signed) = reference.review {
+                let reviewer = signed.issuer.id;
+                let credential = recognized(reviewer).context("unknown reviewer")?;
+                let review = Review::verify(&signed, credential, network, &target)?;
+                Some(Endorsement {
+                    reviewer,
+                    digest: signed.reference()?,
+                    edition: review.edition,
+                    text: review.text,
+                })
+            } else {
+                None
+            };
+            paths.push(Path {
+                network,
                 directory: directory.clone(),
+                entry: entry.id.clone(),
+                reference: reference.name,
+                summary: summary.clone(),
                 target,
-                reviewer,
-                review: entry.review.reference()?,
-                entry,
-            })
-        })
-        .collect()
+                review,
+            });
+        }
+    }
+    Ok(paths)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use trust_network::{
+        Wallet,
+        publications::{self, Entry, Form, Reference},
+        resources::Collection,
+    };
+
+    #[test]
+    fn a_streamed_feed_opens_only_the_selection() -> Result<()> {
+        let network = Id::new()?;
+        let curator = Wallet::new()?;
+        let source = publications::home(network, curator.id()).link;
+        let target = Link::Address {
+            item: Collection::named(Id::new()?, "applications").item(Address::of(b"editor")),
+            schema: releases::SCHEMA.into(),
+        };
+        let address = releases::address(network, target.clone());
+        let draft = Document {
+            title: "Tools".into(),
+            description: String::new(),
+            form: Form::Feed,
+            presentation: None,
+            entries: vec![Entry {
+                id: "editors".into(),
+                title: None,
+                summary: Some("Travel tools".into()),
+                tags: vec![],
+                date: None,
+                attribution: None,
+                references: (0..9)
+                    .map(|n| Reference {
+                        name: format!("mirror-{n}"),
+                        address: address.clone(),
+                        review: None,
+                    })
+                    .collect(),
+            }],
+        }
+        .prepare(network, source.item(), 0)?;
+        let bytes = draft.stream.unwrap();
+        let selection = curator.sign(draft.record)?;
+        let read = |stream| {
+            browse(
+                network,
+                &source,
+                curator.credential(),
+                &selection,
+                |_| Ok(stream),
+                |_| panic!("an unreviewed listing needs no reviewer"),
+            )
+        };
+        assert!(read(Vec::new()).is_err());
+        let paths = read(bytes)?;
+        assert_eq!(paths.len(), 9);
+        assert!(
+            paths
+                .iter()
+                .all(|p| p.target == target && p.review.is_none())
+        );
+        assert_eq!(paths[8].reference, "mirror-8");
+        Ok(())
+    }
 }

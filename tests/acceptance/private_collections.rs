@@ -232,10 +232,10 @@ fn publish(w: &mut World) -> Result<()> {
         ],
     )?;
     tn(root, &["service", "default", "desk", "--profile", "ids/2"])?;
-    tn(root, &["app", "remember", "calendar"])?;
+    tn(root, &["program", "remember", "calendar"])?;
     tn(
         root,
-        &["app", "default", "calendar", "--schema", "events/1"],
+        &["program", "default", "calendar", "--schema", "events/1"],
     )?;
     tn(root, &["private", "create", "settings"])?;
     let saved = tn(
@@ -249,14 +249,14 @@ fn publish(w: &mut World) -> Result<()> {
         ],
     )?;
     w.private.item = saved["item"].as_str().unwrap().into();
-    tn(root, &["app", "forget", "calendar"])?;
+    tn(root, &["program", "forget", "calendar"])?;
     tn(root, &["service", "remove", "desk"])?;
     Ok(())
 }
 #[then("she can preview each change and restore it without changing agent permissions")]
 fn prefs(w: &mut World) -> Result<()> {
     let root = &w.temp.0;
-    let before = tn(root, &["app", "list"])?;
+    let before = tn(root, &["program", "list"])?;
     let preview = tn(root, &["private", "import", "settings", &w.private.item])?;
     assert_eq!(
         preview["changes"]["app_defaults"]["after"]["events/1"],
@@ -292,7 +292,7 @@ fn prefs(w: &mut World) -> Result<()> {
     let current = tn(root, &["context", "show"])?;
     assert_eq!(current["preferences"]["service_defaults"]["ids/2"], "desk");
     assert_eq!(current["preferences"]["apps"][0], "calendar");
-    assert_eq!(before, tn(root, &["app", "list"])?);
+    assert_eq!(before, tn(root, &["program", "list"])?);
     Ok(())
 }
 #[then("a different persona cannot apply the same choices")]
@@ -772,7 +772,7 @@ fn damaged(w: &mut World) -> Result<()> {
 fn restore(w: &mut World) -> Result<()> {
     let root = &w.temp.0;
     let phone = root.join("phone");
-    let before = tn(&phone, &["app", "list"])?;
+    let before = tn(&phone, &["program", "list"])?;
     let mut args = [
         "key",
         "check",
@@ -794,7 +794,7 @@ fn restore(w: &mut World) -> Result<()> {
         &phone,
         &["persona", "show", "personal", "--key", "excluded"],
     )?;
-    assert_eq!(tn(&phone, &["app", "list"])?, before);
+    assert_eq!(tn(&phone, &["program", "list"])?, before);
     assert_eq!(tn(&phone, &["whoami"])?["identity"], w.private.grantee);
     Ok(())
 }

@@ -18,4 +18,4 @@ Separate [native installation](../../runtime/tn-app/linux/) from the choice of s
 
 An operator can inspect and admit an editor without rebuilding the trusted programs. A participant can remove both Homes and still reach recovery. The additional Cargo workspaces have independent lockfiles. Verify the [dependency graph](../../tests/architecture/check.py), [separate builds](../../tests/architecture/separate_builds.py), [empty installation](../../tests/application-runtime/releases.py) and [two hosts](../../tests/architecture/compat/) when changing the boundary.
 
-Existing release signatures, versioned interface, native commands and operator approvals retain their meaning. [Distribution and update policy](0086-application-releases.md) remains a separate proposal.
+The build split preserved the release signatures, interface, native commands and operator approvals in use at the time. [ADR 0086](0086-application-releases.md) subsequently changed the release contract and added participant selection.

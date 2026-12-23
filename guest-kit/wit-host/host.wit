@@ -1,9 +1,9 @@
-package tn:host-trial@0.12.0;
+package tn:host@1.0.0;
 
 // See docs/architecture/host-interface.md for the rules for a turn.
 // The component exports one interface and imports no system services.
 interface application {
-    enum feature { intents, text, navigation, library, presentation, jobs, files, organize, recordings, editions, reading, images, recipes, prices, orders }
+    enum feature { intents, text, navigation, library, presentation, jobs, files, organize, recordings, editions, reading, images, recipes, prices, orders, applications }
     record shortcut {
         id: u32,
         label: string,
@@ -201,7 +201,12 @@ interface application {
         purchase,
         reconcile,
     }
+    // Inventory and review are separate host decisions. The token identifies
+    // one row from the current view and cannot authorize a change.
+    enum application-view { installed, updates, permissions, storage }
+    variant application-request { show(application-view), inspect(item), open-link(string) }
     variant effect {
+        manage(application-request),
         image(image-request),
         price(u32),
         order(order-request),

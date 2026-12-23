@@ -626,7 +626,7 @@ mod tests {
         ))
         .unwrap();
         assert!(matches!(negotiate(&d, true), Err("incompatible")));
-        d.interface = "tn:host-trial@0.10.0".into();
+        d.interface = "tn:host@0.10.0".into();
         assert!(matches!(negotiate(&d, false), Err("interface")));
     }
 }

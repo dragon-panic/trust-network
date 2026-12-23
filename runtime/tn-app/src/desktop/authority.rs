@@ -1,6 +1,6 @@
 //! A local explanation, never an input to dispatch. Check the installed release
 //! and the current host rule independently of this request's recorded outcome.
-use super::{Desktop, Operation, observe, rules, sandbox};
+use super::{Desktop, Operation, observe, rules};
 use app_runtime::admission::Operation as Effect;
 use trust_network::{
     Id,
@@ -152,7 +152,7 @@ impl Request {
         let Some(app) = desk
             .packages
             .as_deref()
-            .and_then(|dir| sandbox::selected(dir, &self.op.package).ok())
+            .and_then(|dir| desk.selected(dir, &self.op.package).ok())
         else {
             return "signed installation unavailable";
         };

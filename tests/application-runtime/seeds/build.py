@@ -19,7 +19,7 @@ def build(work):
     # Reuse a locked cdylib target. Replace its entire source before compiling.
     shutil.copyfile(HERE / "lib.rs", applications / "panels/src/lib.rs")
     return package(component(applications, "panels"), "Seeds",
-                   interface="tn:host-trial@0.12.0", world="sandbox", state="private-1",
+                   interface="tn:host@1.0.0", world="sandbox", state="private-1",
                    release="1.0", features=[], optional=[], offers=[])
 
 

@@ -59,6 +59,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Manage participant application bundles using the sibling Application Host.
+    #[command(disable_help_flag = true)]
+    App {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<std::ffi::OsString>,
+    },
     /// Review private activity reports offline as JSON.
     #[command(override_usage = activity_review::USAGE)]
     Review {
@@ -159,9 +165,9 @@ enum Command {
     /// Remember service pins and check destinations in this context.
     #[command(subcommand)]
     Service(preferences::Service),
-    /// Manage favorites in this context and application access in the signing agent.
+    /// Manage native program favorites and signing agent bindings.
     #[command(subcommand)]
-    App(App),
+    Program(Program),
     /// Inspect public keys or rotate on one network.
     #[command(subcommand)]
     Key(Key),
@@ -275,36 +281,28 @@ enum AgentCommand {
 }
 
 #[derive(Subcommand)]
-enum App {
+enum Program {
     /// Save a favorite without changing agent policy.
-    Remember {
-        application: String,
-    },
+    Remember { program: String },
     /// Remove a favorite and its schema defaults.
-    Forget {
-        application: String,
-    },
+    Forget { program: String },
     /// Prefer a remembered program for this schema.
     Default {
-        application: String,
+        program: String,
         #[arg(long)]
         schema: String,
     },
+    /// List native programs configured in the signing agent.
     List,
-    Show {
-        application: String,
-    },
-    Bind {
-        application: String,
-        persona: String,
-    },
-    Unbind {
-        application: String,
-        persona: String,
-    },
+    /// Show the executable, persona bindings and signing rules.
+    Show { program: String },
+    /// Give this program access to a persona.
+    Bind { program: String, persona: String },
+    /// Withdraw this program’s access to a persona.
+    Unbind { program: String, persona: String },
     /// Select a bound persona, or clear the default with --clear.
     Use {
-        application: String,
+        program: String,
         #[arg(required_unless_present = "clear")]
         persona: Option<String>,
         #[arg(long, conflicts_with = "persona")]
@@ -503,7 +501,9 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
         .context("starting trusted terminal")
     };
     let view = match command {
-        Command::Review { .. } => unreachable!("offline review precedes opening a home"),
+        Command::App { .. } | Command::Review { .. } => {
+            unreachable!("offline review precedes opening a home")
+        }
         Command::Recovery { args } => return recovery("recovery", args),
         Command::Recover { args } => return recovery("recover", args),
         Command::Federation(action) => federation::run(home, ctx, action),
@@ -562,46 +562,35 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             Ok(json!({"status":"locked"}))
         }
         Command::Service(action) => return preferences::service(home, ctx, action),
-        Command::App(action) => {
+        Command::Program(action) => {
             let agent = home.agent();
             let (app, change) = match action {
-                App::Remember { application } => {
-                    return preferences::favorite(home, ctx, &application, false, None)
+                Program::Remember { program } => {
+                    return preferences::favorite(home, ctx, &program, false, None)
                         .map(Response::View);
                 }
-                App::Forget { application } => {
-                    return preferences::favorite(home, ctx, &application, true, None)
+                Program::Forget { program } => {
+                    return preferences::favorite(home, ctx, &program, true, None)
                         .map(Response::View);
                 }
-                App::Default {
-                    application,
-                    schema,
-                } => {
-                    return preferences::favorite(home, ctx, &application, false, Some(&schema))
+                Program::Default { program, schema } => {
+                    return preferences::favorite(home, ctx, &program, false, Some(&schema))
                         .map(Response::View);
                 }
-                App::List => return Ok(Response::View(json!(agent.applications()?))),
-                App::Show { application } => {
+                Program::List => return Ok(Response::View(json!(agent.applications()?))),
+                Program::Show { program } => {
                     let app = agent
                         .applications()?
                         .into_iter()
-                        .find(|a| a.name == application)
-                        .context("unknown application")?;
-                    return Ok(display::application(&app));
+                        .find(|a| a.name == program)
+                        .context("unknown program")?;
+                    return Ok(display::program(&app));
                 }
-                App::Bind {
-                    application,
-                    persona,
-                } => (application, Change::Bind(persona)),
-                App::Unbind {
-                    application,
-                    persona,
-                } => (application, Change::Unbind(persona)),
-                App::Use {
-                    application,
-                    persona,
-                    ..
-                } => (application, persona.map_or(Change::Clear, Change::Use)),
+                Program::Bind { program, persona } => (program, Change::Bind(persona)),
+                Program::Unbind { program, persona } => (program, Change::Unbind(persona)),
+                Program::Use {
+                    program, persona, ..
+                } => (program, persona.map_or(Change::Clear, Change::Use)),
             };
             Ok(json!(agent.manage(&app, change)?))
         }
@@ -936,6 +925,20 @@ fn run(cli: Cli, trace: trust_network::activity::Trace) -> Result<std::process::
             || !home.path("recovery-stage").try_exists()?,
         "recovery staged, inspect and complete installation first"
     );
+    if let Command::App { args } = &cli.command {
+        use std::os::unix::process::CommandExt;
+        ensure!(
+            cli.context.is_none(),
+            "use --network and select a persona in the Application Host"
+        );
+        let host = std::env::current_exe()?.with_file_name("tn-app");
+        return Err(std::process::Command::new(host)
+            .env("TN_HOME", home.path(""))
+            .arg("app")
+            .args(args)
+            .exec()
+            .into());
+    }
     confined::admit(&home, &cli.command)?;
     let observed = activity::requested(&cli.command);
     let pin = match cli.context.as_deref() {

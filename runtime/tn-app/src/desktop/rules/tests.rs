@@ -161,6 +161,7 @@ impl Profile {
     }
     fn open(&self) -> Result<Rules> {
         Ok(Rules::open(Some(&Work {
+            home: self.0.clone(),
             store: crate::storage::Installation::open(&self.0.join("work"))?,
             place: String::new(),
             subject: String::new(),
@@ -246,5 +247,157 @@ fn stale_menu_and_command_cannot_change_a_shortened_permission() -> Result<()> {
     let session = rules.list(&k.principal)?.pop().unwrap();
     rules.remove(session)?;
     assert_eq!(rules.load()?.rules[0].decision, Decision::Ask);
+    Ok(())
+}
+
+fn release(lineage: Id, sequence: u64) -> Result<Pin> {
+    let mut notes = sandbox::verify(include_bytes!(
+        "../../../../../applications/fixtures/notes.tnapp"
+    ))?;
+    notes.sequence = sequence;
+    notes.publisher[0] = sequence as u8;
+    Ok(Pin::new(&notes, [sequence as u8; 32]).participant(lineage))
+}
+
+#[test]
+fn remembered_permissions_follow_verified_successors_without_widening() -> Result<()> {
+    let profile = Profile::new()?;
+    let mut rules = profile.open()?;
+    let lineage = Id::new()?;
+    let mut first = key()?;
+    first.release = release(lineage, 2)?;
+    let mut next = first.clone();
+    next.release = release(lineage, 3)?;
+    next.release.app = "Letters".into();
+
+    rules.choose(first.clone(), Answer::Session)?;
+    assert!(
+        rules
+            .for_release(&next.principal, &next.release)?
+            .is_empty()
+    );
+    assert!(rules.evaluate(next.clone())?.is_none());
+    rules.choose(first.clone(), Answer::Remember)?;
+    let rules = profile.open()?;
+    let issued = rules.for_release(&next.principal, &next.release)?;
+    assert_eq!(issued.len(), 1);
+    assert_eq!(issued[0].key.release, first.release);
+    let ticket = rules.evaluate(next.clone())?.unwrap();
+    assert_eq!(ticket.automatic_basis(), Basis::RememberedAllow);
+    ticket.validate(&next)?;
+    assert!(ticket.validate(&first).is_err());
+
+    let mut changed = next.clone();
+    changed.release = release(Id::new()?, 3)?;
+    let mut foreign = next.clone();
+    foreign.release.network = Id::new()?;
+    let mut other_app = next.clone();
+    other_app.release.subject = Id::new()?;
+    let mut conflict = next.clone();
+    conflict.release.sequence = 2;
+    let mut rollback = next.clone();
+    rollback.release = release(lineage, 1)?;
+    let mut other_persona = next.clone();
+    other_persona.principal.subject[0] ^= 1;
+    let mut other_network = next.clone();
+    other_network.network = Some(Id::new()?);
+    let mut edit = next.clone();
+    edit.operation = Step::Submit;
+    let mut collection = next.clone();
+    collection.scope = Scope::Session;
+    let mut recipient = next.clone();
+    recipient.provider.as_mut().unwrap().key[0] ^= 1;
+    for request in [
+        changed,
+        foreign,
+        other_app,
+        conflict,
+        rollback,
+        other_persona,
+        other_network,
+        edit,
+        collection,
+        recipient,
+    ] {
+        assert!(rules.evaluate(request)?.is_none());
+    }
+
+    profile.change("until", &rules.load()?, &["0"])?;
+    assert!(ticket.validate(&next).is_err());
+    assert!(rules.evaluate(next)?.is_none());
+    Ok(())
+}
+
+#[test]
+fn temporary_runs_require_new_consent_and_still_respect_blocks() -> Result<()> {
+    let profile = Profile::new()?;
+    let mut rules = profile.open()?;
+    let lineage = Id::new()?;
+    let mut installed = key()?;
+    installed.release = release(lineage, 1)?;
+    let mut once = installed.clone();
+    once.release = once.release.run_once();
+    rules.choose(installed.clone(), Answer::Remember)?;
+    rules.choose(installed.clone(), Answer::Session)?;
+    assert!(rules.evaluate(once.clone())?.is_none());
+    assert!(
+        rules
+            .for_release(&once.principal, &once.release)?
+            .is_empty()
+    );
+    for answer in [
+        Answer::Session,
+        Answer::Remember,
+        Answer::Block,
+        Answer::Provider,
+        Answer::Application,
+    ] {
+        assert!(rules.choose(once.clone(), answer).is_err());
+    }
+    assert!(rules.evaluate(installed.clone())?.is_some());
+    let mut next = installed.clone();
+    next.release = release(lineage, 2)?;
+    rules.choose(installed, Answer::Provider)?;
+    assert!(rules.evaluate(once.clone()).is_err());
+    assert!(rules.evaluate(next.clone()).is_err());
+    once.release = next.release.run_once();
+    let ticket = rules.ticket(Key {
+        provider: None,
+        ..once.clone()
+    })?;
+    assert!(ticket.check(once.provider).is_err());
+    Ok(())
+}
+
+#[test]
+fn deleting_a_participant_installation_removes_only_its_own_rules() -> Result<()> {
+    let profile = Profile::new()?;
+    let mut rules = profile.open()?;
+    let operator = key()?;
+    let mut first = operator.clone();
+    first.release = release(Id::new()?, 1)?;
+    let mut second = first.clone();
+    second.principal.subject[0] ^= 1;
+    let mut other = first.clone();
+    other.release.subject = Id::new()?;
+    rules.choose(operator.clone(), Answer::Remember)?;
+    rules.choose(first.clone(), Answer::Remember)?;
+    rules.choose(second.clone(), Answer::Application)?;
+    rules.choose(second.clone(), Answer::Session)?;
+    rules.choose(other.clone(), Answer::Block)?;
+    let ticket = rules.evaluate(first.clone())?.unwrap();
+    assert_eq!(
+        rules.for_release(&first.principal, &first.release)?.len(),
+        1
+    );
+    assert!(rules.forget_application(&operator.release).is_err());
+    rules.forget_application(&first.release)?;
+    assert!(ticket.validate(&first).is_err());
+    assert!(rules.list(&second.principal)?.is_empty());
+    let reopened = profile.open()?;
+    assert!(reopened.evaluate(first)?.is_none());
+    assert!(reopened.evaluate(second)?.is_none());
+    assert!(reopened.evaluate(operator)?.is_some());
+    assert!(reopened.evaluate(other).is_err());
     Ok(())
 }

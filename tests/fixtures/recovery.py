@@ -129,7 +129,7 @@ def trial(root, mode, survivor):
             who = home.tn("whoami")
             home.tn("persona", "create", "nightingale")
             home.tn("service", "add", "desk", home.tn("status")["storage"], "--profile", "ids/2")
-            home.tn("app", "remember", "tn")
+            home.tn("program", "remember", "tn")
             collection = home.tn("private", "create", "orchard", "--cache")["collection"]
             (home.root / "marker").write_text(marker)
             secret = home.tn("private", "put", "orchard", "marker", "--schema", "personal/note/1")

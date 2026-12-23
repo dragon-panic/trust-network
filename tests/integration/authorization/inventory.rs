@@ -226,7 +226,7 @@ fn operator_bootstrap_and_resource_requests_have_an_entry_point() {
         Observe, Resolve, Admit, Change, RegisterService, WithdrawService, Descriptor);
     entries!(client::direct::Request => "Bootstrap and public access", Challenge, Redeem);
     entries!(protocol::resolution::PrivateQuery => "What reaches a handler",
-        Disclose, One, List);
+        Disclose, KeyHistory, One, List);
     entries!(protocol::resources::Request => "What reaches a handler",
         Release, Public, Checkpoint, History, Define, Describe, Stage, Submit, Part,
         ExportData, Read, Schema, List, Grant, Withdraw, Snapshot, Continue, Poll);

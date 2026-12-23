@@ -35,7 +35,7 @@ def build():
                      example=[dict(name="app", value=dict(Text="Notes"))], required=True,
                      other="Go to {app}")
         return package(component(applications, "shortcuts"), "Launcher",
-                       interface="tn:host-trial@0.12.0", world="sandbox", state="private-1",
+                       interface="tn:host@1.0.0", world="sandbox", state="private-1",
                        release="1.0", features=["navigation"], optional=[], offers=[],
                        inventory=dict(language="en", version=1, entries=[entry]))
 

@@ -2,7 +2,7 @@
 
 Mira can install a Spanish translation of Publisher and keep the draft she started in English. The translator supplies the chooser and the tools around the composer. The host supplies the audience, draft label, publication button and approval. An address stays the same sequence of bytes in both languages.
 
-**Upgrading an older trial** requires new packages for `tn:host-trial@0.12.0`. The signed release digest changes. [Private drafts](tn-app.md#reopen-a-private-draft) and saved rules stay scoped to the original release. Keep the old installation and profile available until you have recovered the text you want. There is no automatic transfer to the new guest. Once on this interface, changing the language, pack or theme leaves that scope intact.
+**Upgrading an older trial** requires new packages for `tn:host@1.0.0`. The signed release digest changes. [Private drafts](tn-app.md#reopen-a-private-draft) and saved rules stay scoped to the original release. Keep the old installation and profile available until you have recovered the text you want. There is no automatic transfer to the new guest. Once on this interface, changing the language, pack or theme leaves that scope intact.
 
 ## Choose a language
 

@@ -1,6 +1,8 @@
 //! Reviewed packages and the sample publishers used by the Archive scenarios.
 //! The host checks the signed distribution. These fixtures additionally pin
 //! the guest bytes and capabilities expected for each simulated installation.
+#[path = "catalog.rs"]
+pub mod catalog;
 use anyhow::{Context, Result, ensure};
 use std::collections::BTreeMap;
 use tn_app::kit::{INTERFACE, Inspected, Manifest, Part, PublicLink, SCHEMA, unpack};
@@ -345,7 +347,7 @@ fn signed_update_reuses_dependencies_but_does_not_inherit_approval() -> Result<(
         assert!(inspect(&bytes[..bytes.len() - 1], dev.credential()).is_err());
     }
     let mut unsupported = new.signed.body.clone();
-    unsupported.interface = "tn:host-trial@9.9.9".into();
+    unsupported.interface = "tn:host@9.9.9".into();
     let header = serde_json::to_vec(&dev.sign(unsupported)?)?;
     let mut tampered = v14.file.clone();
     let pos = 8 + u32::from_be_bytes(tampered[4..8].try_into()?) as usize;

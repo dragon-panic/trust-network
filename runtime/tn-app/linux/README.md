@@ -34,6 +34,8 @@ printf 'host\nquit\n' | "$bin/tn-app" --profile "$work/profile" --line
 
 The list starts empty. The host reports **No Home** and still opens **Host settings**. Use [release admission](#release-admission) to inspect, approve and install the first Home and editor. The [release checks](../../../tests/application-runtime/releases.py) start with an empty installation, add Sidebar and Letter, revisit a draft after restart and remove both applications without replacing either binary.
 
+To try a component you built yourself, [sign and install Hello offline](../../../docs/applications/portable-guest.md#install-a-local-development-build).
+
 To start with just Sidebar and Notes, use the same `bin` and `work` from above. Inspect the two packages and compare each reported digest and role with the [reviewed list](reviewed.json).
 
 ```sh
@@ -45,9 +47,9 @@ packages=applications/fixtures
 For those two reviewed releases, approve their exact bytes before installation.
 
 ```sh
-"$bin/tn-app" releases approve "$packages/sidebar.tnapp" d6ff0c0b77edda22d95f39aa9103fa8761ce072cbbffda36cda745a07901f3da home
+"$bin/tn-app" releases approve "$packages/sidebar.tnapp" 53b999cb4faab5e62cb161d21ce9e84d2d4f9d1f9b37c2242fe232b85d34ba86 home
 "$bin/tn-app" releases install "$packages/sidebar.tnapp"
-"$bin/tn-app" releases approve "$packages/notes.tnapp" 73c01934156baab52276be299407e8ab0256b83f76656634c79871530d2bdd17 application
+"$bin/tn-app" releases approve "$packages/notes.tnapp" 2e83c9625c528b20de438c2ecb392d1570f2be673f858dd3e18f3f360230da1f application
 "$bin/tn-app" releases install "$packages/notes.tnapp"
 "$bin/tn-app" --profile "$work/profile" --shortcut Notes --tui
 ```
@@ -71,6 +73,8 @@ The [runtime](../../../crates/trust-app-runtime/src/helper.rs) opens a regular s
 The [installation checks](../../../tests/application-runtime/) use `--test-devices` for virtual playback. Fault injection uses the Cargo feature `test-helpers` to allow mock helpers in builds without pins. The separate `test-interrupt` feature lets the recovery exercise exit between an accepted submission and local confirmation. Keep these builds out of participant installations. Experiment scripts use `--build-only` with a dedicated Cargo target directory. Its release directory can contain leftovers from earlier builds.
 
 ## Release admission
+
+For [participant installations](../../../docs/applications/application-releases.md) use `--participant`. The operator's `tn-app releases review FILE SHA256` adds an eligible digest to a separate read-only `participant-reviews.json` beside the executables. The restricted worker checks that policy and the signed package independently. `tn-app releases unreview SHA256` removes eligibility for future launches. These commands leave the starter inventory alone.
 
 The starter set uses the [reviewed inventory](reviewed.json) to seed a read-only `admissions.json` beside the binaries. Entries bind a name and role to the SHA-256 of the entire signed package. Keep this file and its parent protected like the installed executables. Its owner must match the executable owner. Each installation starts with its own inventory.
 

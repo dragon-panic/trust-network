@@ -17,7 +17,7 @@ from terminal import Terminal
 HERE = Path(__file__).resolve().parent
 THEME = ROOT / "runtime/tn-app/themes/chestnut.json"
 SEEDS = HERE / "seeds/seeds.tnapp"
-HASH = "3462627d89890f31e993449f8bf24ba50c539d3e62695f12c3dd76a930711e8c"
+HASH = "5723f92031db3c5afbdd5cdef0032f5ff3e126f132441ed98418e3fb03377c58"
 
 
 def digest(path):

@@ -53,7 +53,7 @@ cargo test --locked --offline --test spec -- --input features/services/resource_
 cargo test --locked --offline --test spec -- --input features/services/archive_interop.feature
 ```
 
-The [Python client](../interop/identity_resources.py) uses public test seeds and the archive's original signed inventory. The [SDK test](integration/identity_resources.rs) checks portable schemas, named links, owner assignment pages and the [fixed envelopes and scopes](../interop/identity_resources.json), including a watchlist entry, a bookmark pinned to that entry, its removal and the two kinds of directory answer. The [resource scenarios](../features/services/resource_contracts.feature) run two cases with eight steps. The [archive scenarios](../features/services/archive_interop.feature) run fourteen cases across the Rust and SQLite hosts.
+The [Python client](../interop/identity_resources.py) uses public test seeds and the archive's original signed inventory. The [SDK test](integration/identity_resources.rs) checks portable schemas, named links, owner assignment pages and the [fixed envelopes and scopes](../interop/identity_resources.json), including a watchlist entry, a bookmark pinned to that entry, its removal, both kinds of directory answer and a signed key history spanning rotation and recovery. The [resource scenarios](../features/services/resource_contracts.feature) run two cases with eight steps. The [archive scenarios](../features/services/archive_interop.feature) run fourteen cases across the Rust and SQLite hosts.
 
 ### Follow one contribution stream
 

@@ -10,9 +10,9 @@ use trust_network::{
     resources::{Exact, Item, Payload, Record},
 };
 
-pub const SCHEMA: &str = "trial/app-release/1";
+pub const SCHEMA: &str = "tn/application-kit/1";
 pub const MAX_PACKAGE: usize = 2 * 1024 * 1024;
-pub const INTERFACE: &str = "tn:host-trial@0.12.0";
+pub use app_runtime::admission::INTERFACE;
 
 #[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -34,7 +34,7 @@ pub struct Manifest {
     pub parts: Vec<Part>,
 }
 impl Statement for Manifest {
-    const SCHEMA: &'static str = "trial/app-manifest/1";
+    const SCHEMA: &'static str = "tn/application-manifest/1";
 }
 impl Manifest {
     pub fn additions<'a>(&'a self, previous: &Self) -> Vec<&'a str> {

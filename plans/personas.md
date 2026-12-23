@@ -34,10 +34,10 @@ tn persona list
 tn persona show nightingale
 tn persona use nightingale --network village
 tn context list
-tn app list
-tn app bind publisher nightingale
-tn app show publisher
-tn app unbind publisher nightingale
+tn program list
+tn program bind publisher nightingale
+tn program show publisher
+tn program unbind publisher nightingale
 ```
 
 - [x] Share creation, validation, public display and listing with `tn identity`. Preserve `identity import`, named keys, rotation retries and existing scripts. Keep JSON output machine-readable. Never create a second independent persona registry.
@@ -47,7 +47,7 @@ tn app unbind publisher nightingale
 ## 3. Bind applications and choose a signer
 
 - [x] Give each participating program a unique operator-configured local name and absolute executable in the existing policy. Resolve the caller using the current peer check. An SDK parameter, process argument or CLI alias cannot establish the caller's identity. Unknown programs remain denied without a prompt. An application must be explicitly enabled for interactive selection.
-- [x] Implement `app list/show/bind/unbind` through the SDK. Show the manager the executable, selected personas, active choice and effective permissions. Ask for approval in the agent terminal before changing bindings. Allow several personas per program. Binding the first sets its default. Adding another never silently switches it. Provide `tn app use publisher NAME` to select a bound default. Clearing the default leaves the choice unset. Never substitute the first available persona.
+- [x] Implement `program list/show/bind/unbind` through the SDK. Show the manager the executable, selected personas, active choice and effective permissions. Ask for approval in the agent terminal before changing bindings. Allow several personas per program. Binding the first sets its default. Adding another never silently switches it. Provide `tn program use publisher NAME` to select a bound default. Clearing the default leaves the choice unset. Never substitute the first available persona.
 - [x] Store remembered choices in authenticated encrypted agent storage under the existing [vault lock and durable write path](../runtime/tn-agent/src/vault.rs). Bind to the configured program and subject GUID. Prevent a reused program name pointing at a different path or a reused identity label from inheriting access. Preserve existing keys, passphrase changes, backups and external signer references. Test opening a vault containing keys and no bindings. Never overwrite an unreadable vault.
 - [x] Add a public SDK operation to request a persona and explicitly request a different choice. On first use, the agent terminal offers an eligible existing persona, creation of an independent one, or refusal. Show the verified program and requested permissions. Let the participant choose once or remember. Newly created identities still require independent enrollment. A refused, timed-out or unattended prompt grants nothing. Keep an existing remembered choice unchanged on cancellation.
 - [x] Return only the selected public credential and an application-specific opaque signing handle. Keep local aliases, other keys and the chooser inventory inside the trusted interface. The SDK reconnects for each request today. For a one-time choice, keep a dedicated authenticated connection open for the lifetime of the handle. Allow other clients and lock requests to proceed while it is idle. End the approval on disconnect, explicit close, lock, expiry or restart. Only the approval is temporary. Keep a deliberately created identity in the vault. Use current IRS recognition for network-specific key selection and verify every signature as today.

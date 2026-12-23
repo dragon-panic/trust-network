@@ -132,7 +132,7 @@ def translated_home(root, window):
     # all say "Open". The signed message takes the host shortcut as literal data.
     root.mkdir()
     package = Path(__file__).with_name("launcher.tnapp")
-    digest = "ae6ece4efa2fac4cb9fa3d49f699f3d3a87db38631e37a39c95015f06fac6c1d"
+    digest = "4dfe38d76bc399cfe0d86a810a8ae0b0f915f445e925de7cc39a8ca2955825eb"
     assert sha256(package.read_bytes()).hexdigest() == digest
     for name in ("tn-app", "tn-worker", "admissions.json"):
         shutil.copy(BIN / name, root)

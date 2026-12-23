@@ -9,7 +9,7 @@ use std::{
     path::Path,
 };
 
-pub const USAGE: &str = "tn-app releases list | fetch PUBLISHER LINK TRACKER CACHE NEW_BUNDLE | unpack PUBLISHER BUNDLE NEW_FILE | inspect FILE [PREVIOUS_REPORT] | receive FILE SHA256 NEW_FILE | approve FILE SHA256 ROLE | preview FILE | preview-snapshot FILE [NETWORK SUBJECT REPORT] | install FILE | remove APP";
+pub const USAGE: &str = "tn-app releases list | fetch PUBLISHER LINK TRACKER CACHE NEW_BUNDLE | unpack PUBLISHER BUNDLE NEW_FILE | inspect FILE [PREVIOUS_REPORT] | receive FILE SHA256 NEW_FILE | approve FILE SHA256 ROLE | review FILE SHA256 | unreview SHA256 | preview FILE | preview-snapshot FILE [NETWORK SUBJECT REPORT] | install FILE | remove APP";
 
 fn replace(path: &Path, data: &[u8]) -> io::Result<()> {
     let dir = path.parent().unwrap();
@@ -54,6 +54,41 @@ pub fn run(args: impl Iterator<Item = OsString>) -> io::Result<()> {
         return Ok(());
     }
     let input = args.get(1).ok_or_else(usage)?;
+    if matches!(cmd, "review" | "unreview") {
+        let lock = File::open(dir)?;
+        lock.try_lock()?;
+        let mut records = match Inventory::reviewed_bytes() {
+            Ok(bytes) => Inventory::reviews(&bytes)?.0,
+            Err(e) if e.kind() == ErrorKind::NotFound => vec![],
+            Err(e) => return Err(e),
+        };
+        match (cmd, &args[2..]) {
+            ("review", [sha256]) => {
+                let bytes = crate::release::read(Path::new(input))?;
+                let d = sandbox::verify(&bytes)?;
+                let record = Approval {
+                    app: d.app,
+                    kind: Kind::Application,
+                    sha256: sha256.to_str().ok_or_else(usage)?.into(),
+                };
+                sandbox::checked(bytes, &record)?;
+                if !records.iter().any(|r| r.sha256 == record.sha256) {
+                    records.push(record);
+                }
+            }
+            ("unreview", []) => {
+                let index = records
+                    .iter()
+                    .position(|r| Some(r.sha256.as_str()) == input.to_str())
+                    .ok_or(ErrorKind::NotFound)?;
+                records.remove(index);
+            }
+            _ => return Err(usage()),
+        }
+        let bytes = serde_json::to_vec_pretty(&records)?;
+        Inventory::reviews(&bytes)?;
+        return replace(&dir.join("participant-reviews.json"), &bytes);
+    }
     let input_package = if cmd != "remove" {
         let bytes = crate::release::read(Path::new(input))?;
         let declaration = sandbox::verify(&bytes)?;
@@ -64,7 +99,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> io::Result<()> {
                     .features
                     .iter()
                     .chain(&declaration.optional)
-                    .filter(|f| !matches!(f.as_str(), "text" | "library"))
+                    .filter(|f| !matches!(f.as_str(), "text" | "library" | "applications"))
                     .collect();
                 let mut report = serde_json::json!({
                     "sha256": digest(&bytes),
@@ -77,8 +112,9 @@ pub fn run(args: impl Iterator<Item = OsString>) -> io::Result<()> {
                     // An old report is a comparison aid only. It cannot authorize the package.
                     let old: serde_json::Value =
                         serde_json::from_slice(&crate::release::read(Path::new(previous))?)?;
-                    let same_app = old["declaration"]["app"] == declaration.app
-                        && old["declaration"]["publisher"] == report["declaration"]["publisher"];
+                    let same_app = ["network", "subject"]
+                        .iter()
+                        .all(|field| old["declaration"][field] == report["declaration"][field]);
                     let previous = old["text_adapter"]
                         .as_array()
                         .filter(|_| same_app)
@@ -176,6 +212,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> io::Result<()> {
             None,
             &[
                 "navigation",
+                "applications",
                 "text",
                 "library",
                 "intents",

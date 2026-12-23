@@ -390,7 +390,7 @@ fn favorites(w: &mut World) -> Result<()> {
     let root = &w.temp.0;
     let first = w.operators.as_ref().unwrap();
     let second = w.second_network.as_ref().unwrap();
-    w.personal.identity = tn(root, &["app", "list"])?;
+    w.personal.identity = tn(root, &["program", "list"])?;
     for (ctx, ops, host, app) in [
         ("mira@village", first, FIRST, "tn"),
         ("nightingale@village", first, SECOND, "publisher"),
@@ -398,10 +398,10 @@ fn favorites(w: &mut World) -> Result<()> {
     ] {
         tn(root, &["context", "use", ctx])?;
         remember(root, ops, host)?;
-        tn(root, &["app", "remember", app])?;
+        tn(root, &["program", "remember", app])?;
         tn(
             root,
-            &["app", "default", app, "--schema", "personal/note/1"],
+            &["program", "default", app, "--schema", "personal/note/1"],
         )?;
     }
     tn(root, &["key", "rotate", "--to", "winter"])?;
@@ -456,10 +456,10 @@ fn scoped(w: &mut World) -> Result<()> {
     ] {
         assert!(!export.to_string().contains(forbidden), "{forbidden}");
     }
-    tn(root, &["app", "forget", "reader"])?;
+    tn(root, &["program", "forget", "reader"])?;
     tn(root, &["service", "remove", "storage"])?;
     assert_eq!(tn(root, &["service", "list"])?, json!({}));
-    assert_eq!(w.personal.identity, tn(root, &["app", "list"])?);
+    assert_eq!(w.personal.identity, tn(root, &["program", "list"])?);
     for (mut browser, mut reader, app) in views {
         writeln!(browser.stdin.take().unwrap(), "context show\nquit")?;
         let mut line = String::new();
@@ -484,15 +484,21 @@ const PREVIEW: &[&str] = &[
     "--schema",
     "calendar/event/1",
 ];
-#[when("Mira previews a preferred service with a missing app and the signed route changes")]
+#[when("Mira previews a preferred service with a missing program and the signed route changes")]
 fn preview(w: &mut World) -> Result<()> {
     let root = &w.temp.0;
     let ops = w.operators.as_ref().unwrap();
     remember(root, ops, FIRST)?;
-    tn(root, &["app", "remember", "absent"])?;
+    tn(root, &["program", "remember", "absent"])?;
     tn(
         root,
-        &["app", "default", "absent", "--schema", "calendar/event/1"],
+        &[
+            "program",
+            "default",
+            "absent",
+            "--schema",
+            "calendar/event/1",
+        ],
     )?;
     tn(root, &["collections"])?;
     let result = tn(root, PREVIEW)?;
@@ -528,7 +534,7 @@ fn conflict(w: &mut World) -> Result<()> {
     let mut execute = PREVIEW.to_owned();
     execute.push("--execute");
     denied(root, &execute)?;
-    tn(root, &["app", "forget", "absent"])?;
+    tn(root, &["program", "forget", "absent"])?;
     assert_eq!(tn(root, &execute)?["executed"], true);
     ops.stop(FIRST)?;
     denied(root, &["service", "show", "storage", "--refresh"])?;

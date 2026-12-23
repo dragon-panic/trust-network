@@ -1,3 +1,8 @@
+mod participants;
+mod recovery;
+#[path = "../fixtures/application_studio.rs"]
+pub(crate) mod releases;
+
 use super::{
     World,
     tn::{denied, tn},

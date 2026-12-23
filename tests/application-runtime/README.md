@@ -15,6 +15,8 @@ The default drives signed Panels, Crop, Square, Player, Screenings and publicati
 
 The [presentation traces](presentation-traces.json) run in `apps forms`. Each case opens the signed component with the listed features and shortcuts. Each turn pairs one input with the exact proposal or `null`. Replies are scripted. See the [baseline](../../docs/experiments/presentation-and-localization.md) for the corresponding line commands, display observations and service checks.
 
+Run `apps distribution` for the [publisher commands](publisher.py), [Jo and Lee’s installations](../acceptance/publications/participants.rs), [catalog comparisons](../../features/applications/knowledge_gardens.feature) and [manager recovery](../../features/applications/resource_actions.feature). This check drives actual restricted workers, including the optional Applications guest. The ordinary feature suite also runs the online inspections and verifies refusal without the worker installation. Use the [full filesystem check](../sandbox/README.md#exercise-a-full-filesystem) for failure during staging and selection replacement.
+
 Run `apps replacement` to [admit the same packages on a fresh installation](replacement.py), restore a theme and note reference and withdraw one reader’s grant. The [replacement trial](../../docs/experiments/presentation-replacement.md) also compares two disposable installations sharing one reader credential.
 
 For the [publishing workflow](../../docs/applications/tn-app.md#publish-a-post-and-a-recording-together), select `apps mixed community` to follow a mixed edition and change community membership. Use `apps text-playlist playlist` for private lists with and without a video player.

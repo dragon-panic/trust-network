@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-12.
 
+[ADR 0086](0086-application-releases.md) adds an owner-only credential history for application publication and verification.
+
 [ADR 0035](0035-irs-service-registration.md) extends the public resolution answer with signed service registrations. Private collection assignments still require their own lookup.
 
 Mira uses one identity for two calendars. Her family cooperative keeps the household calendar. A studio keeps her production calendar alongside its booking records. Both accept the same event schema. When Mira leaves the studio she wants to move her own production calendar without changing her credentials or disturbing the household subscription.

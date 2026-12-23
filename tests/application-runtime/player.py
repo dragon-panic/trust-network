@@ -87,7 +87,7 @@ def alterations(home, path):
     for data in (release[:60], release[:-1], release + b"extra", release[:-1] + b"!",
                  b"x" * 1100000, bytes(64) + struct.pack("<I", 4097) + bytes(4097),
                  signed(b"\x7fELF"), signed(b"\0asm\1\0\0\0"),
-                 signed(interface="tn:host-trial@99.0.0"), signed(world="different"),
+                 signed(interface="tn:host@99.0.0"), signed(world="different"),
                  signed(state=""), signed(optional=["navigation"]), signed(additional=True),
                  signed(name="bad\x1b[2J"), bytes(64) + release[64:],
                  release.replace(b'"Player"', b'"Placer"', 1)):

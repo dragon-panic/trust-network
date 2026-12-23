@@ -18,11 +18,15 @@ use wasmtime::{
 };
 
 wasmtime::component::bindgen!({path:"../../../guest-kit/wit-host",world:"sandbox"});
-use exports::tn::host_trial::application::*;
+use exports::tn::host::application::*;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Declaration {
+    network: [u8; 16],
+    subject: [u8; 16],
+    sequence: u64,
+    description: String,
     app: String,
     interface: String,
     world: String,
@@ -89,7 +93,11 @@ fn inspect(
     }
     let d: Declaration = serde_json::from_slice(raw).map_err(|_| "manifest")?;
     let bytes = &data[end..];
-    if d.app != name
+    if d.network == [0; 16]
+        || d.subject == [0; 16]
+        || d.sequence == 0
+        || d.description.len() > 1024
+        || d.app != name
         || d.release != "1.0.0"
         || d.offers.len() > 16
         || d.state != "private-1"
@@ -100,7 +108,7 @@ fn inspect(
     }
     let key = ed25519_dalek::VerifyingKey::from_bytes(&d.publisher).map_err(|_| "publisher")?;
     key.verify_strict(
-        &[b"tn-local-fixture-v1\0".as_slice(), raw].concat(),
+        &[b"tn-application-v1\0".as_slice(), raw].concat(),
         &ed25519_dalek::Signature::from_slice(&data[..64]).map_err(|_| "signature")?,
     )
     .map_err(|_| "signature")?;
@@ -109,8 +117,7 @@ fn inspect(
     let component = Component::new(engine, bytes).map_err(|_| "compile")?;
     let ty = component.component_type();
     if ty.imports(engine).len() != 0
-        || ty.exports(engine).map(|x| x.0).collect::<Vec<_>>()
-            != ["tn:host-trial/application@0.12.0"]
+        || ty.exports(engine).map(|x| x.0).collect::<Vec<_>>() != ["tn:host/application@1.0.0"]
     {
         return Err("interface");
     }
@@ -123,7 +130,7 @@ fn inspect(
 }
 
 fn negotiate(d: &Declaration, core: bool) -> Result<Vec<Feature>, &'static str> {
-    if d.interface != "tn:host-trial@0.12.0" || d.world != "sandbox" {
+    if d.interface != "tn:host@1.0.0" || d.world != "sandbox" {
         return Err("interface");
     }
     if let Some(catalog) = &d.inventory {
@@ -238,7 +245,7 @@ impl View {
         let sandbox = Sandbox::instantiate(&mut store, &app.component, &Linker::new(engine))
             .map_err(|_| "binding")?;
         let frame = sandbox
-            .tn_host_trial_application()
+            .tn_host_application()
             .call_step(&mut store, &self.state, &event)
             .map_err(|_| "trap")?
             .map_err(|_| "guest")?;

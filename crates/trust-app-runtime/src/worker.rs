@@ -37,13 +37,21 @@ pub struct Worker {
 
 impl Worker {
     pub fn spawn(package: &[u8]) -> io::Result<Self> {
+        Self::start(package, "--load")
+    }
+
+    pub fn reviewed(package: &[u8]) -> io::Result<Self> {
+        Self::start(package, "--reviewed")
+    }
+
+    fn start(package: &[u8], mode: &str) -> io::Result<Self> {
         let end = Instant::now() + STARTUP;
         if package.is_empty() || package.len() > crate::admission::MAX_PACKAGE {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         let child = crate::helper::Helper::Worker.spawn(|command| {
             command
-                .arg("--load")
+                .arg(mode)
                 .env_clear()
                 .current_dir("/")
                 .stdin(Stdio::piped())

@@ -4,7 +4,7 @@ Mira keeps a film reference and a note in her watchlist. An edit to the note adv
 
 ## Verify a published service profile
 
-An exact `Descriptor` question names a subject and versioned profile at its publicly assigned IDS. The challenge-bound answer carries the stored signed record, original resolution and acceptance receipt or reports no matching record. `Authority::detailed_service` verifies these against the network and provider, then verifies the descriptor and route against the current credential. The [personal operator](../applications/tn-node.md) publishes its `ids/2` service statement separately from its route. A participant can [pin that statement](../applications/tn.md#remember-services-and-applications) without saving the endpoint.
+An exact `Descriptor` question names a subject and versioned profile at its publicly assigned IDS. The challenge-bound answer carries the stored signed record, original resolution and acceptance receipt or reports no matching record. `Authority::detailed_service` verifies these against the network and provider, then verifies the descriptor and route against the current credential. The [personal operator](../applications/tn-node.md) publishes its `ids/2` service statement separately from its route. A participant can [pin that statement](../applications/tn.md#remember-services-and-programs) without saving the endpoint.
 
 ## Save and reopen a film
 

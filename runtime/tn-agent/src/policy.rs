@@ -467,6 +467,38 @@ mod tests {
     use trust_network::resources::Collection;
 
     #[test]
+    fn listing_permissions_do_not_include_application_signing() -> Result<()> {
+        let mut app = Application::desktop()?;
+        app.enable_publications();
+        let mut target = Target {
+            collection: Some(Id::new()?),
+            schema: Some(trust_network::publications::SCHEMA),
+            ..Default::default()
+        };
+        assert!(app.allows(Record, "mira", "initial", &target));
+        for name in [
+            "tn/application/1",
+            "tn/application-release/1",
+            "tn/application-bundle/1",
+        ] {
+            target.schema = Some(name);
+            assert!(!app.allows(Record, "mira", "initial", &target));
+        }
+
+        // Even a policy permitting every IDS record cannot enable a raw signer.
+        app.allow.push(Rule {
+            operation: Record,
+            scope: Scope::default(),
+        });
+        assert!(app.allows(Record, "mira", "initial", &target));
+        for operation in ["raw", "sign", "code", "tn-application-v1"] {
+            let policy = serde_json::json!({"operation": operation});
+            assert!(serde_json::from_value::<Rule>(policy).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn file_access_is_limited_to_the_key_library_and_item_shares() -> Result<()> {
         let mut app = Application::desktop()?;
         let subject = Id::new()?;

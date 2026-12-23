@@ -1,4 +1,4 @@
-//! Physical blocks are addressed by verified ciphertext hash. A pin file
+//! Physical blocks are addressed by hash and encrypted at rest. A pin file
 //! references the exact order, including repeats. Its final rename commits it.
 use super::*;
 use market::{BLOCK_LIMIT, Block, Cache};
@@ -55,11 +55,16 @@ impl Local {
         self.root.join("blocks").join(h.to_string())
     }
     fn manifest(&self, path: &Path) -> Result<Manifest> {
-        Ok(serde_json::from_slice(&aead::open(
-            &self.key,
-            b"pin",
-            &fs::read(path)?,
-        )?)?)
+        let manifest: Manifest =
+            serde_json::from_slice(&aead::open(&self.key, b"pin", &fs::read(path)?)?)?;
+        ensure!(
+            path == self.path(manifest.owner, manifest.id),
+            "misplaced pin"
+        );
+        Ok(manifest)
+    }
+    fn manifests(&self) -> Result<impl Iterator<Item = Result<Manifest>>> {
+        Ok(fs::read_dir(self.root.join("pins"))?.map(|entry| self.manifest(&entry?.path())))
     }
     fn path(&self, owner: Address, id: Id) -> PathBuf {
         self.root
@@ -77,26 +82,29 @@ impl Local {
         };
         Ok((Address::of(&bytes) == hash).then_some(bytes))
     }
-    fn reserve(&self, wanted: u64, mut keep: BTreeSet<Address>) -> Result<()> {
-        ensure!(wanted <= self.limit, "insufficient offline quota");
+    fn reserve(&self, wanted: u64, keep: BTreeSet<Address>) -> Result<()> {
+        let remaining = self
+            .limit
+            .checked_sub(wanted)
+            .context("insufficient offline quota")?;
+        self.trim(keep, Some(remaining))
+    }
+    /// Discard all unpinned blocks, including abandoned downloads. Blocks
+    /// pinned by any scope survive even if the quota has since been reduced.
+    pub fn evict_unpinned(&self) -> Result<()> {
+        let _guard = self.guard()?;
+        self.trim(BTreeSet::new(), None)
+    }
+    fn trim(&self, mut keep: BTreeSet<Address>, limit: Option<u64>) -> Result<()> {
         // No pending writer survives acquisition of the exclusive lock.
         // Its verified blocks are still useful for a retry.
         for p in fs::read_dir(self.root.join("pending"))? {
             fs::remove_file(p?.path())?;
         }
-        for p in fs::read_dir(self.root.join("pins"))? {
-            let path = p?.path();
-            if path
-                .file_name()
-                .unwrap()
-                .as_encoded_bytes()
-                .starts_with(b".")
-            {
-                continue;
-            }
-            keep.extend(self.manifest(&path)?.chunks);
+        for manifest in self.manifests()? {
+            keep.extend(manifest?.chunks);
         }
-        let mut used = wanted;
+        let mut used = 0u64;
         let mut evict = vec![];
         for b in fs::read_dir(self.root.join("blocks"))? {
             let entry = b?;
@@ -117,13 +125,16 @@ impl Local {
         }
         evict.sort();
         for (_, path, size) in evict {
-            if used <= self.limit {
+            if limit.is_some_and(|n| used <= n) {
                 break;
             }
             fs::remove_file(path)?;
             used -= size;
         }
-        ensure!(used <= self.limit, "insufficient offline quota");
+        ensure!(
+            limit.is_none_or(|n| used <= n),
+            "insufficient offline quota"
+        );
         Ok(())
     }
     fn install(&self, hash: Address, bytes: &[u8]) -> Result<()> {
@@ -192,11 +203,9 @@ impl Local {
     pub fn list<T: DeserializeOwned>(&self, space: &Space) -> Result<Vec<(Id, Saved<T>)>> {
         let _guard = self.guard()?;
         let mut result = vec![];
-        for p in fs::read_dir(self.root.join("pins"))? {
-            let path = p?.path();
-            let manifest = self.manifest(&path)?;
+        for entry in self.manifests()? {
+            let manifest = entry?;
             if manifest.owner == space.scope {
-                ensure!(path == self.path(space.scope, manifest.id), "misplaced pin");
                 result.push((manifest.id, self.details(space, &manifest)?));
             }
         }
@@ -230,6 +239,25 @@ impl Local {
     pub fn release(&self, space: &Space, id: Id) -> Result<()> {
         let _guard = self.guard()?;
         fs::remove_file(self.path(space.scope, id))?;
+        File::open(self.root.join("pins"))?.sync_all()?;
+        Ok(())
+    }
+    /// Reconcile one owner's pins with its committed selections. Hold the
+    /// space lock from reading the selections through this call. Give each
+    /// staged installation a fresh ID. A crash before the selection changes
+    /// then leaves only an extra pin, removable on the next pass.
+    pub fn retain_pins(&self, space: &Space, keep: &BTreeSet<Id>) -> Result<()> {
+        let _guard = self.guard()?;
+        let mut stale = Vec::new();
+        for entry in self.manifests()? {
+            let manifest = entry?;
+            if manifest.owner == space.scope && !keep.contains(&manifest.id) {
+                stale.push(self.path(space.scope, manifest.id));
+            }
+        }
+        for path in stale {
+            fs::remove_file(path)?;
+        }
         File::open(self.root.join("pins"))?.sync_all()?;
         Ok(())
     }

@@ -1,0 +1,27 @@
+{
+  "app": "Applications",
+  "description": "Review installed applications, updates, permissions and storage. Open a release link for inspection.",
+  "features": [
+    "applications"
+  ],
+  "interface": "tn:host@1.0.0",
+  "offers": [],
+  "optional": [],
+  "permissions": {
+    "optional": [],
+    "profile": "application-runtime/1",
+    "required": [
+      [
+        "list-applications",
+        "profile"
+      ],
+      [
+        "review-application",
+        "selected"
+      ]
+    ]
+  },
+  "release": "1.0.0",
+  "state": "private-1",
+  "world": "sandbox"
+}

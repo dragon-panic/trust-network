@@ -70,6 +70,23 @@ def vectors(proof):
             "credential_revision": 2, "assignment": assignment,
             "service_revision": 0 if assignment else 3, "services": [] if assignment else [registration]})]
 
+    first = {"id": subject, "seed": [33] * 32}
+    recovered = {"id": subject, "seed": [34] * 32}
+    enrollment = sign(first, "irs/registration/1", {
+        "network": network["id"], "recovery": identity(network)})
+
+    def change(previous, new, approver, revision):
+        body = {"network": network["id"], "previous": identity(previous),
+                "next": identity(new), "expected_revision": revision}
+        return {"approval": sign(approver, "irs/key-change/1", body),
+                "possession": sign(new, "irs/key-change/1", body)}
+
+    history_request = {"challenge": [11] * 16, "subject": subject}
+    history = sign(network, "irs/key-history/1", {
+        "challenge": history_request["challenge"], "initial": identity(first),
+        "registration": digest(compact(enrollment)), "recovery": enrollment,
+        "changes": [change(first, mira, first, 1), change(mira, recovered, network, 2)]})
+
     document = sign(printer, "ids/schema/1", {
         "name": "calendar/event/1", "encoding": {"Json": {"type": "object",
         "properties": {"title": {"type": "string"}}, "required": ["title"]}}, "relations": {}})
@@ -113,6 +130,7 @@ def vectors(proof):
         "removal": removal, "removal_reference": digest(compact(removal)),
         "filing": filing, "filing_reference": digest(compact(filing)),
         "network": identity(network), "key_answer": answer(5, None),
+        "key_history": [history_request, history, identity(recovered)],
         "collection_answer": answer(6, {"collection": collection, "locator": {
             "ids": archive["host"], "access_point": compact(route).decode()}, "revision": 7}),
     }

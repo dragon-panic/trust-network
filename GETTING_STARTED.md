@@ -108,7 +108,7 @@ tn service preview notes --schema personal/note/1
 tn context show
 ```
 
-You can also [remember native programs and export preferences](docs/applications/tn.md#remember-services-and-applications).
+You can also [remember native programs and export preferences](docs/applications/tn.md#remember-services-and-programs).
 
 ## Publish a Friday invitation
 

@@ -5,7 +5,7 @@ mod delivery;
 mod support;
 use crate::{
     World,
-    application_bundles::{self as bundles, Project, Release},
+    application_bundles::{self as bundles, Project, Release, catalog},
     archive_trade::start,
     block_market::provision_role,
     resource_operators::{FIRST, Operators, SECOND},
@@ -16,8 +16,7 @@ use serde::Serialize;
 use serde_json::json;
 use std::{fs, path::Path, time::Instant};
 use tn_app::{
-    garden::{self, Entry, Review},
-    kit,
+    garden, kit,
     studio::{Handler, PHOTO, Photo, RECIPE, Studio},
 };
 use trust_network::{
@@ -25,6 +24,7 @@ use trust_network::{
     authorization::{Grant, Rights},
     directory::TrackerHint,
     profiles,
+    publications::{Entry, Review},
     resources::{Collection, Content, Exact, Item, Link, Record, Target},
 };
 
@@ -104,17 +104,19 @@ fn directory_item(curator: &Wallet) -> Item {
     Collection::named(curator.id(), "garden").item(Address::of(b"photography"))
 }
 
-fn review(author: &Wallet, pin: &Exact, note: &str) -> Result<(Link, Entry)> {
-    let review = author.sign(Review {
+fn review(network: Id, author: &Wallet, id: &str, pin: &Exact, note: &str) -> Result<Entry> {
+    let review = Review {
+        network,
         edition: pin.clone(),
         text: note.into(),
-    })?;
-    Ok((
+    }
+    .sign(author)?;
+    Ok(catalog::entry(
+        network,
+        id,
         Link::Revision(pin.clone()),
-        Entry {
-            note: note.into(),
-            review,
-        },
+        note,
+        Some(review),
     ))
 }
 
@@ -173,12 +175,25 @@ impl Fixture {
         let gardener = Wallet::new()?;
         let substitute = Wallet::new()?;
         let alternative = square.link.pin(who, square.link.record.body.item)?;
+        let network = ops.network.id();
         for curator in [&gardener, &substitute] {
-            let mut entries = vec![review(curator, &pinned, "An editable crop")?];
+            let mut entries = vec![review(
+                network,
+                curator,
+                "crop",
+                &pinned,
+                "An editable crop",
+            )?];
             if curator.id() == gardener.id() {
-                entries.push(review(curator, &alternative, "Try automatic framing")?);
+                entries.push(review(
+                    network,
+                    curator,
+                    "square",
+                    &alternative,
+                    "Try automatic framing",
+                )?);
             }
-            let directory = garden::publish(curator, directory_item(curator), 1, entries)?;
+            let directory = catalog::publish(network, curator, directory_item(curator), entries)?;
             store::save(&ops.root.join(curator.id().to_string()), &directory)?;
         }
         let local = ops.root.join("reader");
@@ -237,7 +252,8 @@ impl Fixture {
             &self.gardener
         };
         let document = store::load(&ops.root.join(author.id().to_string()))?;
-        garden::browse(
+        catalog::browse(
+            ops.network.id(),
             author.credential(),
             directory_item(author),
             &document,
@@ -433,7 +449,10 @@ fn curator(ops: &Operators, f: &Fixture, move_it: bool, m: &mut Measure) -> Resu
         m.steps.push("retire directory");
         let new = f.browse(ops, true)?;
         assert_eq!(new.len(), 1);
-        assert_ne!(new[0].reviewer, old[0].reviewer);
+        assert_ne!(
+            new[0].review.as_ref().unwrap().reviewer,
+            old[0].review.as_ref().unwrap().reviewer
+        );
         assert_eq!(new[0].target, old[0].target);
         assert!(!new.iter().any(|p| p.target == old[1].target));
         fs::rename(

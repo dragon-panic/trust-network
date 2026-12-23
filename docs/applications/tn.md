@@ -14,25 +14,25 @@ The indented `Key SHA-256` line is the fingerprint of the public key for the ID 
 
 Use `tn -o json status` for scripts and `tn -o json identity show NAME` for a complete public credential. JSON preserves the original ID and key byte arrays. A fingerprint alone cannot verify a signature. Commands that produce exchange files, such as `tn network register`, `tn sign-schema` and `tn context export`, emit JSON even in text mode.
 
-## Remember services and applications
+## Remember services and programs
 
-Here `tn app` manages native client choices and signing access. For signed Wasm applications, use the [host installation controls](portable-guest.md#install-another-editor).
+`tn program` manages native client choices and signing access. Use [tn app](application-releases.md) for participant installations and [operator controls](portable-guest.md#install-another-editor) for starter packages.
 
 Continue from [Mira's note](../../GETTING_STARTED.md#start-a-personal-network) with both consoles running. To choose the local IDS, [save it as desk](../../GETTING_STARTED.md#remember-your-storage-service). For any other provider, use `tn service add NAME GUID --profile PROFILE` with the specific service and versioned profile you intend to trust. The client verifies the signed [IRS registration](../services/directory.md#look-up-a-key-or-a-route) and saves the credential and profile. Add `--pin-descriptor` to also verify and save the digest of a detailed service statement in a public IDS collection. Refreshing that pin needs both services. An ordinary refresh verifies the current registration even when the provider is offline.
 
 ```sh
 tn service list
 tn service show desk --refresh
-tn app remember tn
-tn app default tn --schema personal/note/1
+tn program remember tn
+tn program default tn --schema personal/note/1
 tn context show
 tn service preview notes --schema personal/note/1
 tn service preview notes --schema personal/note/1 --execute
 ```
 
-The preview checks the default IDS against the current private assignment. It discloses the assignment request to the directory. The result identifies the persona, service, collection, required authority and cost. Only `--execute` opens the pinned collection and runs the built-in unmetered definition query. A different assigned provider, credential conflict or missing preferred application stops dispatch. The service checks actual permissions. The client never launches a favorite. Ordinary reads and writes continue to follow each collection's own assignment.
+The preview checks the default IDS against the current private assignment. It discloses the assignment request to the directory. The result identifies the persona, service, collection, required authority and cost. Only `--execute` opens the pinned collection and runs the built-in unmetered definition query. A different assigned provider, credential conflict or missing preferred program stops dispatch. The service checks actual permissions. The client never launches a favorite. Ordinary reads and writes continue to follow each collection's own assignment.
 
-`tn context show` uses the local agent for policy and bindings. It shows the last explicit service refresh, if any. This observation can be stale. Use `tn service show desk` for a local view or add `--refresh` for a live check. The signed route can change while the pin remains valid. Investigate a changed credential or service statement before removing a pin. `tn service remove desk` clears its defaults. `tn app forget tn` clears the favorite and its defaults. Neither operation changes agent policy, a program's bindings or a service grant. Use `tn app list` to see installed policy.
+`tn context show` uses the local agent for policy and bindings. It shows the last explicit service refresh, if any. This observation can be stale. Use `tn service show desk` for a local view or add `--refresh` for a live check. The signed route can change while the pin remains valid. Investigate a changed credential or service statement before removing a pin. `tn service remove desk` clears its defaults. `tn program forget tn` clears the favorite and its defaults. Neither operation changes agent policy, a program's bindings or a service grant. Use `tn program list` to see installed policy.
 
 ### Export selected context preferences
 
@@ -41,7 +41,7 @@ The preview checks the default IDS against the current private assignment. It di
 | Category | Contents |
 | --- | --- |
 | `services` | Aliases, credentials, expected profiles, optional signed statement digests and service defaults |
-| `apps` | Favorite names and intended schema defaults |
+| `apps` | Favorite native program names and intended schema defaults |
 | `collections` | Default collection addresses by schema |
 | `groups` | Named lists of collection addresses |
 | `bookmarks` | Named resource addresses including any exact revision pins |
@@ -116,28 +116,28 @@ The client checks the subject GUID and network issuer credential before resuming
 
 Selecting a context does not enroll anyone. Repeat the [registration procedure](#attach-and-register) separately for each identity the network admits. Grants, balances, reputation, resources and recovery remain independent. Reusing a recovery credential can connect identities at the network. Check the recovery signer in the agent terminal before signing.
 
-### Share a persona with an application
+### Share a persona with a program
 
-Use the [application policy example](signing-agent.md#specify-applications-and-targets) to configure a publisher. Start with an unbound publisher. If you followed the agent example through remembering Finch, run `"$tn" app unbind publisher finch` first. With the same vault and the policy running, approve each change in the agent terminal. Create a second pen name for the publisher.
+Use the [application policy example](signing-agent.md#specify-applications-and-targets) to configure a publisher. Start with an unbound publisher. If you followed the agent example through remembering Finch, run `"$tn" program unbind publisher finch` first. With the same vault and the policy running, approve each change in the agent terminal. Create a second pen name for the publisher.
 
 ```sh
 "$tn" persona create lark
-"$tn" app list
-"$tn" app bind publisher nightingale
-"$tn" app bind publisher lark
-"$tn" app show publisher -o json
-"$tn" app use publisher lark
-"$tn" app unbind publisher lark
-"$tn" app use publisher nightingale
-"$tn" app use publisher --clear
-"$tn" app unbind publisher nightingale
+"$tn" program list
+"$tn" program bind publisher nightingale
+"$tn" program bind publisher lark
+"$tn" program show publisher -o json
+"$tn" program use publisher lark
+"$tn" program unbind publisher lark
+"$tn" program use publisher nightingale
+"$tn" program use publisher --clear
+"$tn" program unbind publisher nightingale
 ```
 
-After the second bind, `active` is still `"nightingale"`. Removing the active persona or clearing the default yields `null`. Only an interactive program can then ask you to choose. Enter refuses. A switch or removal closes that program's earlier signing handles. It leaves the identities, your `tn` context, other applications, prior signatures and existing circuits intact. Service grants and withdrawals still follow each service's rules.
+After the second bind, `active` is still `"nightingale"`. Removing the active persona or clearing the default yields `null`. Only an interactive program can then ask you to choose. Enter refuses. A switch or removal closes that program's earlier signing handles. It leaves the identities, your `tn` context, other programs, prior signatures and existing circuits intact. Service grants and withdrawals still follow each service's rules.
 
-Run `"$tn" app show publisher` to [check current signing access](signing-agent.md#check-current-signing-access). A remembered persona can appear alongside zero active handles. The agent needs a new connection and key selection before it can report what the application can request. Only managers with unrestricted key inventory access see this review.
+Run `"$tn" program show publisher` to [check current signing access](signing-agent.md#check-current-signing-access). A remembered persona can appear alongside zero active handles. The agent needs a new connection and key selection before it can report what the program can request. Only managers with unrestricted key inventory access see this review.
 
-The publisher can correlate both pen names once you use them there. Two applications given the same identity see a common GUID. Even with separate identities, a shared payment source, recovery signer, network operator, transport metadata, repeated content or a public link can connect them. The agent, controlling terminal, management client and host account are trusted. Executable checks distinguish cooperating programs and cannot isolate hostile code running as you.
+The publisher can correlate both pen names once you use them there. Two programs given the same identity see a common GUID. Even with separate identities, a shared payment source, recovery signer, network operator, transport metadata, repeated content or a public link can connect them. The agent, controlling terminal, management client and host account are trusted. Executable checks distinguish cooperating programs and cannot isolate hostile code running as you.
 
 Run the [persona scenarios](../../features/applications/personas.feature) with disposable identities.
 

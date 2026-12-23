@@ -5,7 +5,7 @@ import struct
 import subprocess
 import sys
 
-from player import frame, FIXTURES
+from player import FIXTURES, ROOT, frame
 
 
 def run(home, app, features, events, state=None, packages=FIXTURES, shortcuts=()):
@@ -39,7 +39,7 @@ def run(home, app, features, events, state=None, packages=FIXTURES, shortcuts=()
 
 
 def check(home):
-    fixture = json.loads((FIXTURES.parents[2] / "interop/publications.json").read_bytes())
+    fixture = json.loads((ROOT / "interop/publications.json").read_bytes())
     address = fixture["home"]
     activate = lambda n: dict(Activate=n)
     change = lambda n, value: dict(Change=[n, value])

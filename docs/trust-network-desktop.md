@@ -63,6 +63,8 @@ Now replace the program that runs the desktop. A developer should be able to bui
 
 Take **Save**. In a command-line interface I might type the number beside it. In a full-screen terminal I press Enter. On the phone I tap. Notes receives the same event. It proposes saving the same text. If the service accepts revision 8, each host can report that result. If the connection drops before the answer arrives, each owes me an honest “Still checking” and a way to find out.
 
+Jo can [install Notes](applications/application-releases.md) before boarding a train. The host keeps the exact signed bundle and the evidence it checked. A photographer can replace a recommendation while Jo is writing. When the train gets a signal the host can show the new target. Jo still has the editor and the unfinished letter.
+
 The choice of host matters. I trust it with the words I type and the decisions I make. I can ask which functions it supports, which applications it admits and how it keeps them apart. A host can offer text editing while lacking playback. A host that supports playback still needs my permission to open a private recording. A new installation can request my saved work through a service. It inherits no authority from the old one.
 
 On the phone, a survey application might ask for one photograph. The host could offer the camera or let me choose a picture I already have. The camera driver, the system picker and the way the phone isolates programs belong to that installation. The application needs to know what it received and how long it can use it. If the survey requires a fresh photograph, the host must say when it cannot supply one. Sending it to the surveyor takes another decision.

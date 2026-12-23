@@ -39,7 +39,7 @@ impl Runtime {
         if ty.imports(&engine).len() != 0 {
             return Err("unsupported component imports".into());
         }
-        if exports.as_slice() != ["tn:host-trial/application@0.12.0"] {
+        if exports.as_slice() != ["tn:host/application@1.0.0"] {
             return Err("unsupported component world".into());
         }
         let linker = Linker::new(&engine);
@@ -76,7 +76,7 @@ impl Runtime {
     }
 
     pub fn step(&self, request: &[u8]) -> super::Result<Vec<u8>> {
-        use desktop::exports::tn::host_trial::application::Event;
+        use desktop::exports::tn::host::application::Event;
         let (state, event): (Vec<u8>, Event) = serde_json::from_slice(request)?;
         if state.len() > 16 * 1024 {
             return Err("oversized state".into());
@@ -84,7 +84,7 @@ impl Runtime {
         let mut store = self.store()?;
         let app = desktop::Sandbox::instantiate(&mut store, &self.component, &self.linker)?;
         let result = app
-            .tn_host_trial_application()
+            .tn_host_application()
             .call_step(&mut store, &state, &event)?;
         let mut encoded = vec![0; super::MAX_FRAME];
         let mut sink = encoded.as_mut_slice();
@@ -98,7 +98,7 @@ impl Runtime {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use desktop::exports::tn::host_trial::application::Event;
+    use desktop::exports::tn::host::application::Event;
     use serde_json::json;
 
     fn portable() -> super::super::Result<Runtime> {
@@ -144,7 +144,7 @@ mod tests {
         let event = entries(9, 140)?;
         store.set_hostcall_fuel(256);
         let result = app
-            .tn_host_trial_application()
+            .tn_host_application()
             .call_step(&mut store, &[0, 0], &event);
         let Err(error) = result else {
             panic!("unbounded lifting")
@@ -198,7 +198,7 @@ mod tests {
             )
         };
         let Err(trap) = app
-            .tn_host_trial_application()
+            .tn_host_application()
             .call_step(&mut starved, &[], &open()?)
         else {
             panic!("missing fuel trap")
@@ -220,7 +220,7 @@ mod tests {
                 let app =
                     desktop::Sandbox::instantiate(&mut store, &runtime.component, &runtime.linker)?;
                 let reply = app
-                    .tn_host_trial_application()
+                    .tn_host_application()
                     .call_step(&mut store, &state, &event)?
                     .expect("valid screening turn");
                 state = reply.state;

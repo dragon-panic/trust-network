@@ -7,6 +7,10 @@ pub mod garden;
 #[cfg(feature = "desktop")]
 pub mod kit;
 #[cfg(feature = "desktop")]
+pub mod lineage;
+#[cfg(feature = "desktop")]
 pub mod position;
+#[cfg(feature = "desktop")]
+pub mod releases;
 #[cfg(feature = "desktop")]
 pub mod studio;

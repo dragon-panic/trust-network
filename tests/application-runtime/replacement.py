@@ -75,8 +75,8 @@ def desktop(site, host, *events, theme=None):
 
 
 def setup(owner):
-    owner.tn("app", "bind", "tn-app", "mira")
-    assert owner.tn("app", "show", "tn-app")["personas"] == ["mira"]
+    owner.tn("program", "bind", "tn-app", "mira")
+    assert owner.tn("program", "show", "tn-app")["personas"] == ["mira"]
     assert LOCAL in desktop(owner, BIN / "tn-app", "theme", "theme-save", "change 7 " + LOCAL)
     theme = json.loads((owner.root / "profile/theme-v1.json").read_bytes())
     assert theme["compact"]
@@ -119,7 +119,7 @@ def restore(owner, phone, host, grant, choices, note):
     assert audit.read_bytes() == before
     assert phone.tn("persona", "list") == ["phone"]
     assert all(app["program"] != str(host) and app["name"] != "tn-app"
-               for app in phone.tn("app", "list"))
+               for app in phone.tn("program", "list"))
     print("Compact restored. The selected reference opened through the reader CLI."
           " Notes resumed without the old draft or a signer binding.", flush=True)
 

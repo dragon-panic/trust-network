@@ -12,6 +12,8 @@ enum Operation {
     ReviseText,
     ReturnReference,
     ListItems,
+    ListApplications,
+    ReviewApplication,
 }
 
 #[derive(Deserialize)]
@@ -34,7 +36,7 @@ impl Limits {
             if d.features
                 .iter()
                 .chain(&d.optional)
-                .any(|feature| matches!(feature.as_str(), "text" | "library"))
+                .any(|feature| matches!(feature.as_str(), "text" | "library" | "applications"))
             {
                 return Err("profile");
             }
@@ -51,6 +53,8 @@ impl Limits {
                 Operation::ReadText | Operation::ReviseText => ("text", "selected"),
                 Operation::CreateText => ("text", "collection"),
                 Operation::ListItems => ("library", "collection"),
+                Operation::ListApplications => ("applications", "profile"),
+                Operation::ReviewApplication => ("applications", "selected"),
                 Operation::ReturnReference => ("text", "result"),
             };
             if scope != expected
@@ -116,6 +120,24 @@ impl Limits {
 mod tests {
     use super::*;
     use crate::item;
+
+    #[test]
+    fn management_requests_need_a_host_with_inventory_support() {
+        let mut manager: Declaration = serde_json::from_str(include_str!(
+            "../../../../applications/fixtures/applications.json"
+        ))
+        .unwrap();
+        assert!(matches!(
+            Limits::inspect(&manager, &[]),
+            Err("incompatible")
+        ));
+        let policy = manager.permissions.as_mut().unwrap();
+        policy.optional.append(&mut policy.required);
+        manager.optional.append(&mut manager.features);
+        assert!(Limits::inspect(&manager, &[]).is_ok());
+        manager.permissions.as_mut().unwrap().optional[0].1 = "selected".into();
+        assert!(matches!(Limits::inspect(&manager, &[]), Err("permission")));
+    }
 
     #[test]
     fn missing_text_policy_cannot_grant_a_read() {

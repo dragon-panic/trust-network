@@ -11,6 +11,7 @@ use super::observe::View;
 use super::rules::{Answer, Rule};
 use crate::media::screening::DeliveryAction;
 use app_runtime::admission::Operation as Effect;
+use trust_network::Signer;
 use trust_network::activity::{Operation as Step, Rule as Basis};
 
 struct DeliveryRequest {
@@ -21,9 +22,20 @@ struct DeliveryRequest {
 pub struct Request {
     caller: u64,
     context: Context,
+    temporary: bool,
     pub action: Action,
     pub intent: Intent,
     pub input: Option<Revision>,
+}
+
+impl Request {
+    fn modes(&self) -> &'static [&'static str] {
+        if self.temporary {
+            &["Just once"]
+        } else {
+            &["Just once", "Remember", "Always ask"]
+        }
+    }
 }
 
 pub struct Invocation {
@@ -43,7 +55,12 @@ pub struct Dialog {
     kind: Choice,
 }
 
+use super::management::controls::{Action as ManagementAction, Approval as ManagementApproval};
+
 enum Choice {
+    Management(Box<ManagementApproval>),
+    ReleaseMenu(Vec<ManagementAction>),
+    Recovery(Vec<serde_json::Value>),
     Handler(Request, Vec<Candidate>),
     Defaults(Vec<Action>),
     Read(Operation),
@@ -113,7 +130,8 @@ impl Dialog {
     pub fn approval(&self) -> bool {
         matches!(
             self.kind,
-            Choice::Read(_)
+            Choice::Management(_)
+                | Choice::Read(_)
                 | Choice::RemoveRule(_)
                 | Choice::Save(..)
                 | Choice::List(_)
@@ -188,10 +206,34 @@ impl Desktop {
         self.reflow_review();
     }
 
+    pub(super) fn management_dialog(&mut self, approval: ManagementApproval, rows: Vec<String>) {
+        self.dialog(
+            "Host approval".into(),
+            rows,
+            Choice::Management(Box::new(approval)),
+        );
+    }
+
+    pub(super) fn management_menu(&mut self, title: &str, actions: Vec<ManagementAction>) {
+        let rows = actions.iter().map(ManagementAction::label).collect();
+        self.dialog(title.to_owned(), rows, Choice::ReleaseMenu(actions));
+    }
+
+    pub(super) fn management_recovery(&mut self, choices: Vec<(String, serde_json::Value)>) {
+        let (rows, targets) = choices.into_iter().unzip();
+        self.dialog(
+            "Manage applications".into(),
+            rows,
+            Choice::Recovery(targets),
+        );
+    }
+
     fn dialog(&mut self, title: String, rows: Vec<String>, kind: Choice) {
         let rows = if matches!(
             kind,
-            Choice::Handler(..)
+            Choice::ReleaseMenu(_)
+                | Choice::Recovery(_)
+                | Choice::Handler(..)
                 | Choice::Pick(..)
                 | Choice::DeliveryMenu(..)
                 | Choice::Defaults(..)
@@ -423,6 +465,7 @@ impl Desktop {
                 }
             };
             match d.kind {
+                Choice::Management(request) => self.finish_management(*request, yes),
                 Choice::RemoveRule(rule) => {
                     if yes {
                         self.notice = if self.library.rules.remove(*rule).is_ok() {
@@ -469,9 +512,20 @@ impl Desktop {
         }
         match event {
             Event::Enter => match d.kind {
+                Choice::ReleaseMenu(actions) => {
+                    if let Some(action) = actions.into_iter().nth(d.focus) {
+                        self.confirm_management(action);
+                    }
+                }
+                Choice::Recovery(targets) => {
+                    if let Some(row) = targets.into_iter().nth(d.focus) {
+                        self.select_application(row);
+                    }
+                }
                 Choice::Handler(req, candidates) => {
-                    if let Some(c) = candidates.get(d.focus / 3) {
-                        self.dispatch(req, c, d.focus % 3);
+                    let modes = req.modes().len();
+                    if let Some(c) = candidates.get(d.focus / modes) {
+                        self.dispatch(req, c, d.focus % modes);
                     } else {
                         self.refuse("Cancelled");
                     }
@@ -576,27 +630,32 @@ impl Desktop {
         let Some(dir) = &self.packages else {
             return self.refuse("Unavailable");
         };
-        let candidates: Vec<_> = super::sandbox::discover(dir)
+        let candidates: Vec<_> = self
+            .discover(dir)
             .into_iter()
             .filter_map(|app| Candidate::matches(app, &action, &self.features()))
             .collect();
-        if action.verb == Verb::Pick
-            && candidates.is_empty()
-            && self
-                .profile
-                .default_for(&self.principal(), &action)
-                .is_none()
-        {
+        let temporary = self
+            .page
+            .guest
+            .as_ref()
+            .is_some_and(|g| g.pin.is_run_once());
+        let remembered = if temporary {
+            None
+        } else {
+            self.profile.default_for(&self.principal(), &action)
+        };
+        if action.verb == Verb::Pick && candidates.is_empty() && remembered.is_none() {
             return self.pick(&action.schema);
         }
         let request = Request {
+            temporary,
             action,
             intent,
             input,
             context: self.context,
             caller: self.page.instance,
         };
-        let remembered = self.profile.default_for(&self.principal(), &request.action);
         if !override_default
             && let Some(pin) = remembered
             && let Some(c) = candidates.iter().find(|c| &c.pin == pin)
@@ -612,7 +671,7 @@ impl Desktop {
         }
         let mut rows = vec![];
         for c in &candidates {
-            for mode in ["Just once", "Remember", "Always ask"] {
+            for mode in request.modes() {
                 let mut label = format!("{mode}  {}", c.pin.label());
                 if !c.missing.is_empty() {
                     label.push_str(&format!("  unavailable: {}", c.missing.join(", ")));
@@ -628,13 +687,16 @@ impl Desktop {
     }
 
     fn dispatch(&mut self, req: Request, c: &Candidate, mode: usize) {
-        if self.context != req.context || self.page.instance != req.caller {
+        if self.context != req.context
+            || self.page.instance != req.caller
+            || mode >= req.modes().len()
+        {
             return;
         }
         let Some(dir) = &self.packages else {
             return self.refuse("Unavailable");
         };
-        let Ok(app) = super::sandbox::selected(dir, &c.pin) else {
+        let Ok(app) = self.selected(dir, &c.pin) else {
             return self.refuse("Unavailable");
         };
         if mode != 0
@@ -737,11 +799,19 @@ impl Desktop {
             return Ok(None);
         }
         rows.extend(key.rows());
+        if op.package.is_run_once() {
+            rows.push("Y once / N deny".into());
+            return Ok(None);
+        }
         rows.push("Y once / N deny / S session / B block this operation".into());
         if self.library.work.is_some() {
             rows.push("R remember this operation / P block this IDS".into());
         }
-        rows.push("X block this release for all text operations".into());
+        rows.push(if op.package.lineage.is_some() {
+            "X block all text operations for this app and verified updates".into()
+        } else {
+            "X block this release for all text operations".into()
+        });
         Ok(ticket.map(|t| {
             let basis = t.automatic_basis();
             (op.clone().automatic(t), basis)
@@ -1146,6 +1216,14 @@ impl Desktop {
                 .notes
                 .as_ref()
                 .map(|notes| notes.principal())
+                .or_else(|| {
+                    let files = work.files.as_ref()?;
+                    let signer = files.signer.as_ref()?;
+                    Some(super::policy::Principal::new(
+                        files.network.issuer,
+                        signer.id(),
+                    ))
+                })
                 .unwrap_or(super::policy::Principal {
                     network: [0; 32],
                     subject: [0; 16],

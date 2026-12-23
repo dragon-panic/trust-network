@@ -102,8 +102,8 @@ class Trial:
                 for client in (calendar, publisher):
                     client()
                     client("network", False)
-                assert self.tn("app", "show", "publisher")["personas"] == ["nightingale"]
-                assert self.tn("app", "show", "calendar")["active"] == "personal"
+                assert self.tn("program", "show", "publisher")["personas"] == ["nightingale"]
+                assert self.tn("program", "show", "calendar")["active"] == "personal"
         assert all(word in self.console for word in [b"calendar", b"publisher", b"Eligible", b"nightingale", b"personal", b"connect"])
         backup = (self.home / "vault.json").read_bytes()
         assert b"nightingale" not in backup and b"publisher" not in backup
@@ -123,7 +123,7 @@ class Trial:
                 sign(allowed=False)
         self.rules[2]["program"] = str(shutil.copy(self.root / "publisher/publisher", self.root / "renamed"))
         with self.serve():
-            assert self.tn("app", "show", "publisher")["active"] is None
+            assert self.tn("program", "show", "publisher")["active"] is None
             run(self.root / "renamed", self.attachment, "--persona", self.sock, ok=False)
         assert b"Eligible" in self.console
 
@@ -131,7 +131,7 @@ class Trial:
         self.rules[1]["allow"].append({"operation": "record", "scope": {"schema": "personal/note/1"}})
 
         def notes(expected, reason):
-            app = self.tn("app", "show", "calendar")
+            app = self.tn("program", "show", "calendar")
             review = app["review"]
             by_kind = {s["request"]: s for s in review["requests"]}
             assert by_kind["Note"] == {"request": "Note", "supported": True, "rules": [3],
@@ -146,12 +146,12 @@ class Trial:
             assert notes("Unknown", "NoSession") == 0
             with self.opened("calendar", self.personal):
                 assert notes("Available", "RuleMatches") == 1
-                summary = run(*self.manager[:-2], "app", "show", "calendar")
+                summary = run(*self.manager[:-2], "program", "show", "calendar")
                 assert b"Active handles" in summary and b"requires approval" in summary
                 run(*self.command("calendar", "--editors"))
         # A remembered default still exists after restart, the handles do not.
         with self.serve():
-            assert self.tn("app", "show", "calendar")["active"] == "personal"
+            assert self.tn("program", "show", "calendar")["active"] == "personal"
             assert notes("Unknown", "NoSession") == 0
         log = (self.home / "audit.jsonl").read_bytes()
         events = [json.loads(line) for line in log.splitlines()]
@@ -171,7 +171,7 @@ class Trial:
         ]
         with self.serve(b"remember personal\nonce\n\nsession\n"):
             with self.opened("calendar", self.personal) as sign:
-                view = self.tn("app", "show", "calendar")["review"]
+                view = self.tn("program", "show", "calendar")["review"]
                 assert view["requests"][0]["reason"] == "TargetControls"
                 assert view["controls"][0]["decision"] == "block"
                 sign("network", False)
@@ -208,12 +208,12 @@ class Trial:
             lark = self.tn("persona", "show", "lark")
             assert output.splitlines() == [guid(lark).encode(), b"signed"]
             run(*self.command("publisher"), ok=False)
-            assert not self.tn("app", "show", "publisher")["personas"]
+            assert not self.tn("program", "show", "publisher")["personas"]
         with self.serve(idle=1, unattended=True) as proc:
             run(*self.command("publisher"), ok=False)
             assert proc.wait(timeout=4) == 0
         with self.serve(b"remember lark\n\nonce personal\n"):
-            assert self.tn("app", "show", "publisher")["active"] is None
+            assert self.tn("program", "show", "publisher")["active"] is None
             with self.opened("publisher", lark) as first:
                 run(*self.command("publisher", "--different"), ok=False)
                 first()
@@ -229,52 +229,54 @@ class Trial:
             log = self.home / "audit.jsonl"
             log.rename(self.home / "log-backup")
             log.mkdir()
-            run(*self.manager, "app", "bind", "calendar", "personal", ok=False)
+            run(*self.manager, "program", "bind", "calendar", "personal", ok=False)
             assert proc.wait(timeout=5) != 0
             log.rmdir()
             (self.home / "log-backup").rename(log)
         with self.serve(b"yes\n") as proc:
-            assert not self.tn("app", "show", "calendar")["personas"]
+            assert not self.tn("program", "show", "calendar")["personas"]
             vault = self.home / "vault.json"
             vault.rename(self.home / "backup")
             vault.mkdir()
-            run(*self.manager, "app", "bind", "calendar", "personal", ok=False)
+            run(*self.manager, "program", "bind", "calendar", "personal", ok=False)
             assert proc.wait(timeout=5) != 0
             vault.rmdir()
             (self.home / "backup").rename(vault)
         with self.serve():
-            assert not self.tn("app", "show", "calendar")["personas"]
+            assert not self.tn("program", "show", "calendar")["personas"]
 
     def switch(self):
         self.rules[2]["interactive"] = False
         with self.serve(b"no\n" + b"yes\n"*7):
-            assert len(self.tn("app", "list")) == 3
+            assert len(self.tn("program", "list")) == 3
+            # Bundle management cannot consume the pending agent decision.
             run(*self.manager, "app", "bind", "publisher", "nightingale", ok=False)
+            run(*self.manager, "program", "bind", "publisher", "nightingale", ok=False)
             run(*self.command("publisher"), ok=False)
-            self.tn("app", "bind", "calendar", "personal")
-            self.tn("app", "bind", "publisher", "nightingale")
-            row = self.tn("app", "bind", "publisher", "personal")
+            self.tn("program", "bind", "calendar", "personal")
+            self.tn("program", "bind", "publisher", "nightingale")
+            row = self.tn("program", "bind", "publisher", "personal")
             assert row["active"] == "nightingale" and len(row["personas"]) == 2
             assert [r["operation"] for r in row["effective"]] == ["connect"]
             with self.opened("calendar", self.personal) as calendar, self.opened("publisher", self.pen) as old:
                 old()
-                self.tn("app", "use", "publisher", "personal")
+                self.tn("program", "use", "publisher", "personal")
                 old(allowed=False)
                 # Two guest editors use independent handles under one executable.
                 with self.opened("publisher", self.personal) as notes, self.opened("publisher", self.personal) as quill:
                     notes()
                     quill()
-                    assert self.tn("app", "show", "publisher")["review"]["activated"] == 2
-                    self.tn("app", "unbind", "publisher", "personal")
+                    assert self.tn("program", "show", "publisher")["review"]["activated"] == 2
+                    self.tn("program", "unbind", "publisher", "personal")
                     notes(allowed=False)
                     quill(allowed=False)
-                    assert self.tn("app", "show", "publisher")["review"]["activated"] == 0
-                    assert self.tn("app", "show", "calendar")["active"] == "personal"
+                    assert self.tn("program", "show", "publisher")["review"]["activated"] == 0
+                    assert self.tn("program", "show", "calendar")["active"] == "personal"
                     calendar()
                 run(*self.command("publisher"), ok=False)
-                assert self.tn("app", "show", "publisher")["active"] is None
-                self.tn("app", "use", "publisher", "nightingale")
-                self.tn("app", "use", "publisher", "--clear")
+                assert self.tn("program", "show", "publisher")["active"] is None
+                self.tn("program", "use", "publisher", "nightingale")
+                self.tn("program", "use", "publisher", "--clear")
                 run(*self.command("publisher"), ok=False)
                 calendar()
         assert b"Eligible" not in self.console

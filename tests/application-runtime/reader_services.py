@@ -173,12 +173,12 @@ def trial(root, archive):
             if interrupt:
                 env[f"TN_INTERRUPT_{interrupt}"] = "1"
             if "--offline" not in flags:
-                binding = app.tn("app", "show", "tn-app")
+                binding = app.tn("program", "show", "tn-app")
                 assert not binding["manager"]
                 if person not in binding["personas"]:
-                    app.tn("app", "bind", "tn-app", person)
+                    app.tn("program", "bind", "tn-app", person)
                 if binding["active"] != person:
-                    app.tn("app", "use", "tn-app", person)
+                    app.tn("program", "use", "tn-app", person)
             cmd = ["tn-app", "--network", "home", "--packages", PACKAGES, "--profile", root / profile,
                    "--shortcut", name, "--line", *flags]
             result = subprocess.run(cmd, env=env, cwd=root, capture_output=True, text=True,

@@ -2,6 +2,10 @@
 
 The [test signer](applications/sign.py) uses a public seed to [reproduce the reviewed packages](../../applications/releases.md). The [sample bundle builders](application_bundles.rs) prepare editor releases and Archive material for acceptance tests. Neither belongs in a participant program.
 
+Use the [application studio](application_studio.rs) for an editor on a fresh [operator network](../acceptance/resource_operators.rs). `Studio::new(&ops, &[])` enrolls Notes without an endpoint, assigns and discloses its collection and starts an Archive that Jo and Mira can use. Keep the studio alive while fetching. The fixture signs the reviewed Notes component with a disposable key for this network. `studio.publish(&ops, 1)` publishes the first release, latest item, feed and descriptor. `studio.review(&ops, &published, 0)` lets a separate photographer recommend its exact link.
+
+Rotate with `studio.rotate(&ops)`, then publish sequences 2 and 3 in order. The correction keeps the existing requests. The third release asks for collection listing. The [publication recovery case](../acceptance/publications/recovery.rs) drops replies at separate service boundaries and reopens the encrypted publisher journal before continuing.
+
 The [desktop](../../docs/applications/tn-app.md#publish-a-post-and-a-recording-together) publishes posts and recordings. These fixtures provision disposable homes for testing delivery, accounting, delegation, resource moves and recovery. Keep their wallets and private shares inside the lab.
 
 [Participants](participants.py) start the operator and signing agent with a finite number of approvals. The [recovery drill](recovery.py) runs them against independent providers. [Screening setup](screening.py) prepares disposable memberships and encrypted recordings. The [parts supplier](parts.py) and [season model](season.py) simulate prices and demand. The [publication client](publication.rs) drives the SDK from a separate executable.

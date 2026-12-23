@@ -3,6 +3,9 @@ use anyhow::{Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement};
 use serde::{Deserialize, Serialize};
 
+mod history;
+pub use history::{KeyHistory, KeyHistoryRequest, MAX_KEY_CHANGES};
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Locator {
@@ -235,6 +238,7 @@ impl ChangeProof {
 #[serde(untagged)]
 pub enum PrivateQuery {
     Disclose(crate::public::Disclosure),
+    KeyHistory(KeyHistoryRequest),
     One(Lookup),
     List(ListAssignments),
 }
@@ -243,6 +247,7 @@ pub enum PrivateQuery {
 #[serde(untagged)]
 pub enum PrivateAnswer {
     Disclosed(Signed<crate::public::Recognition>),
+    KeyHistory(Box<Signed<KeyHistory>>),
     One(Signed<Resolution>),
     List(Signed<Assignments>),
 }

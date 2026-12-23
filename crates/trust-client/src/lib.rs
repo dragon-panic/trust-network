@@ -644,6 +644,36 @@ impl Authority {
 }
 
 impl Authority {
+    /// Obtain the authenticated subject's own recognition history. The
+    /// answer can be shared, including the recovery approval if one was used.
+    pub fn key_history(
+        &self,
+        actor: &impl crypto::Signer,
+    ) -> Result<Signed<protocol::resolution::KeyHistory>> {
+        let request = protocol::resolution::KeyHistoryRequest {
+            challenge: Id::new()?,
+            subject: actor.id(),
+        };
+        let mut channel =
+            self.introduce(actor, self.issuer, protocol::profiles::IRS, None, || {
+                self.open()
+            })?;
+        let attempt = self.trace.attempt(
+            Operation::KeyHistory,
+            Recipient::Irs(self.issuer.id),
+            Scope::Persona,
+        );
+        checked(&attempt, || {
+            let answer = channel.call_with_dispatch(protocol::Pattern::Query, &request, || {
+                attempt.sent(Direction::Out, Category::Identifier);
+            })?;
+            request.verify(&answer, self.issuer, actor.credential())?;
+            attempt.access(Direction::In, Category::Metadata);
+            attempt.trust(Claim::Credential, Evidence::SignedResolution);
+            Ok(answer)
+        })
+    }
+
     /// Discover only the authenticated owner's collections. Pages are independent.
     pub fn assignments(
         &self,

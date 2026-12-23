@@ -10,11 +10,21 @@ use std::{
     os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
     path::PathBuf,
 };
+use trust_network::{Address, Credential, Id};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Principal {
     pub network: [u8; 32],
     pub subject: [u8; 16],
+}
+
+impl Principal {
+    pub(super) fn new(issuer: Credential, subject: Id) -> Self {
+        Self {
+            network: *Address::of(&serde_json::to_vec(&issuer).unwrap()).as_bytes(),
+            subject: serde_json::from_value(serde_json::json!(subject)).unwrap(),
+        }
+    }
 }
 
 impl Context {
@@ -30,23 +40,60 @@ impl Context {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Pin {
     pub app: String,
+    pub(super) network: Id,
+    pub(super) subject: Id,
+    pub(super) sequence: u64,
     pub(super) publisher: [u8; 32],
     release: String,
     digest: [u8; 32],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) lineage: Option<Id>,
+    #[serde(default)]
+    temporary: bool,
 }
 
 impl Pin {
     pub fn new(d: &Declaration, digest: [u8; 32]) -> Self {
         Self {
             app: d.app.clone(),
+            network: Id::from_bytes(d.network),
+            subject: Id::from_bytes(d.subject),
+            sequence: d.sequence,
             publisher: d.publisher,
             release: d.release.clone(),
             digest,
+            lineage: None,
+            temporary: false,
         }
     }
-}
 
-impl Pin {
+    /// Only the host installation record can supply this continuity decision.
+    /// Neither a signed declaration nor an operator approval establishes it.
+    pub(super) fn participant(mut self, lineage: Id) -> Self {
+        self.lineage = Some(lineage);
+        self
+    }
+
+    pub(super) fn run_once(mut self) -> Self {
+        self.temporary = true;
+        self
+    }
+
+    pub(super) fn is_run_once(&self) -> bool {
+        self.temporary
+    }
+
+    pub(super) fn same_application(&self, other: &Self) -> bool {
+        self.lineage.is_some()
+            && other.lineage.is_some()
+            && self.network == other.network
+            && self.subject == other.subject
+    }
+
+    pub(super) fn same_lineage(&self, other: &Self) -> bool {
+        self.same_application(other) && self.lineage == other.lineage
+    }
+
     pub(super) fn release_digest(&self) -> trust_network::Address {
         trust_network::Address::from_bytes(self.digest)
     }
@@ -239,7 +286,23 @@ impl Profile {
         self.stored.home.clone()
     }
     pub fn set_home(&mut self, home: Home) -> io::Result<()> {
+        if matches!(&home, Home::Installed(p) if p.is_run_once()) {
+            return Err(io::Error::other("temporary Home"));
+        }
         self.update(|p| p.home = Some(home))
+    }
+
+    /// Called after confirmation for this application across the whole profile.
+    pub(super) fn forget_application(&mut self, pin: &Pin) -> io::Result<()> {
+        if pin.lineage.is_none() || pin.is_run_once() {
+            return Err(io::Error::other("expected a participant installation"));
+        }
+        self.update(|p| {
+            p.defaults.retain(|d| !d.handler.same_application(pin));
+            if matches!(&p.home, Some(Home::Installed(home)) if home.same_application(pin)) {
+                p.home = Some(Home::None);
+            }
+        })
     }
 
     pub fn defaults_for(&self, context: &Principal) -> impl Iterator<Item = (&Action, &Pin)> {
@@ -262,6 +325,9 @@ impl Profile {
         action: Action,
         pin: Option<Pin>,
     ) -> io::Result<()> {
+        if pin.as_ref().is_some_and(Pin::is_run_once) {
+            return Err(io::Error::other("temporary handler"));
+        }
         self.update(|p| {
             p.defaults
                 .retain(|d| d.context != context || d.action != action);
@@ -315,6 +381,55 @@ mod tests {
         assert_eq!(Action::parse(&req).unwrap().verb, Verb::Pick);
         req.action = "pay".into();
         assert!(Action::parse(&req).is_none());
+    }
+
+    #[test]
+    fn handler_defaults_remain_exact_until_removed_across_personas() {
+        let mut profile = Profile::default();
+        let first = Context::default().principal();
+        let mut second = first.clone();
+        second.subject[0] ^= 1;
+        let action = Action {
+            verb: Verb::Edit,
+            schema: "text/plain".into(),
+        };
+        let mut create = action.clone();
+        create.verb = Verb::Create;
+        let operator = Pin::new(&declaration(), [1; 32]);
+        let lineage = Id::new().unwrap();
+        let initial = operator.clone().participant(lineage);
+        let mut successor = Pin::new(&declaration(), [2; 32]).participant(lineage);
+        successor.sequence += 1;
+        for principal in [&first, &second] {
+            profile
+                .remember(principal.clone(), action.clone(), Some(initial.clone()))
+                .unwrap();
+            assert_ne!(profile.default_for(principal, &action), Some(&successor));
+        }
+        profile
+            .remember(first.clone(), create.clone(), Some(operator.clone()))
+            .unwrap();
+        profile.set_home(Home::Installed(initial.clone())).unwrap();
+        assert!(
+            profile
+                .remember(
+                    first.clone(),
+                    action.clone(),
+                    Some(initial.clone().run_once())
+                )
+                .is_err()
+        );
+        assert!(
+            profile
+                .set_home(Home::Installed(initial.run_once()))
+                .is_err()
+        );
+        assert!(profile.forget_application(&operator).is_err());
+        profile.forget_application(&successor).unwrap();
+        assert_eq!(profile.home(), Some(Home::None));
+        assert!(profile.default_for(&first, &action).is_none());
+        assert!(profile.default_for(&second, &action).is_none());
+        assert_eq!(profile.default_for(&first, &create), Some(&operator));
     }
 
     #[test]

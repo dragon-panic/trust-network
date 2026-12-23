@@ -18,7 +18,7 @@ pub(super) mod window;
 pub(super) use turn::ThemeAction;
 use turn::{Interaction, Response};
 
-pub const USAGE: &str = "tn-app [--network NAME [--different | --guest LINK] [--private-link LINK | --community DESK] [--offline] [--supplier ID] [--quota BYTES] | --demo] [--import FILE] [--export NEW_FILE] [--shortcut APP] [--packages DIR] [--profile DIR] [--film PATH SECONDS ...] [--library [--test-provider] [--lose-reply]] [--home NAME|none|failed] [--no-activity | --activity-report NEW_FILE] [--language TAG[,TAG...]] [--region en-US|es-ES] [--theme journal|compact|reset|FILE] [--line|--tui|--gui]";
+pub const USAGE: &str = "tn-app [--open-release ADDRESS] [--network NAME [--different | --guest LINK] [--private-link LINK | --community DESK] [--offline] [--supplier ID] [--quota BYTES] | --demo] [--import FILE] [--export NEW_FILE] [--shortcut APP] [--packages DIR] [--profile DIR] [--film PATH SECONDS ...] [--library [--test-provider] [--lose-reply]] [--home NAME|none|failed] [--no-activity | --activity-report NEW_FILE] [--language TAG[,TAG...]] [--region en-US|es-ES] [--theme journal|compact|reset|FILE] [--line|--tui|--gui]";
 const SPLIT: usize = 72;
 const NAV: usize = 22;
 const LINE_WIDTH: usize = 120;
@@ -30,6 +30,8 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
     let mut different = false;
     let mut files = super::files::Options::default();
     let mut demo = false;
+    let mut command = None;
+    let mut release_link = None;
     let mut shortcuts = Vec::new();
     let mut library = false;
     let mut films = vec![];
@@ -56,6 +58,22 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
                 ))
             }
             Some("--demo") => demo = true,
+            Some("--open-release") if release_link.is_none() => {
+                release_link = Some(
+                    args.next()
+                        .and_then(|s| s.into_string().ok())
+                        .ok_or_else(|| io::Error::other(USAGE))?,
+                );
+            }
+            Some("--app-command") if !demo => {
+                command = Some(
+                    args.by_ref()
+                        .map(|s| s.into_string().map_err(|_| io::Error::other(USAGE)))
+                        .collect::<io::Result<Vec<_>>>()?,
+                );
+                home = Some("none".into());
+                break;
+            }
             Some("--import") => {
                 import = Some(args.next().ok_or_else(|| io::Error::other(USAGE))?.into())
             }
@@ -242,7 +260,13 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
         if packages.is_none() {
             packages = Some(std::env::current_exe()?.with_file_name("packages"));
         }
-        let installed = super::sandbox::discover(packages.as_deref().unwrap());
+        let mut installed = super::sandbox::discover(packages.as_deref().unwrap());
+        if !shortcuts.is_empty()
+            && work.has_installations()
+            && let Ok(store) = work.installations()
+        {
+            installed.extend(store.available());
+        }
         for name in shortcuts {
             if let Some(tool) = super::App::review(&name) {
                 if !pins.iter().any(|(a, _)| a == &tool) {
@@ -250,10 +274,18 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
                 }
                 continue;
             }
-            let app = installed
-                .iter()
-                .find(|a| a.pin.app == name && a.kind != super::Kind::Home)
+            let mut choices = installed.iter().filter(|a| {
+                (a.pin.app == name || a.pin.release_digest().to_string() == name)
+                    && a.kind != super::Kind::Home
+            });
+            let app = choices
+                .next()
                 .ok_or_else(|| io::Error::other("Unknown shortcut"))?;
+            if choices.next().is_some() {
+                return Err(io::Error::other(
+                    "Ambiguous shortcut. Use the bundle digest.",
+                ));
+            }
             let target = if app.kind == super::Kind::Resources {
                 super::App::Resources
             } else {
@@ -269,7 +301,19 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
         network_home = base;
         (profile, Some(work))
     };
-    keyboard &= graphical.is_none();
+    if release_link.is_some() {
+        if demo || command.is_some() {
+            return Err(io::Error::other(USAGE));
+        }
+        home = Some("none".into());
+    }
+    keyboard &= graphical.is_none()
+        && command.as_ref().is_none_or(|args| {
+            matches!(
+                args.first().map(String::as_str),
+                Some("launch" | "run-once")
+            )
+        });
     let mut terminal = keyboard.then(Terminal::enter).transpose()?;
     let home = if home.is_none()
         && let Some(saved) = profile.home()
@@ -313,6 +357,24 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
     desk.profile = profile;
     desk.library.lose_reply = lose_reply;
     desk.text |= library && desk.packages.is_some();
+    if let Some(uri) = release_link {
+        desk.open_release_link(&uri);
+    } else if let Some(command) = command {
+        let args = command.iter().map(String::as_str).collect::<Vec<_>>();
+        if let Some(value) = desk.application_command(&args).map_err(io::Error::other)? {
+            println!("{value}");
+            return Ok(());
+        }
+    } else if !demo {
+        // Startup checks never prevent offline use of the current selection.
+        if let Ok(report) = desk.refresh_releases(true)
+            && report["announcements"]
+                .as_array()
+                .is_some_and(|a| !a.is_empty())
+        {
+            desk.notice = "Application announcements available";
+        }
+    }
     if let Some(launch) = graphical {
         desk.graphical = true;
         window::run(&mut desk, launch)?;

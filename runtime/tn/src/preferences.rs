@@ -149,7 +149,7 @@ pub fn show(home: &Home, ctx: Option<&Pin>) -> Result<Response> {
     }
     for app in &apps {
         summary.field(
-            "Application",
+            "Program",
             format!(
                 "{}  installed {}  bound {}  selected {}",
                 app["name"].as_str().unwrap_or_default(),
@@ -160,7 +160,7 @@ pub fn show(home: &Home, ctx: Option<&Pin>) -> Result<Response> {
         );
     }
     for (schema, name) in &prefs.app_defaults {
-        summary.field("Default app", format!("{schema} → {name}"));
+        summary.field("Default program", format!("{schema} → {name}"));
     }
     for (schema, id) in &prefs.collections {
         summary.field(
@@ -197,7 +197,7 @@ pub fn favorite(
         } else if let Some(schema) = schema {
             ensure!(
                 versioned(schema) && p.apps.contains(app),
-                "remember an application and supply a versioned schema"
+                "remember a program and supply a versioned schema"
             );
             p.app_defaults.insert(schema.into(), app.into());
         } else {
@@ -357,7 +357,7 @@ fn preview(home: &Home, pin: &Pin, name: &str, schema: &str, execute: bool) -> R
     if execute {
         ensure!(
             app.as_ref().is_none_or(|a| a["installed"] == true),
-            "preferred application unavailable"
+            "preferred program unavailable"
         );
         let mut channel = session.network.open_collection_at(
             &session.signer,
@@ -416,7 +416,7 @@ pub fn restore(home: &Home, pin: &Pin, document: Value, apply: Option<Address>) 
     for (schema, name) in &incoming.app_defaults {
         ensure!(
             versioned(schema) && incoming.apps.contains(name),
-            "invalid application default"
+            "invalid program default"
         );
     }
     for name in incoming.groups.keys().chain(incoming.apps.iter()) {

@@ -16,6 +16,7 @@ use std::{
 use store::{Aggregate, Stream};
 
 mod federation;
+mod history;
 #[cfg(test)]
 mod resource_trial;
 #[cfg(test)]
@@ -118,6 +119,7 @@ struct State {
     reliance_receipts: BTreeMap<(Address, bool), Signed<protocol::federation::Receipt>>,
     imports: BTreeMap<(Id, Option<Id>), BTreeMap<u64, PeerImport>>,
     enrollment: Option<Box<Enrollment>>,
+    changes: Vec<ChangeProof>,
     initial: BTreeMap<Id, Signed<Recognition>>,
     switches: BTreeMap<(Id, u64), Box<Switch>>,
     visibility_decisions: BTreeMap<Id, Signed<LookupPermission>>,
@@ -261,7 +263,10 @@ impl Aggregate for State {
                 self.visibility_decisions
                     .insert(d.operation, receipt.clone());
             }
-            Event::Changed { key, .. } => {
+            Event::Changed { key, proof } => {
+                if self.changes.len() < protocol::resolution::MAX_KEY_CHANGES {
+                    self.changes.push(*proof.clone());
+                }
                 self.services.clear();
                 self.insert(key);
             }

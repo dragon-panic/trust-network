@@ -32,13 +32,13 @@ vocabulary! {
     Recipient { Local, Agent, Irs(Id), Ids(Id), Contributions(Id), Directory(Id), Archive(Id), Collection(Id), Output, Guest(Guest), SimulatedDesk(Id) }
     Scope { Session, Persona, Item(Address), Collection(Id), Order(Address), Unknown }
     Operation {
-        ReadSnapshot, ReadText, CreateText, ReviseText, ListItems, ReturnReference,
+        ReadSnapshot, ReadText, CreateText, ReviseText, ListItems, ReturnReference, ListApplications, ReviewApplication,
         OpenCircuit, Render, ReturnTask, StartReadTask, StartEditTask, ActivateTask,
         SubmitAny, ItemChanged, CollectionChanged, Grant, Revoke, SetReadAccess, PublishEdition,
         DefineLog, GrantStream, WithdrawStream, ChangePolicy, FreezeLog, SetRetention, PrepareSummary, RetireBatches, CancelReplacement, Append, History, ShareLog, UnshareLog, ReadBatches, Appended,
         AttachInspection, GetEdition, EditionPublished,
         Get, Put, Save, Reconcile, Launch, Output, Export, Cleanup, Invoke, Return, Draft,
-        Resolve, ResolveCollection, ListAssignments, Open, OpenLimited, Close,
+        Resolve, ResolveCollection, ListAssignments, KeyHistory, Open, OpenLimited, Close,
         List, Describe, Read, Submit, Snapshot, Continue, Poll, Journal, StartJob, JobStatus, CancelJob,
         BrowseFiles, UnlockFiles, SelectFile, Play, FileRequest, Cache, ReceiveBlocks,
         Follow, Refresh, Historical, OpenFollow, UpdateFollow, VerifyCopy, CheckHistory,

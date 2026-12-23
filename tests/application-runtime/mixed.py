@@ -86,8 +86,8 @@ def mixed(root):
                     reading = app.tn("private", "create", "reading")["collection"]
                     flags = ["--reading-collection", reading]
             services.enter_context(app.agent(800, "--desktop", *flags))
-            app.tn("app", "bind", "tn-app", name)
-            app.tn("app", "use", "tn-app", name)
+            app.tn("program", "bind", "tn-app", name)
+            app.tn("program", "use", "tn-app", name)
 
         for helper in ("tn-decode", "tn-present"):
             (jo.root / "bin" / helper).rename(jo.root / helper)

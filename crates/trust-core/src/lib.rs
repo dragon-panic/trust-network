@@ -13,6 +13,10 @@ pub fn random<const N: usize>() -> Result<[u8; N]> {
 #[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Id([u8; 16]);
 impl Id {
+    pub fn from_bytes(bytes: [u8; 16]) -> Self {
+        Self(bytes)
+    }
+
     pub fn for_obligation(reference: Address) -> Self {
         let mut bytes = [0; 16];
         bytes.copy_from_slice(&reference.as_bytes()[..16]);

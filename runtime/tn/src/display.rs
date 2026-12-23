@@ -33,11 +33,11 @@ impl Summary {
     }
 }
 
-pub(super) fn application(app: &trust_network::agent::Application) -> Response {
+pub(super) fn program(app: &trust_network::agent::Application) -> Response {
     use trust_network::agent::review::Reason;
     let mut summary = Summary::default();
-    summary.field("Application", &app.name);
-    summary.field("Program", format!("{:?}", app.program));
+    summary.field("Program", &app.name);
+    summary.field("Executable", format!("{:?}", app.program));
     summary.field("Manager", app.manager);
     summary.field("Interactive", app.interactive);
     summary.field("Confirm connect", app.confirm_connect);

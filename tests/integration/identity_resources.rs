@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use trust_network::{
     Address, Credential, Id, Inventory, Result, Signed, Statement, Wallet,
     authorization::{CircuitLimit, LimitRequest, Permission, Scope, ServiceProfile},
-    resolution::{Lookup, Resolution},
+    resolution::{KeyHistory, KeyHistoryRequest, Lookup, Resolution},
     resources::{Collection, Content, Exact, MAX_VALUE_BYTES, Record},
 };
 use trust_tests::media::{Edition, watchlist::Entry};
@@ -42,6 +42,7 @@ struct Vectors {
     filing_reference: Address,
     network: Credential,
     key_answer: (Lookup, Signed<Resolution>),
+    key_history: (KeyHistoryRequest, Signed<KeyHistory>, Credential),
     collection_answer: (Lookup, Signed<Resolution>),
 }
 
@@ -124,6 +125,11 @@ fn python_and_sdk_agree_on_envelopes_signatures_and_scopes() -> Result<()> {
     v.assignments
         .0
         .verify(&v.assignments.1, v.network, v.owner)?;
+    let (request, history, recovered) = &v.key_history;
+    assert_eq!(request.verify(history, v.network, *recovered)?, 3);
+    assert_eq!(history.body.changes[0].possession.issuer, v.owner);
+    assert_eq!(history.body.changes[1].approval.issuer, v.network);
+    assert!(request.verify(history, v.network, v.owner).is_err());
     v.profile.verify(v.printer)?;
     v.profile.body.validate()?;
     let key = Address::of(b"first proof");

@@ -1,5 +1,11 @@
 # Reference implementation goal
 
+## Independent application releases
+
+Jo [opened Notes](docs/applications/application-releases.md) from an exact link. Lee found it in a photographer’s publication. In the [restricted-worker exercise](tests/acceptance/publications/participants.rs) Jo reopened a private draft after disconnecting. Lee checked the rotated signing key and accepted a correction. The new editor could still revise the same letter. Both participants declined collection access. A third profile accepted the compatible correction automatically and stopped at the broader request.
+
+The [publication exercise](tests/acceptance/publications/recovery.rs) moved the same release from a donated copy to a dedicated Archive agreement. [ADR 0086](docs/decisions/0086-application-releases.md) keeps operator review, participant selection and permission to edit a document independent.
+
 ## Private links and live transit
 
 The [isolated lab](tests/netlab/README.md) ran on one Linux host with veth, TUN, TAP and mixed links. A laptop [joined, enrolled and read Friday's signed note](docs/experiments/virtual-links.md#read-one-signed-note) directly and through a relay. Monday stayed private. Withdrawal stopped Friday's next read on the open circuit and survived restart.

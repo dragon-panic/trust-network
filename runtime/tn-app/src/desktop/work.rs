@@ -25,6 +25,7 @@ const NOTE: &str = "personal/note/1";
 const JOURNAL: &str = "desktop/requests-v1";
 
 pub struct Work {
+    pub(super) home: std::path::PathBuf,
     pub(super) store: Installation,
     pub place: String,
     pub subject: String,
@@ -79,6 +80,7 @@ impl Work {
                 "select a network before accessing a library"
             );
             return Ok(Self {
+                home: home.into(),
                 store,
                 place: super::networks::LOCAL.into(),
                 subject: "Local".into(),
@@ -141,6 +143,7 @@ impl Work {
         });
         let Some(signer) = signer.filter(|_| !files.as_ref().unwrap().options.offline) else {
             return Ok(Self {
+                home: home.into(),
                 store,
                 place: name.into(),
                 subject,
@@ -151,6 +154,7 @@ impl Work {
         let space = store.scope(network.issuer, signer.id(), JOURNAL)?;
         let state = space.load("notes")?.unwrap_or_default();
         Ok(Self {
+            home: home.into(),
             store,
             place: name.to_owned(),
             subject,
@@ -209,6 +213,12 @@ impl Work {
         if self.files.as_ref().is_some_and(|f| f.signer.is_none()) {
             return Ok(vec![]);
         }
+        if pin.is_run_once() {
+            return Ok(vec![]);
+        }
+        if pin.lineage.is_some() {
+            return self.managed_draft(pin, self.draft_name(input)?, None);
+        }
         Ok(self
             .drafts(pin)?
             .load(&self.draft_name(input)?)?
@@ -218,16 +228,21 @@ impl Work {
         if self.files.as_ref().is_some_and(|f| f.signer.is_none()) {
             return Ok(());
         }
+        if pin.is_run_once() {
+            return Ok(());
+        }
+        if pin.lineage.is_some() {
+            return self
+                .managed_draft(pin, self.draft_name(input)?, Some(state))
+                .map(drop);
+        }
         self.drafts(pin)?.save(&self.draft_name(input)?, &state)
     }
 }
 
 impl Notes {
     pub fn principal(&self) -> Principal {
-        Principal {
-            network: *Address::of(&serde_json::to_vec(&self.network.issuer).unwrap()).as_bytes(),
-            subject: serde_json::from_value(serde_json::json!(self.signer.id())).unwrap(),
-        }
+        Principal::new(self.network.issuer, self.signer.id())
     }
     pub(super) fn identities(&self) -> (Id, Id) {
         (self.network.issuer.id, self.signer.id())
@@ -558,6 +573,7 @@ impl Notes {
         drop(client);
         drop(route);
         ticket.check(Some(destination))?;
+        self.state.provider = Some(destination);
         self.confirm(accepted)
     }
     fn confirm(&mut self, accepted: Exact) -> Result<Revision> {

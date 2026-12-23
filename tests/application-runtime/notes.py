@@ -75,7 +75,7 @@ def offline_review(app, first, second, revisions):
     if len(revisions) == 2:
         observe = PACKAGES / "observe.tnapp"
         run("tn-app", "releases", "approve", observe,
-            "a6532050f68b6cfdc644ab580c0091f3aca3e036d9dfe7843527abe003317ad4", "application")
+            "fe6fc6c748b6003d67050ce308a40bca6b87a5e95f09f0ff9ff7e111dd86a9ae", "application")
         try:
             preview = ["releases", "preview-snapshot"]
             assert run("tn-app", *preview, observe, network, subject, first) == {

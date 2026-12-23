@@ -99,8 +99,8 @@ def setup():
     expect(first.wait(timeout=10) == 0, "agent shutdown")
     agent, _ = console("tn-agent", "serve", "--desktop", "--publications", "--reading-collection",
                        reading, "--idle-seconds", "86400", decisions=PASSWORD + b"yes\n" * 4096)
-    tn("app", "bind", "tn-app", PERSON)
-    tn("app", "use", "tn-app", PERSON)
+    tn("program", "bind", "tn-app", PERSON)
+    tn("program", "use", "tn-app", PERSON)
     send(dict(subject=subject, home=home, reading=reading, directory=directory))
     expect(receive() == "seal", "missing setup boundary")
     for link in links.values():

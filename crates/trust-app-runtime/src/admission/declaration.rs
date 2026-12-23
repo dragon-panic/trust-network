@@ -1,6 +1,7 @@
 //! Signed limits on proposals. Features describe bindings available to the
 //! component. The operation set bounds what reaches the host adapter.
-use super::invalid;
+use super::{INTERFACE, MAX_DECLARATION, SIGNING_DOMAIN, invalid};
+use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{collections::HashSet, io};
@@ -14,6 +15,8 @@ pub enum Operation {
     ReviseText,
     ListItems,
     ReturnReference,
+    ListApplications,
+    ReviewApplication,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]
@@ -23,11 +26,24 @@ pub enum Scope {
     Selected,
     Collection,
     Result,
+    Profile,
 }
 
 impl Operation {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
+        Self::ListApplications,
+        Self::ReviewApplication,
         Self::ReadSnapshot,
+        Self::ReadText,
+        Self::CreateText,
+        Self::ReviseText,
+        Self::ListItems,
+        Self::ReturnReference,
+    ];
+
+    pub const DESKTOP: [Self; 7] = [
+        Self::ListApplications,
+        Self::ReviewApplication,
         Self::ReadText,
         Self::CreateText,
         Self::ReviseText,
@@ -46,6 +62,7 @@ impl Operation {
     pub fn feature(self) -> &'static str {
         match self {
             Self::ListItems => "library",
+            Self::ListApplications | Self::ReviewApplication => "applications",
             _ => "text",
         }
     }
@@ -53,14 +70,15 @@ impl Operation {
     fn scope(self) -> Scope {
         match self {
             Self::ReadSnapshot => Scope::Snapshot,
-            Self::ReadText | Self::ReviseText => Scope::Selected,
+            Self::ReadText | Self::ReviseText | Self::ReviewApplication => Scope::Selected,
+            Self::ListApplications => Scope::Profile,
             Self::CreateText | Self::ListItems => Scope::Collection,
             Self::ReturnReference => Scope::Result,
         }
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Permissions {
     pub profile: String,
@@ -68,17 +86,21 @@ pub struct Permissions {
     pub optional: Vec<(Operation, Scope)>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Declaration {
+    pub network: [u8; 16],
+    pub subject: [u8; 16],
+    pub sequence: u64,
+    pub description: String,
     pub app: String,
     pub release: String,
     pub publisher: [u8; 32],
     pub sha256: [u8; 32],
-    length: usize,
-    interface: String,
+    pub length: usize,
+    pub interface: String,
     world: String,
-    state: String,
+    pub state: String,
     pub features: Vec<String>,
     pub optional: Vec<String>,
     pub offers: Vec<(String, Option<String>, Option<String>)>,
@@ -89,7 +111,34 @@ pub struct Declaration {
 }
 
 impl Declaration {
-    fn validate(&self, component: &[u8]) -> io::Result<()> {
+    /// Authenticate the separately retrievable declaration without trusting
+    /// a reserialization of the publisher's bytes or admitting any code.
+    pub fn verify(raw: &[u8], signature: &[u8]) -> io::Result<Self> {
+        let declaration = Self::parse(raw)?;
+        declaration.authenticate(raw, signature)?;
+        Ok(declaration)
+    }
+
+    fn authenticate(&self, raw: &[u8], signature: &[u8]) -> io::Result<()> {
+        VerifyingKey::from_bytes(&self.publisher)
+            .map_err(|_| invalid())?
+            .verify_strict(
+                &[SIGNING_DOMAIN, raw].concat(),
+                &Signature::from_slice(signature).map_err(|_| invalid())?,
+            )
+            .map_err(|_| invalid())
+    }
+
+    fn parse(raw: &[u8]) -> io::Result<Self> {
+        if raw.len() > MAX_DECLARATION {
+            return Err(invalid());
+        }
+        let declaration: Self = serde_json::from_slice(raw)?;
+        declaration.validate()?;
+        Ok(declaration)
+    }
+
+    fn validate(&self) -> io::Result<()> {
         let identifier = |s: &str| {
             (1..=48).contains(&s.len())
                 && s.as_bytes()[0].is_ascii_alphanumeric()
@@ -97,7 +146,15 @@ impl Declaration {
                     .all(|b| b.is_ascii_alphanumeric() || b"-.".contains(&b))
         };
         let mut features = HashSet::new();
-        if !identifier(&self.app)
+        if self.sequence == 0
+            || self.network == [0; 16]
+            || self.subject == [0; 16]
+            || self.description.len() > 1024
+            || self.description.chars().any(|c| {
+                (c.is_control() && c != '\n') || matches!(c,
+                    '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{206f}')
+            })
+            || !identifier(&self.app)
             || !identifier(&self.release)
             || !identifier(&self.state)
             || self.features.len() + self.optional.len() > 32
@@ -107,12 +164,15 @@ impl Declaration {
                 .chain(&self.optional)
                 .all(|name| identifier(name) && features.insert(name.as_str()))
             || self.optional.iter().any(|f| f == "navigation")
-            || self.interface != "tn:host-trial@0.12.0"
+            || self.interface != INTERFACE
             || self.world != "sandbox"
-            || !component.starts_with(b"\0asm\x0d\0\x01\0")
-            || component.len() > 1 << 20
-            || self.length != component.len()
-            || self.sha256 != <[u8; 32]>::from(Sha256::digest(component))
+            || !(8..=1 << 20).contains(&self.length)
+            || self.offers.iter().any(|(verb, input, result)| {
+                !matches!(verb.as_str(), "view" | "edit" | "create" | "pick")
+                    || input.iter().chain(result).any(|s| {
+                        !(1..=128).contains(&s.len()) || !s.bytes().all(|b| b.is_ascii_graphic())
+                    })
+            })
             || self.offers.len() > 16
             || self.inventory.as_ref().is_some_and(|i| !i.validate())
         {
@@ -133,7 +193,10 @@ impl Declaration {
             {
                 return Err(invalid());
             }
-        } else if features.contains("text") || features.contains("library") {
+        } else if features.contains("text")
+            || features.contains("library")
+            || features.contains("applications")
+        {
             return Err(invalid());
         }
         Ok(())
@@ -163,15 +226,28 @@ pub struct Package<'a> {
 }
 
 impl<'a> Package<'a> {
+    pub fn verify(bytes: &'a [u8]) -> io::Result<Self> {
+        let package = Self::parse(bytes)?;
+        package
+            .declaration
+            .authenticate(package.raw, package.signature)?;
+        Ok(package)
+    }
+
     pub fn parse(bytes: &'a [u8]) -> io::Result<Self> {
         let header = bytes.get(..68).ok_or_else(invalid)?;
         let n = u32::from_le_bytes(header[64..].try_into().unwrap()) as usize;
-        if n > 4096 || bytes.len() < 68 + n {
+        if n > MAX_DECLARATION || bytes.len() < 68 + n {
             return Err(invalid());
         }
         let (raw, component) = bytes[68..].split_at(n);
-        let declaration: Declaration = serde_json::from_slice(raw)?;
-        declaration.validate(component)?;
+        let declaration = Declaration::parse(raw)?;
+        if !component.starts_with(b"\0asm\x0d\0\x01\0")
+            || declaration.length != component.len()
+            || declaration.sha256 != <[u8; 32]>::from(Sha256::digest(component))
+        {
+            return Err(invalid());
+        }
         Ok(Self {
             signature: header[..64].try_into().unwrap(),
             raw,

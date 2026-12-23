@@ -1,6 +1,6 @@
 # Implementing a compatible application host
 
-**Portable host specification · tn:host-trial@0.12.0 · pre-release**
+**Portable host specification · tn:host@1.0.0 · pre-release**
 
 [Desktop design](../trust-network-desktop.md) · [Host decision](../decisions/0058-portable-host-interface.md) · [WIT source](../../guest-kit/wit-host/host.wit) · [Guest tutorial](../applications/portable-guest.md) · [Compatibility cases](../../guest-kit/compat/cases.json)
 
@@ -12,7 +12,7 @@ The Linux [Application Host](../applications/tn-app.md) supports line, terminal 
 
 ## What an implementation agrees to
 
-The [WebAssembly Interface Types definition](../../guest-kit/wit-host/host.wit) specifies the calls and data. This document specifies their meaning. The core supports a text editor and a caller that needs a saved item. The version also defines typed optional proposals for navigation, library access, publications, files, presentation, jobs, image editing, prices and orders. An implementation advertises only operations it can handle.
+The [WebAssembly Interface Types definition](../../guest-kit/wit-host/host.wit) specifies the calls and data. This document specifies their meaning. The core supports a text editor and a caller that needs a saved item. The version also defines typed optional proposals for navigation, application management, library access, publications, files, presentation, jobs, image editing, prices and orders. An implementation advertises only operations it can handle.
 
 | Shared contract | Host choice |
 | --- | --- |
@@ -23,9 +23,9 @@ The [WebAssembly Interface Types definition](../../guest-kit/wit-host/host.wit) 
 
 ### Before opening a document
 
-Distribute the exact component and an inspected declaration together. The declaration identifies the publisher, application, release, component digest, WIT package and world, state format, required and optional features, requested operations and offered action/schema pairs. Bind those declarations to the release during inspection. Packaging and signing formats remain experimental. A matching name is insufficient to select a release.
+Use the [signed release protocol](../protocols/application-releases.md) for packaging, recognition, delivery and verification. Identify an application by network and subject GUID, and a release by the digest of the complete signed bundle. Bind the inspection, launch decision and worker input to that release. A display name can match several applications.
 
-1. Apply installation policy. Verify the release and actual component interface before supplying document data. Require the exact `tn:host-trial@0.12.0` package and `sandbox` world. Reject extra imports, incompatible state or unknown required features. Explicitly review a change of release or expansion of access.
+1. Apply installation policy. Verify the release and actual component interface before supplying document data. Require the exact `tn:host@1.0.0` package and `sandbox` world. Require no imports and the single export `tn:host/application@1.0.0`. Reject incompatible state and unsupported required features or operations. Review any expansion of access.
 2. Every implementation supports the core turn and controls. Define `available` as the intersection of declared features and supported features. `intents` enables requests to choose or invoke another handler. `text` enables reading or saving a plain-text service resource. An editor may offer an action without itself calling another app. Missing optional features leave the core usable. Hosts need no network, credentials or filesystem access for a calculation.
 3. Decide authority again at use. Feature support answers “Can this host perform the operation?” Permission answers “May this instance perform it on this item now?” A compatible host can decline. A host unable to enforce a required restriction refuses to launch the component.
 
@@ -33,15 +33,13 @@ Keep the core interface usable when adding features. A new variant in an existin
 
 ### Release declarations and navigation
 
-The [Notes declaration](../../applications/fixtures/notes.json) names the release and state version. The arrays `features` and `optional` list required and optional interface features. Each `offers` tuple gives a lower-case verb, input schema and result schema. A null position means no item. The [test package](../../tests/fixtures/applications/desktop_packages.py) contains a 64-byte Ed25519 signature, a little-endian 32-bit declaration length, the exact JSON bytes without a trailing newline, then the component. The signature covers `tn-local-fixture-v1`, a zero byte and the declaration. Check the component length and SHA-256 against the signed values and the entire declaration against local inspection policy.
+The [Notes declaration](../../applications/fixtures/notes.json) names the release and state version. Its offers describe which calls the editor can handle. They give no access to any item. Check both the required features and the required operations before offering a handler. Changing an offer or a request changes the release even when the component stays identical. See the [editor replacement](../applications/portable-guest.md#install-another-editor).
 
-The [Linux inventory](../../runtime/tn-app/linux/#release-admission) binds the entire signed package to an installation role. Discovery and selection read the declarations locally. The worker independently checks the exact bytes before compilation. Changing an offer or the state format changes the approved package even if the component stays identical. See the [editor replacement](../applications/portable-guest.md#install-another-editor).
-
-For `navigation`, open with participant-selected shortcuts, each a distinct ID and a single-line label. Use an empty list for other applications. The trial supplies places first and the selected place's sections next. On a place change focus the first section when present. Pair each navigation button with a supplied shortcut using `binding.navigate((button, shortcut))`. Accept `navigate(id)` only when the activated button was bound to that exact live shortcut in the displayed frame. An overview button has no navigation binding. The shortcut ID belongs to this instance and context. The button ID belongs to this frame. Acknowledgement carries no destination data. An optional `overview` request requires its own decision. The terminal host can display a simulated count itself. No library rows go to Home. Navigation and active page receive separate state, focus and events. See [ADR 0059](../decisions/0059-desktop-navigation.md).
+For `navigation`, open with participant-selected shortcuts, each a distinct ID and a single-line label. Use an empty list for other applications. The desktop supplies places first and the selected place's sections next. On a place change focus the first section when present. Pair each navigation button with a supplied shortcut using `binding.navigate((button, shortcut))`. Accept `navigate(id)` only when the activated button was bound to that exact live shortcut in the displayed frame. An overview button has no navigation binding. The shortcut ID belongs to this instance and context. The button ID belongs to this frame. Acknowledgement carries no destination data. An optional `overview` request requires its own decision. The terminal host can display a simulated count itself. No library rows go to Home. Navigation and active page receive separate state, focus and events. See [ADR 0059](../decisions/0059-desktop-navigation.md).
 
 ### Signed text permissions
 
-A release declaring `text` or `library`, even as an optional feature, must include `permissions`. The [read-only editor](../../applications/fixtures/notes-readonly.json) has the same code and offers as Notes. Its signed request is smaller.
+A release declaring `text`, `library` or [`applications`](#application-management), even as an optional feature, must include `permissions`. The [read-only editor](../../applications/fixtures/notes-readonly.json) has the same code and offers as Notes. Its signed request is smaller.
 
 ```json
 {
@@ -64,7 +62,7 @@ Each pair names one operation and its only supported scope. The [profile registr
 | `list-items`, `collection` | Query `ListItems` from `list-items` | One approved collection. Deliver labels and fresh references. | IDS `List`, possibly in pages. The host verifies the records before constructing the list. |
 | `return-reference`, `result` | Command `ReturnReference` from `finish` with a text item | One accepted result matching the waiting invocation. Issue a fresh token for its caller. | Local check and handoff. No introduction or record signature. |
 
-Use the `library` feature for `list-items` and `text` for the other five operations. A release can declare only one of `read-text` and `read-snapshot` because both use the same WIT binding. Reject a missing feature declaration, repeated feature or operation across either list, unsupported profile version, unknown field, unknown operation or mismatched scope at inspection. An unrecognized operation is invalid even in `optional`. Empty operation lists request no text authority. Releases using neither feature can omit the object.
+Use the `library` feature for `list-items` and `text` for the other five operations in this table. A release can declare only one of `read-text` and `read-snapshot` because both use the same WIT binding. Reject a missing feature declaration, repeated feature or operation across either list, unsupported profile version, unknown field, unknown operation or mismatched scope at inspection. An unrecognized operation is invalid even in `optional`. Empty operation lists request no authority under this profile.
 
 Before opening the guest, check that the host implements every required operation and its feature. Required support still leaves the participant free to refuse a particular save. A known optional operation that the installation lacks gives `unavailable` on use. The WIT `available` field still reports features. A well-formed proposal outside the signed request gives `denied` before a prompt, signature or service call. Deliver the refusal once so the editor can keep its draft. The [runtime](../../crates/trust-app-runtime/src/lib.rs) checks the validated proposal against the admitted package and the live token table. The trusted host must still resolve the resource and check current policy, context and intended recipient.
 
@@ -74,7 +72,35 @@ Only a write needs `SignRecord`. Journal the signed instruction before submissio
 
 The [Linux host rules](../decisions/0079-participant-rules.md) can answer a routine read or revision request for a specific item and provider. Record the decision separately from the verified service result. A block takes precedence over asking and allowing. Recheck the live decision before delivery. Clearing a local rule, closing a guest and withdrawing a service grant have different effects. A response that the host withheld might still have disclosed a target to the service.
 
-These declarations cover direct text proposals. Other features, including handler invocation, remain coarse. For example, a host picker can list notes while choosing one result. The caller receives only its selection. Check the picker and any invoked editor independently. A guest cannot use the declaration above to open a connection or sign an arbitrary record.
+The table covers direct text and library proposals. Other features, including handler invocation, remain coarse. For example, a host picker can list notes while choosing one result. The caller receives only its selection. Check the picker and any invoked editor independently. A guest cannot use the declaration above to open a connection or sign an arbitrary record.
+
+### Application management
+
+The optional `applications` feature adds the `manage(application-request)` effect. The [Applications component](../../applications/applications/src/lib.rs) uses it. Opening the guest and editing a link send no request. Only an activation can propose one.
+
+| Signed pair | WIT proposal | Host decision and reply |
+| --- | --- | --- |
+| `list-applications`, `profile` | `manage(show(view))` for `installed`, `updates`, `permissions` or `storage` | Ask before disclosing each list for this profile and persona. Return `entries` with labels and temporary items. The updates view reads stored results. |
+| `review-application`, `selected` | `manage(inspect(item))` | Match the item against the current instance's last list. On success acknowledge with `completed(none)` and present the host's own controls. A stale selection gives `conflict`. |
+| `review-application`, `selected` | `manage(open-link(string))` | Check the selected network and address. Ask before an online release lookup or a local publication subscription. Return `completed(none)` on successful handoff. |
+
+An inventory can reveal private interests. Keep the underlying report, approval token and actions in the host. Give the guest only the approved labels and fresh opaque tokens with schema `tn/application-release/1`. Never send private drafts or another persona's rules. Expire the entire list on the next request, closure or context change. Denial gives `denied`. A handoff permits no installation, launch or permission change by itself.
+
+Applications accepts at most 48 rows, 4,096 UTF-8 bytes per label and 12 KiB total for labels, schemas and 12 bytes per row of state overhead. It offers the host chooser for an oversized reply. It accepts an address of 1–4,000 graphic ASCII bytes. Reopening ignores old rows and link text. These are limits of the reference guest. The [Linux adapter](../../runtime/tn-app/src/desktop/management/controls.rs) keeps a trusted chooser available without it. The independent comparison host exercises a smaller feature set without application management.
+
+### Admission and offline launch on Linux
+
+The [operator inventory](../../runtime/tn-app/linux/#release-admission) binds each locally supplied package to a role in `admissions.json`. Participant releases have a separate reviewed-input policy. The operator uses `tn-app releases review FILE SHA256` and `tn-app releases unreview SHA256` to maintain `participant-reviews.json`. Multiple versions and signers can share a title. Approval applies to one complete digest. These commands neither install the release for a participant nor waive the [third-party review criteria](../../plans/local-applications.md#safety-criteria-before-running-third-party-bundles).
+
+The [worker](../../runtime/tn-app/linux/worker/src/main.rs) reads its own policy file beside the executable, rejects a symbolic link, a writable file, a different owner or more than 32 KiB, then closes the file. Under confinement it independently checks the inventory and package before compilation. The host cannot supply a replacement policy over the worker channel.
+
+1. **Inspect.** Show the verified identity, signer, record publisher, version, digest, compatibility, requested permissions and any changes in trusted controls. Render author Markdown passively. Inspection starts no worker. A [pending decision](../../runtime/tn-app/src/desktop/management.rs) lasts at most 300 seconds and binds the context, supplier selection, exact public revision, bundle digest and local selection. Consume it once. Recheck the online proof, delivery, policy and context before use.
+2. **Run once.** Use fresh temporary state and one live instance. Discard the draft, references and temporary approvals on close. A service write approved during the run can outlive it.
+3. **Install.** Check the actual interface in a restricted worker without sending a guest turn. Pin the complete verified package, historical evidence and delivery material locally before changing the profile selection. A local pin gives no supplier permission. Opening offline rechecks the saved evidence, package and current operator policy, even after ordinary cache eviction.
+4. **Update.** Switch between sessions. Keep one previous selection and its drafts. Transfer state only across verified continuity with a matching format and approval. A separate automatic activation rule can cover compatible successors within its original context and supplier. New offers, expanded requests or newly required features need review. Keep remembered access and blocks within their original scope. Rollback swaps the retained selections and disables automatic activation.
+5. **Offload or delete.** Offloading releases both local package pins and disables automatic activation. Retain the selected digest and drafts for restoration. Deletion covers the profile's personas, including drafts, local application rules and defaults. Independent subscriptions, accepted service documents and evidence for pending service writes have their own lifetimes.
+
+The [installation store](../../runtime/tn-app/src/desktop/installed.rs) separates each application's drafts by profile, network and persona. Each active copy allows up to 256 drafts per context and 16 KiB per draft. Only the selected copy can supply active state. Never restore a saved reference as live authority.
 
 ### Offline snapshot fixture
 
@@ -121,7 +147,7 @@ The host may wrap an address for display. An explicit copy takes the original va
 
 ### Application messages
 
-World 0.12.0 adds `messages` to the frame. Specify one zero-based control index, stable application key and a list of named values per reference. Each index may occur once. Replace only that record's caption. Keep the field value, group kind, ID and action intact. Never target the protected public group or its children. Both hosts check the raw frame, install and check protected wording, then resolve the signed defaults and check the complete view again. Include direction isolates in the byte counts. Reject invalid references. On local translation failure keep the validated default. Examples and the [translation procedure](../applications/languages.md) cover the Linux implementation.
+The frame carries caption references in `messages`. Specify one zero-based control index, stable application key and a list of named values per reference. Each index may occur once. Replace only that record's caption. Keep the field value, group kind, ID and action intact. Never target the protected public group or its children. Both hosts check the raw frame, install and check protected wording, then resolve the signed defaults and check the complete view again. Include direction isolates in the byte counts. Reject invalid references. On local translation failure keep the validated default. Examples and the [translation procedure](../applications/languages.md) cover the Linux implementation.
 
 The signed version 1 inventory has English defaults, 1–64 entries, required flags and context of 1–512 UTF-8 bytes. Keys and argument names match `[a-z][a-z0-9._-]{0,63}`. Reserve the first key segments `host` and `agent`. Examples define up to eight named types per entry, with at most one unsigned integer. Other values are literal text and unsigned Unix seconds through 9999-12-31 UTC. Each template uses every argument exactly once in braces. The optional singular form requires an integer and applies to 1. No nesting, markup or recursive expansion. See the [validator](../../crates/trust-app-runtime/src/messages.rs) for control character and size checks. The [comparison host](../../tests/architecture/compat/src/messages.rs) accepts only default constants or a single text argument. It refuses unsupported inventories before opening a document.
 

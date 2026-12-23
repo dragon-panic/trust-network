@@ -5,6 +5,7 @@ Feature: The network recognizes a signing key independently of storage
     And the IDS is offline
     When the IRS accepts a rotation signed by both her first and second keys
     Then a fresh lookup returns her second key
+    And her new key can obtain a signed rotation history without disclosing a recovery signer
     When the IDS restarts
     Then it rejects a new descriptor signed with her first key
     And a reader can still verify the earlier descriptor and its acceptance
@@ -15,6 +16,7 @@ Feature: The network recognizes a signing key independently of storage
     Then the IRS leaves her credential revision unchanged
     When the agreed evidence accompanies the request
     Then the IRS recognizes the replacement key at the next revision
+    And her new key can obtain a signed recovery history with the enrollment approval
 
   Scenario: A storage provider cannot settle a disagreement over a key
     Given the network recognizes conflicting keys for Mira

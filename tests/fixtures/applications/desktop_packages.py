@@ -45,7 +45,7 @@ if __name__ == "__main__":
     for name in tomllib.loads((APPLICATIONS / "Cargo.toml").read_text())["workspace"]["members"]:
         sign(name, declaration(name), update)
     # Compare releases and permissions independently of the installed set.
-    sign("crop-previous", dict(declaration("crop"), release="1.3", features=["images"]), update)
+    sign("crop-previous", dict(declaration("crop"), release="1.3", sequence=1, features=["images"]), update)
     sign("notes-readonly", dict(declaration("notes"), permissions=permissions(["read-text", "selected"])),
          update, component="notes")
     sign("resources-nolist", dict(declaration("resources"), permissions=permissions()),

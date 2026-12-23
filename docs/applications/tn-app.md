@@ -1,6 +1,6 @@
 # Use the Application Host
 
-The Linux desktop opens Home, where you can choose an application. Start with a private draft. You can also [save a note on a network](#save-a-note-on-a-network), [open Files and Viewer](files.md), [publish or follow an edition](#publish-and-read-an-edition), [play a local recording](#play-a-trusted-local-film) or [watch a cached film](#play-a-saved-recording-offline).
+The Linux desktop opens Home, where you can choose an application. Start with a private draft or [open a release link and take Notes offline](application-releases.md). You can also [save a note on a network](#save-a-note-on-a-network), [open Files and Viewer](files.md), [publish or follow an edition](#publish-and-read-an-edition), [play a local recording](#play-a-trusted-local-film) or [watch a cached film](#play-a-saved-recording-offline).
 
 To write a post as Mira and read it as Jo or Lee, [start three live desktops](../../tests/netlab/README.md#try-three-live-desktops) with `tests/netlab/desktops`. Each run starts with fresh keys and empty collections.
 
@@ -78,7 +78,7 @@ The [acceptance examples](../../features/applications/local_applications.feature
 
 ## Run the trusted Wasm fixture
 
-The installed Notes example already uses a restricted Wasm worker. The [worker checks](../../tests/application-runtime/README.md#test-a-restricted-worker) exercise process limits. The [guest kit](portable-guest.md) lets you build another editor independently.
+The installed Notes example already uses a restricted Wasm worker. The [worker checks](../../tests/application-runtime/README.md#test-a-restricted-worker) exercise process limits. The [guest kit](portable-guest.md) lets you build another editor independently and [install your own build offline](portable-guest.md#install-a-local-development-build).
 
 ## Open a signed developer fixture
 
@@ -135,7 +135,9 @@ printf '%s\n' enter 'activate 1' yes 'activate 2' yes quit |
   "$bin/tn-app" --profile "$work/profile" --shortcut Square --line --import "$work/source"
 ```
 
-The [directory reader](../../runtime/tn-app/src/garden.rs) checks the curator signature on an IDS document and the reviewer's signature on each review. A directory contains notes and links. It holds no application data. Two entries with the same review digest point to one signed review. A stable recommendation can lead to a release its reviewer has never used. Check the exact reviewed edition and verify the new publisher signature independently. Choosing a supplier and approving installation remain separate actions.
+The [catalog reader](../../runtime/tn-app/src/garden.rs) opens an ordinary [publication](publications.md). The curator signs the selection and each reviewer signs a separate review of one exact edition on a particular network. Two entries with the same review digest carry one endorsement. An entry can also link to an editor without a review.
+
+In the [two-curator example](../../features/applications/knowledge_gardens.feature), the photographer reviewed Crop 1.3. A stable link later opens 1.4. Check the publisher's signature on the selected edition separately. The photographer's review still belongs to 1.3. Reading the listing leaves the choice of supplier and installation open.
 
 `tn actions --schema media/photo/1` lists local possibilities without opening a photo. The [trial host](../../runtime/tn-app/src/studio.rs) matches the recognized profile definition, the Develop command and the input and output schemas to the approved handler. Selecting an installed app alone opens no item. A preference remembers a handler for one persona. Each new session requires a fresh selection. The picker takes an IDS item, so another application's sandbox files cannot be selected.
 

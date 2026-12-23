@@ -89,6 +89,20 @@ pub(super) struct Rule {
     max_price: Option<u64>,
 }
 impl Rule {
+    fn matches_release(&self, pin: &Pin, saved: bool) -> bool {
+        let original = &self.key.release;
+        if pin.is_run_once() {
+            // A temporary run asks every time and cannot evade an existing block.
+            return self.decision == Decision::Block
+                && (original.release_digest() == pin.release_digest()
+                    || (saved && original.same_lineage(pin)));
+        }
+        original == pin
+            || (saved
+                && original.same_lineage(pin)
+                && (self.decision == Decision::Block || original.sequence < pin.sequence))
+    }
+
     fn applies(&self, k: &Key) -> bool {
         let a = &self.key;
         if a.principal != k.principal || a.network != k.network || a.release != k.release {
@@ -118,6 +132,12 @@ impl Rule {
     }
     pub fn details(&self) -> Vec<String> {
         let mut rows = vec![self.label(), self.key.release.label()];
+        if self.key.release.lineage.is_some() {
+            rows.push(format!(
+                "Application {} on {}",
+                self.key.release.subject, self.key.release.network
+            ));
+        }
         match self.pattern {
             Match::Exact => rows.extend(self.key.rows()),
             Match::Provider => rows.push(format!("{} / all items", self.key.profile)),
@@ -244,6 +264,45 @@ impl Rules {
             .filter(|r| &r.key.principal == principal)
             .collect())
     }
+
+    /// Retain the original authorizing release for display and revocation.
+    pub fn for_release(&self, principal: &Principal, pin: &Pin) -> Result<Vec<Rule>> {
+        let mut saved = self.load()?;
+        self.select(&mut saved.rules, principal, pin);
+        Ok(saved.rules)
+    }
+
+    fn select(&self, rules: &mut Vec<Rule>, principal: &Principal, pin: &Pin) -> usize {
+        rules.retain(|r| &r.key.principal == principal && r.matches_release(pin, true));
+        let saved_count = rules.len();
+        rules.extend(
+            self.session
+                .iter()
+                .filter(|r| &r.key.principal == principal && r.matches_release(pin, false))
+                .cloned(),
+        );
+        saved_count
+    }
+
+    /// Delete decisions for all personas, even across a prior break in continuity.
+    /// Operator packages keep their independent, exact-release rules.
+    pub fn forget_application(&mut self, pin: &Pin) -> Result<()> {
+        ensure!(
+            pin.lineage.is_some() && !pin.is_run_once(),
+            "expected a participant installation"
+        );
+        self.invalidate();
+        ensure!(!self.unavailable, "rules unavailable");
+        let keep = |r: &Rule| !r.key.release.same_application(pin);
+        if let Some(space) = &self.store {
+            let _lock = space.lock()?;
+            let mut saved = self.load()?;
+            saved.rules.retain(keep);
+            saved.save(space)?;
+        }
+        self.session.retain(keep);
+        Ok(())
+    }
     pub fn remove(&mut self, rule: Rule) -> Result<()> {
         self.invalidate();
         if let Some(i) = self.session.iter().position(|r| r == &rule) {
@@ -262,6 +321,10 @@ impl Rules {
         saved.save(space)
     }
     pub fn choose(&mut self, key: Key, answer: Answer) -> Result<()> {
+        ensure!(
+            !key.release.is_run_once(),
+            "temporary launch requires a one-time decision"
+        );
         let (pattern, decision) = match answer {
             Answer::Provider => {
                 ensure!(key.provider.is_some(), "unknown provider");
@@ -294,7 +357,15 @@ impl Rules {
         {
             let _lock = space.lock()?;
             let mut saved = self.load()?;
-            saved.rules.retain(keep);
+            saved.rules.retain(|r| {
+                if r.pattern != rule.pattern || !r.matches_release(&rule.key.release, true) {
+                    return true;
+                }
+                let mut current = r.key.clone();
+                current.release = rule.key.release.clone();
+                current != rule.key
+                    || (r.decision == Decision::Block && decision != Decision::Block)
+            });
             saved.rules.push(rule.clone());
             saved.save(space)?;
             self.session.retain(keep);
@@ -396,12 +467,13 @@ impl Ticket {
 impl Rules {
     pub fn ticket(&self, key: Key) -> Result<Ticket> {
         let saved = self.load()?;
-        let saved_count = saved.rules.len();
-        let rules: Vec<_> = saved
-            .rules
-            .into_iter()
-            .chain(self.session.iter().cloned())
-            .collect();
+        let mut rules = saved.rules;
+        let saved_count = self.select(&mut rules, &key.principal, &key.release);
+        // Bind the dispatch snapshot to the exact requesting release. The
+        // stored rule stays anchored to the release the participant approved.
+        for rule in &mut rules {
+            rule.key.release = key.release.clone();
+        }
         let t = now()?;
         let until = rules
             .iter()

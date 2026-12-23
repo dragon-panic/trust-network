@@ -59,6 +59,12 @@ The signature domain is `irs/key-change/1`. Both signers use exactly the same fi
 
 The IRS checks both signatures and the expected revision under the same subject lock. On success only the credential revision advances. Stale changes fail. In the [screening example](../../tests/media/screen.py), Jo has a local registration at each of two networks. He signs a change for each network with the same replacement key.
 
+### Obtain your key history
+
+With an authenticated IRS circuit, call `Authority::key_history(&owner)` using the current signing key. The [directory](../../services/directory/src/history.rs) requires an ordinary local signed registration and refuses disputed credentials. Only that owner can fetch this answer. The reader link does not expose the operation. The [signed history](../protocols/authorization.md#directory-evidence) includes up to 16 changes. Longer histories fail export and remain eligible for ordinary resolution and key changes.
+
+Publishing the answer lets a reader check every replacement from enrollment. A routine rotation leaves the recovery signer private. After recovery the answer includes the original signed registration and the recovery approval, revealing who approved the change. A new credential lookup alone cannot show whether the prior owner or a recovery signer authorized a replacement.
+
 ## Freshness and history
 
 The directory lookup snapshot is the cutoff. An operation already checked can finish. New introductions and ordinary circuit dispatches recheck the caller and service. The network permits [public mirror queries](../decisions/0048-public-query-admission.md) on an established Directory circuit for up to 60 seconds per admission. An unavailable directory stops those checks. Each new descriptor publication requires a fresh signed answer for the exact public assignment.

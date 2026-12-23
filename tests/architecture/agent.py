@@ -220,18 +220,20 @@ def check(bins, client, root):
     collection = uuid.uuid4()
     record = {"name": "record-test", "manager": True, "program": str(Path(sys.executable).resolve()), "allow": [
         {"operation": "record", "scope": {"identity": "mira", "collection": str(collection),
-                                         "schema": "private/note/1"}}]}
+                                         "schema": "private/note/1"}},
+        {"operation": "record", "scope": {"identity": "mira", "collection": str(collection),
+                                         "schema": "tn/publication/1"}}]}
     # A network-only restriction cannot authorize even an otherwise valid
     # portable record. The other/type/1 request below must still fail.
     record["allow"].append({"operation": "record", "scope": {"network": network}})
     rules = {"applications": [outside, browser, record]}
     policy.write_bytes(wire.compact(rules))
     configured = ("--policy", policy)
-    with serve(*configured, decisions=b"remember mira\nyes\nno\nyes\n", success=False) as proc:
+    with serve(*configured, decisions=b"remember mira\nyes\nyes\nno\nyes\n", success=False) as proc:
         assert json.loads(run(*tn, "identity", "list")) == ["mira"]
         # A manager with a filtered inventory cannot use per-rule status
         # to probe for other credentials.
-        assert "review" not in json.loads(run(*tn, "app", "show", "calculator"))
+        assert "review" not in json.loads(run(*tn, "program", "show", "calculator"))
         run(*tn, "identity", "create", "another", ok=False)
         assert run(*query).strip() == b"42"
         offset = log.stat().st_size
@@ -250,6 +252,29 @@ def check(bins, client, root):
 
         def sign(schema="ids/record/2", content=None):
             return request({"Sign": {"key": key, "schema": schema, "body": content or wire.compact(body).decode()}})
+
+        # The caller can embed declaration bytes in a permitted listing. The agent
+        # signs only the enclosing IDS record, even under the same publisher key.
+        component = b"\0asm\x0d\0\x01\0"
+        declaration = wire.compact({
+            "network": pins["network"]["id"], "subject": pins["mira"]["id"],
+            "publisher": pins["mira"]["key"], "app": "Editor", "sequence": 1,
+            "release": "1.0.0", "description": "", "state": "private-1",
+            "world": "sandbox", "interface": "tn:host@1.0.0",
+            "features": [], "optional": [], "offers": [],
+            "length": len(component), "sha256": wire.digest(component),
+        })
+        code = b"tn-application-v1\0" + declaration
+        assert "Err" in request({"SignRaw": {"key": key, "bytes": list(code)}})
+        assert "Err" in sign("tn-application-v1", declaration.decode())
+        assert "Err" in sign(content=declaration.decode())
+        listing = dict(body, schema="tn/publication/1", content={"Value": list(declaration)},
+                       inline={"length": len(declaration), "sha256": wire.digest(declaration)})
+        signature = sign(content=wire.compact(listing).decode())["Ok"]["Signature"]
+        wire.verify({"issuer": pins["mira"], "signature": signature},
+                    "ids/record/2", pins["mira"], listing)
+        assert wire.sodium.crypto_sign_verify_detached(
+            bytes(signature), code, len(code), bytes(pins["mira"]["key"])) != 0
 
         assert "Err" in sign("unrecognized/1")
         assert "Err" in sign(content=json.dumps(body))  # noncanonical
@@ -347,7 +372,7 @@ def check(bins, client, root):
     policy.write_bytes(wire.compact(rules))
     tn[2] = home
     with serve(*configured):
-        assert json.loads(run(*tn, "app", "show", "calculator"))["active"] is None
+        assert json.loads(run(*tn, "program", "show", "calculator"))["active"] is None
         assert b"denied choose" in run(*query, ok=False)
     print("Verified encrypted custody, policy, confirmations, audit, SDK and external signing")
 

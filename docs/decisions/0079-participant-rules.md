@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-22 for the Linux text adapter, selected desktop operations and signing requests. Extends [agent custody](0013-participant-signing-agent.md), [local observations](0077-local-activity.md) and [runtime tasks](0078-runtime-tasks.md). The wider [permissions proposal](0072-application-permissions.md) remains open.
 
+[ADR 0086](0086-application-releases.md) extends saved rules to verified successors in the same participant installation. Session choices and handler defaults remain release-specific.
+
 ## Problem
 
 Mira wants Notes to read one letter without asking every time. Quill uses the same desktop executable. Only the desktop knows which editor holds a reference. The agent can check the program and the credential. The IDS knows which service operation and item it was asked to serve. Revoking any one decision has different consequences while a reply is in flight.

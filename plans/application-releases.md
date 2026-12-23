@@ -1,19 +1,19 @@
 # Separate the runtime and publish Trust Network applications
 
-Two-phase plan · 23 December 2026 · [Application release proposal](../docs/decisions/0086-application-releases.md)
+Two-phase plan · 23 December 2026 · [Application release decision](../docs/decisions/0086-application-releases.md)
 
 | Phase | Outcome | Proof |
 | --- | --- | --- |
 | [1. Reorganize the repository](#phase-1-reorganize-the-repository) | Native programs, the guest kit and reference applications build independently. | Install an empty host, add a reviewed Home and editor, then remove them without rebuilding the host. |
 | [2. Design application delivery and updates](#phase-2-design-application-delivery-and-updates) | A participant can open a release, try it, keep it and decide how it changes. | Two people receive the same editor by different routes and make independent update decisions. |
 
-Phase 1 was completed on 23 December 2026. The [workspace decision](../docs/decisions/0087-application-builds.md) stands independently of the [release proposal](../docs/decisions/0086-application-releases.md). Phase 2 remains open.
+Both phases reached their exit checks on 23 December 2026. The [workspace decision](../docs/decisions/0087-application-builds.md) stands independently of the [release decision](../docs/decisions/0086-application-releases.md). The [design review](application-release-review.md) follows Jo and Lee through both screens. Use the [participant guide](../docs/applications/application-releases.md), [publisher guide](../docs/applications/publish-application.md) or [local development walkthrough](../docs/applications/portable-guest.md#install-a-local-development-build) for current commands. The phase descriptions below preserve the original design questions and measurements.
 
 ## Phase 1. Reorganize the repository
 
-The [native programs](../runtime/) build against the shared host interface. The [guest kit](../guest-kit/) builds an example by itself. The [reference workspace](../applications/) has 18 independent application targets. Test support owns the [fixture signing key](../tests/fixtures/applications/sign.py) and [sample publications](../tests/fixtures/application_bundles.rs). Calculator lives under [services](../services/calculator/) and the native file transfer library lives under [tools](../tools/trust-share/).
+The [native programs](../runtime/) build against the shared host interface. The [guest kit](../guest-kit/) builds an example by itself. At the Phase 1 exit, the [reference workspace](../applications/) had 18 independent application targets. Test support owns the [fixture signing key](../tests/fixtures/applications/sign.py) and [sample publications](../tests/fixtures/application_bundles.rs). Calculator lives under [services](../services/calculator/) and the native file transfer library lives under [tools](../tools/trust-share/).
 
-The executable names, operator approval commands, signing domain, WIT and worker policy are unchanged. Splitting the Cargo targets changed the component bytes. Use a fresh [reviewed starter installation](../runtime/tn-app/linux/) when testing this checkout. Keep the old installation if you need its drafts. Approvals and permission rules for an old release do not carry over to the rebuilt package.
+Phase 1 kept the executable names, operator approval commands, signing domain, WIT and worker policy unchanged. Splitting the Cargo targets changed the component bytes. Use a fresh [reviewed starter installation](../runtime/tn-app/linux/) when testing this checkout. Keep the old installation if you need its drafts. Approvals and permission rules for an old release do not carry over to the rebuilt package.
 
 ### Phase 1 exit checks
 
@@ -26,6 +26,8 @@ The executable names, operator approval commands, signing domain, WIT and worker
 Repeat the [IPC checks](../tests/sandbox/README.md) after `python3 -B tests/sandbox/build_spec.py --apps`. Use `architecture`, `apps releases distribution compat replacement frozen`, `apps installed integration isolation helpers story`, `spec --system` and `workspace`. When launcher inputs change, rebuild and reinstall the affected [IPC](../tests/sandbox/README.md#install-a-trusted-copy) and [network](../tests/netlab/README.md#install) launchers first.
 
 ## Phase 2. Design application delivery and updates
+
+[Jump to the implementation and results](#phase-2-implementation-and-exit-checks).
 
 Start with one editor and two recipients. Mira sends Jo a copy on a USB stick. Lee finds it in a photographer's catalog. Jo wants to work offline. Lee wants to see what the photographer reviewed and follow Mira's corrections. Work through the following choices in the trusted host before fixing the wire format or CLI.
 
@@ -52,7 +54,7 @@ Show the verified signer, version, size, compatibility, requested access and cur
 | **Install** | Retain the exact release and evidence, make it available in the chooser and allow private drafts. Choose defaults and grant access separately. |
 | **Remove** | Stop instances and update checks, retire defaults and grants, offer to keep or delete drafts and retain evidence needed to reconcile dispatched work. |
 
-Design one flow for the CLI, terminal and window. Decide how to move [native program preferences](../docs/applications/tn.md#remember-services-and-applications) and [agent bindings](../docs/applications/signing-agent.md) to `tn program` before assigning `tn app` to bundle management.
+Design one flow for the CLI, terminal and window. Decide how to move [native program preferences](../docs/applications/tn.md#remember-services-and-programs) and [agent bindings](../docs/applications/signing-agent.md) to `tn program` before assigning `tn app` to bundle management.
 
 ### What does an update authorize?
 
@@ -73,3 +75,14 @@ Walk through a compatible correction, a new write request and an incompatible dr
 - Extend [Merkle releases](../features/applications/merkle_releases.feature), [knowledge gardens](../features/applications/knowledge_gardens.feature), [publications](../features/applications/publications.feature) and [resource actions](../features/applications/resource_actions.feature). Run focused tests, independent vectors and the Phase 1 regression suites. Update participant and publisher guides alongside working commands. Record accepted decisions and retain historical measurements.
 
 **Phase 2 exit check.** Run both installations with [restricted workers](../tests/application-runtime/). Jo runs the detached editor once, installs it pinned and reopens a draft offline. Lee follows Mira through IDS and accepts a compatible startup update. Both decline a later request for wider access. Change the catalog target, interrupt a switch and take the publisher offline. Verify the active release, drafts, grants and recovery choices independently on each machine.
+
+### Phase 2 implementation and exit checks
+
+The [release protocol](../docs/protocols/application-releases.md) defines the signed package and detached declaration, bounded decoding, public evidence and recognition history. The reference implementation uses online admission, reviewed inputs and zero-price delivery. The native publisher keeps an owner-only unencrypted signing wallet separate from the participant agent. The [feed checker](../runtime/tn-app/src/releases/feeds.rs) accepts inline publications. A streamed publication still needs a separately approved Archive order. Standalone import and unrestricted third-party execution remain outside this milestone.
+
+- The [publisher exercise](../tests/application-runtime/publisher.py) enrolled Notes, assigned its collection, signed a bundle, published both links and the feed, resumed without the original file and retained the same delivery at a second Archive. The [publication scenarios](../features/applications/publications.feature) interrupted submission, release and listing independently.
+- In [two empty installations](../tests/acceptance/publications/participants.rs), Jo ran the exact release once and reopened a different installed draft offline after eviction. Lee approved a catalog target, followed both sources, saw the correction at startup and accepted it after a key rotation. A new supplier preserved the selection and rules. Resources temporarily supplied the item picker for the original letter. Its third revision survived deletion. Both participants refused collection listing. A third profile automatically applied only the compatible correction.
+- The same run refused a stale approval after offload and a token under another persona. A quota failure and interruption before selection left the previous release and draft intact. With the authorities disconnected, Jo and Lee recovered different drafts and Lee rolled back. [Applications](../applications/applications/) required permission to list releases, offloaded itself and returned through host recovery without Home.
+- [Local storage tests](../crates/trust-local-storage/src/lib.rs) retained shared blocks for the second profile. On a [dedicated full filesystem](../tests/sandbox/README.md#exercise-a-full-filesystem), staging and selection replacement both failed with the original pin readable after restart.
+- The independent builds reproduced 20 components and 23 signed packages for 19 targets with 18 starters. The [independent host](../tests/architecture/compat/) passed 15 tests, the [OpenSSL verifier](../tests/fixtures/applications/verify.py) checked the release vectors and two exports produced identical archives. The [network lab](../tests/netlab/README.md#check-the-desktop-lab) passed the mixed link probe and the veth desktop run with three publications and six reads.
+- The [IPC suites](../tests/sandbox/README.md) passed architecture, workspace, application contracts and both Phase 1 application groups. The final system run passed 314 scenarios and 1,180 steps across 63 features. The [download](../site/package.py) built in a disposable committed checkout and included the release protocol, manager, guest kit, host and verification examples.

@@ -1,6 +1,6 @@
 //! Home receives only the visible shortcut names and transient IDs. The
 //! host resolves each selection, including the two local review tools.
-use super::{Desktop, Kind, Pin, observe::View, sandbox};
+use super::{Desktop, Kind, Pin, observe::View};
 use crate::desktop::PageKind;
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +21,13 @@ impl App {
             Self::Resources => "Resources",
             Self::Permissions => "Permissions",
             Self::Observer => "Observer",
+        }
+    }
+
+    pub(super) fn caption(&self) -> String {
+        match self {
+            Self::Installed(pin) if pin.lineage.is_some() => pin.label(),
+            _ => self.name().into(),
         }
     }
 
@@ -94,7 +101,7 @@ impl Desktop {
         let mut apps = self
             .packages
             .as_deref()
-            .map(sandbox::discover)
+            .map(|dir| self.discover(dir))
             .unwrap_or_default()
             .into_iter()
             .filter(|app| {
@@ -194,7 +201,7 @@ impl Desktop {
             available.push(App::Resources);
         }
         for app in available {
-            if !apps.iter().any(|p| p.name() == app.name()) {
+            if !apps.contains(&app) {
                 apps.push(app);
             }
         }
@@ -203,15 +210,15 @@ impl Desktop {
             .enumerate()
             .map(|(i, a)| {
                 if i < self.shortcuts.len() {
-                    format!("{}. {}", i + 1, a.name())
+                    format!("{}. {}", i + 1, a.caption())
                 } else {
-                    format!("+ {}", a.name())
+                    format!("+ {}", a.caption())
                 }
             })
             .collect();
         rows.push(Edit::Reset.label().into());
         self.page.focus = selected
-            .and_then(|s| apps.iter().position(|a| a.name() == s.name()))
+            .and_then(|s| apps.iter().position(|a| a == s))
             .unwrap_or(0);
         self.page.rows = rows;
         self.page.launches = apps;
@@ -231,7 +238,7 @@ impl Desktop {
         } else {
             edits.push(Edit::Add);
         }
-        self.arrange_dialog(&format!("Sidebar - {}", app.name()), edits);
+        self.arrange_dialog(&format!("Sidebar - {}", app.caption()), edits);
     }
 
     pub(super) fn edit_sidebar(&mut self, edit: Edit) {

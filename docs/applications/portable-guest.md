@@ -20,7 +20,46 @@ tar --exclude=target -cf - guest-kit applications | tar -C "$work" -xf -
 )
 ```
 
-Skip installation and fetching if you already have the toolchain and dependencies. Both builds run offline. The [packer](../../guest-kit/pack/src/main.rs) checks for zero imports and the `tn:host-trial/application@0.12.0` export. Look for `guest-kit/target/hello.wasm`, `applications/target/notes.wasm` and `applications/target/caller.wasm` under `$work`.
+Skip installation and fetching if you already have the toolchain and dependencies. Both builds run offline. The [packer](../../guest-kit/pack/src/main.rs) checks for zero imports and the `tn:host/application@1.0.0` export. Look for `guest-kit/target/hello.wasm`, `applications/target/notes.wasm` and `applications/target/caller.wasm` under `$work`.
+
+## Install a local development build
+
+Start with Hello from the build above. You need control of the installation directory. Use a separate [Linux host](../../runtime/tn-app/linux/README.md#start-without-applications) so a name like Notes cannot replace the editor on your everyday desktop. No network attachment, signing agent or publication is needed. Run from the repository root with the native Rust toolchain.
+
+```sh
+python3 -B runtime/tn-app/linux/install.py "$work/bin" --empty
+host="$work/bin/tn-app"
+kit="$work/guest-kit"
+project="$work/hello-key"
+bundle="$work/hello-1.tnapp"
+"$host" dev init "$project"
+"$host" dev sign "$project" "$kit/example/declaration.json" \
+  "$kit/target/hello.wasm" 1 "$bundle"
+"$host" releases inspect "$bundle"
+```
+
+Keep the private signing directory outside your source tree. Use one per application. It holds a fresh key, a local namespace, the subject and a record of the latest signed release. The [declaration](../../guest-kit/example/declaration.json) supplies the name, version and requests. The signer binds them to the exact component. Signing and inspection run no guest code.
+
+Check the requests and compare the **top-level** `sha256` from signing with the inspection report. The inner hash covers only the Wasm. Paste the complete bundle digest from signing when prompted. Approve only a build you reviewed. Approval applies to every profile using these binaries.
+
+```sh
+printf 'Reviewed bundle SHA-256? '
+read -r digest
+"$host" releases approve "$bundle" "$digest" application
+"$host" releases preview "$bundle"
+"$host" releases install "$bundle"
+"$host" releases list
+printf 'nav\nenter\nactivate 1\nquit\n' |
+  TN_HOME="$work/participant" "$host" --profile "$work/desktop" --shortcut Hello --line
+printf 'nav\nenter\nquit\n' |
+  TN_HOME="$work/participant" "$host" --profile "$work/desktop" --shortcut Hello --line
+```
+
+Preview starts a restricted worker and shows **Hello, 0**. With no Home installed, `nav` opens navigation and `enter` selects Hello. The second launch shows **Hello, 1**. Installation copied the signed bytes. You can move the build directory away.
+
+Change the button in [the example](../../guest-kit/example/src/lib.rs), rebuild with Rust 1.89.0 and sign again with the same project directory, sequence `2` and a new output path. Repeat inspection, approval and installation. A changed build starts with a fresh draft. To get the old counter back, approve and install the saved first bundle again. To withdraw it, run `"$host" releases remove Hello`.
+
+These are operator packages. Find them with `releases list` and in the host chooser. For participant installations, subscriptions and updates, [sign for an enrolled application](publish-application.md) and [install through the network](application-releases.md).
 
 ## Follow one turn
 
@@ -82,11 +121,13 @@ review=$(mktemp -d)
 "$bin/tn-app" releases inspect "$fixtures/notes.tnapp" "$review/previous.json"
 ```
 
-The `text_adapter` rows show which fields the guest controls, which operations require support and what a live adapter may ask of the signing agent, IRS and IDS. The extra argument to `tn-app releases inspect FILE [PREVIOUS_REPORT]` must be an earlier JSON inspection of the same application and publisher. The `added_or_changed` rows here show creation, revision and reference return. The two packages contain identical component bytes.
+The `text_adapter` rows show which fields the guest controls, which operations require support and what a live adapter may ask of the signing agent, IRS and IDS. The extra argument to `tn-app releases inspect FILE [PREVIOUS_REPORT]` must be an earlier JSON inspection of the same network and application subject. The `added_or_changed` rows here show creation, revision and reference return. The two packages contain identical component bytes.
 
 Save a report before updating the host as well. Changes in recipients, helper calls or guest control can change a row even when the guest stays the same. The comparison depends on your saved report. It never authorizes a release or an operation.
 
 ## Install another editor
+
+For distribution under an enrolled identity, [sign and publish a release](publish-application.md). The [participant](application-releases.md) can inspect it before installing. The following exercise uses operator approval and a developer fixture.
 
 Use a disposable [text installation](../../runtime/tn-app/linux/) and keep its directory under the installer’s control. The [Letter build script](../../tests/application-runtime/editor.py) copies Notes and the kit into a temporary directory, then adds a line count beside the draft. Letter has the same Create and Edit offers as Notes, a different component and separate private state. Its test signing key is public. Only the installer can approve a package.
 
@@ -96,7 +137,7 @@ With Rust 1.89.0 selected, reproduce the Letter component and the supplied signe
 python3 -B tests/application-runtime/editor.py
 bin="$PWD/target/tn-installed"
 letter=tests/application-runtime/letter.tnapp
-digest=bd4498c708c8e2492ccb51b753fe1521a847df06fbf578729b2db4ca30745745
+digest=98486f974587938425b81ff47cd0e44775d2bf26fab60b554243a8dfdfa8c684
 inbox=$(mktemp -d)
 "$bin/tn-app" releases inspect "$letter"
 "$bin/tn-app" releases receive "$letter" "$digest" "$inbox/letter.tnapp"

@@ -30,7 +30,10 @@ fn children(operation: Operation) -> &'static [Child] {
         Operation::CreateText => &[Submit],
         Operation::ReviseText => &[Read, Submit],
         Operation::ListItems => &[List],
-        Operation::ReadSnapshot | Operation::ReturnReference => &[],
+        Operation::ReadSnapshot
+        | Operation::ReturnReference
+        | Operation::ListApplications
+        | Operation::ReviewApplication => &[],
     }
 }
 
@@ -62,12 +65,16 @@ pub(super) fn review(declaration: &Declaration) -> Vec<Value> {
             "scope": scope,
             "required": p.required.contains(&(op,scope)),
             "application_control": super::inspect::control(op),
-            "host_support": if op == Operation::ReadSnapshot {
+            "host_support": if op.feature() == "applications" {
+                "trusted application controls"
+            } else if op == Operation::ReadSnapshot {
                 "isolated snapshot preview only"
             } else {
                 "desktop with the corresponding library feature enabled"
             },
             "decision": match op {
+                Operation::ListApplications => "host asks before disclosing an inventory",
+                Operation::ReviewApplication => "host reviews and confirms changes independently",
                 Operation::ReadSnapshot => "explicit local preview",
                 Operation::ReadText => "host asks unless a local rule applies",
                 Operation::ReviseText => "host asks unless a local rule applies, separate network signing confirmation",
@@ -75,6 +82,8 @@ pub(super) fn review(declaration: &Declaration) -> Vec<Value> {
                 Operation::ListItems | Operation::ReturnReference => "fresh host approval",
             },
             "guest_controls": match op {
+                Operation::ListApplications => "view",
+                Operation::ReviewApplication => "local selection or release address",
                 Operation::ReadText => "live selection",
                 Operation::ReadSnapshot => "display of selected outcomes",
                 Operation::CreateText | Operation::ReviseText => "inline UTF-8 text only",
@@ -159,7 +168,11 @@ mod tests {
             let allowed = limit(op, Target::Item(item));
             if matches!(
                 op,
-                Operation::ReturnReference | Operation::ListItems | Operation::ReadSnapshot
+                Operation::ReturnReference
+                    | Operation::ListItems
+                    | Operation::ReadSnapshot
+                    | Operation::ListApplications
+                    | Operation::ReviewApplication
             ) {
                 assert!(allowed.is_err());
                 continue;

@@ -129,6 +129,23 @@ impl Installation {
             true,
         )
     }
+    /// Local identifier of a profile's work store. Moving the store preserves
+    /// this identifier. Recreating it in a reused directory does not.
+    pub fn profile_id(&self) -> Address {
+        let mut input = [b"tn/profile/1".as_slice(), self.key.as_slice()].concat();
+        let id = Address::of(&input);
+        crypto::wipe(&mut input);
+        id
+    }
+    /// Host-owned installation choices and offline pins for a stable local
+    /// profile. Independent of the active persona and of all guest spaces,
+    /// including a local application named after the profile.
+    pub fn release_scope(&self, profile: Address) -> Result<Space> {
+        self.open_space(
+            Address::of(&serde_json::to_vec(&("tn/installed-releases/1", profile))?),
+            true,
+        )
+    }
     fn open_space(&self, scope: Address, create: bool) -> Result<Space> {
         let dir = self.dir.join("private").join(scope.to_string());
         if create {
@@ -159,6 +176,11 @@ impl Drop for Space {
     }
 }
 impl Space {
+    pub fn shared_lock(&self) -> Result<File> {
+        let file = File::open(&self.dir)?;
+        file.try_lock_shared().context("application is changing")?;
+        Ok(file)
+    }
     pub fn lock(&self) -> Result<File> {
         let f = File::open(&self.dir)?;
         f.try_lock()
@@ -396,6 +418,178 @@ mod tests {
         assert_eq!(cache.open::<String>(&b, id)?.1, bytes);
         cache.release(&b, id)?;
         cache.put(Address::of(b"x"), b"x")?;
+        assert!(cache.get(hash)?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn release_selection_survives_failed_and_interrupted_staging() -> Result<()> {
+        let dir = Temp::new()?;
+        let work = dir.0.join("work");
+        let jo = Installation::open(&work)?.profile_id();
+        let first = Id::new()?;
+        let staged = Id::new()?;
+        let app = Id::new()?;
+        let bundle = b"installed";
+        let update = b"successor";
+        let saved = |bytes: &[u8], revision| Saved {
+            revision: Exact {
+                item: Collection::named(app, "releases").item(Address::of(b"notes")),
+                schema: "test/release".into(),
+                revision,
+                digest: Address::of(bytes),
+            },
+            payload: Payload::of(bytes),
+            details: "reader and acceptance evidence".to_owned(),
+        };
+        let selection = "active";
+        {
+            let host = Installation::open(&dir.0)?;
+            let releases = host.release_scope(jo)?;
+            let _lock = releases.lock()?;
+            let cache = host.cache(64)?;
+            cache.pin(&releases, first, &saved(bundle, 1), bundle)?;
+            releases.save(selection, &first)?;
+
+            let error = cache
+                .pin(&releases, staged, &saved(update, 2), update)
+                .unwrap_err();
+            assert!(error.to_string().contains("insufficient offline quota"));
+            assert_eq!(cache.open::<String>(&releases, first)?.1, bundle);
+            assert!(cache.open::<String>(&releases, staged).is_err());
+            host.cache(128)?
+                .pin(&releases, staged, &saved(update, 2), update)?;
+            // Interrupt after staging and before committing the new selection.
+        }
+        let host = Installation::open(&dir.0)?;
+        let reopened = Installation::open(&work)?.profile_id();
+        assert_eq!(reopened, jo);
+        let releases = host.release_scope(reopened)?;
+        let _lock = releases.lock()?;
+        let cache = host.cache(0)?;
+        let active = releases.load::<Id>(selection)?.unwrap();
+        assert_eq!(active, first);
+        cache.retain_pins(&releases, &BTreeSet::from([active]))?;
+        cache.evict_unpinned()?;
+        assert!(cache.get(Address::of(update))?.is_none());
+        let (proof, bytes) = cache.open::<String>(&releases, active)?;
+        assert_eq!(proof.revision, saved(bundle, 1).revision);
+        assert_eq!(proof.details, saved(bundle, 1).details);
+        assert_eq!(bytes, bundle);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "tests/sandbox/retention-full.sh creates a private 256 KiB tmpfs"]
+    fn release_switch_on_full_filesystem() -> Result<()> {
+        use std::io::ErrorKind;
+
+        assert_eq!(std::env::temp_dir(), Path::new("/small"));
+        let root = Temp::new()?;
+        let profile = Address::of(b"Jo");
+        let first = Id::new()?;
+        let second = Id::new()?;
+        let item = Collection::named(Id::new()?, "releases").item(Address::of(b"editor"));
+        let pin = |cache: &cache::Local, space: &Space, id, revision, bytes: &[u8]| {
+            cache.pin(
+                space,
+                id,
+                &Saved {
+                    revision: Exact {
+                        item,
+                        schema: "tn/application-release/1".into(),
+                        revision,
+                        digest: Address::of(bytes),
+                    },
+                    payload: Payload::of(bytes),
+                    details: "reader material",
+                },
+                bytes,
+            )
+        };
+        let fill = || -> Result<File> {
+            let mut pressure = File::create(root.0.join("pressure"))?;
+            let err = pressure.write_all(&vec![0; 256 * 1024]).unwrap_err();
+            assert_eq!(err.kind(), ErrorKind::StorageFull);
+            Ok(pressure)
+        };
+        let full = |error: anyhow::Error| {
+            assert_eq!(
+                error.downcast_ref::<std::io::Error>().unwrap().kind(),
+                ErrorKind::StorageFull
+            );
+        };
+        {
+            let host = Installation::open(&root.0)?;
+            let space = host.release_scope(profile)?;
+            let cache = host.cache(1 << 20)?;
+            pin(&cache, &space, first, 1, b"working")?;
+            space.save("selection", &first)?;
+            let pressure = fill()?;
+            full(pin(&cache, &space, second, 2, b"update").unwrap_err());
+            assert_eq!(cache.open::<String>(&space, first)?.1, b"working");
+            pressure.set_len(0)?;
+            pin(&cache, &space, second, 2, b"update")?;
+            let _pressure = fill()?;
+            full(space.save("selection", &second).unwrap_err());
+        }
+        // Restart with the volume still full, before any repair or retry.
+        let host = Installation::open(&root.0)?;
+        let space = host.release_scope(profile)?;
+        let selected = space.load::<Id>("selection")?.unwrap();
+        assert_eq!(selected, first);
+        let cache = host.cache(1 << 20)?;
+        cache.retain_pins(&space, &BTreeSet::from([selected]))?;
+        cache.evict_unpinned()?;
+        assert_eq!(cache.open::<String>(&space, selected)?.1, b"working");
+        assert!(cache.open::<String>(&space, second).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn offload_only_releases_one_profiles_share_of_the_blocks() -> Result<()> {
+        let dir = Temp::new()?;
+        let host = Installation::open(&dir.0)?;
+        let profile = Installation::open(&dir.0.join("Jo"))?.profile_id();
+        let jo = host.release_scope(profile)?;
+        let lee = host.release_scope(Installation::open(&dir.0.join("Lee"))?.profile_id())?;
+        let _jo_lock = jo.lock()?;
+        let _lee_lock = lee.lock()?;
+        let id = Id::new()?;
+        let bytes = b"signed package";
+        let hash = Address::of(bytes);
+        let saved = Saved {
+            revision: Exact {
+                item: Collection::named(Id::new()?, "releases").item(hash),
+                schema: "test/release".into(),
+                revision: 1,
+                digest: Address::of(b"signed record"),
+            },
+            payload: Payload::of(bytes),
+            details: (),
+        };
+        let cache = host.cache(64)?;
+        cache.pin(&jo, id, &saved, bytes)?;
+        jo.save("selection", &hash)?;
+        let persona = Id::new()?;
+        for guest in [
+            host.local_scope(&profile.to_string())?,
+            host.scope(Wallet::new()?.credential(), persona, &profile.to_string())?,
+        ] {
+            assert!(guest.load::<Address>("selection")?.is_none());
+            assert!(cache.open::<()>(&guest, id).is_err());
+            assert!(cache.list::<()>(&guest)?.is_empty());
+        }
+        assert!(cache.open::<()>(&lee, id).is_err());
+        cache.pin(&lee, id, &saved, bytes)?;
+        assert_eq!(fs::read_dir(dir.0.join("cache/blocks"))?.count(), 1);
+        cache.retain_pins(&jo, &BTreeSet::new())?;
+        cache.evict_unpinned()?;
+        assert_eq!(jo.load::<Address>("selection")?, Some(hash));
+        assert!(cache.open::<()>(&jo, id).is_err());
+        assert_eq!(cache.open::<()>(&lee, id)?.1, bytes);
+        cache.release(&lee, id)?;
+        cache.evict_unpinned()?;
         assert!(cache.get(hash)?.is_none());
         Ok(())
     }

@@ -78,9 +78,9 @@ def trial(root, film, nav, editor, seconds):
                     private = app.tn(*dragon, "address", target, "--pin")
         with agent(author, True), agent(reader, True):
             for app, person in [(author, "nightingale"), (reader, "jo")]:
-                assert not app.tn("app", "show", "tn-app")["manager"]
-                app.tn("app", "bind", "tn-app", person)
-                app.tn("app", "use", "tn-app", person)
+                assert not app.tn("program", "show", "tn-app")["manager"]
+                app.tn("program", "bind", "tn-app", person)
+                app.tn("program", "use", "tn-app", person)
                 files(app, "yes", setup=True)
             print(nav, editor, "two private libraries ready", flush=True)
             accepted = {}

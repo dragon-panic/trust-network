@@ -22,3 +22,6 @@ Feature: Applications exchange selected items and optional extensions
 
   Scenario: A saved recipe survives an editor replacement
     Then Jo changes handlers and grants the composer only a flattened rendition
+
+  Scenario: The Applications guest itself needs permission to list installed releases
+    Then Jo controls what Applications sees and restores it without Home

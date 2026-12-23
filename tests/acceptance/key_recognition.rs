@@ -98,6 +98,33 @@ fn replaced(w: &mut World) -> Result<()> {
     check(w, w.keys.replacement.as_ref().unwrap().credential(), 2)
 }
 
+#[then("her new key can obtain a signed rotation history without disclosing a recovery signer")]
+#[then("her new key can obtain a signed recovery history with the enrollment approval")]
+fn history(w: &mut World) -> Result<()> {
+    let lab = w.lab()?;
+    let admin = lab.wallet("network")?;
+    let owner = w.keys.replacement.as_ref().unwrap();
+    circuit::Ncs::at(&lab.providers, admin.credential()).permit(
+        &admin,
+        trust_network::Id::new()?,
+        owner.id(),
+        admin.id(),
+        true,
+    )?;
+    let answer = with_directory(w, |authority| authority.key_history(owner))?;
+    assert_eq!(answer.body.initial, lab.attachment.role("mira")?);
+    assert_eq!(answer.body.changes.len(), 1);
+    if w.temp.0.join("lost").exists() {
+        let registration = answer.body.recovery.context("missing registration")?;
+        assert_eq!(registration.body.recovery, admin.credential());
+        assert_eq!(answer.body.changes[0].approval.issuer, admin.credential());
+    } else {
+        assert!(answer.body.recovery.is_none());
+        assert_eq!(answer.body.changes[0].approval.issuer, answer.body.initial);
+    }
+    Ok(())
+}
+
 #[when("the IDS restarts")]
 fn restart(w: &mut World) -> Result<()> {
     let path = service_path(w, "ids")?;
@@ -178,19 +205,24 @@ fn recover(w: &mut World) -> Result<()> {
 
 fn routed(w: &World) -> Result<()> {
     let lab = w.lab()?;
-    let admin = lab.wallet("network")?;
-    let authority = Authority::local(admin.credential(), &w.temp.0.join("routed"))?;
     let request = Opening::begin(
-        admin.id(),
+        lab.attachment.role("network")?.id,
         &lab.wallet("mira")?,
         lab.attachment.role("calculator")?,
         "addition/1",
     )?;
+    with_directory(w, |authority| authority.admit(&request.request))
+}
+
+fn with_directory<T>(w: &World, call: impl FnOnce(&Authority) -> Result<T>) -> Result<T> {
+    let lab = w.lab()?;
+    let admin = lab.wallet("network")?;
+    let authority = Authority::local(admin.credential(), &w.temp.0.join("routed"))?;
     let mut listener = Listener::bind(authority.endpoint.local_path()?)?;
     std::thread::scope(|scope| {
         let host =
             scope.spawn(|| directory_host::serve(lab, "network", &admin, listener.accept()?));
-        let result = authority.admit(&request.request);
+        let result = call(&authority);
         host.join().unwrap()?;
         result
     })

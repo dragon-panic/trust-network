@@ -92,18 +92,18 @@ app="$TN_HOME/programs/publisher"
 calculator
 close
 END
-"$tn" app show publisher -o json
+"$tn" program show publisher -o json
 ```
 
 On first use, enter `once new finch` in the agent terminal. Approve the introduction with `yes`. The client prints the selected GUID and `signed`. The agent keeps the new identity. The application still has no default. Repeat with `remember finch` to bind and select it. You can also type `once NAME` or `remember NAME` for an eligible existing persona, or `remember new NAME` when creation is allowed. Every new GUID still needs independent enrollment for network use.
 
 Use `--different` in place of `--persona` to reopen the chooser. Press Enter to decline. Refusal, timeout and an unattended terminal yield no new handle or binding. Cancellation preserves the previous default. A one-time choice leaves that default on disk. Only the trusted console sees the eligible names. Reusing an identity makes it recognizable across applications.
 
-The [management commands](tn.md#share-a-persona-with-an-application) bind two pen names, select one and withdraw access. `app show` reports the program path, flags, configured `allow` rules, bound `personas`, `active` default and `effective` rules before checks on the specific key and target. Adding a second binding leaves the first selected. Unbinding the default never selects a substitute. The participant must confirm changes. Remembered selections are tied to the configured name, absolute executable path and subject GUID.
+The [management commands](tn.md#share-a-persona-with-a-program) bind two pen names, select one and withdraw access. `program show` reports the program path, flags, configured `allow` rules, bound `personas`, `active` default and `effective` rules before checks on the specific key and target. Adding a second binding leaves the first selected. Unbinding the default never selects a substitute. The participant must confirm changes. Remembered selections are tied to the configured name, absolute executable path and subject GUID.
 
 ### Check current signing access
 
-Use `tn app show publisher` while the application holds a signing connection. Check it again after an agent restart. The default can survive a restart even though the connection has ended. The optional `review` in `-o json` reports the agent's current view. Only a verified manager with unrestricted `list` access gets these details. Otherwise a rule naming a particular key could disclose whether the key exists.
+Use `tn program show publisher` while the application holds a signing connection. Check it again after an agent restart. The default can survive a restart even though the connection has ended. The optional `review` in `-o json` reports the agent's current view. Only a verified manager with unrestricted `list` access gets these details. Otherwise a rule naming a particular key could disclose whether the key exists.
 
 The agent counts activated connections under this executable. It withholds handles and the names of one-time selections. For each kind of request, `supported` says whether the agent offers it to this class of client. The one-based numbers in `rules` point to matching target scopes in `allow`, before key selection. `confirmation` gives the prompt requirement for an eligible request.
 
@@ -157,7 +157,7 @@ path.write_text(json.dumps(policy))
 PYTHON
 ```
 
-Restart with `target/debug/tn-agent serve --policy "$TN_HOME/policy.json"` in the agent terminal. Inspect the application with `"$tn" app show calendar` in the client terminal. A manager with full list access sees the numbered controls. Without a live persona the review says `NoSession`. With an eligible local key it reports `TargetControls` when an exact request is needed. The agent withholds session answers.
+Restart with `target/debug/tn-agent serve --policy "$TN_HOME/policy.json"` in the agent terminal. Inspect the application with `"$tn" program show calendar` in the client terminal. A manager with full list access sees the numbered controls. Without a live persona the review says `NoSession`. With an eligible local key it reports `TargetControls` when an exact request is needed. The agent withholds session answers.
 
 ```sh
 "$TN_HOME/programs/calendar" "$work/home/attachment.json" --persona "$TN_HOME/agent.sock" <<'END'
@@ -199,7 +199,7 @@ The local protocol uses one framed JSON request and response at a time. The SDK 
 | `List`, `Create`, `Import`, `Sign` | Manager-only `Keys`, `Installed` or `Signature` under named-key policy. |
 | `Lock` | `Locked` when allowed, followed by agent exit. |
 
-An ordinary client cannot supply its application identity. Denials use a generic operation error such as `{"Err":"agent denied connect"}` even for an unknown or unshared key. Disconnect, explicit close, idle expiry, lock or restart ends the handle. A switch or unbinding invalidates previous handles for that program immediately. A handle works only on its own connection. A session answer can cover matching requests on another connection from the same program. Idle handles leave the agent available to other clients. A remembered choice permits a fresh request after restart under the loaded policy. A disconnected or interrupted update can have committed, so inspect `tn app show` and `tn persona list` before retrying.
+An ordinary client cannot supply its application identity. Denials use a generic operation error such as `{"Err":"agent denied connect"}` even for an unknown or unshared key. Disconnect, explicit close, idle expiry, lock or restart ends the handle. A switch or unbinding invalidates previous handles for that program immediately. A handle works only on its own connection. A session answer can cover matching requests on another connection from the same program. Idle handles leave the agent available to other clients. A remembered choice permits a fresh request after restart under the loaded policy. A disconnected or interrupted update can have committed, so inspect `tn program show` and `tn persona list` before retrying.
 
 ## Disclosure
 

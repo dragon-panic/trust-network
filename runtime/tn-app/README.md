@@ -2,6 +2,8 @@
 
 The Linux [desktop](../../docs/applications/tn-app.md#take-a-seat) opens the selected Home and runs signed applications in restricted workers. Use the [installer](linux/) to build the host, bind its helpers and install the reviewed packages. The optional playback build supports [local files](../../docs/applications/tn-app.md#play-a-trusted-local-film), [saved recordings](../../docs/applications/tn-app.md#play-a-selection-in-the-desktop) and [mixed publications](../../docs/applications/tn-app.md#publish-a-post-and-a-recording-together).
 
+The [participant guide](../../docs/applications/application-releases.md) covers direct links, offline installation, rollback and recovery through `tn app` or the Applications guest. The [publisher guide](../../docs/applications/publish-application.md) uses a separate key and `tn-app publisher`. Both use the same [signed release format](../../docs/protocols/application-releases.md).
+
 The [console](src/desktop/console.rs) sends keyboard and line commands to the [same host](src/desktop.rs). The [Application Runtime](../../crates/trust-app-runtime/) manages calls, scoped references and worker lifetime. The [session owner](src/desktop/activity.rs) controls the presenter and stops playback on worker loss. A restricted process decodes each stream.
 
 For a native [demo](../../docs/applications/tn-app.md#try-the-desktop) run `cargo run --locked --offline -p tn-app -- --demo --tui`. Run `cargo test --locked --offline -p tn-app --all-features` with Python 3.11 or newer for keyboard recovery, context changes and worker faults. The [acceptance scenarios](../../features/applications/local_applications.feature) exercise the demo in an empty directory.

@@ -10,7 +10,15 @@ unsafe extern "C" {
 }
 
 fn run() -> Result<()> {
-    let approvals = app_runtime::admission::Inventory::installed_bytes()?;
+    use app_runtime::admission::Inventory;
+    let mut args = std::env::args_os().skip(1);
+    let mode = args.next().ok_or("missing mode")?;
+    let participant = mode == "--reviewed";
+    let approvals = if participant {
+        Inventory::reviewed_bytes()?
+    } else {
+        Inventory::installed_bytes()?
+    };
 
     // SAFETY: the linked function takes no arguments. This single-threaded
     // process owns its descriptors and uses only the two pipes from now on.
@@ -18,12 +26,15 @@ fn run() -> Result<()> {
         return Err("worker confinement unavailable".into());
     }
 
-    let inventory = app_runtime::admission::Inventory::parse(&approvals)?;
+    let inventory = if participant {
+        Inventory::reviews(&approvals)?
+    } else {
+        Inventory::parse(&approvals)?
+    };
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
-    let mut args = std::env::args_os().skip(1);
     let runtime = match args.next() {
-        Some(arg) if arg == "--load" && args.next().is_none() => {
+        None if participant || mode == "--load" => {
             output.write_all(b"TNR2")?;
             output.flush()?;
             let mut length = [0; 4];

@@ -17,12 +17,14 @@ The build runs offline. Use an absolute `CARGO_TARGET_DIR` to place the output e
 
 | Job | Targets |
 | --- | --- |
-| Navigate and choose | [sidebar](sidebar/), [shortcuts](shortcuts/), [resources](resources/) |
+| Navigate and choose | [sidebar](sidebar/), [shortcuts](shortcuts/), [resources](resources/), [applications](applications/) |
 | Write and exchange a reference | [notes](notes/), [quill](quill/), [caller](caller/) |
 | Publish and read | [publisher](publisher/), [reader](reader/), [gazette](gazette/) |
 | Organize and open files | [files](files/), [viewer](viewer/), [wave](wave/) |
 | Play a recording or request a job | [player](player/), [screenings](screenings/), [sessions](sessions/) |
 | Edit a photo or estimate an order | [crop](crop/), [square](square/), [panels](panels/) |
+
+The optional [Applications manager](../docs/applications/application-releases.md#use-applications) builds with the reference workspace. The 18-package starter keeps the host chooser available without it.
 
 Applications that share parts of a form import those [modules](shared/) explicitly. For example, Files, Viewer and Wave each select their own view. Only Files requests organization capabilities. Publisher supplies its signed message inventory from [catalogs](catalogs/).
 

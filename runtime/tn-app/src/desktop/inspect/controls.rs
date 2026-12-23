@@ -32,6 +32,19 @@ impl Control {
 pub(in crate::desktop) fn control(effect: Operation) -> Control {
     const CHECKED: &str = "Checked operation and fields";
     match effect {
+        Operation::ListApplications | Operation::ReviewApplication => Control {
+            level: CHECKED,
+            address: "Current profile and selected persona",
+            operation: if effect == Operation::ListApplications {
+                "Request an inventory view"
+            } else {
+                "Request trusted review of one release"
+            },
+            fields: "View, local selection or release address",
+            encryption_recipients: "Host asks before resolving an address",
+            host_checks: "Current context, disclosure and exact release",
+            unknown: "How the application uses disclosed labels",
+        },
         Operation::ReadSnapshot => Control {
             level: "Local snapshot only",
             address: "Host selects a filtered local copy",

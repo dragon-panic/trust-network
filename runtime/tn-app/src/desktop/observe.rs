@@ -48,6 +48,8 @@ fn operation(effect: Effect) -> Operation {
         Effect::ReadText => Operation::ReadText,
         Effect::CreateText => Operation::CreateText,
         Effect::ReviseText => Operation::ReviseText,
+        Effect::ListApplications => Operation::ListApplications,
+        Effect::ReviewApplication => Operation::ReviewApplication,
         Effect::ListItems => Operation::ListItems,
         Effect::ReturnReference => Operation::ReturnReference,
     }

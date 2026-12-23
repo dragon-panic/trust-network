@@ -3,7 +3,7 @@
 macro_rules! sandbox {
     ($app:ident, $wit:literal) => {
         wit_bindgen::generate!({ path: $wit, world: "sandbox" });
-        use exports::tn::host_trial::application::*;
+        use exports::tn::host::application::*;
         export!($app);
     };
 }

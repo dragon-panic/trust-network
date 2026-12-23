@@ -1,6 +1,6 @@
 # Reproduce desktop packages
 
-Run these checks from a Trust Network checkout. For a standalone component build, use the [guest kit](../guest-kit/README.md).
+Run these checks from a Trust Network checkout. The public test key is for fixtures. To try your own build, [sign it offline and install it locally](../docs/applications/portable-guest.md#install-a-local-development-build). Use a dedicated wallet to [publish an application](../docs/applications/publish-application.md) under your own identity. For a standalone component build, use the [guest kit](../guest-kit/README.md).
 
 ## Rebuild the guest
 
@@ -16,7 +16,7 @@ applications/rebuild-desktop.sh
 
 [rebuild-desktop.sh](rebuild-desktop.sh) compares the [portable releases](fixtures/), including [Player and Screenings](shared/player.rs), byte for byte. The [packer](../guest-kit/pack/src/main.rs) rejects imports. See [release declarations](#reproduce-the-portable-guests) and [installation review](../runtime/tn-app/linux/#release-admission) before replacing a fixture.
 
-The current world is `tn:host-trial@0.12.0`. All frames carry bindings and messages, even when both lists are empty. [Publisher](catalogs/publisher.json) signs its English inventory. The Spanish, French and Italian translation files stay outside the package. See [how to use them](../docs/applications/languages.md).
+The current world is `tn:host@1.0.0`. All frames carry bindings and messages, even when both lists are empty. [Publisher](catalogs/publisher.json) signs its English inventory. The Spanish, French and Italian translation files stay outside the package. See [how to use them](../docs/applications/languages.md).
 
 ## Check the signed fixture
 
@@ -28,7 +28,7 @@ python3 -B tests/application-runtime/player.py "$bin"
 python3 -B tests/application-runtime/releases.py "$bin"
 ```
 
-[desktop_packages.py](../tests/fixtures/applications/desktop_packages.py) reproduces the signed packages from the components. The developer signing seed comes from [RFC 8032 test 1](https://www.rfc-editor.org/rfc/rfc8032#section-7.1). Anyone can use that key. The [package checks](../crates/trust-app-runtime/src/admission.rs) and [installation record](../runtime/tn-app/linux/#release-admission) constrain the exact bytes allowed to run.
+[desktop_packages.py](../tests/fixtures/applications/desktop_packages.py) reproduces the signed packages from the components. The fixture signing seed comes from [RFC 8032 test 1](https://www.rfc-editor.org/rfc/rfc8032#section-7.1). Anyone can use that key. The [package checks](../crates/trust-app-runtime/src/admission.rs) and [installation record](../runtime/tn-app/linux/#release-admission) constrain the exact bytes allowed to run.
 
 The worker writes `TNR2` after policy setup. The host sends the verified package prefixed by a four-byte little-endian length. The worker checks the approved bytes, checks the world and instantiates with an empty linker before returning `TNA1`. Each subsequent frame carries at most 256 KiB of JSON. Each call uses a fresh store and instance while the worker retains the compiled component.
 

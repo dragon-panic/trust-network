@@ -79,11 +79,18 @@ fn audience(w: &mut World) -> Result<()> {
     let first = old.link.pin(who, item)?;
     let curator = Wallet::new()?;
     let garden = directory_item(&curator);
-    let directory = garden::publish(
+    let network = ops.network.id();
+    let directory = catalog::publish(
+        network,
         &curator,
         garden,
-        1,
-        vec![review(&curator, &first, "Use on local photos")?],
+        vec![review(
+            network,
+            &curator,
+            "crop",
+            &first,
+            "Use on local photos",
+        )?],
     )?;
     let mut peers = Objects::new();
     let mut traffic = 0;
@@ -95,7 +102,7 @@ fn audience(w: &mut World) -> Result<()> {
     // Seed a single peer for each unique ciphertext. Subsequent SDK reads
     // verify from that store. Group work only to parallelize verification.
     let mut first_cache = Objects::new();
-    let path = garden::browse(curator.credential(), garden, &directory, |_| {
+    let path = catalog::browse(network, curator.credential(), garden, &directory, |_| {
         Some(curator.credential())
     })?;
     assert!(path[0].check(who, &old.link)?.1);
@@ -145,7 +152,9 @@ fn audience(w: &mut World) -> Result<()> {
     let peer = &peers;
     let cc = curator.credential();
     parallel(&mut users[1..], |u| {
-        let paths = garden::browse(cc, garden, &directory, |id| (id == cc.id).then_some(cc))?;
+        let paths = catalog::browse(network, cc, garden, &directory, |id| {
+            (id == cc.id).then_some(cc)
+        })?;
         assert_eq!(paths[0].check(who, &old.link)?, (first.clone(), true));
         let bytes = old.link.recover(who, item, |h| {
             u.cache.insert(h, peer[&h].clone());

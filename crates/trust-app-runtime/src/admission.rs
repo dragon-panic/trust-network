@@ -14,7 +14,10 @@ use std::{
 };
 
 const MAX_APPROVALS: u64 = 32 * 1024;
-pub const MAX_PACKAGE: usize = 68 + 4096 + (1 << 20);
+pub const MAX_DECLARATION: usize = 4096;
+pub const SIGNING_DOMAIN: &[u8] = b"tn-application-v1\0";
+pub const INTERFACE: &str = "tn:host@1.0.0";
+pub const MAX_PACKAGE: usize = 68 + MAX_DECLARATION + (1 << 20);
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "lowercase")]
@@ -48,9 +51,17 @@ impl Inventory {
     // itself this must be installed in a trusted directory. Close it before
     // entering the policy. Decode it and inspect input only after confinement.
     pub fn installed_bytes() -> io::Result<Vec<u8>> {
+        Self::policy_bytes("admissions.json")
+    }
+
+    pub fn reviewed_bytes() -> io::Result<Vec<u8>> {
+        Self::policy_bytes("participant-reviews.json")
+    }
+
+    fn policy_bytes(name: &str) -> io::Result<Vec<u8>> {
         let exe = std::env::current_exe()?;
         let file = File::from(open(
-            exe.with_file_name("admissions.json"),
+            exe.with_file_name(name),
             OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY,
             Mode::empty(),
         )?);
@@ -72,6 +83,16 @@ impl Inventory {
     }
 
     pub fn parse(bytes: &[u8]) -> io::Result<Self> {
+        Self::validate(bytes, true)
+    }
+
+    /// This installation policy authorizes individual reviewed inputs.
+    /// Multiple signers or versions can legitimately share a display name.
+    pub fn reviews(bytes: &[u8]) -> io::Result<Self> {
+        Self::validate(bytes, false)
+    }
+
+    fn validate(bytes: &[u8], unique_names: bool) -> io::Result<Self> {
         if bytes.len() as u64 > MAX_APPROVALS {
             return Err(invalid());
         }
@@ -86,7 +107,7 @@ impl Inventory {
                     .bytes()
                     .all(|c| c.is_ascii_alphanumeric() || b"-.".contains(&c))
                 || !record.app.as_bytes()[0].is_ascii_alphanumeric()
-                || !names.insert(record.app.to_ascii_lowercase())
+                || (unique_names && !names.insert(record.app.to_ascii_lowercase()))
                 || !hashes.insert(&record.sha256)
                 || record.sha256.len() != 64
                 || !record
@@ -112,7 +133,7 @@ impl Inventory {
             .iter()
             .find(|r| r.sha256 == hash)
             .ok_or(ErrorKind::PermissionDenied)?;
-        let package = Package::parse(bytes)?;
+        let package = Package::verify(bytes)?;
         if package.declaration.app != approval.app {
             return Err(invalid());
         }
@@ -130,9 +151,10 @@ pub(super) mod tests {
     pub(crate) fn fixture() -> Value {
         let hash: [u8; 32] = Sha256::digest(WASM).into();
         json!({
+            "network":vec![1;16], "subject":vec![2;16], "sequence":1, "description":"",
             "app":"Editor", "release":"1.0.0", "publisher":vec![0;32],
             "length": WASM.len(), "sha256": hash, "world":"sandbox",
-            "interface":"tn:host-trial@0.12.0", "state":"private-1",
+            "interface":"tn:host@1.0.0", "state":"private-1",
             "features":[], "optional":[], "offers":[]
         })
     }
@@ -152,7 +174,18 @@ pub(super) mod tests {
         let approval =
             serde_json::json!({"app":"Editor", "kind":"application", "sha256":digest(&package)});
         let approvals = Inventory::parse(&serde_json::to_vec(&[&approval]).unwrap()).unwrap();
-        assert_eq!(approvals.component(&package).unwrap(), WASM);
+        // An inventory entry alone cannot vouch for a forged signature.
+        assert!(approvals.component(&package).is_err());
+        let signed = include_bytes!("../../../applications/fixtures/notes.tnapp");
+        let valid = Inventory(vec![Approval {
+            app: "Notes".into(),
+            kind: Kind::Application,
+            sha256: digest(signed),
+        }]);
+        assert_eq!(
+            valid.component(signed).unwrap(),
+            Package::parse(signed).unwrap().component
+        );
         assert!(approvals.component(WASM).is_err());
         let raw = serde_json::json!({"app":"Editor","kind":"raw","sha256":digest(WASM)});
         assert!(Inventory::parse(&serde_json::to_vec(&[raw]).unwrap()).is_err());

@@ -43,7 +43,7 @@ The [device feature](../../features/network/devices.feature) runs the [signed no
 
 ## Exercise a full filesystem
 
-From the repository root run `tests/sandbox/retention-full.sh`. This socket-free Rust test uses Bubblewrap as the Cargo runner. It mounts a separate 256 KiB tmpfs for the IDS and fills only that volume. It inherits the caller's socket restrictions. The first failure interrupts summary staging. The second interrupts journal replacement after retirement. Both cases reopen the same state before freeing space. The ordinary library suite skips this test because it needs the small mount.
+From the repository root run `tests/sandbox/retention-full.sh`. Bubblewrap runs each socket-free Rust test on a separate 256 KiB tmpfs under the caller's socket restrictions. The first test fills only the IDS volume. The first failure interrupts summary staging. The second interrupts journal replacement after retirement. Both cases reopen the same state before freeing space. A second private mount tests application installation. Exhaust the filesystem before staging the update and again at selection replacement. Reopen the original pin while the volume is still full. Ordinary library runs skip both tests because they need the small mount.
 
 ## Check local applications
 
@@ -61,7 +61,7 @@ Choose the smallest [group or check](applications.py) that covers the change. Gr
 | --- | --- |
 | `apps` or `apps contracts` | `forms`, `player`, `editions` use real signed guests with scripted replies |
 | `apps installed` | `draft`, `images`, `releases`, `desktop`, `preferences`, `roundtrip` cover installation, recovery and the four Home and editor pairs |
-| `apps releases` | Start with an [empty installation](../../runtime/tn-app/linux/#start-without-applications), install Sidebar and Letter, reopen a private draft, remove the applications and return to host settings. Also check updates, stale approvals and recovery with the starter set. |
+| `apps releases` | Start with an [empty installation](../../runtime/tn-app/linux/#start-without-applications), sign and replace a private development build, install Sidebar and Letter, reopen a private draft, remove the applications and return to host settings. Also check updates, stale approvals and recovery with the starter set. |
 | `apps integration` | `notes`, `orders`, `publications`, `localization` use local services, scoped agents and interrupted work |
 | `apps presentation` | Compare the window channel with line mode and drive the signed composer, reader, follow and restart through local services |
 | `apps localization` | [Offline language packs](../../docs/applications/languages.md), draft preservation, fallback and stale reviews |
@@ -79,7 +79,8 @@ Choose the smallest [group or check](applications.py) that covers the change. Gr
 | `apps mixed` | Publish and correct a post, follow from another installation, open a mixed feed, compare photo pixels and attachments, replay offline and withdraw a work |
 | `apps story` | Publish and withdraw one invitation, verify private access and play a one-second offline copy |
 | `apps matrix` | Repeat the service story for all four pairs with four-second media |
-| `apps distribution` or `apps economics` | Archive delivery and curation, or catalog and supplier comparisons |
+| `apps distribution` | [Publish Notes](../application-runtime/publisher.py), verify Archive delivery, install through two routes, recover the manager and [test independent updates](../acceptance/publications/participants.rs) under restricted workers. |
+| `apps economics` | Compare catalogs and suppliers. |
 | `apps orders-full` | Five installed operations with cancellation and two lost replies |
 | `apps files`, `apps media`, `apps live` | Real expiry, decoder comparisons or live settlement |
 | `apps offline` | [Encrypted cache](../application-runtime/README.md#check-the-offline-screening), missing opening block, replay and completion after a seek |

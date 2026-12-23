@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "applications",
     "caller",
     "crop",
     "files",

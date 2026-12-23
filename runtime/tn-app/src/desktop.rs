@@ -8,13 +8,16 @@ mod distribution;
 mod files;
 mod images;
 mod inspect;
+mod installed;
 pub mod language;
 mod library;
+pub mod management;
 mod networks;
 mod observe;
 mod permissions;
 mod policy;
 mod publications;
+pub mod publisher;
 pub mod releases;
 mod review;
 mod rules;
@@ -179,6 +182,7 @@ struct Page {
     kind: PageKind,
     release: String,
     launches: Vec<App>,
+    application_rows: Vec<(sandbox::Item, serde_json::Value)>,
     permissions: Option<review::Section>,
     instance: u64,
     context: Context,
@@ -295,6 +299,9 @@ impl Menu {
                 {
                     entries.push("Review competing saves");
                 }
+                if desk.library.work.is_some() {
+                    entries.push("Manage applications");
+                }
                 entries.push("Exit");
                 entries
             }
@@ -403,6 +410,7 @@ impl Desktop {
                 kind: PageKind::Host,
                 release: "Host".into(),
                 launches: vec![],
+                application_rows: vec![],
                 permissions: None,
                 instance: 0,
                 context: Context::default(),
@@ -436,6 +444,7 @@ impl Desktop {
             kind,
             release: kind.title().into(),
             launches: vec![],
+            application_rows: vec![],
             permissions: None,
             instance,
             context: self.context,
@@ -480,7 +489,7 @@ impl Desktop {
     fn features(&self) -> Vec<&'static str> {
         let mut enabled = vec!["navigation"];
         if let Some(work) = &self.library.work {
-            enabled.extend(["images", "recipes", "prices"]);
+            enabled.extend(["images", "recipes", "prices", "applications"]);
             if work.files.is_some() {
                 enabled.extend(["files", "organize", "intents"]);
             }
@@ -667,7 +676,7 @@ impl Desktop {
             PageKind::Applications if self.packages.is_some() => {
                 let apps = self.available_apps();
                 self.open(section, &[]);
-                self.page.rows = apps.iter().map(|app| app.name().to_owned()).collect();
+                self.page.rows = apps.iter().map(|app| app.caption()).collect();
                 if self.can_organize() {
                     self.page.rows.push("Organize sidebar".into());
                 }
@@ -726,7 +735,8 @@ impl Desktop {
             self.notice = "Private draft unavailable";
             return;
         };
-        match sandbox::selected(dir, &pin)
+        match self
+            .selected(dir, &pin)
             .and_then(|app| app.open(state, vec![], None, &self.features()))
         {
             Ok(guest) => {
@@ -819,7 +829,10 @@ impl Desktop {
                 received();
                 let input = page.invocation.as_ref().and_then(|v| v.original.as_ref());
                 if let Some(work) = &self.library.work {
-                    if !nav && work.save(&guest.pin, input, guest.state()).is_err() {
+                    if !nav
+                        && !guest.supports("Applications")
+                        && work.save(&guest.pin, input, guest.state()).is_err()
+                    {
                         self.lost(false);
                         self.notice = "Draft write failed. Last saved state retained";
                         return None;
@@ -972,6 +985,7 @@ impl Desktop {
                     self.select(id as usize - 1);
                 }
             }
+            Some(Effect::Manage(request)) if !nav => self.manage_request(request),
             Some(Effect::Price(part)) if !nav => self.ask_price(part),
             Some(Effect::Order(request)) if !nav => self.ask_order(request),
             Some(Effect::Image(request)) if !nav => self.ask_image(request),
@@ -1007,6 +1021,10 @@ impl Desktop {
         use Menu::*;
         let mut next = None;
         match menu {
+            Host if menu.entries(self).get(index) == Some(&"Manage applications") => {
+                self.recovery_apps();
+                return true;
+            }
             Host => match index {
                 0 if self.library.work.is_some() => {
                     self.notice = "Choose another persona with --network NAME --different";

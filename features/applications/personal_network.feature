@@ -31,5 +31,5 @@ Feature: A participant can run a network on one offline Linux host
 
   Scenario: A remembered destination changes
     Given a fresh tn client with two calendars on different providers
-    When Mira previews a preferred service with a missing app and the signed route changes
+    When Mira previews a preferred service with a missing program and the signed route changes
     Then dispatch follows only the verified assignment and a disputed key stops the action

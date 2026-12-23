@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run one socket-free storage test with its own 256 KiB filesystem.
+# Run each socket-free storage test with its own 256 KiB filesystem.
 set -eu
 cd "$(dirname "$0")/../.."
 host=$(rustc -vV | sed -n 's/^host: //p')
@@ -9,3 +9,6 @@ runner='/usr/bin/bwrap --unshare-user --unshare-pid --unshare-ipc --unshare-uts 
 cargo test --locked --offline -p trust-identity --lib \
     --config "target.$host.runner='$runner'" -- /test /test --exact \
     collections::contributions::retention::tests::full_filesystem --ignored
+cargo test --locked --offline -p trust-local-storage --lib \
+    --config "target.$host.runner='$runner'" -- /test /test --exact \
+    tests::release_switch_on_full_filesystem --ignored

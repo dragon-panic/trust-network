@@ -31,9 +31,9 @@ tn persona create mira
 tn network enroll mira --network home
 tn persona create jo
 tn network enroll jo --network home
-tn app bind tn-app mira
-tn app bind tn-app jo
-tn app use tn-app mira
+tn program bind tn-app mira
+tn program bind tn-app jo
+tn program use tn-app mira
 tn-app --network home --shortcut Files --supplier "$supplier" --tui
 ```
 
@@ -92,7 +92,7 @@ Open the exact item with the SDK. Check the revision and signed payload against 
 1. Reopen Files as Mira. In **Private IDS** select a row and use **Share**. To assemble a collection, choose **New share** and enter member numbers in order, such as `2 1`. Each member stays independently selectable.
 2. Enter a title, description, space-separated tags and Jo's GUID. For a fixed group, enter up to eight reader GUIDs separated by spaces. Check each GUID in the proposed audience. Later membership changes require an explicit edit and new links. Use a blank lifetime for seven days. Review the author, type, size and audience. Approve publication and reader access separately. The operator may also need to admit the reader to service circuits and allow assignment lookup. These approvals never transfer the owner's library key.
 3. Select the publication in **Shared by me**. Use **Save link**, then `following` for the latest description under this key or `exact` to pin this revision. Supply a new filename outside the participant home and approve key release. Send the owner-only file privately. A named link still requires the reader's credential.
-4. Quit Files, run `tn app use tn-app jo` and open the Files shortcut again. Set up Jo's library. Use **Received**, **Open link**, enter the link filename and approve opening the share. Select a member. Choose **Download** to verify and retain that revision in Jo's Files workspace. Choose **Save** to put it in Jo's private IDS library. Each is optional.
+4. Quit Files, run `tn program use tn-app jo` and open the Files shortcut again. Set up Jo's library. Use **Received**, **Open link**, enter the link filename and approve opening the share. Select a member. Choose **Download** to verify and retain that revision in Jo's Files workspace. Choose **Save** to put it in Jo's private IDS library. Each is optional.
 5. In Jo's **Local files** list, select a saved download and choose **Share** to publish it under a new title. The original author stays visible. This reuses the retained stream without uploading the recording again. Independent retention is necessary if Jo needs supply beyond the current agreement.
 
 To list a protected program in a public feed, copy only **Share address for a listing** from the host after saving a named link. The address reveals the publisher and item. It contains no key. Give Jo the owner-only file privately. In [Publisher](tn-app.md#publish-a-post-and-a-recording-together) add the address as a reference. Keep the title, description and reference name suitable for the whole audience. Jo can open the entry in Reader with his own selected persona.

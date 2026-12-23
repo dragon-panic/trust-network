@@ -4,7 +4,6 @@ use super::policy::Pin;
 use crate::release;
 pub use app_runtime::admission::Declaration;
 use app_runtime::admission::{Approval, Inventory, Kind, Operation, Package, digest};
-use ed25519_dalek::{Signature, VerifyingKey};
 use sha2::{Digest, Sha256};
 use std::{io, path::Path};
 
@@ -13,6 +12,7 @@ pub struct Inspected {
     pub declaration: Declaration,
     pub kind: Kind,
     release: Vec<u8>,
+    pub(super) session: Option<std::fs::File>,
 }
 
 pub fn discover(dir: &Path) -> Vec<Inspected> {
@@ -63,21 +63,12 @@ pub fn checked(bytes: Vec<u8>, approved: &Approval) -> io::Result<Inspected> {
         kind: approved.kind,
         declaration: d,
         release: bytes,
+        session: None,
     })
 }
 
 pub fn verify(bytes: &[u8]) -> io::Result<Declaration> {
-    let invalid = || io::Error::other("Unapproved desktop package");
-    let package = Package::parse(bytes)?;
-    let signature = Signature::from_bytes(package.signature);
-    let d = package.declaration;
-    let key = VerifyingKey::from_bytes(&d.publisher).map_err(|_| invalid())?;
-    key.verify_strict(
-        &[b"tn-local-fixture-v1\0".as_slice(), package.raw].concat(),
-        &signature,
-    )
-    .map_err(|_| invalid())?;
-    Ok(d)
+    Ok(Package::verify(bytes)?.declaration)
 }
 
 pub use app_runtime::{Control, Effect, Entry, Input, Intent, Item, Outcome, Shortcut};
@@ -106,9 +97,17 @@ impl Inspected {
     ) -> io::Result<Sandbox> {
         let support = app_runtime::Support {
             features: supported,
-            operations: &Operation::LIBRARY,
+            operations: &Operation::DESKTOP,
         };
-        Sandbox::open(self.pin, self.release, support, state, shortcuts, request)
+        Sandbox::launch(
+            self.pin,
+            self.release,
+            support,
+            state,
+            shortcuts,
+            request,
+            self.session,
+        )
     }
 }
 

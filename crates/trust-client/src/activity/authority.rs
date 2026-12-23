@@ -21,6 +21,8 @@ impl Event {
             Operation::ReadText => "ReadText",
             Operation::CreateText => "CreateText",
             Operation::ReviseText => "ReviseText",
+            Operation::ListApplications => "ListApplications",
+            Operation::ReviewApplication => "ReviewApplication",
             Operation::ListItems => "ListItems",
             Operation::ReturnReference => "ReturnReference",
             _ => return None,

@@ -21,7 +21,7 @@ def build():
         assert text.count(label) == 1
         source.write_text(text.replace(label, 'label: format!("Letter ({} lines)", text.lines().count()),'))
         return package(component(applications, "notes"), "Letter",
-                       interface="tn:host-trial@0.12.0", world="sandbox", state="private-1",
+                       interface="tn:host@1.0.0", world="sandbox", state="private-1",
                        release="1.0.0", features=[], optional=["text"], permissions=EDITOR,
                        offers=[["create", None, "text/plain"], ["edit", "text/plain", "text/plain"]])
 

@@ -30,8 +30,8 @@ def trial(root, bins, consumer, routed):
         assert not app.tn("collections")["incomplete"]
         app.tn("service", "add", "desk", status["storage"], "--profile", "ids/2")
         app.tn("service", "default", "desk", "--profile", "ids/2")
-        app.tn("app", "remember", "tn")
-        app.tn("app", "default", "tn", "--schema", "personal/note/1")
+        app.tn("program", "remember", "tn")
+        app.tn("program", "default", "tn", "--schema", "personal/note/1")
         desk = app.tn("service", "show", "desk", "--refresh")
         assert desk["status"] == "verified"
         if routed:

@@ -249,6 +249,10 @@ fn serve_operator(
                         caller.for_service(owner.credential(), pattern)?
                     };
                     match lookup {
+                        PrivateQuery::KeyHistory(q) => dir
+                            .key_history(owner, reader, &q)
+                            .map(Box::new)
+                            .map(PrivateAnswer::KeyHistory),
                         PrivateQuery::Disclose(q) => {
                             dir.disclose(owner, reader, q).map(PrivateAnswer::Disclosed)
                         }

@@ -27,7 +27,7 @@ fn setup(w: &mut World) -> Result<()> {
         tn(root, &["key", "create", name, "winter"])?;
         tn(root, &["key", "create", name, "excludedkey"])?;
     }
-    tn(root, &["app", "remember", "calendar"])?;
+    tn(root, &["program", "remember", "calendar"])?;
     for (name, slot) in [
         ("phone", &mut w.transfers.phone),
         ("laptop", &mut w.transfers.laptop),

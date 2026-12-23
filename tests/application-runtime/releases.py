@@ -17,7 +17,70 @@ from terminal import Terminal
 sys.path.insert(0, str(HERE.parents[1] / "runtime/tn-app/linux"))
 import install
 
-LETTER = "bd4498c708c8e2492ccb51b753fe1521a847df06fbf578729b2db4ca30745745"
+LETTER = "98486f974587938425b81ff47cd0e44775d2bf26fab60b554243a8dfdfa8c684"
+
+
+def developer(run, work):
+    """The operator can build privately without an attachment or a starter."""
+    project = work / "project"
+    identity = json.loads(run("dev", "init", project))
+    run("dev", "init", project, ok=False)
+    assert not (project / "publisher.json").exists()
+    key = project / "development.key"
+    assert key.stat().st_mode & 0o077 == 0
+    source = json.loads((FIXTURES.parent / "notes/declaration.json").read_bytes())
+    source["app"] = "Drafts"
+    declaration = work / "declaration.json"
+    declaration.write_text(json.dumps(source))
+    first = work / "one.tnapp"
+    second = work / "two.tnapp"
+    sign = ("sign", project, declaration, FIXTURES / "notes.wasm")
+    run("publisher", *sign, "1", first, ok=False)
+    key.chmod(0o644)
+    run("dev", *sign, "1", first, ok=False)
+    key.chmod(0o600)
+    one = json.loads(run("dev", *sign, "1", first))
+    assert one["sha256"] == sha256(first.read_bytes()).hexdigest()
+    assert identity["key_sha256"] == sha256(bytes(one["declaration"]["publisher"])).hexdigest()
+    assert "seed" not in json.dumps([identity, one])
+    assert json.loads(run("releases", "inspect", first))["declaration"] == one["declaration"]
+    run("releases", "install", first, ok=False)
+    run("releases", "preview", first, ok=False)
+    run("releases", "approve", first, "0" * 64, "application", ok=False)
+
+    def install(bundle, digest):
+        run("releases", "approve", bundle, digest, "application")
+        assert "Text:" in run("releases", "preview", bundle)
+        run("releases", "install", bundle)
+
+    def open_editor(*events):
+        return run("--profile", work / "dev-profile", "--line", "--shortcut", "Drafts",
+                   events=("nav", "enter", *events, "quit", ""))
+
+    install(first, one["sha256"])
+    open_editor("change 7 Orchard")
+    assert "Text: Orchard" in open_editor()
+    source["release"] = "1.0.1"
+    declaration.write_text(json.dumps(source))
+    run("dev", *sign, "1", second, ok=False)
+    two = json.loads(run("dev", *sign, "2", second))
+    assert one["sha256"] != two["sha256"]
+    other = work / "other-key"
+    run("dev", "init", other)
+    # Swapping in another valid developer key cannot change this project's identity.
+    shutil.copyfile(other / "development.key", key)
+    run("dev", *sign, "3", work / "wrong.tnapp", ok=False)
+    for field in ("network", "subject", "publisher"):
+        assert two["declaration"][field] == one["declaration"][field]
+    run("releases", "install", second, ok=False)
+    assert "Text: Orchard" in open_editor()
+    install(second, two["sha256"])
+    view = open_editor()
+    assert "Text:" in view and "Orchard" not in view, view
+    install(first, one["sha256"])
+    assert "Text: Orchard" in open_editor()
+    run("releases", "remove", "Drafts")
+    print("Signed and installed a private build, required new approval and restored its draft")
 
 
 def test_empty(starter, home):
@@ -42,6 +105,8 @@ def test_empty(starter, home):
         view = run("--profile", profile, "--line", events=("host", "quit", ""))
         assert "No Home" in view and "Host settings" in view, view
 
+    recovery()
+    developer(run, home.parent)
     recovery()
     inventory = json.loads((starter / "admissions.json").read_bytes())
     sidebar = next(item for item in inventory if item["app"] == "Sidebar")
@@ -95,8 +160,8 @@ def test(home):
         assert "Letter (" in result.stdout
         return result.stdout
 
-    def admits(data, allowed):
-        response = subprocess.run([worker, "--load"], cwd=home.parent, env={},
+    def admits(data, allowed, mode="--load"):
+        response = subprocess.run([worker, mode], cwd=home.parent, env={},
                                   input=struct.pack("<I", len(data)) + data,
                                   capture_output=True, timeout=6)
         assert response.stdout == (b"TNR2TNA1" if allowed else b"TNR2"), response
@@ -112,6 +177,36 @@ def test(home):
     inspected = json.loads(release("inspect", letter))
     assert inspected["sha256"] == LETTER
     assert inspected["declaration"]["permissions"] == EDITOR
+
+    # Independent worker policy for two authors who chose the same title.
+    # The operator can revoke one without touching the other or the starter.
+    policy = home / "participant-reviews.json"
+    second = home.parent / "unrelated.tnapp"
+    overrides = {k: v for k, v in inspected["declaration"].items()
+                 if k not in ("app", "publisher", "length", "sha256", "subject")}
+    other = package(raw, "Letter", seed=bytes(range(32)), subject=list(range(16)), **overrides)
+    second.write_bytes(other)
+    digest = sha256(other).hexdigest()
+    release("review", letter, LETTER)
+    admits(other, False, "--reviewed")
+    release("review", second, digest)
+    admits(other, True, "--reviewed")
+    admits(data, True, "--reviewed")
+    admits(other, False)
+    release("unreview", digest)
+    admits(other, False, "--reviewed")
+    admits(data, True, "--reviewed")
+    release("unreview", LETTER)
+    # Even a matching local digest cannot stand in for a code signature.
+    forged = bytes([data[0] ^ 1]) + data[1:]
+    second.write_bytes(forged)
+    altered = sha256(forged).hexdigest()
+    release("review", second, altered, ok=False)
+    policy.unlink()
+    policy.write_text(json.dumps([{"app": "Letter", "kind": "application", "sha256": altered}]))
+    policy.chmod(0o444)
+    admits(forged, False, "--reviewed")
+    policy.unlink()
 
     prior = home.parent / "review.json"
     prior.write_text(json.dumps(inspected))
@@ -144,7 +239,7 @@ def test(home):
     assert {row["operation"] for row in new} == {"create-text", "revise-text", "return-reference"}
     for change in [
         {},
-        {"interface": "tn:host-trial@0.11.0", "permissions": EDITOR},
+        {"interface": "tn:host@0.11.0", "permissions": EDITOR},
         {"permissions": EDITOR | {"profile": "application-runtime/2"}},
         {"permissions": EDITOR | {"optional": [["send-text", "selected"]]}},
         {"permissions": EDITOR | {"optional": [["revise-text", "collection"]]}},
@@ -178,7 +273,7 @@ def test(home):
         admits(altered, False)
     # The same public test key can sign a different declaration over the very
     # same reviewed code. Neither host nor worker may inherit that approval.
-    version = package(raw, "Letter", interface="tn:host-trial@0.12.0", world="sandbox",
+    version = package(raw, "Letter", interface="tn:host@1.0.0", world="sandbox",
                       state="private-2", release="1.0.1", features=[], optional=["text"], permissions=EDITOR,
                       offers=[["create", None, "text/plain"], ["edit", "text/plain", "text/plain"]])
     inputs.write_bytes(version)
@@ -259,7 +354,7 @@ def test(home):
     assert row["required"] and "network_adapter" not in row
     release("preview-snapshot", observe, ok=False)
     release("preview-snapshot", packages / "notes.tnapp", ok=False)
-    pin = "a6532050f68b6cfdc644ab580c0091f3aca3e036d9dfe7843527abe003317ad4"
+    pin = "fe6fc6c748b6003d67050ce308a40bca6b87a5e95f09f0ff9ff7e111dd86a9ae"
     release("approve", observe, pin, "application")
     release("preview", observe, ok=False)
     assert json.loads(release("preview-snapshot", observe)) == {

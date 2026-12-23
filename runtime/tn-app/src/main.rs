@@ -22,6 +22,61 @@ fn main() -> io::Result<()> {
         );
         return Ok(());
     }
+    if let Some(command) = args.next_if(|arg| arg == "publisher" || arg == "dev") {
+        let dev = command == "dev";
+        let args = args
+            .map(|s| {
+                s.into_string()
+                    .map_err(|_| io::Error::other("expected UTF-8 signing arguments"))
+            })
+            .collect::<io::Result<Vec<_>>>()?;
+        if args.is_empty() || args == ["--help"] || args == ["-h"] {
+            println!(
+                "{}",
+                if dev {
+                    desktop::publisher::DEV_USAGE
+                } else {
+                    desktop::publisher::USAGE
+                }
+            );
+        } else {
+            let reply = if dev {
+                desktop::publisher::developer(&args)
+            } else {
+                desktop::publisher::run(&args)
+            };
+            println!("{}", reply.map_err(io::Error::other)?);
+        }
+        return Ok(());
+    }
+    if args.next_if(|arg| arg == "app").is_some() {
+        let mut options = vec![];
+        while args
+            .peek()
+            .is_some_and(|a| a.to_string_lossy().starts_with('-'))
+        {
+            let flag = args.next().unwrap();
+            match flag.to_str() {
+                Some("-h" | "--help") => {
+                    println!("{}", desktop::management::USAGE);
+                    return Ok(());
+                }
+                Some("--profile" | "--network" | "--supplier" | "--quota") => {
+                    options.push(flag);
+                    options.push(
+                        args.next()
+                            .ok_or_else(|| io::Error::other(desktop::management::USAGE))?,
+                    );
+                }
+                Some("--offline" | "--different" | "--line" | "--tui" | "--gui") => {
+                    options.push(flag)
+                }
+                _ => return Err(io::Error::other(desktop::management::USAGE)),
+            }
+        }
+        options.push("--app-command".into());
+        return desktop::run(options.into_iter().chain(args), tty);
+    }
     if args.next_if(|arg| arg == "catalog").is_some() {
         let args = args
             .map(|arg| {
@@ -45,6 +100,8 @@ fn main() -> io::Result<()> {
     }
     if args.next_if(|arg| arg == "--help" || arg == "-h").is_some() {
         println!("{}", desktop::language::USAGE);
+        println!("{}", desktop::publisher::DEV_USAGE);
+        println!("{}", desktop::publisher::USAGE);
         println!(
             "{}\n{}\ntn-app {}\n{}\ntn-app rules PROFILE [block-provider RULE | ask RULE | until RULE SECONDS | preview RULE REPORT]",
             desktop::USAGE,

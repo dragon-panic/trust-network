@@ -188,6 +188,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tn-applications"
+version = "0.1.0"
+dependencies = [
+ "wit-bindgen",
+]
+
+[[package]]
 name = "tn-caller"
 version = "0.1.0"
 dependencies = [

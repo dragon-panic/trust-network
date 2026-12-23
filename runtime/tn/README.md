@@ -14,11 +14,11 @@ Run the [participant scenarios](../../features/applications/tn.feature) from the
 cargo test --locked --offline --test spec -- --input features/applications/tn.feature
 ```
 
-[Personas](../../docs/applications/tn.md#choose-a-persona) use the same inventory as `tn identity`. With an unlocked agent, use `tn persona create personal` and `tn persona create nightingale`. After attachment, `tn persona use personal --network village` remembers that context. Use `tn app list` to inspect configured programs. Binding a program is a separate decision in the agent terminal.
+[Personas](../../docs/applications/tn.md#choose-a-persona) use the same inventory as `tn identity`. With an unlocked agent, use `tn persona create personal` and `tn persona create nightingale`. After attachment, `tn persona use personal --network village` remembers that context. Use `tn program list` to inspect configured programs. Binding a program is a separate decision in the agent terminal.
 
 Run `cargo test --locked --offline --test spec -- --input features/applications/personas.feature` for the [persona journeys](../../features/applications/personas.feature). The [walkthrough](../../experiments/identity/tn.py) uses two independent client programs, two storage providers and an auditor.
 
-[Remember services and applications](../../docs/applications/tn.md#remember-services-and-applications) with `tn service add`, `tn service default` and `tn app remember`. Use `tn context show` to inspect local choices without consulting every provider. An export requires explicit inclusion.
+[Remember services and programs](../../docs/applications/tn.md#remember-services-and-programs) with `tn service add`, `tn service default` and `tn program remember`. Use `tn context show` to inspect local choices without consulting every provider. An export requires explicit inclusion.
 
 Use [private collections](../../docs/applications/private-collections.md) for encrypted notes, selective preference publication, offline cache and explicit reconciliation.
 

@@ -78,8 +78,24 @@ pub enum Outcome {
     Refused(String),
 }
 
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ApplicationView {
+    Installed,
+    Updates,
+    Permissions,
+    Storage,
+}
+
+#[derive(Deserialize)]
+pub enum ApplicationRequest {
+    Show(ApplicationView),
+    Inspect(Item),
+    OpenLink(String),
+}
+
 #[derive(Deserialize)]
 pub enum Effect {
+    Manage(ApplicationRequest),
     Image(selections::ImageRequest),
     Price(u32),
     Order(selections::OrderRequest),
@@ -221,6 +237,8 @@ impl Features {
                 previous: Some(_), ..
             } => Some(Operation::ReviseText),
             Effect::ListItems => Some(Operation::ListItems),
+            Effect::Manage(ApplicationRequest::Show(_)) => Some(Operation::ListApplications),
+            Effect::Manage(_) => Some(Operation::ReviewApplication),
             Effect::Finish(Some(item)) if item.schema == "text/plain" => {
                 Some(Operation::ReturnReference)
             }
@@ -236,7 +254,10 @@ impl Features {
             return self.check_operation(operation);
         }
         let feature = match effect {
-            Effect::ReadText(_) | Effect::SaveText { .. } | Effect::ListItems => {
+            Effect::ReadText(_)
+            | Effect::SaveText { .. }
+            | Effect::ListItems
+            | Effect::Manage(_) => {
                 return Err("Denied");
             }
             Effect::Finish(_) => return Ok(()),
@@ -310,6 +331,7 @@ impl<R> References<R> {
 pub struct Instance<P, R> {
     pub pin: P,
     worker: Worker,
+    _session: Option<std::fs::File>,
     features: Features,
     shortcuts: HashSet<u32>,
     inventory: Option<MessageInventory>,
@@ -328,6 +350,20 @@ impl<P, R> Instance<P, R> {
         state: Vec<u8>,
         shortcuts: Vec<Shortcut>,
         request: Option<(Intent, Option<R>)>,
+    ) -> io::Result<Self> {
+        Self::launch(pin, release, support, state, shortcuts, request, None)
+    }
+
+    /// The session lock lives at least as long as the restricted worker.
+    /// Only a participant installation has a shared lease on its selection.
+    pub fn launch(
+        pin: P,
+        release: Vec<u8>,
+        support: Support<'_>,
+        state: Vec<u8>,
+        shortcuts: Vec<Shortcut>,
+        request: Option<(Intent, Option<R>)>,
+        session: Option<std::fs::File>,
     ) -> io::Result<Self> {
         let shortcut_ids: HashSet<_> = shortcuts.iter().map(|s| s.id).collect();
         if state.len() > 16384 || shortcut_ids.len() != shortcuts.len() {
@@ -359,7 +395,12 @@ impl<P, R> Instance<P, R> {
             shortcuts: shortcut_ids,
             inventory,
             references,
-            worker: Worker::spawn(&release)?,
+            worker: if session.is_some() {
+                Worker::reviewed(&release)?
+            } else {
+                Worker::spawn(&release)?
+            },
+            _session: session,
             frame: Frame {
                 state,
                 ..Default::default()
@@ -651,7 +692,7 @@ mod tests {
             .kind()
         };
         let mut declaration = admission::tests::fixture();
-        declaration["interface"] = serde_json::json!("tn:host-trial@0.10.0");
+        declaration["interface"] = serde_json::json!("tn:host@0.10.0");
         assert_eq!(open(&declaration), io::ErrorKind::InvalidData);
         let mut declaration = admission::tests::fixture();
         declaration["features"] = serde_json::json!(["editions"]);

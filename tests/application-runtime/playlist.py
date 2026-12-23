@@ -79,8 +79,8 @@ def playlist(root, *, text=False):
             app.tn("persona", "create", name)
             identities[name] = app.tn("network", "enroll", name, "--network", "home")["subject"]
             app.tn("persona", "use", name, "--network", "home")
-            app.tn("app", "bind", "tn-app", name)
-            app.tn("app", "use", "tn-app", name)
+            app.tn("program", "bind", "tn-app", name)
+            app.tn("program", "use", "tn-app", name)
             run(app, setup=True)
         films = []
         for count in (3, 4, 5):

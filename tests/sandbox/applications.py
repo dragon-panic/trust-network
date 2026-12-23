@@ -101,7 +101,9 @@ def execute(directory, checks, measure):
             script, *args = CHECKS[check]
             if check == "helpers":
                 args = [text, player]
-            elif check in ("compat", "activity"):
+            elif check == "compat":
+                args = [player, "--subscriptions"]
+            elif check == "activity":
                 args = [player]
             elif check in GROUPS["contracts"] + GROUPS["installed"]:
                 args = [text]

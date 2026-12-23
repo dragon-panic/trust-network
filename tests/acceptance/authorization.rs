@@ -1,7 +1,7 @@
 use super::World;
 use anyhow::Result;
 use circuit::{Circuit, Pattern};
-use collection::{Collection, Edition, ReadAccess};
+use collection::{Collection, Edition, ReadAccess, ReadAccessReceipt};
 use cucumber::{given, then, when};
 use lab::Lab;
 use trust_network::{
@@ -9,10 +9,13 @@ use trust_network::{
     authorization::{Grant, Permission, RevocationReceipt, Revoke, Rights, Role, Scope},
 };
 
+mod restricted;
+
 #[derive(Default)]
 pub struct Case {
     grant: Option<Signed<Grant>>,
     circuit: Option<Circuit>,
+    restricted: Option<Box<restricted::Trial>>,
 }
 
 fn collection(lab: &Lab) -> Result<Collection> {
@@ -22,6 +25,25 @@ fn collection(lab: &Lab) -> Result<Collection> {
         lab.attachment.role("mira")?,
         lab.attachment.collection,
     ))
+}
+
+fn events(lab: &Lab) -> Result<usize> {
+    super::history::revisions(
+        &lab.providers
+            .join(lab.attachment.role("collection")?.id.to_string())
+            .join("collections")
+            .join(lab.attachment.collection.to_string()),
+    )
+}
+
+fn set_access(lab: &Lab, actor: &str, request: (Id, ReadAccess)) -> Result<ReadAccessReceipt> {
+    lab.call(
+        &lab.wallet(actor)?,
+        "collection",
+        Pattern::Command,
+        &request,
+        |_, c, (id, mode)| collection(lab)?.set_read_access(c, id, mode),
+    )
 }
 
 fn submit(lab: &Lab, grant: &Signed<Grant>) -> Result<Address> {
@@ -54,13 +76,7 @@ fn setup(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let owner = lab.wallet("mira")?;
     let jo = lab.wallet("jo")?;
-    lab.call(
-        &owner,
-        "collection",
-        Pattern::Command,
-        &ReadAccess::Granted,
-        |_, c, mode| collection(lab)?.set_read_access(c, mode),
-    )?;
+    set_access(lab, "mira", (Id::new()?, ReadAccess::Granted))?;
     let role = owner.sign(Role {
         profile: "collection/1".into(),
         name: "Editor".into(),
@@ -103,6 +119,7 @@ fn setup(w: &mut World) -> Result<()> {
     w.authorization = Case {
         grant: Some(editor),
         circuit: Some(circuit),
+        ..Default::default()
     };
     Ok(())
 }
@@ -200,12 +217,14 @@ fn revoke(w: &mut World) -> Result<()> {
 fn closed(w: &mut World) -> Result<()> {
     let lab = w.lab.as_ref().unwrap();
     let circuit = w.authorization.circuit.as_mut().unwrap();
-    assert!(
-        publish(lab, circuit, &lab.wallet("mira")?, 2)
-            .unwrap_err()
-            .to_string()
-            .contains("permission denied")
-    );
+    for revision in [1, 2] {
+        assert!(
+            publish(lab, circuit, &lab.wallet("mira")?, revision)
+                .unwrap_err()
+                .to_string()
+                .contains("permission denied")
+        );
+    }
     assert!(
         circuit
             .call(Pattern::Subscribe, &0u64, |c, n| collection(lab)?
@@ -325,4 +344,147 @@ fn other(w: &mut World) -> Result<()> {
             Ok(())
         },
     )
+}
+
+#[given("Mira confirms the default collection access and loses the reply")]
+fn confirm_default(w: &mut World) -> Result<()> {
+    w.init(true)?;
+    let lab = w.lab()?;
+    let request = store::prepared(&w.temp.0.join("default"), || {
+        Ok((Id::new()?, ReadAccess::Admitted))
+    })?;
+    lab.session(
+        &lab.wallet("mira")?,
+        &lab.wallet("collection")?,
+        "collection/1",
+        |circuit| {
+            let frame = circuit.request(Pattern::Command, &request)?;
+            let _lost_reply = circuit.dispatch(&frame, |c, (id, mode)| {
+                collection(lab)?.set_read_access(c, id, mode)
+            })?;
+            Ok(())
+        },
+    )?;
+    assert_eq!(events(lab)?, 1);
+    Ok(())
+}
+
+#[when("Mira requires reading grants and the collection reopens")]
+fn restrict_reading(w: &mut World) -> Result<()> {
+    let lab = w.lab()?;
+    let request = store::prepared(&w.temp.0.join("restrict"), || {
+        Ok((Id::new()?, ReadAccess::Granted))
+    })?;
+    let receipt = set_access(lab, "mira", request)?;
+    assert_eq!(receipt.revision, 1);
+    store::atomic_write(&w.temp.0.join("receipt"), &serde_json::to_vec(&receipt)?)?;
+    w.lab = Some(Lab::open(&lab.path)?);
+    Ok(())
+}
+
+fn jo_reads(lab: &Lab) -> Result<Option<Signed<Edition>>> {
+    lab.call(
+        &lab.wallet("jo")?,
+        "collection",
+        Pattern::Query,
+        &(),
+        |_, c, ()| collection(lab)?.current(c),
+    )
+}
+
+#[then("concurrent retries recover her first decision and Jo still needs a grant")]
+fn retry_default(w: &mut World) -> Result<()> {
+    let lab = w.lab()?;
+    let request: (Id, ReadAccess) = store::load(&w.temp.0.join("default"))?;
+    let expected = ReadAccessReceipt {
+        owner: lab.attachment.role("mira")?.id,
+        collection: lab.attachment.collection,
+        operation: request.0,
+        access: ReadAccess::Admitted,
+        revision: 0,
+    };
+    assert_eq!(
+        super::history::concurrent_retries(|| set_access(lab, "mira", request))?,
+        [expected; 2]
+    );
+    assert!(
+        set_access(lab, "jo", request)
+            .unwrap_err()
+            .to_string()
+            .contains("publisher authority")
+    );
+    assert!(
+        set_access(lab, "mira", (request.0, ReadAccess::Granted))
+            .unwrap_err()
+            .to_string()
+            .contains("instruction conflict")
+    );
+    assert!(
+        jo_reads(lab)
+            .unwrap_err()
+            .to_string()
+            .contains("permission denied")
+    );
+    assert_eq!(events(lab)?, 2);
+    Ok(())
+}
+
+#[then("after Mira opens reading again a retry cannot close it")]
+fn retry_restriction(w: &mut World) -> Result<()> {
+    let lab = w.lab()?;
+    let allow = set_access(lab, "mira", (Id::new()?, ReadAccess::Admitted))?;
+    assert_eq!(allow.revision, 2);
+    let old = store::load(&w.temp.0.join("restrict"))?;
+    let receipt: ReadAccessReceipt = store::load(&w.temp.0.join("receipt"))?;
+    assert_eq!(set_access(lab, "mira", old)?, receipt);
+    assert!(jo_reads(lab)?.is_none());
+    assert_eq!(events(lab)?, 3);
+    Ok(())
+}
+
+fn attach_first(w: &World, lab: &Lab, actor: &str) -> Result<()> {
+    let completion = w.orders.job.as_ref().unwrap().result.as_ref().unwrap();
+    lab.call(
+        &lab.wallet(actor)?,
+        "collection",
+        Pattern::Command,
+        &(1u64, completion.clone()),
+        |_, c, (expected, result)| {
+            collection(lab)?.attach(c, expected, lab.attachment.role("runner")?, result)
+        },
+    )
+}
+
+#[when("Mira attaches the inspection to the first edition and publishes a second")]
+fn attach_and_publish(w: &mut World) -> Result<()> {
+    let lab = w.lab()?;
+    let first = w.orders.job.as_ref().unwrap().share.root;
+    super::orders::publish_edition(lab, 1, None, first)?;
+    attach_first(w, lab, "mira")?;
+    attach_first(w, lab, "mira")?;
+    assert_eq!(events(lab)?, 2);
+    super::orders::publish_edition(lab, 2, Some(first), Address::of(b"second"))
+}
+
+#[then("after restart the first edition and inspection each have one entry despite retries")]
+fn retry_edition(w: &mut World) -> Result<()> {
+    let lab = Lab::open(&w.lab()?.path)?;
+    let first = w.orders.job.as_ref().unwrap().share.root;
+    super::orders::publish_edition(&lab, 1, None, first)?;
+    attach_first(w, &lab, "mira")?;
+    assert!(
+        attach_first(w, &lab, "jo")
+            .unwrap_err()
+            .to_string()
+            .contains("permission denied")
+    );
+    assert!(
+        super::orders::publish_edition(&lab, 1, None, Address::of(b"replacement"))
+            .unwrap_err()
+            .to_string()
+            .contains("revision conflict")
+    );
+    assert_eq!(jo_reads(&lab)?.unwrap().body.revision, 2);
+    assert_eq!(events(&lab)?, 3);
+    Ok(())
 }

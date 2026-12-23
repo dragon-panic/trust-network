@@ -61,7 +61,7 @@ In the [Friday editor scenario](../../features/services/production.feature), the
 
 Mira revokes Jo's purchasing authority. The runner orders the revocation after the first acceptance and refuses a new order. A reviewer can establish Jo's earlier authority from the runner's signed record. Jo's signature on the acceptance alone leaves the timing undetermined.
 
-Mira publishes cut 8. The named reader can still collect the inspection of cut 7 using the saved order reference and her own credential. Attaching the result against the obsolete revision fails. The reader acknowledges the original output, and delivering the payment instruction twice produces a single nine-credit posting. The [order tests](../../tests/acceptance/orders.rs) exercise those decisions through separate service calls.
+Mira publishes cut 8. The named reader can still collect the inspection of cut 7 using the saved order reference and her own credential. A first attempt to attach the result to cut 7 now fails. If Mira [already attached it](../../features/services/authorization.feature) while cut 7 was current, an authorized retry recovers that success. The reader acknowledges the original output, and delivering the payment instruction twice produces a single nine-credit posting. The [order tests](../../tests/acceptance/orders.rs) exercise those decisions through separate service calls.
 
 ## What survives a change of provider?
 

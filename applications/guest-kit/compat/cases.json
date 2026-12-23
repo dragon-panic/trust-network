@@ -1,8 +1,18 @@
 {
   "text": "Friday at six",
   "service": {"first_item": 3, "revision": 1},
+  "subscription": {
+    "sessions": [
+      ["poll","deliver","poll","stop","poll","deliver"],
+      ["poll","stop"],
+      ["deliver","poll","deliver","stop"]
+    ],
+    "expect": {"polls":[1,2,2,2],"deliveries":[2,null,null,3],"stops":[2,2,3]}
+  },
   "cases": [
     {"name":"edit","events":["editor","type","redraw","redraw"],"expect":["draft",0,0,false]},
+    {"name":"read-only","events":["readonly-editor","type","attempt-save"],"expect":["denied",0,0,false]},
+    {"name":"no-list","events":["resources","attempt-list"],"expect":["denied",0,0,false]},
     {"name":"deny","events":["editor","type","deny-save"],"expect":["denied",0,0,false]},
     {"name":"retry","events":["editor","type","deny-save","save","replay"],"expect":["saved",1,0,false]},
     {"name":"optional","events":["core-editor","type","save"],"expect":["unavailable",0,0,false]},

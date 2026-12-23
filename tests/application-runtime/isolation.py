@@ -29,6 +29,7 @@ def check_policy(tmp, media):
 
 
 require_offline()
+subprocess.run([sys.executable, "-B", ROOT / "tests/application-runtime/cli_isolation.py"], check=True)
 with tempfile.TemporaryDirectory() as tmp:
     check_policy(tmp, False)
     check_policy(tmp, True)

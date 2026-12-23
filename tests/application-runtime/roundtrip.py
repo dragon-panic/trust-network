@@ -26,6 +26,20 @@ def play(events, *options):
     return out.stdout
 
 
+permissions = ["host", "next", "next", "enter"]
+review = [*permissions, "enter"]
+out = play([*notes, "yes", *review])
+history = out.rsplit("Activity - Notes", 1)[-1]
+assert "Notes  Save  Simulated" in history and "Notes  Draft" in history
+assert "Friday at six" not in history and "write=1" in history
+out = play([*notes, "no", *review])
+assert "denied here" in out and empty in out
+out = play([*notes, "yes", "host", "enter", "next", "enter", "yes", *review])
+assert "Nightingale" in out and "0 actions" in out.rsplit("Activity - Notes", 1)[-1]
+out = play([*notes, "yes", *review], "--no-activity")
+assert "Session recording is off" in out and "write=1" in out
+
+
 for home in ("sidebar", "shortcuts"):
     deny = ["previous", "enter", "no", "next"] if home == "sidebar" else []
     for editor, select, change, save, finish in [
@@ -70,7 +84,7 @@ for kill_caller in (False, True):
             pid = t.child.pid
             return set(map(int, Path(f"/proc/{pid}/task/{pid}/children").read_text().split()))
 
-        t.frame(None, "Sidebar")
+        t.frame(None, "> Personal")
         t.frame(b"\r", "> Resources")
         home, = children()
         t.frame(b"\t", "> Applications")
@@ -81,8 +95,8 @@ for kill_caller in (False, True):
         t.frame(b"\r", "Open with")
         t.frame(b"\r", "Text:")
         editor, = children() - {home, caller}
-        t.frame(b"x", "Text: x")
-        t.frame(b"\t", "> Save")
+        t.frame(b"x", "Text:", "| x_")
+        t.frame(b"\t", "> [ Save ]")
         t.frame(b"\r", "Host approval")
         os.kill(caller if kill_caller else editor, signal.SIGKILL)
         t.frame(None, "Caller lost" if kill_caller else "Worker lost")

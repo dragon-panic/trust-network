@@ -288,10 +288,21 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
             label(&name)?;
             let entry = inspect(home, &file, peer)?;
             for n in names(&dir)? {
+                let previous = read(&n)?;
                 ensure!(
-                    (n == name) == entry.same_scope(&read(&n)?),
+                    (n == name) == entry.same_scope(&previous),
                     "different scope or name in use"
                 );
+                if n == name {
+                    // Never replace a later local decision with an earlier receipt.
+                    ensure!(
+                        previous.agreement.body.revision < entry.agreement.body.revision
+                            || (previous.agreement == entry.agreement
+                                && (entry.agreement.body.withdraw
+                                    || previous.receipt.is_none_or(|r| r.body.relied))),
+                        "stale or stopped agreement"
+                    );
+                }
             }
             decide(home, &dir, &name, entry, false, out)
         }

@@ -1712,7 +1712,9 @@ name = "tn"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "cc",
  "clap",
+ "libc",
  "serde",
  "serde_json",
  "trust-network",
@@ -2405,6 +2407,7 @@ name = "trust-store"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

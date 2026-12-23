@@ -11,6 +11,7 @@ import tempfile
 kit = Path(__file__).resolve().parents[3] / "applications/guest-kit"
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("binaries", type=Path)
+parser.add_argument("--subscriptions", action="store_true", help="also run the test-interrupt host's IDS trial")
 parser.add_argument("--rebuilt", type=Path, help="directory containing the kit's Notes and Caller components")
 args = parser.parse_args()
 bin_dir = args.binaries.resolve()
@@ -20,6 +21,8 @@ applications = ["enter", "next", "enter"]
 caller = applications + ["next", "enter"]
 commands = {
     "editor": applications + ["enter"], "core-editor": applications + ["enter"],
+    "readonly-editor": applications + ["enter"], "resources": ["enter", "enter"],
+    "attempt-save": ["activate 9"], "attempt-list": ["activate 1"],
     "caller": caller, "core-caller": caller, "type": ["change 7 " + text],
     "redraw": ["redraw"], "create": ["activate 1", "enter"], "cancel": ["back"],
     "deny-save": ["activate 9", "no"], "save": ["activate 9", "yes"],
@@ -29,8 +32,8 @@ commands = {
 }
 
 
-def terminal(case, fixtures):
-    args = [bin_dir / "tn-app", "--demo", "--packages", fixtures, "--line"]
+def terminal(case, fixtures, programs):
+    args = [programs / "tn-app", "--demo", "--packages", fixtures, "--line"]
     if not case["events"][0].startswith("core-"):
         args.append("--library")
     if "lose" in case["events"]:
@@ -54,6 +57,23 @@ def terminal(case, fixtures):
     if "--library" in args:
         assert counts, last
     reads, writes = map(int, counts.groups()) if counts else (0, 0)
+    if "attempt-save" in case["events"] or "attempt-list" in case["events"]:
+        assert "Host approval" not in output and "list=0 read=0 write=0" in last, output
+        menu = ["host", "next", "next", "enter"]
+        if "attempt-save" in case["events"]:
+            assert "Denied. Draft retained" in last, last
+            guest, operation = "Notes", "CreateText"
+        else:
+            assert "List my notes" in last, last
+            guest, operation = "Resources", "ListItems"
+            menu.append("next")
+        # The runtime itself refused the proposal before the host could
+        # ask for approval. Inspect the same release using trusted controls.
+        history = run(lines + menu + ["enter"]).rsplit("Activity - " + guest, 1)[-1]
+        assert f"{guest}  {operation}  undeclared, refused before approval" in history, history
+        assert f"{operation}  Admitted" not in history and text not in history, history
+        if guest == "Notes":
+            assert "ReadText  Requested" in history and "ReadText  Admitted" in history, history
     if "replay" in case["events"]:
         assert "Expired or invalid control" in last
     if writes:
@@ -79,8 +99,10 @@ with tempfile.TemporaryDirectory() as tmp:
     fixtures = Path(tmp)
     originals = kit / "fixtures"
     shutil.copyfile(originals / "sidebar.tnapp", fixtures / "sidebar.tnapp")
-    for stem in ("caller", "notes"):
-        data = ((args.rebuilt or originals) / (stem + ".wasm")).read_bytes()
+    for stem in ("caller", "notes", "notes-readonly", "resources-nolist"):
+        component = stem.split("-")[0]
+        source = originals if component == "resources" else (args.rebuilt or originals)
+        data = (source / (component + ".wasm")).read_bytes()
         package = (originals / (stem + ".tnapp")).read_bytes()
         offset = 68 + int.from_bytes(package[64:68], "little")
         if package[offset:] != data:
@@ -90,7 +112,29 @@ with tempfile.TemporaryDirectory() as tmp:
     other = subprocess.run([bin_dir / "tn-compat", fixtures], input=json.dumps(bundle),
                            check=True, text=True, timeout=15, capture_output=True)
     reports = {row["name"]: row["observed"] for row in map(json.loads, other.stdout.splitlines())}
+    if args.subscriptions:
+        case = bundle["subscription"]
+        result = subprocess.run([bin_dir / "tn-app", "test-subscription"],
+                                input=json.dumps(case["sessions"]), text=True,
+                                capture_output=True, timeout=10, check=True)
+        observed = json.loads(result.stdout)
+        assert observed == reports["subscription"] == case["expect"], (case, observed, reports)
+        print("subscription", observed)
+    # The headless host matched the exact declarations and component hashes.
+    # Only the disposable installation admits the reduced test packages.
+    trial = fixtures / "limited"
+    trial.mkdir()
+    for filename in ("tn-app", "tn-worker", "admissions.json"):
+        shutil.copy(bin_dir / filename, trial)
+    shutil.copyfile(originals / "sidebar.tnapp", trial / "sidebar.tnapp")
+    for stem, role in [("notes-readonly", "application"), ("resources-nolist", "resources")]:
+        release = trial / (stem.split("-")[0] + ".tnapp")
+        shutil.copyfile(fixtures / (stem + ".tnapp"), release)
+        digest = hashlib.sha256(release.read_bytes()).hexdigest()
+        subprocess.run([trial / "tn-app", "releases", "approve", release, digest, role],
+                       check=True, timeout=10)
     for case in bundle["cases"]:
-        observed = terminal(case, fixtures)
+        limited = case["events"][0] in ("readonly-editor", "resources")
+        observed = terminal(case, trial, trial) if limited else terminal(case, fixtures, bin_dir)
         assert observed == reports[case["name"]] == case["expect"], (case, observed, reports)
         print(case["name"], *observed)

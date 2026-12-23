@@ -7,6 +7,7 @@ pub mod helper;
 pub mod publications;
 pub mod selections;
 pub mod worker;
+use admission::{Declaration, Operation, Package};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
@@ -149,17 +150,39 @@ impl Frame {
     }
 }
 
-pub struct Features(Vec<String>);
+/// Host implementation support, independent of the guest's signed requests.
+pub struct Support<'a> {
+    pub features: &'a [&'a str],
+    pub operations: &'a [Operation],
+}
+
+struct Features {
+    available: Vec<String>,
+    requested: Vec<Operation>,
+    permitted: Vec<Operation>,
+}
 
 impl Features {
-    pub fn negotiate(
-        required: Vec<String>,
-        optional: Vec<String>,
-        supported: &[&str],
-    ) -> io::Result<Self> {
-        if required.iter().any(|f| !supported.contains(&f.as_str())) {
+    fn negotiate(declaration: Declaration, support: Support<'_>) -> io::Result<Self> {
+        if !declaration.compatible(support.features, support.operations) {
             return Err(io::ErrorKind::Unsupported.into());
         }
+        let requested: Vec<_> = declaration
+            .permissions
+            .into_iter()
+            .flat_map(|limits| limits.required.into_iter().chain(limits.optional))
+            .map(|(op, _)| op)
+            .collect();
+        let permitted = requested
+            .iter()
+            .copied()
+            .filter(|op| {
+                support.features.contains(&op.feature()) && support.operations.contains(op)
+            })
+            .collect();
+        let supported = support.features;
+        let required = declaration.features;
+        let optional = declaration.optional;
         let mut available = Vec::new();
         for mut feature in required.into_iter().chain(optional) {
             if supported.contains(&feature.as_str()) {
@@ -168,14 +191,55 @@ impl Features {
                 available.push(feature);
             }
         }
-        Ok(Self(available))
+        Ok(Self {
+            available,
+            requested,
+            permitted,
+        })
     }
 
-    fn supports(&self, effect: &Effect) -> bool {
+    fn check_operation(&self, op: Operation) -> Result<(), &'static str> {
+        if !self.requested.contains(&op) {
+            return Err("Denied");
+        }
+        self.permitted
+            .contains(&op)
+            .then_some(())
+            .ok_or("Unavailable")
+    }
+
+    fn operation(&self, effect: &Effect) -> Option<Operation> {
+        match effect {
+            Effect::ReadText(_) if self.requested.contains(&Operation::ReadSnapshot) => {
+                Some(Operation::ReadSnapshot)
+            }
+            Effect::ReadText(_) => Some(Operation::ReadText),
+            Effect::SaveText { previous: None, .. } => Some(Operation::CreateText),
+            Effect::SaveText {
+                previous: Some(_), ..
+            } => Some(Operation::ReviseText),
+            Effect::ListItems => Some(Operation::ListItems),
+            Effect::Finish(Some(item)) if item.schema == "text/plain" => {
+                Some(Operation::ReturnReference)
+            }
+            _ => None,
+        }
+    }
+
+    fn check(&self, effect: &Effect) -> Result<(), &'static str> {
+        if let Some(operation) = self.operation(effect) {
+            if matches!(effect, Effect::ReadText(item) if item.schema != "text/plain") {
+                return Err("Denied");
+            }
+            return self.check_operation(operation);
+        }
         let feature = match effect {
-            Effect::Image(selections::ImageRequest::SaveRecipe) => {
-                return self.0.iter().any(|f| f == "Images")
-                    && self.0.iter().any(|f| f == "Recipes");
+            Effect::ReadText(_) | Effect::SaveText { .. } | Effect::ListItems => {
+                return Err("Denied");
+            }
+            Effect::Finish(_) => return Ok(()),
+            Effect::Image(selections::ImageRequest::SaveRecipe) if !self.has("Recipes") => {
+                return Err("Unavailable");
             }
             Effect::Image(_) => "Images",
             Effect::Price(_) => "Prices",
@@ -184,19 +248,19 @@ impl Features {
             Effect::Recordings => "Recordings",
             Effect::Present(_) => "Presentation",
             Effect::StartJob => "Jobs",
-            Effect::ListItems => "Library",
-            Effect::Files(request) if request.action.organizes() => {
-                return self.0.iter().any(|f| f == "Files")
-                    && self.0.iter().any(|f| f == "Organize");
+            Effect::Files(request) if request.action.organizes() && !self.has("Organize") => {
+                return Err("Unavailable");
             }
             Effect::Files(_) => "Files",
             Effect::Invoke(_) => "Intents",
-            Effect::ReadText(_) | Effect::SaveText { .. } => "Text",
             Effect::Editions(_) => "Editions",
             Effect::Reading(_) => "Reading",
-            Effect::Finish(_) => return true,
         };
-        self.0.iter().any(|f| f == feature)
+        self.has(feature).then_some(()).ok_or("Unavailable")
+    }
+
+    fn has(&self, feature: &str) -> bool {
+        self.available.iter().any(|f| f == feature)
     }
 }
 
@@ -226,6 +290,19 @@ impl<R> References<R> {
         let (schema, value) = self.entries.get(&item.token)?;
         (schema == &item.schema).then_some(value)
     }
+
+    fn check(&self, effect: &Effect) -> Result<(), &'static str> {
+        let item = match effect {
+            Effect::ReadText(item)
+            | Effect::SaveText {
+                previous: Some(item),
+                ..
+            } => item,
+            Effect::Finish(Some(item)) if item.schema == "text/plain" => item,
+            _ => return Ok(()),
+        };
+        self.resolve(item).map(|_| ()).ok_or("Denied")
+    }
 }
 
 pub struct Instance<P, R> {
@@ -235,6 +312,7 @@ pub struct Instance<P, R> {
     frame: Frame,
     generation: u64,
     pending: bool,
+    refusal: Option<(&'static str, Option<Operation>)>,
     references: References<R>,
 }
 
@@ -242,7 +320,7 @@ impl<P, R> Instance<P, R> {
     pub fn open(
         pin: P,
         release: Vec<u8>,
-        features: Features,
+        support: Support<'_>,
         state: Vec<u8>,
         shortcuts: Vec<Shortcut>,
         request: Option<(Intent, Option<R>)>,
@@ -250,6 +328,9 @@ impl<P, R> Instance<P, R> {
         if state.len() > 16384 {
             return Err(io::ErrorKind::InvalidInput.into());
         }
+        // Negotiate from the same immutable bytes that the installed worker
+        // independently admits. A second declaration cannot widen the release.
+        let features = Features::negotiate(Package::parse(&release)?.declaration, support)?;
         let mut references = References::new()?;
         let request = match request {
             Some((mut intent, input)) => {
@@ -264,7 +345,7 @@ impl<P, R> Instance<P, R> {
             }
             None => None,
         };
-        let available = features.0.clone();
+        let available = features.available.clone();
         let mut app = Self {
             pin,
             features,
@@ -276,6 +357,7 @@ impl<P, R> Instance<P, R> {
             },
             generation: 0,
             pending: false,
+            refusal: None,
         };
         app.send(
             0,
@@ -308,11 +390,27 @@ impl<P, R> Instance<P, R> {
     pub fn waiting(&self) -> bool {
         self.pending
     }
+    /// A local refusal in the last turn remains visible even if the guest
+    /// chooses to omit it from its controls.
+    pub fn refusal(&self) -> Option<&'static str> {
+        self.refusal.map(|(reason, _)| reason)
+    }
+    pub fn refused_operation(&self) -> Option<Operation> {
+        self.refusal.and_then(|(_, operation)| operation)
+    }
+    pub fn requested(&self, operation: Operation) -> bool {
+        self.features.requested.contains(&operation)
+    }
     pub fn watch(&self) -> io::Result<worker::Watch> {
         self.worker.watch()
     }
     pub fn supports(&self, feature: &str) -> bool {
-        self.features.0.iter().any(|f| f == feature)
+        self.features.has(feature)
+    }
+    /// The live instance can propose this operation. The host still checks
+    /// the actual resource, current policy and approval before dispatch.
+    pub fn permits(&self, operation: Operation) -> bool {
+        self.live() && self.features.permitted.contains(&operation)
     }
     pub fn live(&self) -> bool {
         self.worker.idle()
@@ -333,6 +431,7 @@ impl<P, R> Instance<P, R> {
         {
             return Err(io::ErrorKind::InvalidInput.into());
         }
+        self.refusal = None;
         let result = self.turn(input);
         if result.is_err() {
             self.worker.stop();
@@ -352,9 +451,15 @@ impl<P, R> Instance<P, R> {
         self.pending = effect.is_some();
         self.frame = frame;
         self.generation += 1;
-        if effect.as_ref().is_some_and(|e| !self.features.supports(e)) {
+        if let Some(proposal) = &effect
+            && let Err(reason) = self
+                .features
+                .check(proposal)
+                .and_then(|()| self.references.check(proposal))
+        {
+            self.refusal = Some((reason, self.features.operation(proposal)));
             // A reply cannot itself propose another effect.
-            return self.turn(Input::Reply(Outcome::Refused("Unavailable".into())));
+            return self.turn(Input::Reply(Outcome::Refused(reason.into())));
         }
         Ok(effect)
     }
@@ -385,6 +490,30 @@ fn accepts(controls: &[Control], generation: u64, pending: bool, input: &Input) 
 mod tests {
     use super::*;
 
+    impl Features {
+        fn supports(&self, effect: &Effect) -> bool {
+            self.check(effect).is_ok()
+        }
+    }
+
+    fn negotiate(
+        required: Vec<String>,
+        optional: Vec<String>,
+        supported: &[&str],
+    ) -> io::Result<Features> {
+        let mut declaration = admission::tests::fixture();
+        declaration["features"] = serde_json::json!(required);
+        declaration["optional"] = serde_json::json!(optional);
+        let d = serde_json::from_value(declaration)?;
+        Features::negotiate(
+            d,
+            Support {
+                features: supported,
+                operations: &[],
+            },
+        )
+    }
+
     #[test]
     fn tokens_are_local_to_one_instance_and_schema() {
         let mut editor = References::new().unwrap();
@@ -393,6 +522,9 @@ mod tests {
         let returned = caller.bind("text/plain".into(), 7);
         assert_ne!(item, returned);
         assert_eq!(editor.resolve(&item), Some(&7));
+        let read = Effect::ReadText(item.clone());
+        assert_eq!(editor.check(&read), Ok(()));
+        assert_eq!(caller.check(&read), Err("Denied"));
         assert_eq!(caller.resolve(&item), None);
         assert_eq!(
             editor.resolve(&Item {
@@ -403,14 +535,65 @@ mod tests {
         );
         editor.entries.clear();
         assert_eq!(editor.resolve(&item), None);
+        assert_eq!(editor.check(&read), Err("Denied"));
         assert_eq!(caller.resolve(&returned), Some(&7));
+    }
+
+    #[test]
+    fn text_operations_are_independent_even_with_every_feature_available() {
+        use serde_json::json;
+        let mut declaration = admission::tests::fixture();
+        declaration["features"] = json!(["library"]);
+        declaration["optional"] = json!(["text"]);
+        declaration["offers"] = json!([["edit", "text/plain", "text/plain"]]);
+        declaration["permissions"] = json!({
+            "profile":"application-runtime/1",
+            "required":[["read-text","selected"]],
+            "optional":[["create-text","collection"]]
+        });
+        let bytes = admission::tests::envelope(&declaration);
+        let negotiate = |features: &[&str], operations: &[Operation]| {
+            Features::negotiate(
+                Package::parse(&bytes)?.declaration,
+                Support {
+                    features,
+                    operations,
+                },
+            )
+        };
+        let both = ["text", "library"];
+        assert!(matches!(negotiate(&both, &[]), Err(e) if e.kind() == io::ErrorKind::Unsupported));
+        assert!(negotiate(&["library"], &Operation::ALL).is_err());
+        let read = negotiate(&both, &[Operation::ReadText]).unwrap();
+        let item = Item {
+            token: 1,
+            schema: "text/plain".into(),
+        };
+        let create = Effect::SaveText {
+            previous: None,
+            value: "Friday".into(),
+        };
+        assert_eq!(read.check(&Effect::ReadText(item.clone())), Ok(()));
+        assert_eq!(read.check(&create), Err("Unavailable"));
+        let available = negotiate(&both, &Operation::ALL).unwrap();
+        assert_eq!(available.check(&create), Ok(()));
+        for proposal in [
+            Effect::SaveText {
+                previous: Some(item.clone()),
+                value: "Saturday".into(),
+            },
+            Effect::Finish(Some(item)),
+            Effect::ListItems,
+        ] {
+            assert_eq!(available.check(&proposal), Err("Denied"));
+        }
     }
 
     #[test]
     fn unavailable_requirements_prevent_opening() {
         let required = vec!["intents".into()];
-        assert!(Features::negotiate(required.clone(), vec![], &[]).is_err());
-        let features = Features::negotiate(required, vec!["jobs".into()], &["intents"]).unwrap();
+        assert!(negotiate(required.clone(), vec![], &[]).is_err());
+        let features = negotiate(required, vec!["jobs".into()], &["intents"]).unwrap();
         assert!(!features.supports(&Effect::StartJob));
         assert!(!features.supports(&Effect::Overview));
     }
@@ -420,7 +603,7 @@ mod tests {
         use selections::{ImageRequest, OrderRequest};
         let supported = ["images", "recipes", "prices", "orders"];
         let features = |names: &[&str]| {
-            Features::negotiate(
+            negotiate(
                 names.iter().map(|s| s.to_string()).collect(),
                 vec![],
                 &supported,
@@ -457,7 +640,7 @@ mod tests {
             })
         };
         let features = |names: &[&str]| {
-            Features::negotiate(vec![], vec!["files".into(), "organize".into()], names).unwrap()
+            negotiate(vec![], vec!["files".into(), "organize".into()], names).unwrap()
         };
         let viewer = features(&["files"]);
         let organizer = features(&["files", "organize"]);

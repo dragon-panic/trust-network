@@ -28,7 +28,7 @@ Open [the editor](../../applications/guest-kit/desktop/src/lib.rs) at the `notes
 2. Activate 9. Notes proposes `save-text` with the current text. A refusal keeps the text in the field. A successful reply carries a reference and makes Return button 10 available.
 3. Activate 10 inside a Create invocation. The host checks that the revision belongs to this request. [Caller](../../applications/guest-kit/desktop/src/publisher.rs) receives a fresh token and can ask to read using button 5. Refuse that read. The service still holds the revision.
 
-Inspect the [turn rules](../architecture/host-interface.md#one-turn) before adding a control. As a first change, give Save a different label and rebuild with `./build.sh notes`. Keep the ID unique within the frame. The changed bytes need a separate admission decision. The compatibility exercise below accepts only the original two releases.
+Inspect the [turn rules](../architecture/host-interface.md#one-turn) before adding a control. As a first change, give Save a different label and rebuild with `./build.sh notes`. Keep the ID unique within the frame. The changed bytes need a separate admission decision. The compatibility exercise below uses the reviewed components and a second, read-only declaration over the same Notes bytes.
 
 ## Try the same components on both hosts
 
@@ -42,9 +42,25 @@ cargo build --locked --offline --release --target-dir target/tn-desktop \
 python3 -B "$compat/compare.py" target/tn-desktop/release --rebuilt "$kit/target"
 ```
 
-The driver compares each component against the entire reviewed payload, attaches the original signed declaration and supplies the resulting package to both hosts. Each host checks admission independently. The [cases](../../applications/guest-kit/compat/cases.json) report outcome, accepted writes, content reads and whether Caller received a reference. Look for `withhold denied 1 0 True` and `roundtrip content 1 1 True`.
+The driver compares the rebuilt editor and caller against the entire reviewed payload, attaches the [signed declaration](../architecture/host-interface.md#signed-text-permissions) for each case and supplies the resulting package to both hosts. Each host checks admission independently. The [cases](../../applications/guest-kit/compat/cases.json) report outcome, accepted writes, content reads and whether Caller received a reference. Look for `withhold denied 1 0 True` and `roundtrip content 1 1 True`. Two additional cases use the read-only Notes package and the kit’s Resources component without a list request. Both should report `denied 0 0 False` without a prompt.
 
 Both implementations use Wasmtime with synthetic service data. The terminal host starts a separate restricted process. The comparison host runs in process. See the [Linux sandbox decision](../decisions/0060-application-sandbox.md) for the isolation requirements of a participant installation.
+
+## Compare permissions before approving a release
+
+With a [text installation](../../applications/tn-app/linux/) in `target/tn-installed`, compare two signed releases of Notes without launching either one.
+
+```sh
+bin="$PWD/target/tn-installed"
+fixtures=applications/guest-kit/fixtures
+review=$(mktemp -d)
+"$bin/tn-app" releases inspect "$fixtures/notes-readonly.tnapp" > "$review/previous.json"
+"$bin/tn-app" releases inspect "$fixtures/notes.tnapp" "$review/previous.json"
+```
+
+The `text_adapter` rows show which fields the guest controls, which operations require support and what a live adapter may ask of the signing agent, IRS and IDS. The extra argument to `tn-app releases inspect FILE [PREVIOUS_REPORT]` must be an earlier JSON inspection of the same application and publisher. The `added_or_changed` rows here show creation, revision and reference return. The two packages contain identical component bytes.
+
+Save a report before updating the host as well. Changes in recipients, helper calls or guest control can change a row even when the guest stays the same. The comparison depends on your saved report. It never authorizes a release or an operation.
 
 ## Install another editor
 
@@ -56,7 +72,7 @@ With Rust 1.89.0 selected, reproduce the 59,371-byte component and the supplied 
 python3 -B tests/application-runtime/editor.py
 bin="$PWD/target/tn-installed"
 letter=tests/application-runtime/letter.tnapp
-digest=a2474c7b9598a987e3bbc0b097e02b35efdbe12397a1b9803a732a4164517794
+digest=12e72ccb3dc35f7f311a8525c5f2af96513408c7d53875dbce361ad3123a9315
 inbox=$(mktemp -d)
 "$bin/tn-app" releases inspect "$letter"
 "$bin/tn-app" releases receive "$letter" "$digest" "$inbox/letter.tnapp"
@@ -65,7 +81,7 @@ inbox=$(mktemp -d)
 
 Inspection checks the declared key, signature, interface, component length and digest. Receipt verifies a completed download against an independently selected digest and saves it to a new file. Neither command runs a component. The installed list still omits Letter. A local attachment can go through inspection directly.
 
-Review the declared actions, publisher and state format. In this disposable installation the following command admits the package for execution. Preview starts one restricted worker with empty state and no selected resource. It prints the initial controls, then closes the instance. Installing makes the editor available to other applications.
+Review the declared actions, requested operations, publisher and state format. Letter requests permission to read selected text, create a note, revise the selection and return a reference. It can keep a draft when these operations are unavailable. In this disposable installation the following command admits the package for execution. Preview starts one restricted worker with empty state and no selected resource. It prints the initial controls, then closes the instance. Installing makes the editor available to other applications.
 
 ```sh
 "$bin/tn-app" releases approve "$inbox/letter.tnapp" "$digest" application

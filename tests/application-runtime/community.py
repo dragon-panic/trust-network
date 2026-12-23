@@ -119,7 +119,7 @@ def trial(root):
             assert "Private link saved" in out, out[-1500:]
             old = issue("Private rehearsal", "no")
             current = issue("Club recording", "yes")
-            out = desktop(author, "Publisher", "activate 8", "yes", "yes", "change 103 Public program",
+            out = desktop(author, "Publisher", "activate 22", "change 103 Public program",
                           "change 105 concert", "change 108 film", "change 109 " + current, "activate 3",
                           "activate 6", "yes")
             assert "Signed edition accepted" in out, out[-1800:]
@@ -127,7 +127,7 @@ def trial(root):
             public = json.dumps(edition["document"])
             assert all(secret not in public for secret in ("film.webm", "Club recording", "Private rehearsal",
                                                              people[jo], people[lee], desk))
-            out = desktop(author, "Publisher", "change 112 " + edition["exact"], "activate 9", "yes", "yes")
+            out = desktop(author, "Publisher", "change 112 " + edition["exact"], "activate 9", "yes", "yes", "yes")
             assert "Public release sequence 1" in out, out[-1700:]
             listing = ["change 100 " + home, "activate 2", "yes", "activate 1001", "yes"]
             before = orders()

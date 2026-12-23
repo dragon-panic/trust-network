@@ -41,6 +41,7 @@ struct Publication {
 struct Roster {
     sequence: u64,
     members: BTreeMap<Id, Enrollment>,
+    changes: BTreeMap<(Id, u64), Signed<Record>>,
     issues: BTreeMap<Item, Publication>,
 }
 
@@ -50,6 +51,8 @@ impl Aggregate for Roster {
         self.sequence += 1;
         match event {
             Event::Seat { change, seat, at } => {
+                self.changes
+                    .insert((seat.person.id, change.body.revision), *change.clone());
                 let joined = self
                     .members
                     .get(&seat.person.id)
@@ -98,8 +101,15 @@ impl Roster {
         now: u64,
     ) -> Result<(Option<Event>, Reply)> {
         let prior = self.members.get(&seat.person.id);
-        if prior.is_some_and(|p| p.change == *change) {
-            return Ok((None, self.status(club, seat.person.id)));
+        if let Some(old) = self.changes.get(&(seat.person.id, change.body.revision)) {
+            ensure!(old == change.as_ref(), "competing roster change");
+            return Ok((
+                None,
+                Reply::Status(Box::new(Status {
+                    club,
+                    seat: Some(old.clone()),
+                })),
+            ));
         }
         ensure!(
             change.body.revision
@@ -357,6 +367,37 @@ mod tests {
             }
             Ok(())
         }
+    }
+
+    #[test]
+    fn delayed_set_recovers_only_the_historic_seat() -> Result<()> {
+        let f = Fixture::new()?;
+        let path = std::env::temp_dir().join(Id::new()?.to_string());
+        let reopen = || Stream::<Roster>::new(path.clone());
+        let apply = |revision, reader, now| -> Result<_> {
+            let seat = Seat {
+                club: f.club,
+                person: f.member,
+                reader,
+                editor: false,
+                through: if reader { 20 } else { 0 },
+            };
+            let change = Box::new(f.owner.sign(seat.record(revision)?)?);
+            let reply = reopen().decide(|state, _| state.set(f.club, change, seat, now))?;
+            let Reply::Status(s) = reply else {
+                anyhow::bail!("missing receipt")
+            };
+            Ok(s.seat.unwrap())
+        };
+        let old = apply(1, true, 10)?;
+        let removal = apply(2, false, 12)?;
+        assert_eq!(apply(1, true, 30)?, old);
+        assert!(apply(1, false, 30).is_err());
+        let state = reopen().state()?;
+        assert_eq!(state.sequence, 2);
+        assert_eq!(state.members[&f.member.id].change, removal);
+        std::fs::remove_dir_all(path)?;
+        Ok(())
     }
 
     #[test]

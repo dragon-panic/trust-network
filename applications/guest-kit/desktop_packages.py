@@ -27,19 +27,46 @@ RELEASES = {
         ["create", None, "text/plain"], ["edit", "text/plain", "text/plain"]]),
 }
 
-def sign(name, filename, version, required, optional, offers):
-    data = package((FIXTURES / (filename + ".wasm")).read_bytes(), name,
+
+def permissions(*optional, required=()):
+    return dict(profile="application-runtime/1", required=list(required), optional=list(optional))
+
+
+READ_ONLY = permissions(["read-text", "selected"])
+EDITOR = permissions(["read-text", "selected"], ["create-text", "collection"],
+                     ["revise-text", "selected"], ["return-reference", "result"])
+REQUESTS = {
+    "notes": EDITOR,
+    "quill": EDITOR,
+    "caller": READ_ONLY,
+    "publisher": READ_ONLY,
+    "resources": permissions(required=[["list-items", "collection"]]),
+    "notes-readonly": READ_ONLY,
+    "resources-nolist": permissions(),
+    "observe": permissions(required=[["read-snapshot", "snapshot"]]),
+}
+
+
+def sign(name, filename, version, required, optional, offers, *, component=None):
+    limits = {"permissions": REQUESTS[filename]} if filename in REQUESTS else {}
+    data = package((FIXTURES / ((component or filename) + ".wasm")).read_bytes(), name,
                    interface="tn:host-trial@0.9.0", world="sandbox", state="private-1",
-                   release=version, features=required, optional=optional, offers=offers)
+                   release=version, features=required, optional=optional, offers=offers, **limits)
     raw = data[68:68 + struct.unpack_from("<I", data, 64)[0]]
     for suffix, body in [(".tnapp", data), (".json", raw + b"\n")]:
         dest = FIXTURES / (filename + suffix)
-        if sys.argv[1:] == ["--update"]:
+        if sys.argv[1:] == ["--update"] and (not dest.exists() or dest.read_bytes() != body):
             dest.write_bytes(body)
         if dest.read_bytes() != body:
             raise SystemExit(f"mismatch in {dest}")
-    print(name, hashlib.sha256(data).hexdigest())
+    print(filename, hashlib.sha256(data).hexdigest())
 
-for name, features in RELEASES.items():
-    sign(name, name.lower(), "1.4" if name == "Crop" else "1.0" if name in ("Square", "Panels") else "1.0.0", *features)
-sign("Crop", "crop-previous", "1.3", ["images"], [], [])
+
+if __name__ == "__main__":
+    versions = {"Crop": "1.4", "Square": "1.0", "Panels": "1.0"}
+    for name, features in RELEASES.items():
+        sign(name, name.lower(), versions.get(name, "1.0.0"), *features)
+    sign("Crop", "crop-previous", "1.3", ["images"], [], [])
+    sign("Notes", "notes-readonly", "1.0.0", *RELEASES["Notes"], component="notes")
+    sign("Resources", "resources-nolist", "1.0.0", *RELEASES["Resources"], component="resources")
+    sign("Observe", "observe", "1.0.0", ["text"], [], [], component="notes")

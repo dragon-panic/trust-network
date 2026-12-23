@@ -351,15 +351,25 @@ fn trial(w: &mut World, trial: Trial) -> Result<()> {
         Ok(has(dest, ctx, seller, index)? && has(dest, ctx, seller, group)?)
     };
     wait(|| complete(a.id(), a.id(), y.id()))?;
-    ops.directory
-        .permit_lookup(&ops.network, collection, ops.jo.id(), true)?;
+    ops.directory.permit_lookup(
+        &ops.network,
+        trust_network::Id::new()?,
+        collection,
+        ops.jo.id(),
+        true,
+    )?;
     let before = calls(ops, "a");
     assert!(!outside("--tracked-item", "jo", x.id())?.status.success());
     let target = Target::Item(key);
     let mut readers = vec![ops.jo.id()];
     if depth > 0 {
-        ops.directory
-            .permit_lookup(&ops.network, collection, lee.id(), true)?;
+        ops.directory.permit_lookup(
+            &ops.network,
+            trust_network::Id::new()?,
+            collection,
+            lee.id(),
+            true,
+        )?;
         readers.push(lee.id());
     }
     for subject in readers {

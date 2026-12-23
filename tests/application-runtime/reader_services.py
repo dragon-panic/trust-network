@@ -7,6 +7,24 @@ import subprocess
 import tempfile
 
 from desktop_lab import BIN, PACKAGES, Installation, require_offline
+from media.host import until
+
+
+REVIEW = ["host", "next", "next", "enter", *(["next"] * 8), "enter"]
+
+
+def action(events, name, guest, follow=None):
+    start, = [e for e in events if e["detail"] == "Action" and e["operation"] == name]
+    group = [e for e in events if e["action"] == start["sequence"]]
+    assert all(e["source"] == "Desktop" and e["guest"] == guest and e["network"] and e["subject"]
+               for e in group)
+    if follow:
+        assert follow not in json.dumps(events) and str(list(bytes.fromhex(follow))) not in json.dumps(events)
+    return group
+
+
+def sent(events, operation):
+    return [e for e in events if e["operation"] == operation and "Sent" in e["detail"]]
 
 
 def key(output, label):
@@ -37,9 +55,11 @@ def trial(root, archive):
             reading = app.tn(*lee, "private", "create", "reading")["collection"]
         print("Two personas, publication collection and private reading collection ready", flush=True)
 
-        def desktop(name, *events, interrupt=None, profile="work", flags=(), person=None):
+        def desktop(name, *events, interrupt=None, profile="work", flags=(), person=None, observe=None):
             person = person or ("mira" if name == "Publisher" else "lee")
             env = dict(app.env)
+            if observe is not None:
+                env["TN_CHECK_ACTIVITY"] = "1"
             if interrupt:
                 env[f"TN_INTERRUPT_{interrupt}"] = "1"
             if "--offline" not in flags:
@@ -57,10 +77,30 @@ def trial(root, archive):
             assert result.returncode == (86 if interrupt else 0), (result.stderr, out[-3000:])
             assert not any(s in out for s in ["Simulation", "Worker lost", "No matching control",
                                               "Expired or invalid control"]), out[-3000:]
+            if observe is not None:
+                raw, = [line.split(" ", 1)[1] for line in result.stderr.splitlines()
+                        if line.startswith("session-activity ")]
+                for secret in (str(root), home, "Orchard gates", "spring", "Concert", "song-0", "signature", "handle"):
+                    assert secret not in raw
+                snapshot = json.loads(raw)
+                assert not snapshot["truncated"] and not snapshot["gaps"]
+                observe.extend(snapshot["events"])
             return out
 
         with app.agent(520, "--desktop", "--publications", "--reading-collection", reading):
-            compose = ["change 103 Orchard gates", "change 105 spring", "change 108 essay",
+            sidebar = desktop("Publisher", "nav", "next", flags=["--shortcut", "Reader",
+                              "--shortcut", "Resources", "--shortcut", "Resources"])
+            last = sidebar.rsplit("TN Network", 1)[-1]
+            assert last.count("Resources") == 1 and "Sidebar" not in last, last
+            for cue in ("Networks", "* Home", "In Home", "* Publisher", "> Reader", "Your personal feed",
+                        "Everyone can read posts you publish here.", "Post to my feed", "Advanced publishing"):
+                assert cue in last, (cue, last)
+            assert "Public decision address" not in last and "Expected work revision" not in last, last
+            invalid = desktop("Publisher", "activate 22", "activate 12", "change 105 bad id", "change 116 example",
+                              "activate 14", profile="validation")
+            for marker in ("Review needs an exact revision in Target address", "Entry ID and Reference name"):
+                assert marker in invalid, (marker, invalid[-1800:])
+            compose = ["activate 22", "change 103 Orchard gates", "change 105 spring", "change 108 essay",
                        "activate 1", "enter", "change 7 Pick our first plums",
                        "activate 9", "yes", "activate 10", "yes", "activate 5", "yes"]
             out = desktop("Publisher", *compose, "activate 6", "no")
@@ -76,10 +116,16 @@ def trial(root, archive):
             assert edition["document"]["title"] == "Orchard gates"
             refs = edition["document"]["entries"][0]["references"]
             assert refs == [dict(name="essay", address=target)]
-            out = desktop("Publisher", "activate 7", "yes", "activate 8", "yes", "no",
-                          "activate 8", "yes", "yes", "change 112 " + exact, "activate 9", "yes", "no",
-                          "activate 9", "yes", "yes")
-            for marker in ["Signed edition reconciled", "Placement disclosed", "Public release sequence 1"]:
+            observed = []
+            out = desktop("Publisher", "activate 7", "yes", "change 112 " + exact,
+                          "activate 9", "yes", "no", "activate 9", "yes", "yes", "no",
+                          "activate 9", "yes", "yes", observe=observed)
+            assert out.count("Make your publications discoverable?") == 2, out[-3300:]
+            assert len(sent(observed, "Release")) == len(sent(observed, "DisclosePlacement")) == 1
+            assert [e["detail"]["PublicStatus"] for e in observed if "PublicStatus" in e["detail"]] == [
+                {"sequence": 1, "revision": 1}]
+            for marker in ["Signed edition reconciled", "Unpublished content stays private.", "Public release sequence 1",
+                           "Publish your home publication for everyone?"]:
                 assert marker in out, (marker, out[-3300:])
             assert app.tn(*lee, "publication", "public", home)["exact"] == exact
             print("Reconciled signed edition once. Separate placement and public release verified", flush=True)
@@ -87,17 +133,29 @@ def trial(root, archive):
             out = desktop("Publisher", *seed, "no", "activate 11", "yes")
             assert "Seeded" in out and "Denied" in out, out[-3200:]
             read = ["change 100 " + home, "change 104 " + reading, "change 102 240"]
+            observed = []
             out = desktop("Reader", *read, "change 101 " + directory, "activate 2", "no", "activate 2", "yes",
-                          "activate 6", "yes")
+                          "activate 6", "yes", observe=observed)
             assert "Public sequence 1" in out and "Denied" in out, out[-3200:]
             follow = key(out, "Private follow")
-            out = desktop("Gazette", *read, "change 105 " + follow, "activate 9", "yes", "no")
+            saved = action(observed, "Follow", "Reader", follow)
+            assert len(sent(saved, "Submit")) == 1 and not sent(saved, "Observe") and not sent(saved, "Discover")
+            assert len(sent(saved, "Open")) == sum(e["detail"] == {"Outcome": "Stopped"} for e in saved)
+            observed = []
+            out = desktop("Gazette", *read, "change 105 " + follow, "activate 9", "yes", "no", observe=observed)
+            denied = action(observed, "Refresh", "Gazette", follow)
+            assert [e["detail"]["Permission"]["allowed"] for e in denied if "Permission" in e["detail"]] == [True, False]
+            assert len(sent(denied, "Read")) == len(sent(denied, "PrivateValue")) == 1
+            assert denied[-1]["detail"] == {"Outcome": "Refused"}
+            assert not any(sent(denied, op) for op in ("Observe", "Discover", "Quote", "Fetch", "Submit"))
             assert "Disclose " + home in out.replace("\n", "") and "Denied" in out, out[-3200:]
             out = desktop("Gazette", "activate 9", "yes", "yes",
                           "change 108 spring", "activate 10", "yes", "change 100 " + exact, "activate 3", "yes")
             assert 'New entries ["spring"]' in out and "Saved verified copy" in out, out[-3200:]
             state = key(out, "Reading state")
-            out = desktop("Publisher", "change 112 " + home, "change 113 1", "activate 10", "yes")
+            out = desktop("Publisher", "change 112 " + home, "change 113 1", "activate 10", "yes", "no",
+                          "activate 10", "yes", "yes")
+            assert "Unpublish Version" in out and "Denied" in out
             assert "Suspended at sequence 2" in out, out[-2800:]
             assert app.tn(*lee, "publication", "public", home)["withdrawn"]
             out = desktop("Reader", "change 105 " + follow, "activate 9", "yes", profile="reader-move")
@@ -107,8 +165,22 @@ def trial(root, archive):
             assert "Withdrawn sequence 2" in out, out[-2800:]
             # Switch packages and drop all installation-local history. The
             # collection itself must reject the mirror's older, valid answer.
+            observed = []
             out = desktop("Gazette", *read, "change 105 " + follow, "change 101 " + directory,
-                          "activate 9", "yes", "yes", profile="stale")
+                          "activate 9", "yes", "yes", profile="stale", observe=observed)
+            # Stop before the Directory request. The first approval still
+            # opens the local reader's private follow through its own IDS.
+            for answer in [("block",), ()]:
+                denied_events = []
+                blocked = desktop("Gazette", *read, "change 105 " + follow, "change 101 " + directory,
+                                  "activate 9", "yes", *answer, profile="blocked", observe=denied_events)
+                assert "Denied" in blocked and blocked.count("B blocks Directory") == len(answer), blocked[-2500:]
+                assert not sent(denied_events, "Discover") and not sent(denied_events, "Observe")
+            stale = action(observed, "Refresh", "Gazette", follow)
+            mirror, = sent(stale, "Discover")
+            assert mirror["recipient"] == {"Directory": list(bytes.fromhex(directory.replace("-", "")))}
+            assert any(e["operation"] == "CheckHistory" and e["detail"] == {"Outcome": "LocalFailure"} for e in stale)
+            assert not sent(stale, "Submit") and not sent(stale, "Observe")
             assert "Failed" in out and "Public sequence 1" not in out, out[-2800:]
             out = desktop("Gazette", "activate 2", "yes", profile="stale")
             assert "Failed" in out and "Public sequence 1" not in out, out[-2800:]
@@ -119,9 +191,25 @@ def trial(root, archive):
             assert "No new entries" in out and "Reading r1" in out, out[-2800:]
             assert not app.tn(*lee, "publication", "refresh", "reading", follow, "--public")["new_entries"]
             print("Two readers shared one private follow. Restoring a suspended edition produced no alert", flush=True)
+            def agent_calls():
+                return [json.loads(line)["operation"] for line in (app.home / "audit.jsonl").read_bytes().splitlines()]
+
+            saved_copy = ["change 100 " + exact, "activate 4", "yes", "activate 5", "yes"]
+            original = root / "original.json"
+            start = len(agent_calls())
+            desktop("Reader", *saved_copy, flags=["--offline", "--no-activity", "--export", original])
+            baseline = agent_calls()[start:]
             output = root / "copy.json"
-            out = desktop("Reader", "change 100 " + exact, "activate 4", "yes", "activate 5", "yes",
-                          flags=["--offline", "--export", output])
+            observed = []
+            start = len(agent_calls())
+            out = desktop("Reader", *saved_copy, *REVIEW, flags=["--offline", "--export", output], observe=observed)
+            assert baseline.count("check") >= 2 and agent_calls()[start:] == baseline
+            assert output.read_bytes() == original.read_bytes()
+            historical = action(observed, "Historical", "Reader")
+            assert "Activity - Reader and Gazette" in out and "VerifyCopy" in out, out[-2500:]
+            assert [e["operation"] for e in historical if "Sent" in e["detail"]] == ["CheckPersona"]
+            assert any(e["operation"] == "VerifyCopy" and "Inspected" in e["detail"] for e in historical)
+            assert historical[-1]["detail"] == {"Outcome": "Acknowledged"}
             assert "Historical copy" in out and json.loads(output.read_bytes()) == edition["document"], out[-2800:]
             print("Historical proof and independent plaintext extraction verified", flush=True)
 
@@ -138,7 +226,7 @@ def trial(root, archive):
                     edits += ["change 115 The first orchard", "activate 12", "no", "activate 12", "yes", "change 111 yes"]
                 for i in reversed(range(count)):
                     edits += [f"change 105 section-{i}", "activate 3"]
-                out = desktop("Publisher", *edits, "activate 6", "yes", profile=form)
+                out = desktop("Publisher", "activate 22", *edits, "activate 6", "yes", profile=form)
                 assert "Signed edition accepted" in out, out[-3500:]
                 assert ("IDS stream" in out) == (count > 8), out[-3200:]
                 item = app.tn("publication", "open", dest)
@@ -155,6 +243,27 @@ def trial(root, archive):
                 assert "Direct edition" in direct and "1 distinct targets" in direct, direct[-2900:]
             if not archive:
                 print("Addressed singles, sets, ordered streams, exact reviews, following links and grouping verified", flush=True)
+                # Leave two profiles with pending decisions. Repeat the same
+                # changes from the CLI before each profile checks the result.
+                desktop("Publisher", "activate 22", "change 112 " + home, "change 113 3", "activate 10", "yes", "yes",
+                        profile="withdraw", interrupt="RELEASE")
+                desktop("Publisher", "activate 22", "change 112 " + exact, "change 113 4", "activate 9", "yes", "yes",
+                        profile="publish", interrupt="RELEASE")
+
+                def unconfirmed(profile, status):
+                    out = desktop("Publisher", "activate 7", "yes", profile=profile)
+                    text = "".join(line.partition("|")[2].strip() for line in out.splitlines())
+                    assert "Requested decision unconfirmed." in text and status in text, text[-2400:]
+                    assert "Nothing resubmitted." in text and "reconciled at sequence" not in text, text[-2400:]
+                    return app.tn(*lee, "publication", "public", home)
+
+                assert app.tn("publication", "suspend", home, "--expected", "5")["sequence"] == 6
+                current = unconfirmed("withdraw", "Current sequence 6 is suspended")
+                assert current["sequence"] == 6 and current["withdrawn"]
+                assert app.tn("publication", "release", exact, "--expected", "6")["sequence"] == 7
+                current = unconfirmed("publish", "Current sequence 7 is public " + exact)
+                assert current["sequence"] == 7 and current["exact"] == exact
+                print("Later matching decisions left both interrupted decisions unconfirmed", flush=True)
                 return
 
             supplier = json.loads(ready)["supplier"]
@@ -165,12 +274,17 @@ def trial(root, archive):
             def orders():
                 return len(list(app.home.rglob("market/orders/*/*.json")))
 
+            def traffic():
+                return sum(event["Dispatched"]["body"]["block"]["bytes"]
+                           for path in app.home.rglob("market/orders/*/*.json")
+                           if "Dispatched" in (event := json.loads(path.read_bytes())))
+
             def streamed(name, *events, profile="program", **kwargs):
                 return desktop(name, *events, flags=["--supplier", supplier], profile=profile, **kwargs)
 
             program = destination("concert")
             def arrange(revision, order):
-                inputs = ["change 100 " + program, f"change 101 {revision}", "change 102 ordered_list",
+                inputs = ["activate 22", "change 100 " + program, f"change 101 {revision}", "change 102 ordered_list",
                           "change 103 Concert", "change 109 " + exact]
                 for i in order:
                     inputs.extend([f"change 105 song-{i}", "activate 3"])
@@ -199,28 +313,69 @@ def trial(root, archive):
             assert "Public sequence 1" in out and "song-0" in out and orders() == len(held) - len(backing), out[-2800:]
             follow = key(out, "Private follow")
             refresh = ["change 104 " + reading, "change 105 " + follow, "activate 9", "yes", "yes"]
-            out = streamed("Gazette", *refresh)
+            before, delivered = orders(), traffic()
+            observed = []
+            out = streamed("Gazette", *refresh, observe=observed)
+            changed = action(observed, "Refresh", "Gazette", follow)
+            # Opening for review and checking the same value after confirmation are separate reads.
+            assert len(sent(changed, "Read")) == 2 and len(sent(changed, "PrivateValue")) == 3
+            assert [next(iter(e["recipient"])) for e in sent(changed, "Observe")] == ["Irs", "Ids"]
+            assert len(sent(changed, "Submit")) == sum("Accepted" in e["detail"] for e in changed) == 1
+            assert len(sent(changed, "Quote")) == orders() - before > 0
+            assert len(sent(changed, "Fetch")) >= orders() - before
+            peer = {"Archive": list(bytes.fromhex(supplier.replace("-", "")))}
+            assert all(e["recipient"] == peer for e in sent(changed, "Fetch"))
+            assert sum(e["detail"]["Blocks"]["bytes"] for e in changed
+                       if "Blocks" in e["detail"] and e["recipient"] == peer) == traffic() - delivered > 0
             text = "".join(line.partition("|")[2].strip() for line in out.splitlines())
             assert "New entries []" in text and "song-0" in text, text[-1400:]
             before = orders()
-            out = streamed("Reader", *refresh)
+            observed = []
+            out = streamed("Reader", *refresh, *REVIEW, observe=observed)
+            unchanged = action(observed, "Refresh", "Reader", follow)
+            assert len(sent(unchanged, "Observe")) == 2
+            assert not any("Archive" in e["recipient"] for e in unchanged)
+            assert "Activity - Reader and Gazette" in out and "OpenFollow" in out, out[-2500:]
             assert "No new entries" in out and orders() == before, out[-2800:]
             out = streamed("Publisher", *arrange(1, reversed(range(9))), profile="reorder")
             assert "Signed edition accepted" in out, out[-2800:]
             second = app.tn("address", resource, "--pin")
-            out = streamed("Publisher", "change 112 " + second, "change 113 1", "activate 9",
-                           "yes", "yes", "yes", profile="reorder")
-            assert "Public release sequence 2" in out and inventory().items() >= held.items(), out[-2800:]
+            # Leave the reviewed version on screen while another profile wins
+            # sequence 2. The first approval must never apply to that release.
+            cmd = ["tn-app", "--network", "home", "--packages", PACKAGES, "--profile", root / "suspend",
+                   "--shortcut", "Publisher", "--line", "--no-activity"]
+            with subprocess.Popen(cmd, cwd=root, env=app.env, stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, bufsize=0) as child:
+                try:
+                    child.stdin.write(f"enter\nactivate 22\nchange 112 {first}\nchange 113 1\nactivate 10\nyes\n".encode())
+                    shown = until(child, b"Unpublish Version", timeout=20).decode()
+                    assert "Current release" in shown and first in shown.replace("\n", ""), shown[-2400:]
+                    out = streamed("Publisher", "change 112 " + second, "change 113 1", "activate 9",
+                                   "yes", "yes", "yes", profile="reorder")
+                    assert "Publish Version" in out and "Public release sequence 2" in out, out[-2800:]
+                    assert inventory().items() >= held.items()
+                    result, _ = child.communicate(b"yes\nquit\n", timeout=20)
+                    assert child.returncode == 0
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+            text = "".join(line.partition("|")[2].strip() for line in result.decode().splitlines())
+            assert "No suspension. Current sequence 2" in text and second in text, text[-2100:]
+            out = streamed("Publisher", "change 112 " + first, "change 113 2", "activate 10", "yes")
+            assert "No suspension" in out and "Unpublish Version" not in out, out[-2800:]
+            print("Replacement survived a stale approval and a mismatched exact version", flush=True)
             out = streamed("Reader", *refresh)
             text = "".join(line.partition("|")[2].strip() for line in out.splitlines())
             assert "New entries []" in text and text.index("song-8") < text.index("song-7") and orders() > before, text[-1400:]
             before = orders()
             out = streamed("Reader", "change 100 " + first, "activate 2", "yes")
             assert "Failed" in out and orders() == before, out[-2400:]
-            streamed("Publisher", "change 112 " + program, "change 113 2", "activate 10", "yes",
+            stored = inventory()
+            streamed("Publisher", "change 112 " + program, "change 113 2", "activate 10", "yes", "yes",
                      interrupt="RELEASE")
-            out = streamed("Publisher", "activate 7", "yes")
+            out = desktop("Publisher", "activate 7", "yes", profile="program", flags=["--no-activity"])
             assert "Suspension reconciled at sequence 3" in out, out[-2400:]
+            assert inventory() == stored and orders() == before
             out = streamed("Gazette", *refresh)
             assert "Withdrawn sequence 3" in out and orders() == before, out[-2400:]
             assert app.tn(*lee, "publication", "public", home)["exact"] == exact

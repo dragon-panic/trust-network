@@ -18,6 +18,7 @@ pub struct Session {
 impl Session {
     pub fn open(home: &Home, ctx: Option<&crate::local::Pin>) -> Result<Self> {
         let (pin, network) = home.context(ctx)?;
+        let network = network.observed(&home.trace);
         let owner = network.resolve(pin.subject)?;
         let (_, signer) = home.recognized(&pin.identity, owner.credential)?;
         let dir = pin.directory(home)?;

@@ -14,7 +14,8 @@ def check(program, root):
     home = {"HOME": str(root)}
     default = subprocess.run([program], env=home, input="quit\n", text=True, capture_output=True,
                              check=True, timeout=10).stdout
-    assert all(label in default for label in ("TN Private", "Sidebar", "Applications", "F10 Host"))
+    assert all(label in default for label in ("TN Private", "Applications", "F10 Host"))
+    assert "Sidebar" not in default
     assert "\x1b" not in default and "Simulation" not in default
     help_text = subprocess.check_output([program, "--help"], env=home, text=True, timeout=5)
     assert "--demo" in help_text and "tn-app releases list" in help_text
@@ -52,7 +53,7 @@ def check(program, root):
             child.kill()
             child.wait()
     out = run("enter\nactivate 9\n")
-    assert "This device / Local" in out and "Text: " + secret in out, out
+    assert "Personal / Local" in out and "Text: " + secret in out, out
     assert "Host approval" not in out and "Service accepted" not in out
     assert not any(s in out for s in ("Simulation", "Jazz Club", "Nightingale", "Friday"))
     assert secret not in run("next\nenter\nnext\nenter\n")

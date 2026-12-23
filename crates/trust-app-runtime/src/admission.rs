@@ -1,5 +1,8 @@
 //! The installer controls the sibling approval file separately from package
 //! storage. The worker receives no approval path or expected digest over IPC.
+mod declaration;
+pub use declaration::{Declaration, Operation, Package, Permissions, Scope};
+
 use rustix::fs::{Mode, OFlags, open};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -104,41 +107,90 @@ impl Inventory {
             return Err(invalid());
         }
         let hash = digest(bytes);
-        self.0
+        let approval = self
+            .0
             .iter()
             .find(|r| r.sha256 == hash)
             .ok_or(ErrorKind::PermissionDenied)?;
-        let header = bytes.get(..68).ok_or_else(invalid)?;
-        let n = u32::from_le_bytes(header[64..].try_into().unwrap()) as usize;
-        if n > 4096 {
+        let package = Package::parse(bytes)?;
+        if package.declaration.app != approval.app {
             return Err(invalid());
         }
-        let component = bytes.get(68 + n..).ok_or_else(invalid)?;
-        if component.len() > 1 << 20 || !component.starts_with(b"\0asm\x0d\0\x01\0") {
-            return Err(invalid());
-        }
-        Ok(component)
+        Ok(package.component)
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
+    use serde_json::{Value, json};
+
+    const WASM: &[u8] = b"\0asm\x0d\0\x01\0";
+
+    pub(crate) fn fixture() -> Value {
+        let hash: [u8; 32] = Sha256::digest(WASM).into();
+        json!({
+            "app":"Editor", "release":"1.0.0", "publisher":vec![0;32],
+            "length": WASM.len(), "sha256": hash, "world":"sandbox",
+            "interface":"tn:host-trial@0.9.0", "state":"private-1",
+            "features":[], "optional":[], "offers":[]
+        })
+    }
+
+    pub(crate) fn envelope(declaration: &Value) -> Vec<u8> {
+        let raw = serde_json::to_vec(declaration).unwrap();
+        let mut package = vec![0; 64];
+        package.extend((raw.len() as u32).to_le_bytes());
+        package.extend(raw);
+        package.extend(WASM);
+        package
+    }
 
     #[test]
     fn approval_covers_the_whole_envelope() {
-        let wasm = b"\0asm\x0d\0\x01\0";
-        let mut package = vec![0; 68];
-        package.extend(wasm);
+        let mut package = envelope(&fixture());
         let approval =
             serde_json::json!({"app":"Editor", "kind":"application", "sha256":digest(&package)});
         let approvals = Inventory::parse(&serde_json::to_vec(&[&approval]).unwrap()).unwrap();
-        assert_eq!(approvals.component(&package).unwrap(), wasm);
-        assert!(approvals.component(wasm).is_err());
-        let raw = serde_json::json!({"app":"Editor","kind":"raw","sha256":digest(wasm)});
+        assert_eq!(approvals.component(&package).unwrap(), WASM);
+        assert!(approvals.component(WASM).is_err());
+        let raw = serde_json::json!({"app":"Editor","kind":"raw","sha256":digest(WASM)});
         assert!(Inventory::parse(&serde_json::to_vec(&[raw]).unwrap()).is_err());
         package[0] = 1;
         assert!(approvals.component(&package).is_err());
         assert!(Inventory::parse(&serde_json::to_vec(&[&approval, &approval]).unwrap()).is_err());
+    }
+
+    #[test]
+    fn invalid_permissions_fail_even_if_the_inventory_pins_the_package() {
+        let mut declaration = fixture();
+        declaration["optional"] = json!(["text"]);
+        assert!(Package::parse(&envelope(&declaration)).is_err());
+        let valid = json!({
+            "profile":"application-runtime/1",
+            "required":[],
+            "optional":[["read-text","selected"]]
+        });
+        declaration["permissions"] = valid.clone();
+        assert!(Package::parse(&envelope(&declaration)).is_ok());
+        for (name, value) in [
+            ("profile", json!("application-runtime/2")),
+            ("optional", json!([["unknown", "selected"]])),
+            ("optional", json!([["read-text", "any"]])),
+            ("optional", json!([["read-text", "collection"]])),
+            ("optional", json!([["list-items", "collection"]])),
+            ("required", json!([["read-text", "selected"]])),
+            ("extra", json!(true)),
+        ] {
+            declaration["permissions"] = valid.clone();
+            declaration["permissions"][name] = value;
+            let package = envelope(&declaration);
+            let approvals = Inventory(vec![Approval {
+                app: "Editor".into(),
+                kind: Kind::Application,
+                sha256: digest(&package),
+            }]);
+            assert!(approvals.component(&package).is_err(), "{name}");
+        }
     }
 }

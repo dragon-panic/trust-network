@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import uuid
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -76,7 +77,7 @@ def run(d, period):
 
     cmd("init", "network")
     for viewer in ["reader", "jo"]:
-        swarm("issue", "network", viewer, 200000)
+        swarm("issue", "network", viewer, 200000, str(uuid.uuid4()))
     with (d / "source").open("wb") as f:
         for i in range(32):
             f.write(hashlib.shake_256(str(i).encode()).digest(2**20))

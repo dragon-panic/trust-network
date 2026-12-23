@@ -1,6 +1,6 @@
 use super::*;
 use trust_tests::{
-    crypto::{Address, Wallet},
+    crypto::{Address, Id, Wallet},
     payment::{
         Funding, Payment, Ruling,
         budget::{Limit, Usage},
@@ -61,7 +61,7 @@ fn first(w: &mut World) -> Result<()> {
     w.init(true)?;
     let lab = w.lab()?;
     let viewer = lab.wallet("jo")?;
-    Payment::at(&lab.providers, &lab.wallet("payment")?).issue(viewer.id(), 10000)?;
+    Payment::at(&lab.providers, &lab.wallet("payment")?).issue_opening(viewer.id(), 10000)?;
     authorize(lab, &viewer, 1024)?;
     let funds = reserve(lab, &viewer, "archive", 256)?;
     let clearer = lab.wallet("clearer")?;
@@ -113,8 +113,10 @@ fn rotate(w: &mut World) -> Result<()> {
         &viewer,
         "payment",
         Pattern::Command,
-        &funds.body.order,
-        |s, c, o| Payment::at(&lab.providers, s).hold(c, o),
+        &(Id::new()?, funds.body.clone()),
+        |s, c, (operation, terms)| {
+            Payment::at(&lab.providers, s).hold(c, operation, &terms, now()?)
+        },
     )?;
     let ruling = lab.wallet("arbiter")?.sign(Ruling {
         dispute,

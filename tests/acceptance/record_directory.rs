@@ -157,7 +157,13 @@ fn publish(w: &mut World) -> Result<()> {
                 recovery: network.issuer,
             })?),
         )?;
-        local_operator::permit(&network, actor.id(), local.id, true)?;
+        local_operator::permit(
+            &network,
+            trust_network::Id::new()?,
+            actor.id(),
+            local.id,
+            true,
+        )?;
         let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
         let signed = actor.sign(Record {
             network: network.issuer.id,
@@ -199,7 +205,7 @@ fn forward(w: &mut World) -> Result<()> {
         (trial.peered.id, trial.local.id, true),
         (trial.local.id, trial.peered.id, true),
     ] {
-        local_operator::permit(network, a, b, allow)?;
+        local_operator::permit(network, trust_network::Id::new()?, a, b, allow)?;
     }
     assert!(network.directory(&trial.reader, trial.local).is_err());
     outside(&w.temp.0, trial.peered)?;
@@ -240,7 +246,13 @@ fn withdraw(w: &mut World) -> Result<()> {
             .is_err()
     );
     let (_peer, local) = start(&w.temp.0, "first", &[])?;
-    local_operator::permit(&trial.network, trial.reader.id(), local.id, true)?;
+    local_operator::permit(
+        &trial.network,
+        trust_network::Id::new()?,
+        trial.reader.id(),
+        local.id,
+        true,
+    )?;
     let mut client = trial.network.directory(&trial.reader, local)?;
     assert!(client.publish(&trial.publication).is_err());
     assert_eq!(client.lookup(key, None)?.records, page.records);

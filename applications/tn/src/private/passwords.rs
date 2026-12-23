@@ -30,6 +30,9 @@ pub enum Vault {
     },
     Rotate {
         name: String,
+        /// Retry the transition from this version, even after a later rotation.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        expected: Option<u32>,
     },
     Sync {
         name: String,
@@ -117,7 +120,7 @@ pub fn vault(home: &Home, ctx: Option<&Pin>, action: Vault) -> Result<Value> {
         Vault::Status { name }
         | Vault::Unlock { name, .. }
         | Vault::Lock { name }
-        | Vault::Rotate { name }
+        | Vault::Rotate { name, .. }
         | Vault::Sync { name }
         | Vault::Passwd { name } => name.clone(),
     };
@@ -132,10 +135,25 @@ pub fn vault(home: &Home, ctx: Option<&Pin>, action: Vault) -> Result<Value> {
         Vault::Status { .. } => return status(home, &pin, &name, &state),
         Vault::Lock { .. } => Operation::Lock,
         Vault::Passwd { .. } => Operation::Passwd,
-        Vault::Rotate { .. } => {
+        Vault::Rotate { expected, .. } => {
             state.owner()?;
             ensure!(state.pending.is_empty(), "reconcile pending work first");
-            Operation::Rotate
+            // The saved version is the last acknowledged rotation. In particular,
+            // unlocking after an agent restart must not advance this cursor.
+            let expected = expected.unwrap_or(state.version);
+            let Outcome::Rotated { version } = home
+                .agent()
+                .secrets(state.domain, Operation::Rotate { expected })
+                .with_context(|| format!("retry this rotation with --expected {expected}"))?
+            else {
+                anyhow::bail!("expected rotation result")
+            };
+            ensure!(version.checked_sub(1) == Some(expected), "wrong rotation");
+            let mut view = status(home, &pin, &name, &state)?;
+            view["rotated_to"] = json!(version);
+            state.version = state.version.max(version);
+            save(&path, &state, true)?;
+            return Ok(view);
         }
         Vault::Sync { .. } => {
             home.agent().secrets(state.domain, Operation::List)?;
@@ -143,11 +161,9 @@ pub fn vault(home: &Home, ctx: Option<&Pin>, action: Vault) -> Result<Value> {
             return status(home, &pin, &name, &state);
         }
     };
-    let Outcome::Status { version, .. } = home.agent().secrets(state.domain, op)? else {
+    let Outcome::Status { .. } = home.agent().secrets(state.domain, op)? else {
         anyhow::bail!("expected status")
     };
-    state.version = version;
-    save(&path, &state, true)?;
     status(home, &pin, &name, &state)
 }
 

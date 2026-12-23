@@ -1,15 +1,16 @@
 //! Every conditional write is decided against the same history it extends.
 mod access;
+mod contributions;
 mod data;
 mod public;
 pub use data::Placement;
 mod transfer;
-use access::{Access, Feed};
+use access::{Access, Feed, Session};
 use anyhow::{Context, Result, ensure};
 use crypto::{Address, Credential, Signed, Wallet};
 use protocol::{
     Descriptor,
-    authorization::{Grant, Revoke},
+    authorization::{CircuitLimit, Grant, Revoke},
     resolution::Lookup,
     resources::{
         Acceptance, Collection, Content, Data, Definition, Item, MAX_PAGE, Page, Query, Record,
@@ -27,10 +28,12 @@ use protocol::resources::transfer::{Checkpoint, Handoff, MAX_REVISIONS, validate
 
 #[derive(Serialize, Deserialize)]
 enum Event {
-    Release(Box<protocol::public::Change>),
+    Contribution(Box<contributions::Commit>),
+    Release(Box<public::Decision>),
     Suspended(Vec<Address>),
     Frozen(Box<Signed<Checkpoint>>),
     Imported {
+        backing_sources: Address,
         evidence: Box<Handoff>,
         definition: Definition,
         records: Vec<Stored>,
@@ -46,10 +49,12 @@ enum Event {
 
 #[derive(Default)]
 struct State {
-    releases: BTreeMap<Address, protocol::public::Change>,
+    log: Option<contributions::Log>,
+    releases: BTreeMap<Address, Vec<public::Decision>>,
     definition: Option<Definition>,
     frozen: Option<Signed<Checkpoint>>,
     import: Option<Handoff>,
+    import_receipts: BTreeMap<Address, (Address, Handoff)>,
     access: Access,
     history: Vec<Stored>,
     by_key: BTreeMap<Address, Vec<usize>>,
@@ -58,10 +63,32 @@ struct State {
 
 impl Aggregate for State {
     type Event = Event;
+    fn validate_event(&self, event: &Event) -> Result<()> {
+        if let Event::Contribution(commit) = event {
+            ensure!(
+                self.definition.is_none()
+                    && self.history.is_empty()
+                    && self.frozen.is_none()
+                    && self.import.is_none(),
+                "ordinary collection"
+            );
+            commit.validate(self.log.as_ref())?;
+        } else {
+            ensure!(self.log.is_none(), "contribution collection");
+        }
+        Ok(())
+    }
+
     fn apply(&mut self, event: &Event) {
         match event {
-            Event::Release(change) => {
-                self.releases.insert(change.item.key, *change.clone());
+            Event::Contribution(commit) => {
+                self.log.get_or_insert_with(Default::default).apply(commit)
+            }
+            Event::Release(decision) => {
+                self.releases
+                    .entry(decision.observation.body.item.key)
+                    .or_default()
+                    .push(*decision.clone());
             }
             Event::Suspended(refs) => {
                 for reference in refs {
@@ -70,11 +97,20 @@ impl Aggregate for State {
             }
             Event::Frozen(seal) => self.frozen = Some(*seal.clone()),
             Event::Imported {
+                backing_sources,
                 evidence,
                 definition,
                 records,
             } => {
-                *self = Self::default();
+                let mut receipts = std::mem::take(&mut self.import_receipts);
+                receipts.insert(
+                    evidence.import.body.checkpoint,
+                    (*backing_sources, *evidence.clone()),
+                );
+                *self = Self {
+                    import_receipts: receipts,
+                    ..Self::default()
+                };
                 self.definition = Some(definition.clone());
                 self.import = Some(*evidence.clone());
                 for record in records {
@@ -173,6 +209,7 @@ pub struct Collections<'a> {
     root: &'a Path,
     provider: &'a Wallet,
     network: Credential,
+    limit: Option<&'a CircuitLimit>,
     revision_limit: usize,
     placement: Option<&'a Placement<'a>>,
 }
@@ -183,6 +220,7 @@ impl<'a> Collections<'a> {
             root,
             provider,
             network,
+            limit: None,
             revision_limit: MAX_REVISIONS,
             placement: None,
         }
@@ -190,6 +228,12 @@ impl<'a> Collections<'a> {
 
     pub fn with_placement(mut self, placement: &'a Placement<'a>) -> Self {
         self.placement = Some(placement);
+        self
+    }
+
+    /// Apply this circuit's accepted limit to every request handled here.
+    pub fn with_limit(mut self, limit: &'a CircuitLimit) -> Self {
+        self.limit = Some(limit);
         self
     }
 
@@ -216,6 +260,9 @@ impl<'a> Collections<'a> {
         request: Request,
         resolve: impl FnOnce(&Lookup) -> Result<crypto::Signed<protocol::resolution::Resolution>>,
     ) -> Result<Reply> {
+        if let Some(limit) = self.limit {
+            Self::check_limit(limit, &request)?;
+        }
         let collection = request.collection();
         let lookup = Lookup::new(collection.subject, Some(collection.collection))?;
         let resolution = resolve(&lookup)?;
@@ -227,6 +274,11 @@ impl<'a> Collections<'a> {
             "wrong IDS destination"
         );
         let owner = answer.credential;
+        let session = Session {
+            caller,
+            owner,
+            limit: self.limit,
+        };
         let owner_only = || -> Result<()> {
             ensure!(caller == owner, "unrecognized signer or caller");
             Ok(())
@@ -244,8 +296,7 @@ impl<'a> Collections<'a> {
                 self.network.id,
                 self.provider,
                 placement.revision,
-                caller,
-                owner,
+                session,
                 target,
             )
         };
@@ -299,9 +350,7 @@ impl<'a> Collections<'a> {
             Request::Describe(_) => {
                 let state = stream.state()?;
                 state.active()?;
-                state
-                    .access
-                    .read(caller, owner, Target::Collection(collection))?;
+                state.access.read(session, Target::Collection(collection))?;
                 Ok(Reply::Description(state.definition))
             }
             Request::Define(definition) => {
@@ -336,7 +385,7 @@ impl<'a> Collections<'a> {
                 };
                 let state = stream.state()?;
                 state.active()?;
-                state.access.submit(caller, owner, pin.item)?;
+                state.access.submit(session, pin.item)?;
                 state
                     .definition
                     .as_ref()
@@ -392,7 +441,7 @@ impl<'a> Collections<'a> {
                 };
                 stream.decide(|state, _| {
                     state.active()?;
-                    state.access.submit(caller, owner, exact.item)?;
+                    state.access.submit(session, exact.item)?;
                     if public {
                         // Peers can discover a route, but only its original network
                         // can authorize further publications at this provider.
@@ -435,7 +484,7 @@ impl<'a> Collections<'a> {
                     state.revision(pin.item.key, pin.revision)
                 } else {
                     state.active()?;
-                    state.access.read(caller, owner, Target::Item(pin.item))?;
+                    state.access.read(session, Target::Item(pin.item))?;
                     state.current(pin.item.key)
                 }
                 .context("item unavailable")?;
@@ -457,7 +506,7 @@ impl<'a> Collections<'a> {
             Request::Read(item) | Request::Schema(item) => {
                 let state = stream.state()?;
                 state.active()?;
-                state.access.read(caller, owner, Target::Item(item))?;
+                state.access.read(session, Target::Item(item))?;
                 let record = state.current(item.key).context("item unavailable")?;
                 ensure!(
                     record.record.body.content != Content::Removed,
@@ -491,9 +540,7 @@ impl<'a> Collections<'a> {
             Request::List(query) => {
                 let state = stream.state()?;
                 state.active()?;
-                state
-                    .access
-                    .read(caller, owner, Target::Collection(collection))?;
+                state.access.read(session, Target::Collection(collection))?;
                 ensure!(public || state.definition.is_some(), "unknown collection");
                 Ok(Reply::Page(state.list(query)?))
             }
@@ -516,6 +563,10 @@ impl Collections<'_> {
             self.stream(collection)
         };
         let state = stream.state()?;
+        if let Some(log) = &state.log {
+            ensure!(!restoring, "contribution restore requires reconciliation");
+            return log.audit(self, collection);
+        }
         if let Some(d) = &state.definition {
             ensure!(d.collection == collection, "wrong definition");
         }

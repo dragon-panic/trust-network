@@ -41,6 +41,14 @@ The default policy trusts only the sibling `tn` executable as manager. It permit
 
 **A circuit carries authority.** A client with `connect` can ask the service to perform any operation the service permits that identity on the circuit. For example, defining a collection uses the existing authenticated channel. Limiting record signatures cannot prevent a definition change. An Archive may commit a dispatch before asking the auditor to sign a report. Refusing the report cannot undo delivery. Locking stops new signatures. It leaves existing circuits and previously issued statements in place. For narrower access, authorize a distinct delegate at the service.
 
+## Prepare a bounded task
+
+A trusted launcher can request a [task signer](../../src/agent/task.rs) for one restricted route. The CLI manager chooses its key. A desktop launch uses the already selected persona. The agent sends a single-use ticket on that persona connection and checks the executable again when redeeming it on a new connection. Several tasks can run concurrently. Each handle works only on its own connection and ends when that connection closes. Closing the parent persona or switching its selection also ends access.
+
+The agent permits a restricted introduction to the selected IRS, then one to an IDS on that network. A pinned IDS must match exactly. Without a pin, the launcher checks the provider against the signed assignment. The agent sees the mode, network, service credential and profile. It cannot see the encrypted capability list. The launcher and provider must check the actual item and operations. A read task cannot sign a record. An edit task may then request one signature on the exact record committed to when the task began. The ordinary policy, confirmation and audit still apply to every signature.
+
+The task cannot open an ordinary circuit, request another task, select a key or manage the agent. The native parent retains its own configured access. Keep all handles and connections outside the guest. The agent authenticates the executable. Only the launcher can attribute the work to a guest. The IDS sees the credential used to open the circuit, including the separate reader identity when one is used.
+
 ## Specify applications and targets
 
 Stop the agent before switching policy. This example builds the [outside SDK client](../../tests/architecture/consumer/) and installs two copies in a fresh directory under your private home. Use disposable keys for the example. From the repository root in the agent terminal, with the same `TN_HOME`, run the following.
@@ -91,6 +99,20 @@ Use `--different` in place of `--persona` to reopen the chooser. Press Enter to 
 
 The [management commands](tn.md#share-a-persona-with-an-application) bind two pen names, select one and withdraw access. `app show` reports the program path, flags, configured `allow` rules, bound `personas`, `active` default and `effective` rules before checks on the specific key and target. Adding a second binding leaves the first selected. Unbinding the default never selects a substitute. The participant must confirm changes. Remembered selections are tied to the configured name, absolute executable path and subject GUID.
 
+### Check current signing access
+
+Use `tn app show publisher` while the application holds a signing connection. Check it again after an agent restart. The default can survive a restart even though the connection has ended. The optional `review` in `-o json` reports the agent's current view. Only a verified manager with unrestricted `list` access gets these details. Otherwise a rule naming a particular key could disclose whether the key exists.
+
+The agent counts activated connections under this executable. It withholds handles and the names of one-time selections. For each kind of request, `supported` says whether the agent offers it to this class of client. The one-based numbers in `rules` point to matching target scopes in `allow`, before key selection. `confirmation` gives the prompt requirement for an eligible request.
+
+| Availability | What the agent checked |
+| --- | --- |
+| `Available` | At least one permitted target and a matching key on a held connection, or a matching manager request under named-key or private policy. |
+| `Denied` | Manager-only operation, missing rule or no key matching the current selection. |
+| `Unknown` | No activated persona connection, a matching external signer whose availability the agent has not tested, or additional [signing controls](#limit-signatures-within-the-allowlist) that depend on the exact request. |
+
+The [check](../../tools/tn-agent/src/policy/review.rs) covers introductions, notes, orders, publication records, private values, initialization and item or collection reader changes. A publication may qualify through only one schema. Inspect the referenced rules to see which. The check never sends an introduction, prompts, tests a private collection key or asks a service for access. The exact target, current network credential, required keys and participant approval still matter. A connection can end while you read the result.
+
 ### Policy rules
 
 The JSON replaces the default. Each application needs a unique local `name` and a distinct absolute executable. The flags `manager`, `interactive` and `confirm_connect` default to false. Managers can inspect the application configuration and change bindings. Only managers can use named keys, list inventory, import or install keys directly, still subject to their rules. Other clients need a remembered selection or explicit `interactive` permission. A `create` rule for an interactive application lets the participant create a fresh initial identity in the terminal. The application cannot name it or request a replacement key. See the [migration instructions](../architecture/migration.md#participant-agent-and-context-storage) for explicit clients.
@@ -114,6 +136,46 @@ The agent checks the local account with [Linux peer credentials](https://man7.or
 
 Use the controlling terminal for normal operation. `--console-stdin` is for a trusted supervisor supplying a private pipe. It reads the passphrase and subsequent decisions one line at a time. Never pipe unconditional approvals into a personal agent. The [disposable walkthrough](../../experiments/identity/tn.py) supplies a finite script for its own temporary keys.
 
+### Limit signatures within the allowlist
+
+Use the trusted policy file to remember an allow or a block. Stop the agent before editing. Each application's optional `controls` array applies to its verified executable, including all guests of that executable. Put these checks on the calendar in the [two-program example](#specify-applications-and-targets) to ask before an introduction to the calculator and refuse the directory. From the client terminal, with that example's `TN_HOME` and `work` still set, run the following.
+
+```sh
+python3 - "$TN_HOME/policy.json" "$work/home/attachment.json" <<'PYTHON'
+import json, pathlib, sys
+path = pathlib.Path(sys.argv[1])
+policy = json.loads(path.read_bytes())
+pins = json.loads(pathlib.Path(sys.argv[2]).read_bytes())["roles"]
+calendar = next(a for a in policy["applications"] if a["name"] == "calendar")
+calendar["controls"] = [
+    {"decision": "block", "rule": {"operation": "connect", "scope": {"service": pins["network"]}}},
+    {"decision": "ask", "rule": {"operation": "connect", "scope": {"service": pins["calculator"]}}}
+]
+path.write_text(json.dumps(policy))
+PYTHON
+```
+
+Restart with `target/debug/tn-agent serve --policy "$TN_HOME/policy.json"` in the agent terminal. Inspect the application with `"$tn" app show calendar` in the client terminal. A manager with full list access sees the numbered controls. Without a live persona the review says `NoSession`. With an eligible local key it reports `TargetControls` when an exact request is needed. The agent withholds session answers.
+
+```sh
+"$TN_HOME/programs/calendar" "$work/home/attachment.json" --persona "$TN_HOME/agent.sock" <<'END'
+network
+calculator
+calculator
+calculator
+close
+END
+```
+
+Select an eligible persona if prompted. The directory request prints `denied` without a question. Type `once` at the first calculator prompt and `session` at the second. The client prints `signed` three times. Pressing Enter at a question refuses that request. These probes contact only the agent.
+
+- **Once** covers this request. **Session** covers the same program and actual credential until lock, restart, idle expiry, a persona switch or removal of access. For introductions it also fixes the network, complete service credential, opening mode and exact profile. For records it fixes the collection, item and schema and covers later revisions and removal. Other signing requests require the identical typed statement. Session answers take effect only after a successful signature.
+- **Remember** by changing `ask` to `allow` for the intended scope in the policy file. **Block** by setting `block`. To remove a control delete its entry. Restart after each change. Removing the last control for an operation restores its original allowlist behavior. A broad scope in the file may cover more than the target of one session answer.
+- **Expiry** is an optional `expires` field beside `decision`, in Unix seconds. The entry stops matching at that second, even for session answers. An expired block can expose a separate matching allow. The agent checks expiry again before signing and after obtaining a signature.
+- **Precedence** applies after the executable's original `allow` check. For an operation with controls, a live matching control is required. Block wins over ask, then allow. With equal priority the last matching entry decides. A control's `rule` uses the same scope fields as the allowlist. A network-specific allow can never match a portable record. The agent rejects blocks on unsupported scope fields at startup.
+
+Controls cover `connect`, `register`, `rotate`, `record`, `schema`, `audit`, `reader`, `itemreader`, `retain` and `delivery`. They also apply to signatures requested on task connections. Persona selection, private values and management have their own policies. The host still decides which guest can make a request. Every required signature confirmation, including `confirm_connect`, still needs its own `yes`. A rule block stops the signature before that prompt. The audit records the outcome independently.
+
 ## SDK and local messages
 
 Use [Agent::persona](../../src/agent.rs) with a trusted network attachment. The SDK obtains a fresh IRS answer for the selected subject and requests the matching local credential. Without a network, `persona(None, false)` selects the initial key, useful for enrollment or a lab fixture. No other credential is tried after failure. A rotation can require a new handle.
@@ -131,11 +193,11 @@ The local protocol uses one framed JSON request and response at a time. The SDK 
 | `Choose { different }` | `Selected` with just the subject GUID. Set `different` to true to prompt again. |
 | `Activate { recognized }` | `Ready` with one credential and a random opaque handle. Supply the resolved credential or null for the initial key. |
 | `SignAs { handle, schema, body }` | `Signature` over the canonical typed statement. The agent checks the connection, application, selected key, operation, target and confirmation. The SDK verifies the result. |
-| `Applications`, `Manage { application, change }` | `Applications` with all entries or the affected entry. Manager changes are `Bind`, `Unbind`, `Use` or `Clear`. |
+| `Applications`, `Manage { application, change }` | `Applications` with all entries or the affected entry. A manager with full inventory access receives the optional `review` on inspection. Changes are `Bind`, `Unbind`, `Use` or `Clear` and omit the review. |
 | `List`, `Create`, `Import`, `Sign` | Manager-only `Keys`, `Installed` or `Signature` under named-key policy. |
 | `Lock` | `Locked` when allowed, followed by agent exit. |
 
-An ordinary client cannot supply its application identity. Denials use a generic operation error such as `{"Err":"agent denied connect"}` even for an unknown or unshared key. Disconnect, explicit close, idle expiry, lock or restart ends the handle. A switch or unbinding invalidates previous handles for that program immediately. No approval travels to a second connection. Idle handles leave the agent available to other clients. A remembered choice permits a fresh request after restart under the loaded policy. A disconnected or interrupted update can have committed, so inspect `tn app show` and `tn persona list` before retrying.
+An ordinary client cannot supply its application identity. Denials use a generic operation error such as `{"Err":"agent denied connect"}` even for an unknown or unshared key. Disconnect, explicit close, idle expiry, lock or restart ends the handle. A switch or unbinding invalidates previous handles for that program immediately. A handle works only on its own connection. A session answer can cover matching requests on another connection from the same program. Idle handles leave the agent available to other clients. A remembered choice permits a fresh request after restart under the loaded policy. A disconnected or interrupted update can have committed, so inspect `tn app show` and `tn persona list` before retrying.
 
 ## Disclosure
 
@@ -149,6 +211,16 @@ A signed link identifies a relationship and does not prove common ownership. Onl
 - The [vault](../../tools/tn-agent/src/vault.rs) uses libsodium [Argon2id](https://doc.libsodium.org/password_hashing/default_phf) with a random 16-byte salt, three passes and 64 MiB to derive a 32-byte key. Each save uses [authenticated encryption](https://doc.libsodium.org/secret-key_cryptography/secretbox) with a fresh 24-byte nonce. The agent syncs the encrypted temporary file, renames it and syncs the directory. Authentication detects damage. It cannot detect restoration of a complete older snapshot.
 - An unlocked process holds all local keys in memory. The implementation clears wallet seeds, passphrase buffers, serialized plaintext buffers and the derived key on normal drop. Copies can remain in memory, swap or dumps. The vault protects files at rest.
 - `audit.jsonl` records time, known application path, operation, request fingerprint and decision. Only manager signing requests have a recorded fingerprint. It hashes the serialized request and can reveal repeats. Application handles, choices and binding details are omitted. The log omits passphrases, seeds, statement bodies and signatures. Unknown applications have a null path. The agent stops if it cannot record a decision and withholds the reply. An allow entry records approval. Check the vault after an interrupted update because persistence can fail after approval. A local operator can alter the log.
+
+## Review signing decisions offline
+
+The mandatory log also records a peer class. After the agent checks the executable against the pinned program, it identifies a sibling `tn` as `Cli`, a sibling `tn-app` as `Desktop` and another authenticated program as `Other`. An unknown peer has no class. For a signature or private collection request, `confirmation` is true when the agent obtained approval, false when the prompt failed or approval was withheld, and null when the prompt was never reached. A policy refusal can happen before any prompt. An adapter can fail after approval.
+
+A trusted operator who already has the audit bytes can use [`agent::activity_from_audit`](../../src/agent/observations.rs) to make a bounded review without contacting the agent. Each decision stands alone. The review omits paths and request fingerprints, and cannot identify which desktop guest asked for a signature. An invalid line or an unknown operation leaves a gap. The original log stays in place.
+
+The [SDK client](../../src/agent.rs) can opt into observations with `Agent::observed`, `AgentSigner::observed` or `Persona::observed`. The client knows which action used the connection. It records a sent request only after writing it and acknowledges a signature only after checking it against the requested statement and pinned credential. A missing or invalid reply leaves the outcome unknown. The agent's own approval alone cannot establish that the client received a signature or submitted a record.
+
+The [independent client](../../tests/architecture/consumer/src/observations.rs) signs and discards one introduction, then opens a circuit and makes two calculator calls. The agent logs two signatures. Only the client knows which introduction it sent and how many replies arrived. In a separate trial the agent locks between calculator calls. The original signer fails a fresh check and cannot sign another introduction. The existing circuit still answers the second query. Likewise, when two editors ask the same executable for signatures concurrently, the host can record the editor for each result. The agent authenticates only the executable. A shared time or operation cannot identify the editor.
 
 ## External signers
 
@@ -174,7 +246,7 @@ The `private` policy operation is available to the sibling manager by default. A
 
 ## Collection reader approvals
 
-The manager-only `reader` operation can be scoped by identity, key, collection and service. It permits [one IDS list and subscription grant](private-collections.md#give-a-separate-reader-access-to-ciphertext) or withdrawal of an exact signed grant. The prompt includes the reader GUID, IDS credential fingerprint, owner, collection, direct rights and inclusive expiry. The agent derives the grant scope and checks the prior signature for withdrawal. Ordinary signing requests for arbitrary grants or withdrawals fail. The sibling manager has this rule by default. Explicit policies must opt in.
+The manager-only `reader` operation can be scoped by identity, key, collection and service. It permits [an IDS grant for List, Subscribe or both](private-collections.md#give-a-separate-reader-access-to-ciphertext) or withdrawal of an exact signed grant. The prompt includes the reader GUID, IDS credential fingerprint, owner, collection, direct rights and inclusive expiry. The agent derives the grant scope and checks the prior signature for withdrawal. Ordinary signing requests for arbitrary grants or withdrawals fail. The sibling manager has this rule by default. Explicit policies must opt in.
 
 ## Recipient checks
 
@@ -217,7 +289,7 @@ Use the [password policy](passwords.md#protection-and-permissions) to separate m
 
 Keep signing backups separate from [vault backups](passwords.md#back-up-and-restore-a-vault). The latter contain only the selected vault's protected keys and, for an export, signed encrypted history. A vault restore never installs a signer.
 
-The typed `reader` operation also supports an [individual item grant](invitations.md#share-fridays-note-with-a-separate-reader). For an item the only right is Read. For a collection the rights are List and Subscribe. The agent derives the exact scope and checks the original signed grant on withdrawal. A typed enrollment claim requires the registration policy and binds the offer to a registration signed by the selected key.
+The typed `reader` operation also supports an [individual item grant](invitations.md#share-fridays-note-with-a-separate-reader). For an item the only right is Read. For a collection the manager must specify List, Subscribe or both. The agent derives the exact scope and checks the original signed grant on withdrawal. A typed enrollment claim requires the registration policy and binds the offer to a registration signed by the selected key.
 
 ## Offline recovery recipient
 

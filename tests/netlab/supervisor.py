@@ -24,6 +24,10 @@ if len(media) != 3 or set(media) - {"veth", "tun", "tap"}:
 if mode in ("direct", "quic", "note") and requested not in {"veth", "tun", "tap"}:
     sys.exit("direct uses one link, choose veth, tun or tap")
 
+desktop = mode in ("desktops", "desktops-check")
+if desktop and requested != "veth":
+    sys.exit("desktops use veth")
+
 started = time.monotonic()
 sequence = itertools.count(1)
 anchor = os.open("/proc/self/ns/net", os.O_RDONLY)
@@ -96,15 +100,33 @@ class Machine:
             bpf = os.open("/proc/self/fd/3", os.O_RDONLY)
             note_files = ["/work/tn", "/work/tn-node", "/work/tn-agent",
                           "/work/note-reader", "/work/note.py"]
-            if mode in ("screen-a", "screen-b", "screen-exit", "capacity", "race"):
+            if desktop:
+                files = ["/work/" + filename for filename in (
+                    "tn", "tn-node", "tn-agent", "tn-app", "tn-worker", "admissions.json",
+                    "desktop-link", "desktops.py")]
+                files.extend("/work/packages/" + name + ".tnapp" for name in (
+                    "sidebar", "shortcuts", "notes", "resources", "publisher", "reader", "gazette"))
+            elif mode in ("screen-a", "screen-b", "screen-exit", "capacity", "race"):
                 files = ["/work/screen", "/work/fixture.py"]
             elif mode in ("relay", "console"):
                 files = [*note_files, "/work/live-relay"]
             else:
                 files = {"quic": ["/trial"], "note": [*note_files, "/work/manifest.json"]}.get(mode, [])
-            mounts = [arg for fd, path in enumerate(files, 4)
-                      for arg in ("--ro-bind-fd", str(fd), path)]
+            # Cargo replaces sibling programs while a desktop may be open.
+            # Reopening /proc/self/exe after an unlink gives a deleted path,
+            # so snapshot the installation into the read-only guest root.
+            # Each machine needs its own offsets for --file.
+            copies = []
+            mounts = []
             try:
+                for fd, path in enumerate(files, 4):
+                    if desktop and path != "/work/desktop-link":
+                        source = os.open(f"/proc/self/fd/{fd}", os.O_RDONLY)
+                        copies.append(source)
+                        perms = "0500" if os.fstat(fd).st_mode & 0o100 else "0400"
+                        mounts.extend(["--perms", perms, "--file", str(source), path])
+                    else:
+                        mounts.extend(["--ro-bind-fd", str(fd), path])
                 self.worker = spawn([
                     "/usr/bin/bwrap", "--unshare-all", "--share-net", "--unshare-user",
                     "--disable-userns", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
@@ -115,8 +137,10 @@ class Machine:
                     "--setenv", "HOME", "/tmp", "--setenv", "PATH", "/usr/bin:/bin",
                     "--seccomp", str(bpf), "--", "/usr/bin/python3", "-ISB", "-c",
                     machine_code, self.name, json.dumps(self.addresses), mode
-                ], (bpf, *range(4, 4 + len(files))))
+                ], (bpf, *copies, *range(4, 4 + len(files))))
             finally:
+                for source in copies:
+                    os.close(source)
                 os.close(bpf)
         require(response(self.worker) == {"ready": self.name, "network": expected},
                 "wrong namespace")
@@ -612,6 +636,101 @@ def race(links, laptop, second, host):
     event("race", **report)
 
 
+def desktops(links, mira, jo, lee):
+    import base64
+
+    seats = {"Mira": mira, "Jo": jo, "Lee": lee}
+    for seat in seats.values():
+        seat.worker.stdin.write(b"trial\n")
+    public = output(mira)
+    contacts = {}
+    for name, remote in (("Jo", jo), ("Lee", lee)):
+        contacts.update(output(remote))
+        deliver(remote, {name: public[name]})
+    deliver(mira, contacts)
+    invitation = output(mira)
+    for remote in (jo, lee):
+        deliver(remote, invitation)
+    people = {name: output(seat) for name, seat in seats.items()}
+    for key in ("subject", "home", "reading"):
+        require(len({p[key] for p in people.values()}) == 3, "reused " + key)
+    for seat in seats.values():
+        deliver(seat, "seal")
+        require(output(seat) == "sealed", "unfinished enrollment")
+
+    if mode == "desktops-check":
+        before = snapshot(links)
+        for name, seat in seats.items():
+            deliver(seat, "publish")
+            require(output(seat) == "ok", "publication failed")
+            for reader, remote in seats.items():
+                if remote is not seat:
+                    deliver(remote, [name, people[name]["home"]])
+                    require(output(remote) == "ok", "reading failed")
+                    event("read", author=name, reader=reader)
+        for key, end, old in before:
+            stats = end.stats()["stats64"]
+            for direction in ("rx", "tx"):
+                active = stats[direction]["bytes"] > old[direction]["bytes"]
+                require(active == (key != "C"), "unexpected desktop path")
+        traffic(before, "editions", 44443)
+
+    for seat in seats.values():
+        deliver(seat, "terminal")
+    if mode == "desktops-check":
+        def screen_contains(seat, text):
+            frame = b""
+            while text not in frame:
+                frame += base64.b64decode(output(seat), validate=True)
+                require(len(frame) < 131072 and b"unavailable" not in frame, "missing control")
+
+        for name, seat in seats.items():
+            screen_contains(seat, b"Publisher")
+            # Wait for the redraw. The TUI discards input during a resize.
+            deliver(seat, ["resize", 32, 104])
+            screen_contains(seat, b"Publisher")
+            deliver(seat, ["input", base64.b64encode(b"\r").decode()])
+            screen_contains(seat, b"Destination")
+            # Clear the focused field and insert this installation's exact
+            # edition. An individual keystroke must not stand for a paste.
+            deliver(seat, ["input", base64.b64encode(b"\x15\x07").decode()])
+            # Editing scrolls to the insertion point. Tab returns the field
+            # to its beginning without altering the pasted address.
+            screen_contains(seat, b"| ...")
+            deliver(seat, ["input", base64.b64encode(b"\t").decode()])
+            screen_contains(seat, people[name]["home"][:16].encode())
+            event("terminal", name=name, opened="Publisher", paste=True)
+        event("ready", publications=3, reads=6, desktops=3)
+        return
+
+    event("desktops", people=people)
+    pipes = {seat.worker.stdout: name for name, seat in seats.items()}
+    pending = b""
+    while True:
+        for source in select.select([0, *pipes], [], [])[0]:
+            if source != 0:
+                name = pipes[source]
+                data = output(seats[name])
+                require(isinstance(data, str) and len(data) <= 8192, "invalid frame")
+                event("output", name=name, data=data)
+                continue
+            data = os.read(0, 16384)
+            if not data:
+                return
+            *lines, pending = (pending + data).split(b"\n")
+            require(len(pending) <= 8192, "oversized terminal input")
+            for line in lines:
+                match json.loads(line):
+                    case ["quit"]:
+                        return
+                    case ["resize", name, int(rows), int(cols)] if 0 < rows <= 65535 and 0 < cols <= 65535:
+                        deliver(seats[name], ["resize", rows, cols])
+                    case ["input", name, str(keys)] if len(keys) <= 4096:
+                        deliver(seats[name], ["input", keys])
+                    case _:
+                        raise ValueError("bad desktop command")
+
+
 def main():
     require(os.getpid() == 1, "missing private PID namespace")
     require(os.fstat(3).st_size > 0, "missing socket filter")
@@ -642,6 +761,14 @@ def main():
         "B": Link("B", media[1], End(relay, "east0", "10.77.2.1"), End(host, "line0", "10.77.2.2")),
         "C": Link("C", media[2], End(laptop, "alt0", "10.77.3.1"), End(host, "alt0", "10.77.3.2")),
     }
+    if desktop:
+        for machine in machines:
+            machine.start()
+        for link in links.values():
+            link.probe()
+        links["C"].switch(False)
+        desktops(links, relay, laptop, host)
+        return
     if mode == "race":
         second = Machine("second")
         machines.append(second)
@@ -686,7 +813,7 @@ def main():
 
 
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
-if mode in ("quic", "note", "relay", "screen-a", "screen-b", "screen-exit", "capacity", "race"):
+if mode in ("quic", "note", "relay", "desktops-check", "screen-a", "screen-b", "screen-exit", "capacity", "race"):
     signal.signal(signal.SIGALRM, lambda *_: sys.exit("trial timeout"))
     signal.alarm(60 if mode == "quic" else 120)
 try:

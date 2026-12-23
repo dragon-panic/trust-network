@@ -1,5 +1,27 @@
 Feature: The service decides which signed permissions it honors
 
+  Scenario Outline: A publishing circuit stays limited when Jo gains and loses grants
+    Given the collection advertises direct and routed access to the same provider
+    When Mira separates publishing from viewing over <access>
+    Then Jo's new reading grant cannot widen the publishing circuit
+    And withdrawing the editor grant stops retries and polls while the reader stays connected
+
+    Examples:
+      | access |
+      | FIFO   |
+      | routed |
+
+  Scenario: Delayed access decisions cannot undo Mira's later choice
+    Given Mira confirms the default collection access and loses the reply
+    When Mira requires reading grants and the collection reopens
+    Then concurrent retries recover her first decision and Jo still needs a grant
+    And after Mira opens reading again a retry cannot close it
+
+  Scenario: Replaying an old edition and its inspection leaves the new edition in place
+    Given a completed inspection under the saved order reference
+    When Mira attaches the inspection to the first edition and publishes a second
+    Then after restart the first edition and inspection each have one entry despite retries
+
   Scenario: An editor loses publication and subscription but keeps a separate reading grant
     Given Mira requires grants on her collection and gives Jo an editor role and a separate reading grant
     When Jo publishes Mira's signed edition and follows the release on an open circuit

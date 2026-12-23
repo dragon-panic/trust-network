@@ -192,10 +192,16 @@ pub(super) fn prepare(ops: &Operators) -> Result<()> {
         )?;
     }
     for w in [&h.clear, &ops.jo] {
-        ncs.permit(&ops.network, w.id(), h.bank.id(), true)?;
+        ncs.permit(
+            &ops.network,
+            trust_network::Id::new()?,
+            w.id(),
+            h.bank.id(),
+            true,
+        )?;
     }
     h.ledger().admit(h.clear.credential())?;
-    h.ledger().issue(ops.jo.id(), 10)?;
+    h.ledger().issue_opening(ops.jo.id(), 10)?;
     let agent: Wallet = store::load(&home.join("original"))?;
     store::save(
         &home.join("plan"),

@@ -74,7 +74,7 @@ umask 077
 tn-node --home "$HOME/.tn-barn" import "$HOME/tn-move/history" > "$HOME/tn-move/handoff"
 ```
 
-Confirm the signed cutoff and matching destination. If an import stops before withdrawal, use `close-lookup` in place of `import` with the same arguments and approve withdrawal. Retry import. Give the resulting handoff to the owner. In the participant terminal run the following.
+Confirm the signed cutoff and matching destination. If an import stops before withdrawal, use `close-lookup` in place of `import` with the same arguments and approve withdrawal. The default pair of lookup decisions belongs to this signed checkpoint. After withdrawal, repeating the import can recover an existing handoff only if the provider still has lookup access, for example after the switch. To request temporary access again before the switch, record a fresh UUID and append `--operation ID` to `import`. Keep that ID for retries and for `close-lookup`. Give the resulting handoff to the owner. In the participant terminal run the following.
 
 ```sh
 tn private move orchard barn --handoff "$HOME/tn-move/handoff"
@@ -98,11 +98,13 @@ tn whoami
 On the owner's installation use the reader's subject GUID as `READER`. Choose an expiry in inclusive Unix seconds. The example uses one day. Review the collection, service, grantee, rights and expiry in the agent terminal. The network console separately approves circuit admission and visibility of this assignment.
 
 ```sh
-tn private grant orchard READER --through "$(( $(date +%s) + 86400 ))"
+tn private grant orchard READER --access both --through "$(( $(date +%s) + 86400 ))"
 tn private show orchard
 ```
 
-Keep the returned grant digest. Retries with the same subject, provider, collection and expiry reuse the issuance. Use the subject and collection GUIDs from the owner's view for `tn watch OWNER/COLLECTION --once` on the reader. The grant allows a collection list and change subscription. It provides neither item-scope requests nor signing keys. Only the ciphertext and public record metadata are available without a separate decryption key.
+Keep the returned grant digest. Retries with the same subject, provider, collection, rights and expiry reuse the issuance. Use the subject and collection GUIDs from the owner's view for `tn watch OWNER/COLLECTION --once` on the reader. The grant allows a collection list and change subscription. It provides neither item-scope requests nor signing keys. Only the ciphertext and public record metadata are available without a separate decryption key.
+
+To withdraw the rights independently, issue two grants with `--access list` and `--access subscribe` in place of `--access both`. List permits `tn ls OWNER/COLLECTION`. Subscribe alone permits `tn watch OWNER/COLLECTION --once` with a cursor and no records. With both rights, the snapshot includes records. Private synchronization needs both rights. When pairing or backing up with separate grants, supply the digest for List.
 
 On the owner's installation withdraw by digest. The IDS signs a receipt. The reader's next poll using only that grant fails. Use `hide` separately to request that the operator stop disclosing the locator, after checking whether that reader has other permissions.
 

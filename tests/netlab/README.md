@@ -2,6 +2,62 @@
 
 One Linux host runs a laptop, a relay and a workshop host. Each gets a separate network stack. Cut the laptop's rooftop connection and watch its packets disappear while the leased line and the independent carrier continue to work. The two-machine calculator uses authenticated QUIC. The [private LAN reader](../../docs/applications/tn-node.md#serve-one-reader-on-a-private-lan) uses separate installations with local agents.
 
+## Try three live desktops
+
+In a host terminal, from the repository root, run
+
+```sh
+tests/netlab/desktops
+```
+
+The [script](desktops) builds offline and starts a private tmux server. You need tmux, the [Linux dependencies below](#install) and cached [desktop worker dependencies](../../docs/applications/tn-app.md#take-a-seat). Allow time for the first release build. An existing tmux server and personal Trust Network homes stay separate. A window around 110 columns by 32 rows gives Publisher room. Approval needs at least 60 columns.
+
+Each run creates three identities with empty Notes, posts, publications and private reading collections. Mira hosts the operator, IRS, IDS and public Directory. Jo and Lee reach those services over separate veth links. Each machine runs its own agent, vault, desktop and signed application workers. The lab supplies a finite set of **automatic agent and operator approvals** for disposable keys. You answer the desktop prompts. Use throwaway content. This setup supports text posts and feed reading. It has no Archive, file import, media player or external network.
+
+Press **Ctrl-b**, release it, then press the indicated key. Capital letters use Shift.
+
+| Key | Action |
+| --- | --- |
+| `1`, `2`, `3`, `4` | Switch to Mira, Jo, Lee or Help. Scroll Help with j and k. |
+| `H` | Open host settings. |
+| `M`, `J`, `L` | Paste that person's stable feed address in a focused text field. |
+| `E` | Look up the current person's latest signed home edition through the CLI and paste its exact address. This requires an accepted edition. |
+| `R`, `D` | Paste the current person's private reading collection ID or the public Directory ID. |
+| `[`, `]` | Enter copy mode or paste a selection. Move with arrows, press Space to start selecting, move to the end and press Enter. Paste into an editable field. |
+| `d` | Detach. Keep the launcher running. Use the printed command to attach again. |
+| `q` | End all three machines and discard their data, including keys and drafts. |
+
+In Publisher, Reader and Notes, bars mark editable values such as `| The roses are blooming._ |`. Square brackets mark buttons like `[ Post to my feed ]`. The title shows your position among the fields or actions. Press Shift-Tab to go back one control.
+
+Under **Networks**, **Personal** keeps drafts on this device. **Home** is the shared network and starts selected. Press Ctrl-N, move with the arrows and press Enter to switch. The actions under **In Home** include Publisher, Reader, Notes, Applications and Resources. Personal only offers apps that work locally. A star marks the active place and open app while `>` moves with the keyboard. On Home, Publisher opens your own public feed. Mira and Jo have separate feeds.
+
+Press **F2** to reach the sidebar. Under **Review**, **Observer** shows the work this desktop saw and **Permissions** lets you inspect access and change local rules. Press **Ctrl-E** or choose **Applications → Organize sidebar** to move, remove or add shortcuts. Each person can arrange Home and Personal separately.
+
+Within a desktop use Tab or the vertical arrows to move, Enter to open, Ctrl-U to clear a field and F2 to return to navigation. Ctrl-D restarts just that desktop with the same private profile. To start detached use `tests/netlab/desktops --no-attach`.
+
+### Send your first post
+
+1. **Write as Mira.** Press Ctrl-b then 1 and open **Publisher** on Home. In **Post** type `The roses are blooming.` Choose **Post to my feed**. Use Down to read each prompt, then y to allow or n to stop. The first time, agree to let people find the servers that host your feed and posts. Approve publishing the post and adding it to the feed. Look for **Posted to your feed.**
+2. **Read as Jo.** Press Ctrl-b then 2 and open **Reader**. In the empty **Address** field press Ctrl-b then Shift-M to paste Mira’s feed link. Choose **Read public edition or work**, then **Open post 1**. Approve opening and displaying the post. Jo should see “The roses are blooming.”
+3. **Use the same link again.** Switch back to Mira and publish `Come see the roses.` Jo can read Mira’s feed again at the same address. **Open post 2** now comes first. The original post is still available.
+
+Choose **Show my feed link** in Publisher to get the address to share. The lab shortcuts M, J and L paste these same addresses for Mira, Jo and Lee. Anyone who can reach the service can read the public feed. Each lab run creates new identities and links.
+
+If a reply is missing, choose **Check last submission** before retrying. Open **Observer** on each desktop to compare what happened. For a closer look, open **Permissions → By application** and choose **Publisher** on Mira and **Reader and Gazette** on Jo to [inspect each local session](../../docs/applications/tn-app.md#inspect-this-session). Jo can see the local handoff of text. Mira cannot establish who kept a copy.
+
+### Check the desktop lab
+
+With the [reviewed launcher installed](#install) and the programs already built, `tests/netlab/desktops --installed` skips the build. Changes to an installed launcher or build apply to a new session. Older sessions that show **Package or restricted worker unavailable** after a build need a fresh launch. Starting a second session keeps the first available until you end it.
+
+```sh
+"$HOME/.local/bin/tn-net-test" desktops-check veth
+"$HOME/.local/bin/tn-ipc-test" experiment experiments/network/lab/test_desktops.py
+```
+
+The first check uses the [same machines](workloads/desktops.py) and signed guests. Mira declines to share server locations and checks that no post was saved. On retry she publishes her draft. She adds a second post without another location prompt, then checks that her first post is still listed. Jo stops before publishing a saved post. Lee stops before adding a public post to the feed. Both resume after reopening Publisher without making duplicate posts. All three publishers check their feed links. Each of the other two readers opens the newest post on each feed. The checks open Observer from the sidebar and inspect the Publisher and Reader activity views in Permissions. Check for three feeds, six reads, three terminal opens with address paste and zero traffic on C during the exchanges. The [second check](../../experiments/network/lab/test_desktops.py) uses the [IPC launcher](../sandbox/README.md) and tests the Help screen, tmux shortcuts and bracketed copy and paste with a pipe in place of the network.
+
+The machine probe checks that the installation lives in each machine's read-only root. Building a replacement host during a session must leave those paths intact. The supervisor exchanges public bootstrap material, then closes setup access and routes terminal input and display output. The [lab transport](workloads/desktop_link.rs) carries the local service streams over pinned QUIC links. Only enrollment and initial placement requests are allowed on the temporary setup path. The [production reader link](../../docs/applications/tn-node.md#serve-one-reader-on-a-private-lan) keeps its existing limits.
+
 ## Install
 
 Use an ordinary user on Linux with unprivileged user and network namespaces, a merged `/usr`, `unshare` with `--kill-child`, Bubblewrap with `--disable-userns`, iproute2 with netem seed support, a C compiler, libseccomp headers and system Python with `os.setns`, `os.unshare` and `socket.IP_PKTINFO` (tested with Python 3.14). The kernel needs network namespaces, veth and netem. TUN and TAP also require the [TUN driver](https://docs.kernel.org/networking/tuntap.html) and access to `/dev/net/tun` at launch.

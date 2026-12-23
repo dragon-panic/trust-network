@@ -1,5 +1,5 @@
 """Exercise the local persona contract with independent Linux executables."""
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 import json
 import os
@@ -127,6 +127,81 @@ class Trial:
             run(self.root / "renamed", self.attachment, "--persona", self.sock, ok=False)
         assert b"Eligible" in self.console
 
+    def observed(self):
+        self.rules[1]["allow"].append({"operation": "record", "scope": {"schema": "personal/note/1"}})
+
+        def notes(expected, reason):
+            app = self.tn("app", "show", "calendar")
+            review = app["review"]
+            by_kind = {s["request"]: s for s in review["requests"]}
+            assert by_kind["Note"] == {"request": "Note", "supported": True, "rules": [3],
+                                       "confirmation": True, "availability": expected, "reason": reason}
+            assert by_kind["Introduction"]["rules"] == [2]
+            assert not by_kind["Introduction"]["confirmation"]
+            assert by_kind["Order"]["availability"] == "Denied"
+            assert not by_kind["CollectionReader"]["supported"]
+            return review["activated"]
+
+        with self.serve(b"remember personal\nyes\nno\n"):
+            assert notes("Unknown", "NoSession") == 0
+            with self.opened("calendar", self.personal):
+                assert notes("Available", "RuleMatches") == 1
+                summary = run(*self.manager[:-2], "app", "show", "calendar")
+                assert b"Active handles" in summary and b"requires approval" in summary
+                run(*self.command("calendar", "--editors"))
+        # A remembered default still exists after restart, the handles do not.
+        with self.serve():
+            assert self.tn("app", "show", "calendar")["active"] == "personal"
+            assert notes("Unknown", "NoSession") == 0
+        log = (self.home / "audit.jsonl").read_bytes()
+        events = [json.loads(line) for line in log.splitlines()]
+        records = [e for e in events if e["operation"] == "record"]
+        assert [e["confirmation"] for e in records] == [True, False]
+        assert all(e["application"] == self.rules[1]["program"] and e["request"] is None
+                   and e["peer"] == "Other" for e in records)
+
+    def controls(self):
+        calendar = self.rules[1]
+        # Both introductions pass the configured allowlist.
+        calendar["allow"][1] = {"operation": "connect"}
+        calendar["controls"] = [
+            {"decision": "block", "rule": {"operation": "connect", "scope": {"service": self.pins["network"]}}},
+            {"decision": "ask", "rule": {"operation": "connect"}},
+            {"decision": "allow", "rule": {"operation": "connect"}},
+        ]
+        with self.serve(b"remember personal\nonce\n\nsession\n"):
+            with self.opened("calendar", self.personal) as sign:
+                view = self.tn("app", "show", "calendar")["review"]
+                assert view["requests"][0]["reason"] == "TargetControls"
+                assert view["controls"][0]["decision"] == "block"
+                sign("network", False)
+                sign()
+                sign(allowed=False)
+                sign()
+                sign()
+            with self.opened("calendar", self.personal) as again:
+                again()
+        assert self.console.count(b"Type once or session") == 3
+        with self.serve():
+            with self.opened("calendar", self.personal) as sign:
+                sign(allowed=False)
+        assert b"Type once or session" in self.console and b"Eligible" not in self.console
+        # The operator remembers the destination, but still confirms each signature.
+        calendar["controls"][1:] = [
+            {"decision": "allow", "rule": {"operation": "connect", "scope": {"service": self.pins["calculator"]}}}
+        ]
+        calendar["confirm_connect"] = True
+        with self.serve(b"no\nyes\n"):
+            with self.opened("calendar", self.personal) as sign:
+                sign(allowed=False)
+                sign()
+        assert b"Type once or session" not in self.console and self.console.count(b"Type yes") == 2
+        events = [json.loads(line) for line in (self.home / "audit.jsonl").read_bytes().splitlines()]
+        calls = [e for e in events if e["operation"] == "connect"]
+        assert [e["decision"] for e in calls] == [
+            "deny", "allow", "deny", "allow", "allow", "allow", "deny", "deny", "allow"]
+        assert [e["confirmation"] for e in calls] == [None] * 7 + [False, True]
+
     def choices(self):
         with self.serve(b"once new lark\n\n"):
             output = run(*self.command("publisher"), data=b"calculator\nclose\n")
@@ -185,10 +260,17 @@ class Trial:
                 old()
                 self.tn("app", "use", "publisher", "personal")
                 old(allowed=False)
-                with self.opened("publisher", self.personal) as current:
-                    current()
+                # Two guest editors use independent handles under one executable.
+                with self.opened("publisher", self.personal) as notes, self.opened("publisher", self.personal) as quill:
+                    notes()
+                    quill()
+                    assert self.tn("app", "show", "publisher")["review"]["activated"] == 2
                     self.tn("app", "unbind", "publisher", "personal")
-                    current(allowed=False)
+                    notes(allowed=False)
+                    quill(allowed=False)
+                    assert self.tn("app", "show", "publisher")["review"]["activated"] == 0
+                    assert self.tn("app", "show", "calendar")["active"] == "personal"
+                    calendar()
                 run(*self.command("publisher"), ok=False)
                 assert self.tn("app", "show", "publisher")["active"] is None
                 self.tn("app", "use", "publisher", "nightingale")
@@ -202,10 +284,13 @@ class Trial:
         with socket.socket(socket.AF_UNIX) as stream:
             stream.settimeout(5)
             stream.connect(str(self.sock))
-            with stream.makefile("rwb") as pipe:
+            with stream.makefile("rwb", buffering=0) as pipe:
                 def send(value):
                     wire.send(pipe, wire.compact(value))
-                    return json.loads(wire.packet(pipe))
+                    packet = wire.packet(pipe)
+                    if packet is None:
+                        raise EOFError("agent closed the connection")
+                    return json.loads(packet)
                 yield send
 
     def guesses(self):
@@ -260,10 +345,135 @@ class Trial:
         history = (self.home / "audit.jsonl").read_text()
         assert all(secret not in history for secret in ("nightingale", "personal", str(token), str(other)))
 
+    def tasks(self):
+        """One verified peer keeps two child connections during a persona change."""
+        from concurrent.futures import ThreadPoolExecutor
+        self.rules.append({"name": "host", "program": str(Path(sys.executable).resolve()),
+                           "interactive": True, "allow": [{"operation": "connect"},
+                           {"operation": "record", "scope": {"schema": "personal/note/1"}}]})
+        issuer, ids = self.pins["network"], self.pins["calculator"]
+        route = {"issuer": issuer, "provider": ids}
+        item = {"collection": {"subject": self.personal["id"], "collection": wire.guid()},
+                "key": wire.digest(b"Friday")}
+        value = b"private Friday note"
+        record = {"item": item, "schema": "personal/note/1", "revision": 2,
+                  "content": {"Value": list(value)},
+                  "inline": {"length": len(value), "sha256": wire.digest(value)}}
+        edit = {"Edit": {"route": route, "record": wire.digest(wire.compact(record))}}
+        lookup = {"profile": "trust-internet/circuit-json-secretbox-restricted/1",
+                  "service_profile": "identity-directory/1", "network": issuer["id"],
+                  "service": issuer, "recipient": [2] * 32}
+        data = dict(lookup, service_profile="ids/2", service=ids)
+
+        def select_persona(send, credential, different=False):
+            assert send({"Choose": {"different": different}}) == {"Ok": {"Selected": credential["id"]}}
+            ready = send({"Activate": {"recognized": None}})["Ok"]["Ready"]
+            assert ready["credential"] == credential
+            return ready["handle"]
+
+        def task(parent, token, child, scope):
+            ticket = parent({"PrepareTask": {"handle": token, "task": scope}})["Ok"]["TaskTicket"]
+            attach = {"ActivateTask": {"ticket": ticket}}
+            ready = child(attach)["Ok"]["Ready"]
+            assert ready["credential"] == self.personal
+            with self.connection() as replay:
+                assert "Err" in replay(attach)
+            return ready["handle"]
+
+        def sign(token, body):
+            schema = "ncs/connect/1" if "recipient" in body else "ids/record/2"
+            return {"SignAs": {"handle": token, "schema": schema, "body": wire.compact(body).decode()}}
+
+        @contextmanager
+        def peer():
+            # The agent reads the first request immediately on accept.
+            # Connect at first use so a child cannot stall its own parent.
+            with ExitStack() as stack:
+                connection = None
+
+                def send(request):
+                    nonlocal connection
+                    if connection is None:
+                        connection = stack.enter_context(self.connection())
+                    return connection(request)
+                yield send
+
+        with self.serve(b"remember personal\nno\nyes\nonce nightingale\n"):
+            with peer() as read, peer() as write:
+                with peer() as parent:
+                    persona = select_persona(parent, self.personal)
+                    viewer = task(parent, persona, read, {"Read": route})
+                    editor = task(parent, persona, write, edit)
+                    assert viewer != editor
+                    for request in ["List", "Applications", "Lock", sign(editor, lookup),
+                                    sign(persona, lookup), sign(viewer, data),
+                                    sign(viewer, dict(lookup, profile=wire.PROFILE)),
+                                    {"PrepareTask": {"handle": viewer, "task": edit}}]:
+                        assert "Err" in read(request)
+                    assert "Err" in write(sign(viewer, lookup))
+                    with ThreadPoolExecutor(2) as workers:
+                        pending = [workers.submit(send, sign(handle, lookup))
+                                   for send, handle in [(read, viewer), (write, editor)]]
+                        for reply in pending:
+                            assert "Signature" in reply.result()["Ok"]
+                    assert "Err" in read(sign(viewer, dict(data, service=issuer)))
+                    assert "Err" in write(sign(editor, record))
+                    for send, token in [(read, viewer), (write, editor)]:
+                        assert "Signature" in send(sign(token, data))["Ok"]
+                        assert "Err" in send(sign(token, lookup))
+                        assert "Err" in send(sign(token, data))
+                    assert "Err" in read(sign(viewer, record))
+                    assert "Err" in write(sign(editor, dict(record, revision=3)))
+                    assert "Err" in write(sign(editor, record))  # agent refusal
+                    assert "Signature" in write(sign(editor, record))["Ok"]
+                    assert "Err" in write(sign(editor, record))
+                    # The verified host still has ordinary access on its own connection.
+                    assert "Signature" in parent(sign(persona, dict(lookup, profile=wire.PROFILE)))["Ok"]
+                assert "Err" in read({"Check": {"handle": viewer}})
+            with peer() as parent, peer() as child, peer() as replacement:
+                persona = select_persona(parent, self.personal)
+                fresh = task(parent, persona, child, {"Read": route})
+                assert fresh != viewer and "Err" in child(sign(viewer, lookup))
+                assert "Signature" in child(sign(fresh, lookup))["Ok"]
+                new = select_persona(replacement, self.pen, True)
+                try:
+                    assert "Err" in child(sign(fresh, data))
+                except (BrokenPipeError, ConnectionResetError, EOFError):
+                    pass  # The agent closes invalidated connections.
+                assert "Err" in replacement(sign(fresh, data))
+                assert "Ok" in replacement({"Check": {"handle": new}})
+
+        # Close the parent while the agent is waiting on its terminal. A
+        # subsequent yes must not release the signature to the surviving child.
+        with self.serve(unattended=True) as proc, peer() as child, ThreadPoolExecutor(1) as worker:
+            with peer() as parent:
+                persona = select_persona(parent, self.personal)
+                late = task(parent, persona, child, edit)
+                for opening in (lookup, data):
+                    assert "Signature" in child(sign(late, opening))["Ok"]
+                reply = worker.submit(child, sign(late, record))
+                prompt = b""
+                while b"Approve this request? Type yes > " not in prompt:
+                    assert select.select([proc.stderr], [], [], 5)[0], "missing record prompt"
+                    chunk = proc.stderr.read1(4096)
+                    assert chunk, "agent exited before confirmation"
+                    prompt += chunk
+            proc.stdin.write(b"yes\n")
+            proc.stdin.flush()
+            assert reply.result(timeout=5) == {"Err": "agent denied record"}
+        log = (self.home / "audit.jsonl").read_bytes()
+        events = [json.loads(line) for line in log.splitlines()]
+        records = [e for e in events if e["operation"] == "record"]
+        assert [e["confirmation"] for e in records] == [None, None, None, False, True, None, True]
+        assert records[-1]["decision"] == "deny"
+        assert all(e["request"] is None and e["peer"] == "Other" for e in records)
+        for secret in (viewer, editor, fresh, late, item, record["content"]):
+            assert wire.compact(secret) not in log
+
 
 def main(bins, client, cases):
     os.environ.pop("TN_AGENT_SOCKET", None)
-    for case in cases or ["independent", "choices", "switch", "guesses"]:
+    for case in cases or ["independent", "observed", "controls", "choices", "switch", "guesses", "tasks"]:
         with tempfile.TemporaryDirectory(prefix="personas-") as temp:
             trial = Trial(bins, client, Path(temp))
             getattr(trial, case)()

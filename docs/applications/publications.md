@@ -75,13 +75,28 @@ tn publication suspend "$address" --expected 1
 tn publication release "$EXACT" --expected 2
 ```
 
-The release counter belongs to the item at this assignment. A new privately accepted edition leaves the public choice alone. Suspending and restoring the same cut advances only the release counter. Repeat a lost release request with the same expected counter and edition. Suspend before deleting an item. Copies already delivered can remain readable.
+The release counter belongs to the item at this assignment. A new privately accepted edition leaves the public choice alone. Suspending and restoring the same cut advances only the release counter. Suspend before deleting an item. Copies already delivered can remain readable.
+
+At the same placement, repeat a lost command with the same expected counter and edition. The reply identifies the original `decision`, `sequence` and `decided_at` time. After the suspension above, retrying the first release still reports sequence 1. A fresh public read shows the suspension at sequence 2. The CLI checks the inline edition against the private head before release. If that head has advanced, use the [SDK](../../crates/trust-client/src/public.rs) with the saved release to recover the earlier decision.
 
 A visitor selects a pinned network and runs `tn publication home SUBJECT` to derive the address. Use `tn publication public "$address"` to require a fresh answer. To use an admitted Directory, add `--directory GUID --max-age 120` to allow observations up to two minutes old. The publisher can run `tn publication seed "$address" GUID` after release or suspension. The Directory needs permission to open a circuit to the origin IDS for a cold miss. Each CLI invocation needs a new circuit. A running SDK reader can reuse an open one.
 
 Use `tn publication follow reading "$address" --max-age 120` and `tn publication refresh reading "$FOLLOW" --public --directory GUID` to check one public source. Omit the Directory for a fresh public check. These options are explicit on each refresh. A public lookup discloses interest to the chosen operator. A direct private read still requires its own permissions.
 
 For a recording, the [SDK example](../../tests/acceptance/publications.rs) packs a Merkle tree, submits the signed item stream, deposits objects with a zero-price Archive and verifies an independent download before releasing the exact pin and root-bound material. Anyone with the release can decrypt those objects. Encrypt restricted editions separately. The CLI's ordinary streamed JSON has no public Merkle root. The [desktop](tn-app.md) can prepare [a separate public tree](../decisions/0067-publication-release-recovery.md) for a large selection when started with `--supplier ARCHIVE_GUID` before signing. Use that profile to release the edition. Public readers select a supplier independently.
+
+## Send and receive change notices
+
+Suppose Jo downloaded your public picture and wants to know when you revise its caption. A [private collection](private-collections.md#give-a-separate-reader-access-to-ciphertext) can carry revision notices for a separate caption record. Put only the intended records there. The grant covers every item in that collection. It reveals opaque item keys and revisions. It supplies neither captions nor pictures. Give Jo the owner and collection GUIDs and identify the key for that picture separately.
+
+| Control | Action |
+| --- | --- |
+| **Start Sending Updates** | As owner, run `tn private grant photolog READER --access subscribe --through EXPIRY` with Jo's subject GUID and an inclusive Unix deadline. Keep the grant digest. The IDS can now answer authorized polls. |
+| **Start Receiving Updates** | As Jo, run `tn watch OWNER/COLLECTION --limited -o json`. Keep the cursor from the initial snapshot or each processed batch. |
+| **Stop Receiving Updates** | Stop that watch with Ctrl-C. Another installation can still poll. Resume here with the same command and `--cursor CURSOR` while the cursor and authority remain valid. |
+| **Stop Sending Updates** | As owner, run `tn private withdraw photolog GRANT`. Check for the signed IDS receipt. Until it arrives, withdrawal is unconfirmed. An already dispatched batch can still arrive. Other grants and lookup permission remain separate. |
+
+This mechanism uses polling. No push registration or remote cancellation acknowledgment exists. The publisher gets no receipt from the reader for a poll or a public download. Jo can verify his own downloaded file. A saved follow in Reader has only manual refresh. Suspending the picture and withdrawing the notice grant leave earlier downloads intact. These services offer no deletion request. A recipient's [statement about a specific copy](../../tests/application-runtime/disclosures.py) can be recorded separately from a promise to delete it.
 
 ## Keep a cut and move to another reader
 

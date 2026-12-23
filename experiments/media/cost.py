@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import statistics
 import subprocess
+import uuid
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,7 +40,7 @@ def experiment(work, mode, payment, custody):
         return run("swarm", *args)
 
     run("init", "village")
-    swarm("issue", "village", "jo", 1000000)
+    swarm("issue", "village", "jo", 1000000, str(uuid.uuid4()))
     source = work / "source"
     with source.open("wb") as f:
         for n in range(32):
@@ -59,7 +60,7 @@ def experiment(work, mode, payment, custody):
     # These independent prefix events leave the buyer's funds and the
     # household's effective capacity identical in all four cells.
     for _ in range(payment):
-        swarm("issue", "village", "reader", 1)
+        swarm("issue", "village", "reader", 1, str(uuid.uuid4()))
     for n in range(custody):
         swarm("exposure", "home", "--bytes", 2097152 + n % 2)
     swarm("exposure", "home", "--bytes", 2097152)

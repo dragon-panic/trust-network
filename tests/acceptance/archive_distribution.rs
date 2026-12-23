@@ -481,8 +481,13 @@ fn demand(w: &mut World) -> Result<()> {
     )?;
     let mut client = ops.authority.open_collection(&ops.mira, collection)?;
     for r in &readers {
-        ops.directory
-            .permit_lookup(&ops.network, collection, r.id(), true)?;
+        ops.directory.permit_lookup(
+            &ops.network,
+            trust_network::Id::new()?,
+            collection,
+            r.id(),
+            true,
+        )?;
         client.client().grant(
             target,
             ops.mira.sign(Grant {

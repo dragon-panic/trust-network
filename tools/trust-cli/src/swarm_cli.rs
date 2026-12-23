@@ -74,6 +74,8 @@ pub enum Command {
         network: PathBuf,
         role: String,
         credits: u64,
+        /// Keep this UUID for retries. Supply a fresh UUID to credit again.
+        operation: Id,
     },
     /// Inspect unacknowledged deliveries and optionally set the per-viewer byte ceiling.
     Exposure {
@@ -231,11 +233,10 @@ impl Command {
                 let lab = Network::open(&network)?;
                 let caller = principal(&lab, &name)?;
                 for service in ["payment", "clearer"] {
-                    lab.ncs()?.permit(
+                    lab.ncs()?.bootstrap(
                         &lab.wallet("ncs")?,
                         caller.id,
                         lab.attachment.role(service)?.id,
-                        true,
                     )?;
                 }
             }
@@ -243,10 +244,14 @@ impl Command {
                 network,
                 role,
                 credits,
+                operation,
             } => {
                 let lab = Network::open(&network)?;
-                payment::Payment::at(&lab.providers, &lab.wallet("payment")?)
-                    .issue(lab.attachment.role(&role)?.id, credits)?;
+                payment::Payment::at(&lab.providers, &lab.wallet("payment")?).issue(
+                    operation,
+                    lab.attachment.role(&role)?.id,
+                    credits,
+                )?;
             }
             Self::Exposure { node, bytes } => {
                 let profile = swarm::offer(&node.join("offer.json"))?;

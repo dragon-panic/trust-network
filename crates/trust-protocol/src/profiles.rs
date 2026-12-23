@@ -80,6 +80,10 @@ fn reference(kind: &str) -> Resource {
     Resource::Reference(kind.into())
 }
 
+/// Local profiles use authenticated installation and process context.
+/// Their presence in the vocabulary never enables network admission.
+pub const RUNTIME: &str = "application-runtime/1";
+pub const AGENT: &str = "signing-agent/1";
 pub const MEMBERSHIP: &str = "membership/1";
 pub const COMMUNITY: &str = "community/1";
 pub const IRS: &str = "identity-directory/1";
@@ -87,6 +91,7 @@ pub const ARCHIVE: &str = "content-archive/3";
 pub const TRACKER: &str = "tracker/1";
 pub const DIRECTORY: &str = "directory/1";
 pub const IDS: &str = "ids/2";
+pub const CONTRIBUTIONS: &str = "ids-contributions/1";
 pub const COLLECTION: &str = "collection/1";
 pub const PUBLISH: &str = "PublishEdition";
 pub const ATTACH: &str = "AttachInspection";
@@ -98,7 +103,68 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
     use crate::authorization::RevocationReceipt;
     use Resource::Service;
     use crypto::Statement;
+    let log_change = |name| {
+        acknowledged(
+            name,
+            reference("IdsCollection"),
+            crate::contributions::Decision::SCHEMA,
+        )
+    };
     vec![
+        profile(
+            RUNTIME,
+            vec![
+                command("WriteStdout", id("Invocation")),
+                command("Render", id("View")),
+                command("ReturnTask", id("Task")),
+                command("OpenCircuit", reference("DownstreamRequest")),
+                command("CreateText", id("Collection")),
+                command("ReviseText", id("Selection")),
+                command("ReturnReference", id("Result")),
+                query("ReadSnapshot", id("Snapshot")),
+                query("ReadText", id("Selection")),
+                query("ListItems", id("Collection")),
+                Operation {
+                    permission: Permission::Subscribe("InputReceived".into()),
+                    resource: id("View"),
+                    event_schema: Some("application-runtime/input/1".into()),
+                    produces: vec!["application-runtime/input/1".into()],
+                    requires: vec![],
+                    optional: vec![],
+                },
+            ],
+        ),
+        profile(
+            AGENT,
+            vec![
+                command("SelectPersona", Service),
+                command("ActivatePersona", id("Persona")),
+                query("CheckPersona", id("Persona")),
+                command("StartReadTask", id("Persona")),
+                command("ActivateTask", id("Persona")),
+                command("StartEditTask", id("Persona")),
+                command("SignIntroduction", id("Service")),
+                command("SignRecord", reference("IdsItem")),
+                command("SignSchema", id("Persona")),
+                command("SignRegistration", id("Persona")),
+                command("SignRotation", id("Persona")),
+                command("SignAudit", id("Persona")),
+                command("GrantReader", id("Persona")),
+                command("WithdrawReader", id("Persona")),
+                command("PrivateValue", id("Persona")),
+                command("Retain", id("Persona")),
+                command("Delivery", id("Persona")),
+                command("Backup", id("Persona")),
+                command("Transfer", id("Persona")),
+                command("Secrets", id("Persona")),
+                query("ListKeys", Service),
+                command("Create", Service),
+                command("Import", Service),
+                command("Lock", Service),
+                command("Applications", Service),
+                command("Manage", Service),
+            ],
+        ),
         profile(
             "recovery/1",
             vec![
@@ -159,7 +225,7 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
             ],
         ),
         profile(
-            "ids/2",
+            IDS,
             vec![
                 command("PublishDescriptor", id("Identity")),
                 command("Release", reference("IdsItem")),
@@ -181,6 +247,41 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
                 query("Read", reference("IdsItem")),
                 query("List", reference("IdsCollection")),
                 query("Descriptor", id("Identity")),
+            ],
+        ),
+        profile(
+            CONTRIBUTIONS,
+            vec![
+                log_change("DefineLog"),
+                log_change("GrantStream"),
+                log_change("WithdrawStream"),
+                log_change("ChangePolicy"),
+                log_change("SetRetention"),
+                log_change("PrepareSummary"),
+                log_change("RetireBatches"),
+                log_change("CancelReplacement"),
+                log_change("FreezeLog"),
+                log_change("ShareLog"),
+                log_change("UnshareLog"),
+                Operation {
+                    produces: vec![crate::contributions::Records::SCHEMA.into()],
+                    ..query("ReadBatches", reference("IdsCollection"))
+                },
+                Operation {
+                    permission: Permission::Subscribe("Appended".into()),
+                    event_schema: Some(crate::contributions::Notices::SCHEMA.into()),
+                    produces: vec![crate::contributions::Notices::SCHEMA.into()],
+                    ..query("Appended", reference("IdsCollection"))
+                },
+                acknowledged(
+                    "Append",
+                    reference("IdsCollection"),
+                    crate::contributions::Receipt::SCHEMA,
+                ),
+                Operation {
+                    produces: vec![crate::contributions::Page::SCHEMA.into()],
+                    ..query("History", reference("IdsCollection"))
+                },
             ],
         ),
         profile(
@@ -439,7 +540,7 @@ pub fn for_role(role: &str) -> Option<&'static ServiceProfile> {
         "archive" | "archive-b" => ARCHIVE,
         "delegate" => MEMBERSHIP,
         "network" => IRS,
-        "ids" => "ids/2",
+        "ids" => IDS,
         "ncs" => "ncs/1",
         "collection" => COLLECTION,
         "clearer" => "clearing/1",

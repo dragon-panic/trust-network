@@ -45,10 +45,13 @@ pub enum Output {
 impl Agent {
     /// Uses a verified manager and fresh local consent. The key stays in the agent.
     pub fn private(&self, domain: Domain, operation: Access) -> Result<Output> {
-        match self.request(Request::Private { domain, operation })? {
-            Reply::Private(out) => Ok(out),
-            _ => anyhow::bail!("unexpected private collection reply"),
-        }
+        self.request(
+            Request::Private { domain, operation },
+            |reply| match reply {
+                Reply::Private(out) => Ok(out),
+                _ => anyhow::bail!("unexpected private collection reply"),
+            },
+        )
     }
 }
 
@@ -56,13 +59,27 @@ impl super::Persona {
     /// Request one value operation under the selected subject and collection
     /// policy. Rotation and copying remain manager operations.
     pub fn private(&self, domain: Domain, operation: Access) -> Result<Output> {
-        match self.request(Request::PrivateAs {
-            handle: self.handle,
-            domain,
-            operation,
-        })? {
-            Reply::Private(out) => Ok(out),
-            _ => anyhow::bail!("unexpected private collection reply"),
-        }
+        self.private_observed(&self.trace, domain, operation)
+    }
+
+    /// Attribute this private value operation to its initiating action.
+    pub fn private_observed(
+        &self,
+        trace: &crate::activity::Trace,
+        domain: Domain,
+        operation: Access,
+    ) -> Result<Output> {
+        self.request_with(
+            trace,
+            Request::PrivateAs {
+                handle: self.handle,
+                domain,
+                operation,
+            },
+            |reply| match reply {
+                Reply::Private(out) => Ok(out),
+                _ => anyhow::bail!("unexpected private collection reply"),
+            },
+        )
     }
 }

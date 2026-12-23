@@ -187,7 +187,7 @@ fn moved(w: &mut World) -> Result<()> {
     let method = ConnectionMethod::from_path(&ops.root.join("moved"))?;
     let change = ops.authority.service_change(&wallet, ADD, vec![method])?;
     let conflict = ops.authority.service_change(&wallet, SUB, vec![])?;
-    ops.authority.register_service(&change)?;
+    let published = ops.authority.register_service(&change)?;
     assert!(ops.authority.register_service(&conflict).is_err());
     query(ops, ADD, "moved", true)?;
     query(ops, SUB, "shared", true)?;
@@ -197,7 +197,7 @@ fn moved(w: &mut World) -> Result<()> {
     ops.stop("network")?;
     ops.start("network")?;
     assert_eq!(ops.authority.register_service(&withdraw)?, digest);
-    assert!(ops.authority.register_service(&change).is_err());
+    assert_eq!(ops.authority.register_service(&change)?, published);
     assert!(ops.authority.locate(wallet.id(), ADD).is_err());
     query(ops, SUB, "shared", true)
 }

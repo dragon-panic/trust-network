@@ -1,4 +1,18 @@
-Feature: Mira controls the current revision of each watchlist entry
+Feature: Mira controls the current revision of each identity record
+
+  Scenario Outline: Recover Friday after the provider accepts an edit but its reply disappears
+    Given Mira has Friday and Saturday notes in one catalogued collection
+    And the confined worker reads Friday at revision one
+    And the SDK caller has activity recording <mode>
+    When the reply to Friday's signed second revision disappears in transit
+    And the provider restarts before the client recovers the outcome
+    Then only an authorized retry returns the original signed reference
+    And different text at revision two conflicts and Friday has one change notice
+
+    Examples:
+      | mode |
+      | on   |
+      | off  |
 
   Scenario: A schema query returns only watchlist entries
     Given Mira has two watchlist entries and a rating in one collection

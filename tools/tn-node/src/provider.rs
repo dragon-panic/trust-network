@@ -45,7 +45,7 @@ pub fn run(home: &Path, attachment: &Path, supplier: Option<crypto::Id>) -> Resu
     )
 }
 
-pub fn import(home: &Path, file: &Path, close: bool) -> Result<()> {
+pub fn import(home: &Path, file: &Path, operation: Option<crypto::Id>, close: bool) -> Result<()> {
     setup::private(home, true)?;
     let lab = Network::open(&home.join("ids"))?;
     let network = lab.authority()?;
@@ -64,18 +64,45 @@ pub fn import(home: &Path, file: &Path, close: bool) -> Result<()> {
                 == home.join("data"),
         "wrong import destination"
     );
-    let permission = |allowed| {
+    let checkpoint = package.checkpoint.reference()?;
+    let import = operation.unwrap_or_else(|| crypto::Id::for_obligation(checkpoint));
+    let lock = fs::File::open(home)?;
+    lock.try_lock().context("another import in progress")?;
+    let path = home.join(format!("import-{import}"));
+    store::save(&path, &checkpoint)?;
+    let closing = path.with_extension("closing");
+    let closed = path.with_extension("closed");
+    let permission = |allowed: bool| -> Result<()> {
+        if !allowed {
+            store::save(&closing, &checkpoint)?;
+        }
         apply(
             network,
             Request::Lookup {
+                operation: crypto::Id::for_obligation(crypto::Address::of(
+                    format!("import/lookup/1/{import}/{allowed}").as_bytes(),
+                )),
                 collection,
                 reader,
                 allowed,
             },
-        )
+        )?;
+        if !allowed {
+            store::save(&closed, &checkpoint)?;
+        }
+        Ok(())
     };
     if close {
         return permission(false);
+    }
+    if closing.try_exists()? {
+        if !closed.try_exists()? {
+            permission(false).context("finish withdrawing temporary visibility")?;
+        }
+        let evidence = directory_host::recover_import(&lab, package)
+            .context("lookup closed, use a new --operation to request another import")?;
+        println!("{}", serde_json::to_string(&evidence)?);
+        return Ok(());
     }
     permission(true)?;
     let result = directory_host::import(&lab, package);

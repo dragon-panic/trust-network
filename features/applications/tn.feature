@@ -1,5 +1,15 @@
 Feature: A participant uses the network through tn
 
+  Scenario: Mira narrows one owner circuit to Friday without giving up Saturday
+    Given Mira has Friday and Saturday notes in one catalogued collection
+    When Mira asks tn for Friday alone
+    Then one ordinary IDS circuit for Mira can read both original notes
+    When Mira limits the lookup to notes and the read to Friday
+    Then the confined worker returns the same verified Friday note
+    And the IRS refuses other collections and unsupported limits
+    And the IDS returns Friday but refuses Saturday, listing, watching and writing
+    And a fresh limited invocation returns the original Saturday note
+
   Scenario: Two networks recognize different keys for one participant
     Given a new tn identity enrolled independently at two networks
     When the participant rotates only the village key and loses the result
@@ -44,4 +54,21 @@ Feature: A participant uses the network through tn
     And she checks the home note and service before joining an independent family network
     Then attachment leaves home active and discloses no local persona to family
     When family enrolls her chosen persona and grants a single family note
-    Then family can go offline while the same home note and preferred service remain available
+    Then delayed retries recover permission receipts without restoring access to the note
+    And family can go offline while the same home note and preferred service remain available
+
+  Scenario: A limited command lists notes, watches notices or submits one signed edit
+    Given Mira has Friday and Saturday notes in one catalogued collection
+    When Mira requests limited pages and separate notice and snapshot sessions
+    Then she can submit Friday without listing and resume only the selected notices
+
+  Scenario: Each host binds a fresh Friday read to one local recipient
+    Given Mira has Friday and Saturday notes in one catalogued collection
+    Then stdout, a view and a task each consume only their own Friday reference
+    And cancelling setup, access or delivery closes every prepared child circuit
+
+  Scenario: Jo keeps a Friday copy while Mira withdraws two independent grants
+    Given Mira has Friday and Saturday notes in one catalogued collection
+    When Mira previews Friday for Jo and approves two different expiries
+    Then only Jo's named job receives Friday and a stopped parent withholds a late reply
+    And withdrawal stays pending offline and each IDS receipt retires only its own grant

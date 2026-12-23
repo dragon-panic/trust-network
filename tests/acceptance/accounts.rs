@@ -13,6 +13,8 @@ use trust_tests::{
 
 #[derive(Default)]
 pub(super) struct Case {
+    hold_operation: Option<Id>,
+    joined: Option<Id>,
     dispute: Option<Id>,
     funds: Option<Signed<Funding>>,
     evidence: Option<Evidence>,
@@ -177,8 +179,13 @@ fn replace(w: &mut World) -> Result<()> {
     let next = Wallet::new()?;
     lab.register(&next)?;
     let clearer = lab.wallet("clearer")?;
-    lab.ncs()?
-        .permit(&lab.wallet("ncs")?, clearer.id(), next.id(), true)?;
+    lab.ncs()?.permit(
+        &lab.wallet("ncs")?,
+        trust_network::Id::new()?,
+        clearer.id(),
+        next.id(),
+        true,
+    )?;
     let service = Payment::at(&lab.providers, &next);
     service.admit(clearer.credential())?;
     let result = lab.session(&clearer, &next, "payment/1", |c| {
@@ -253,28 +260,33 @@ fn one_winner(w: &mut World) -> Result<()> {
     Ok(())
 }
 
+fn request_hold(lab: &Lab, actor: &str, operation: Id, terms: &Funding, now: u64) -> Result<Id> {
+    lab.call(
+        &lab.wallet(actor)?,
+        "payment",
+        Pattern::Command,
+        &(operation, terms.clone()),
+        |s, c, (op, terms)| Payment::at(&lab.providers, s).hold(c, op, &terms, now),
+    )
+}
+
 #[when("the custodian records a dispute hold before the instruction arrives")]
 fn hold(w: &mut World) -> Result<()> {
     earn(w)?;
     let lab = w.lab()?;
-    let order = w.orders.job.as_ref().unwrap().offer.body.order;
-    let dispute = lab.call(
-        &lab.wallet("mira")?,
-        "payment",
-        Pattern::Command,
-        &order,
-        |s, c, id| Payment::at(&lab.providers, s).hold(c, id),
-    )?;
+    let operation = Id::new()?;
+    let terms = &w.accounts.funds.as_ref().unwrap().body;
+    let dispute = request_hold(lab, "mira", operation, terms, 30)?;
     w.accounts.failure = Some(
         post(lab, &w.accounts.settlement.as_ref().unwrap().instruction)
             .unwrap_err()
             .to_string(),
     );
+    w.accounts.hold_operation = Some(operation);
     w.accounts.dispute = Some(dispute);
     Ok(())
 }
-#[then("the held credits stay reserved until the named arbitrator acts")]
-fn rule(w: &mut World) -> Result<()> {
+fn allow_posting(w: &mut World) -> Result<()> {
     assert!(w.accounts.failure.as_ref().unwrap().contains("held"));
     still_reserved(w)?;
     let lab = w.lab()?;
@@ -291,13 +303,74 @@ fn rule(w: &mut World) -> Result<()> {
         })
     };
     assert!(deliver(&Wallet::new()?.sign(ruling.clone())?).is_err());
-    deliver(&a.sign(ruling)?)?;
+    deliver(&a.sign(ruling)?)
+}
+#[then("the held credits stay reserved until the named arbitrator acts")]
+fn rule(w: &mut World) -> Result<()> {
+    allow_posting(w)?;
+    let lab = w.lab()?;
     assert_eq!(
         post(lab, &w.accounts.settlement.as_ref().unwrap().instruction)?
             .body
             .paid,
         90
     );
+    Ok(())
+}
+
+#[when("the clearer joins the dispute and the arbitrator allows posting")]
+fn join_and_resolve(w: &mut World) -> Result<()> {
+    let joined = Id::new()?;
+    let terms = &w.accounts.funds.as_ref().unwrap().body;
+    let dispute = request_hold(w.lab()?, "clearer", joined, terms, 30)?;
+    assert_eq!(Some(dispute), w.accounts.dispute);
+    w.accounts.joined = Some(joined);
+    allow_posting(w)
+}
+
+#[then("after restart both requests recover the dispute without blocking payment")]
+fn retry_resolved(w: &mut World) -> Result<()> {
+    let lab = Lab::open(&w.lab()?.path)?;
+    let cashier = lab.wallet("payment")?;
+    let ledger = Payment::at(&lab.providers, &cashier);
+    let journal = lab.providers.join(cashier.id().to_string()).join("payment");
+    let before = super::history::revisions(&journal)?;
+    let digest = ledger.rebuild()?;
+    let operation = w.accounts.hold_operation.unwrap();
+    let joined = w.accounts.joined.unwrap();
+    let dispute = w.accounts.dispute.unwrap();
+    let terms = &w.accounts.funds.as_ref().unwrap().body;
+    let gate = Barrier::new(2);
+    let retry = || {
+        gate.wait();
+        request_hold(&lab, "mira", operation, terms, 30)
+    };
+    std::thread::scope(|scope| -> Result<()> {
+        let other = scope.spawn(retry);
+        assert_eq!(retry()?, dispute);
+        assert_eq!(other.join().unwrap()?, dispute);
+        Ok(())
+    })?;
+    assert_eq!(request_hold(&lab, "clearer", joined, terms, 30)?, dispute);
+    let mut changed = terms.clone();
+    changed.limit += 1;
+    assert!(request_hold(&lab, "mira", operation, &changed, 30).is_err());
+    assert!(request_hold(&lab, "clearer", operation, terms, 30).is_err());
+    assert!(request_hold(&lab, "jo", operation, terms, 30).is_err());
+    assert!(request_hold(&lab, "mira", Id::new()?, terms, u64::MAX).is_err());
+    assert_eq!(ledger.reservation(terms.order)?.dispute, None);
+    assert_eq!(ledger.rebuild()?, digest);
+    assert_eq!(super::history::revisions(&journal)?, before);
+
+    let instruction = &w.accounts.settlement.as_ref().unwrap().instruction;
+    let receipt = post(&lab, instruction)?;
+    assert_eq!(
+        request_hold(&lab, "mira", operation, terms, u64::MAX)?,
+        dispute
+    );
+    assert_eq!(post(&lab, instruction)?, receipt);
+    assert_eq!(ledger.balance(terms.payee.id)?.available, 90);
+    assert_eq!(super::history::revisions(&journal)?, before + 1);
     Ok(())
 }
 

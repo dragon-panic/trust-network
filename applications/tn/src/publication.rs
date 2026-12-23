@@ -190,14 +190,26 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
                 item: edition.item,
                 schema: SCHEMA.into(),
             };
-            let proof = s.publications().release(edition, expected)?;
-            Ok(json!({"address":s.uri(link),"sequence":proof.observation.body.sequence}))
+            let decision = s
+                .publications()
+                .release(edition, expected)?
+                .observation
+                .body;
+            Ok(
+                json!({"address":s.uri(link),"decision":"release","sequence":decision.sequence,"decided_at":decision.observed}),
+            )
         }
         Action::Suspend { address, expected } => {
             let s = session()?;
             let link = s.reference(&address)?;
-            let proof = s.network.change_release(&s.signer, &link, expected, None)?;
-            Ok(json!({"withdrawn":true,"sequence":proof.observation.body.sequence}))
+            let decision = s
+                .network
+                .change_release(&s.signer, &link, expected, None)?
+                .observation
+                .body;
+            Ok(
+                json!({"address":s.uri(link),"decision":"suspension","sequence":decision.sequence,"decided_at":decision.observed}),
+            )
         }
         Action::Save { exact, archive } => {
             let s = session()?;

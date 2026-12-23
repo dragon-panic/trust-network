@@ -380,14 +380,24 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
         } else {
             Request::Part(pin.clone(), expected)
         };
-        let Reply::Part { offset, bytes } = (self.call)(request)? else {
-            anyhow::bail!("missing item frame")
-        };
-        ensure!(
-            expected == offset && bytes.len() == payload.part(offset)?,
-            "incorrect item frame"
+        let attempt = self.trace.attempt(
+            Operation::ReadPart,
+            Recipient::Ids(self.provider.id),
+            self.item_scope(pin.item),
         );
-        Ok(bytes)
+        crate::checked(&attempt, || {
+            let Reply::Part { offset, bytes } =
+                self.exchange(request, &attempt, Category::Identifier)?
+            else {
+                anyhow::bail!("missing item frame")
+            };
+            ensure!(
+                expected == offset && bytes.len() == payload.part(offset)?,
+                "incorrect item frame"
+            );
+            attempt.access(Direction::In, Category::Block);
+            Ok(bytes)
+        })
     }
 
     pub(super) fn export_data(&mut self, records: &[Stored]) -> Result<Vec<Backing>> {

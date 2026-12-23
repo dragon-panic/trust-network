@@ -224,7 +224,8 @@ def boundaries(env):
     env.op("recognize", "library", env.key("third"), write(env.public / "dispute", [foreign]))
     introduce("library", "jo", "conflicting recognized keys")
     introduce("library", "reader")
-    env.op("withdraw", "library", env.key("third"), env.key("jo"))
+    env.op("withdraw", "library", env.key("third"), env.key("jo"),
+           "--revision", foreign["body"]["Key"]["revision"])
 
     env.stop("ids")
     replacement = json.loads(env.op("rotate", "society-client", env.wallet("jo"), "jo/new.json"))

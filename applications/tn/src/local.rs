@@ -9,11 +9,15 @@ use std::{
 };
 use trust_network::{
     Address, Authority, Credential, Id, Signer,
+    activity::Trace,
     agent::{Agent, AgentSigner},
     resolution::KeyChange,
 };
 
-pub struct Home(PathBuf);
+pub struct Home {
+    root: PathBuf,
+    pub trace: Trace,
+}
 
 #[derive(Serialize, serde::Deserialize)]
 pub struct Installed {
@@ -115,16 +119,40 @@ pub fn names(dir: &Path) -> Result<Vec<String>> {
 }
 
 impl Home {
-    pub fn open(path: Option<PathBuf>) -> Result<Self> {
+    pub fn open(path: Option<PathBuf>, trace: Trace) -> Result<Self> {
         let root = path
             .or_else(|| env::var_os("TN_HOME").map(PathBuf::from))
             .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".tn")))
             .context("set TN_HOME or supply --home")?;
         private_dir(&root)?;
-        Ok(Self(root))
+        Ok(Self { root, trace })
     }
     pub fn path(&self, key: &str) -> PathBuf {
-        self.0.join(key)
+        self.root.join(key)
+    }
+    /// Save the exact operator instruction before IPC. Retries can come
+    /// from a fresh process and must still match the original network pin.
+    pub fn permission(
+        &self,
+        network: Credential,
+        operation: Option<Id>,
+        instruction: impl Serialize,
+    ) -> Result<Id> {
+        let operation = match operation {
+            Some(id) => id,
+            None => Id::new()?,
+        };
+        let path = self.path("permissions").join(operation.to_string());
+        let intended = serde_json::to_value((network, operation, instruction))?;
+        if path.try_exists()? {
+            ensure!(
+                load::<serde_json::Value>(&path)? == intended,
+                "permission instruction conflict"
+            );
+        } else {
+            save(&path, &intended, false)?;
+        }
+        Ok(operation)
     }
     pub fn agent(&self) -> Agent {
         Agent::new(
@@ -132,6 +160,7 @@ impl Home {
                 .map(PathBuf::from)
                 .unwrap_or_else(|| self.path("agent.sock")),
         )
+        .observed(&self.trace)
     }
     pub fn identities(&self) -> Result<std::collections::BTreeSet<String>> {
         Ok(self
@@ -217,11 +246,13 @@ impl Home {
             issuer: self.installed(net)?.pin.issuer,
         })
     }
+    pub fn current_pin(&self) -> Result<Pin> {
+        load(&self.path("context")).context("select a context with tn context use IDENTITY@NETWORK")
+    }
     pub fn context(&self, selected: Option<&Pin>) -> Result<(Pin, Authority)> {
         let pin = match selected {
             Some(pin) => pin.clone(),
-            None => load(&self.path("context"))
-                .context("select a context with tn context use IDENTITY@NETWORK")?,
+            None => self.current_pin()?,
         };
         let authority = self
             .authority(&pin.network)

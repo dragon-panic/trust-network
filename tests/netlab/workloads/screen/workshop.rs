@@ -89,9 +89,14 @@ fn publish(lab: &Network, fixture: &str) -> Result<(indexed::Draft, Signed<Offer
     for role in ["cache", "replacement"] {
         let archive = lab.wallet(role)?;
         let provider = Archive::at(&lab.providers, &archive);
-        provider.provision(publisher.id(), 10 << 20)?;
-        lab.ncs()?
-            .permit(&lab.wallet("network")?, publisher.id(), archive.id(), true)?;
+        provider.provision(publisher.id(), 0, 10 << 20)?;
+        lab.ncs()?.permit(
+            &lab.wallet("network")?,
+            trust_network::Id::new()?,
+            publisher.id(),
+            archive.id(),
+            true,
+        )?;
         let stored = lab.session(&publisher, &archive, profiles::ARCHIVE, |c| {
             market::ArchiveClient::new(publisher.id(), archive.credential(), |pattern, request| {
                 c.call(pattern, &request, |actor, r| {
@@ -253,8 +258,13 @@ pub fn host() -> Result<()> {
     let viewer = app.registration.issuer;
     lab.directory()?.register(&issuer, app.registration, None)?;
     for role in ["collection", "cache"] {
-        lab.ncs()?
-            .permit(&issuer, viewer.id, lab.attachment.role(role)?.id, true)?;
+        lab.ncs()?.permit(
+            &issuer,
+            trust_network::Id::new()?,
+            viewer.id,
+            lab.attachment.role(role)?.id,
+            true,
+        )?;
     }
 
     write(class.beneficiary())?;
@@ -346,10 +356,16 @@ fn serve(config: Workshop) -> Result<()> {
 
     // The original service and carrier leave. Grant a separate, free local
     // agreement on C for a fresh connection to the second cache.
-    lab.ncs()?
-        .permit(&issuer, viewer.id, lab.attachment.role("cache")?.id, false)?;
     lab.ncs()?.permit(
         &issuer,
+        trust_network::Id::new()?,
+        viewer.id,
+        lab.attachment.role("cache")?.id,
+        false,
+    )?;
+    lab.ncs()?.permit(
+        &issuer,
+        trust_network::Id::new()?,
         viewer.id,
         lab.attachment.role("replacement")?.id,
         true,
@@ -380,8 +396,13 @@ pub fn fifo() -> Result<()> {
     })?;
     lab.directory()?
         .register(&network, registration.clone(), None)?;
-    lab.ncs()?
-        .permit(&network, viewer.id(), provider.id, true)?;
+    lab.ncs()?.permit(
+        &network,
+        trust_network::Id::new()?,
+        viewer.id(),
+        provider.id,
+        true,
+    )?;
     let accepted = viewer.sign(membership::Acceptance {
         offer: offer.reference()?,
     })?;

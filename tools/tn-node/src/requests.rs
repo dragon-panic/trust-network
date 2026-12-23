@@ -157,6 +157,7 @@ pub fn handle(
             )?;
         }
         Request::Permit {
+            operation,
             actor,
             service,
             allowed,
@@ -166,19 +167,23 @@ pub fn handle(
                 dir.credential(service)?;
             }
             eprintln!(
-                "Set circuit permission for {actor} to {service} on {} to {allowed}?",
+                "Operation {operation}. Set circuit permission for {actor} to {service} on {} to {allowed}?",
                 admin.id()
             );
             approve(console)?;
             let decision = circuit::Ncs::at(&lab.providers, admin.credential())
-                .permit(admin, actor, service, allowed)?;
+                .permit(admin, operation, actor, service, allowed)?;
             return Ok(serde_json::to_value(decision)?);
         }
-        Request::Admit { actor, provider } => {
+        Request::Admit {
+            operation,
+            actor,
+            provider,
+        } => {
             dir.credential(actor)?;
             ensure!(dir.credential(provider.id)? == provider, "unknown provider");
             eprintln!(
-                "Permit {} to open circuits to {} key {}",
+                "Operation {operation}. Permit {} to open circuits to {} key {}",
                 actor,
                 provider.id,
                 Address::of(&provider.key)
@@ -186,38 +191,33 @@ pub fn handle(
             approve(console)?;
             circuit::Ncs::at(&lab.providers, admin.credential()).permit(
                 admin,
+                operation,
                 actor,
                 provider.id,
                 true,
             )?;
         }
         Request::Lookup {
+            operation,
             collection,
             reader,
             allowed,
         } => {
             dir.credential(reader)?;
             eprintln!(
-                "Set private lookup for {} on {}/{} to {}",
+                "Operation {operation}. Set private lookup for {} on {}/{} to {}",
                 reader, collection.subject, collection.collection, allowed
             );
             approve(console)?;
-            dir.permit_lookup(admin, collection, reader, allowed)?;
+            let decision = dir.permit_lookup(admin, operation, collection, reader, allowed)?;
+            return Ok(serde_json::to_value(decision)?);
         }
         Request::Switch(evidence) => {
             let checkpoint = &evidence.checkpoint.body;
             let c = checkpoint.collection;
             let current = dir.placement(c.subject, c.collection)?;
             let next = evidence.destination(admin.credential(), &checkpoint.source)?;
-            if current.locator != *next
-                || current.revision
-                    != checkpoint
-                        .source
-                        .revision
-                        .checked_add(1)
-                        .context("invalid source revision")?
-            {
-                ensure!(current == checkpoint.source, "conflicting provider");
+            if current == checkpoint.source {
                 eprintln!(
                     "Move {}/{} at cutoff {} from {} to {} at {:?}",
                     c.subject,
@@ -228,8 +228,21 @@ pub fn handle(
                     next.access_point
                 );
                 approve(console)?;
-                dir.switch(admin, *evidence)?;
+            } else {
+                // Only a locally committed successor can skip a fresh approval.
+                // The directory still has to match both signed statements.
+                ensure!(
+                    current.locator == *next
+                        && checkpoint.source.revision.checked_add(1) == Some(current.revision)
+                        && dir
+                            .local_record(c.subject, Some(c.collection))?
+                            .body
+                            .revision()
+                            == current.revision,
+                    "conflicting provider"
+                );
             }
+            dir.switch(admin, *evidence)?;
         }
         Request::Enroll(proof) => {
             let actor = proof.issuer;
@@ -288,14 +301,11 @@ pub fn handle(
                 owner.id, pins.ids.id
             );
             approve(console)?;
-            if let Ok(current) = dir.placement(owner.id, id) {
-                ensure!(
-                    current.locator == locator,
-                    "existing assignment requires handoff"
-                );
-            } else {
-                dir.assign(admin, owner.id, id, 0, locator)?;
-            }
+            dir.assign(admin, owner.id, id, 0, locator.clone())?;
+            ensure!(
+                dir.placement(owner.id, id)?.locator == locator,
+                "existing assignment requires handoff"
+            );
         }
     }
     Ok(serde_json::Value::Null)

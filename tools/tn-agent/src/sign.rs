@@ -65,7 +65,34 @@ fn adapter(signer: &External, bytes: &[u8], until: Instant) -> Result<Vec<u8>> {
     result
 }
 
+fn introduction(b: &Connect) -> Result<(Target<'_>, String)> {
+    ensure!(b.supported(), "invalid profile");
+    let mode = if b.profile == protocol::RESTRICTED_PROFILE {
+        " restricted circuit (the agent cannot see the requested permissions)"
+    } else {
+        ""
+    };
+    Ok((
+        Target {
+            network: Some(b.network),
+            service: Some(b.service),
+            profile: Some(&b.service_profile),
+            mode: Some(&b.profile),
+            ..Default::default()
+        },
+        format!(
+            "network {} service {} key {} profile {}{mode}",
+            b.network,
+            b.service.id,
+            Address::of(&b.service.key),
+            b.service_profile
+        ),
+    ))
+}
+
 pub struct Session<'a> {
+    pub clients: &'a mut [(UnixStream, crate::personas::Approval)],
+    pub confirmation: &'a mut Option<bool>,
     pub approval: &'a mut Option<crate::personas::Approval>,
     pub invalidate: &'a mut Option<String>,
     pub vault: &'a mut Vault,
@@ -74,6 +101,8 @@ pub struct Session<'a> {
     pub console: &'a mut Console,
     pub until: Instant,
     pub fingerprint: Address,
+    pub choices: &'a crate::policy::Choices,
+    pub pending_choice: &'a mut Option<crate::policy::Choice>,
 }
 
 pub fn check_label(label: &str) -> Result<()> {
@@ -182,12 +211,38 @@ impl Session<'_> {
             "noncanonical request"
         );
         let (target, details) = inspect(&statement)?;
-        ensure!(
-            self.app.allows(op, &key.identity, &key.name, &target),
-            "forbidden"
-        );
+        let control = self.app.control(op, &key, &target)?;
+        if let Some(index) = control.ask {
+            let scope = crate::policy::Choices::scope(
+                self.app,
+                index,
+                &key,
+                op,
+                &target,
+                T::SCHEMA,
+                &body,
+            )?;
+            if !self.choices.contains(&scope) {
+                let prompt = format!(
+                    "\n{} {:?} control {index} for {op:?} as {}/{} ({} key {})\n{details}\n{}\nType once or session. Enter refuses > ",
+                    self.app.name,
+                    self.app.program,
+                    key.identity,
+                    key.name,
+                    issuer.id,
+                    Address::of(&issuer.key),
+                    control.describe(op)
+                );
+                match self.console.decision(&prompt, self.until)?.as_str() {
+                    "once" => {}
+                    "session" => *self.pending_choice = Some(scope),
+                    _ => anyhow::bail!("permission declined"),
+                }
+                self.check_task_parent()?;
+            }
+        }
         if op != crate::policy::Operation::Connect || self.app.confirm_connect {
-            self.console.approve(
+            let confirmed = self.console.approve(
                 &format!(
                     "{:?} requests {op:?} as {}/{} ({} key {})\n{details}\nrequest {}",
                     self.app.program,
@@ -198,8 +253,12 @@ impl Session<'_> {
                     self.fingerprint
                 ),
                 self.until,
-            )?;
+            );
+            *self.confirmation = Some(confirmed.is_ok());
+            confirmed?;
+            self.check_task_parent()?;
         }
+        control.check()?;
         let signed = if let Some(wallet) = local {
             wallet.sign(statement)?
         } else {
@@ -212,10 +271,11 @@ impl Session<'_> {
             }
         };
         signed.verify(issuer)?;
+        control.check()?;
         Ok(Reply::Signature(signed.signature))
     }
 
-    fn selected(&self, handle: trust_network::Id) -> Result<Key> {
+    pub(crate) fn selected(&self, handle: trust_network::Id) -> Result<Key> {
         let (token, key) = self
             .approval
             .as_ref()
@@ -232,22 +292,28 @@ impl Session<'_> {
         previous: Option<&Signed<trust_network::authorization::Grant>>,
         op: crate::policy::Operation,
     ) -> Result<Reply> {
-        use trust_network::authorization::{Grant, Revoke};
+        use trust_network::{
+            agent::reader::Access,
+            authorization::{Grant, Revoke},
+        };
         let grant = details.grant()?;
         let c = details.collection;
         ensure!(key.credential.id == c.subject, "wrong owner");
+        let rights = match details.access {
+            Access::Item(key) => format!("Read item {key}"),
+            Access::List => "List collection records".into(),
+            Access::Subscribe => "Subscribe to CollectionChanged notices".into(),
+            Access::ListAndSubscribe => {
+                "List collection records and Subscribe to CollectionChanged notices".into()
+            }
+        };
         let info = format!(
-            "reader {} IDS {} key {} collection {}/{} item {} rights {:?} through {} inclusive",
+            "reader {} IDS {} key {} collection {}/{} rights {rights} through {} inclusive",
             details.reader,
             details.provider.id,
             Address::of(&details.provider.key),
             c.subject,
             c.collection,
-            details
-                .item
-                .map(|id| id.to_string())
-                .unwrap_or_else(|| "all".into()),
-            grant.rights,
             grant.through
         );
         let target = Target {
@@ -281,9 +347,12 @@ impl Session<'_> {
         }
     }
 
-    pub fn dispatch(&mut self, request: trust_network::agent::Request) -> Result<Reply> {
+    pub(crate) fn typed(&mut self, request: trust_network::agent::Request) -> Result<Reply> {
         use trust_network::agent::Request;
         let (key, schema, body) = match request {
+            Request::PrepareTask { handle, task } => return self.prepare_task(handle, *task),
+            Request::ActivateTask { ticket } => return self.activate_task(ticket),
+            Request::ManagerReadTask { key, route } => return self.manager_read_task(key, route),
             Request::Choose { different } => return self.choose(different),
             Request::Activate { recognized } => return self.activate(recognized),
             Request::Check { handle } => {
@@ -294,7 +363,7 @@ impl Session<'_> {
                 details,
                 previous,
             } => {
-                ensure!(details.item.is_some(), "only item readers");
+                ensure!(details.access.item().is_some(), "only item readers");
                 return self.reader(
                     self.selected(handle)?,
                     &details,
@@ -392,27 +461,7 @@ impl Session<'_> {
                 ensure!(matches!(a.item.bytes,4096|262144), "invalid delivery");
                 Ok((Target::default(),format!("Acknowledge verified block {} ({} bytes), dispatch {} for settlement",a.item.address,a.item.bytes,a.dispatch)))
             }),
-            Connect::SCHEMA => self.sign(
-                key,
-                body,
-                crate::policy::Operation::Connect,
-                |b: &Connect| {
-                    ensure!(b.profile == protocol::PROFILE && protocol::resources::versioned(&b.service_profile), "invalid profile");
-                    Ok((
-                        Target {
-                            network: Some(b.network),
-                            service: Some(b.service),
-                            ..Default::default()
-                        },
-                        format!(
-                            "network {} service {} key {} profile {}",
-                            b.network,
-                            b.service.id,
-                            Address::of(&b.service.key), b.service_profile
-                        ),
-                    ))
-                },
-            ),
+            Connect::SCHEMA => self.sign(key, body, crate::policy::Operation::Connect, introduction),
             Claim::SCHEMA => self.sign(key,body,Register,|b:&Claim|{
                 b.check(issuer,b.network)?;
                 Ok((Target{network:Some(b.network.id),..Default::default()},format!("Redeem offer {} for application {} on {} with network recovery key {}. Enrollment only.",b.offer,b.application.reference()?,b.network.id,Address::of(&b.network.key))))
@@ -481,6 +530,7 @@ impl Session<'_> {
                         Target {
                             collection: Some(collection),
                             schema: Some(&b.schema),
+                            item: Some(b.item.key),
                             ..Default::default()
                         },
                         format!(
@@ -521,4 +571,29 @@ impl Session<'_> {
             _ => anyhow::bail!("unknown statement"),
         }
     }
+}
+
+#[test]
+fn introduction_uses_the_same_policy_target_and_reports_only_the_signed_mode() -> Result<()> {
+    use protocol::{Opening, profiles};
+    use trust_network::{Id, Wallet};
+    let network = Id::new()?;
+    let actor = Wallet::new()?;
+    let service = Wallet::new()?.credential();
+    let ordinary = Opening::begin(network, &actor, service, profiles::IDS)?;
+    let restricted = Opening::restricted(network, &actor, service, profiles::IDS)?;
+    for (request, limited) in [(&ordinary.request, false), (&restricted.request, true)] {
+        let (target, prompt) = introduction(&request.body)?;
+        assert_eq!(target.network, Some(network));
+        assert_eq!(target.service, Some(service));
+        assert!(target.collection.is_none() && target.schema.is_none());
+        assert!(prompt.contains(profiles::IDS));
+        assert_eq!(prompt.contains("restricted circuit"), limited);
+    }
+    let mut unsupported = restricted.request.body;
+    unsupported.service_profile = profiles::ARCHIVE.into();
+    assert!(introduction(&unsupported).is_err());
+    unsupported.profile = "unknown/1".into();
+    assert!(introduction(&unsupported).is_err());
+    Ok(())
 }

@@ -266,8 +266,12 @@ impl Term {
             if let Some(h) = &s.hold {
                 return Ok((None, Disposition::Held(h.clone())));
             }
-            let dispute = crate::decisions::Decision::Hold(Box::new(funds.body.clone()))
-                .call(lab, &clearer)?;
+            // One hold per filed finding, even if payment committed before we crashed.
+            let dispute = crate::decisions::Decision::Hold(
+                Id::for_obligation(evidence),
+                Box::new(funds.body.clone()),
+            )
+            .call(lab, &clearer)?;
             let h = clearer.sign(Hold {
                 reservation: funds.reference()?,
                 order: funds.body.order,

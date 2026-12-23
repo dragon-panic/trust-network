@@ -1,5 +1,6 @@
 //! Private work and accepted IDS resources have separate lifetimes. No token
 //! table, approval or live agent connection is part of a saved draft.
+use super::rules::Ticket;
 use super::{
     Context,
     library::{Operation, Revision},
@@ -7,13 +8,17 @@ use super::{
 };
 use crate::storage::{Installation, Space};
 use anyhow::{Context as _, Result, ensure};
+use app_runtime::admission::Operation as Effect;
 use serde::{Deserialize, Serialize};
 use std::{fs, os::unix::fs::MetadataExt, path::Path, sync::Arc};
 use trust_network::{
     Address, Authority, Credential, Id, Signed, Signer,
-    agent::{Agent, Persona},
+    activity::{Operation as Step, Outcome, Recipient, Scope, Trace},
+    agent::{Agent, Persona, task::ReadTask},
+    authorization::CircuitLimit,
     direct,
-    resources::{Collection, Content, Exact, MAX_PAGE, Query, Record},
+    launch::{Destination, ReadSession, Selection},
+    resources::{Collection, Content, Exact, MAX_PAGE, Query, Record, Target},
 };
 
 const NOTE: &str = "personal/note/1";
@@ -28,6 +33,8 @@ pub struct Work {
 }
 
 pub struct Notes {
+    #[cfg(feature = "test-interrupt")]
+    pub(super) trial: Option<trust_network::activity::Capture>,
     network: Authority,
     signer: Arc<Persona>,
     space: Space,
@@ -36,6 +43,7 @@ pub struct Notes {
 
 #[derive(Default, Serialize, Deserialize)]
 struct Journal {
+    provider: Option<Credential>,
     items: Vec<Exact>,
     pending: Option<Submission>,
     conflicts: Vec<Submission>,
@@ -72,19 +80,13 @@ impl Work {
             );
             return Ok(Self {
                 store,
-                place: "This device".into(),
+                place: super::networks::LOCAL.into(),
                 subject: "Local".into(),
                 notes: None,
                 files: None,
             });
         };
-        ensure!(
-            (1..=80).contains(&name.len())
-                && name
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)),
-            "invalid network name"
-        );
+        ensure!(super::networks::valid_name(name), "invalid network name");
         #[derive(Deserialize)]
         struct AttachedNetwork {
             #[serde(flatten)]
@@ -154,6 +156,8 @@ impl Work {
             subject,
             files,
             notes: Some(Notes {
+                #[cfg(feature = "test-interrupt")]
+                trial: None,
                 network,
                 signer,
                 space,
@@ -162,13 +166,23 @@ impl Work {
         })
     }
     fn drafts(&self, pin: &Pin) -> Result<Space> {
-        let domain = format!("desktop/guest/{}", Address::of(&serde_json::to_vec(pin)?));
+        self.private_scope(&format!(
+            "desktop/guest/{}",
+            Address::of(&serde_json::to_vec(pin)?)
+        ))
+    }
+
+    pub(super) fn sidebar(&self) -> Result<Space> {
+        self.private_scope("desktop/sidebar-v1")
+    }
+
+    fn private_scope(&self, domain: &str) -> Result<Space> {
         match &self.files {
-            None => self.store.local_scope(&domain),
+            None => self.store.local_scope(domain),
             Some(config) => self.store.scope(
                 config.network.issuer,
                 config.signer.as_ref().context("no visitor drafts")?.id(),
-                &domain,
+                domain,
             ),
         }
     }
@@ -215,6 +229,9 @@ impl Notes {
             subject: serde_json::from_value(serde_json::json!(self.signer.id())).unwrap(),
         }
     }
+    pub(super) fn identities(&self) -> (Id, Id) {
+        (self.network.issuer.id, self.signer.id())
+    }
     fn collection(&self) -> Collection {
         Collection::named(self.signer.id(), "notes")
     }
@@ -248,16 +265,49 @@ impl Notes {
             schema: "text/plain".into(),
         }
     }
-    pub fn list(&mut self) -> Result<Vec<Revision>> {
+    fn route(&self, provider: Option<Credential>) -> ReadTask {
+        ReadTask {
+            issuer: self.network.issuer,
+            provider,
+        }
+    }
+    pub fn provider(&self) -> Option<Credential> {
+        self.state.provider
+    }
+    pub fn list(&mut self, trace: &Trace, ticket: Option<&Ticket>) -> Result<Vec<Revision>> {
         let collection = self.collection();
         let mut pins = Vec::new();
         {
-            let mut route = self
-                .network
-                .open_collection(self.signer.as_ref(), collection)?;
+            let task = self.signer.read_task(self.route(None), trace)?;
+            let limit =
+                super::permissions::limit(Effect::ListItems, Target::Collection(collection))?;
+            let mut route = self.network.observed(trace).open_checked(
+                &task,
+                Target::Collection(collection),
+                None,
+                &limit,
+                |service, profile, _| {
+                    if let Some(check) = ticket {
+                        check
+                            .check((profile == trust_network::profiles::IDS).then_some(service))?;
+                    }
+                    Ok(())
+                },
+            )?;
+            let service = route
+                .resolution()
+                .body
+                .assignment
+                .as_ref()
+                .context("missing assignment")?
+                .locator
+                .ids;
             let mut client = route.client();
             let mut after = None;
             while pins.len() < 32 {
+                if let Some(check) = ticket {
+                    check.check(Some(service))?;
+                }
                 let page = client.list(Query {
                     collection,
                     schema: Some(NOTE.into()),
@@ -276,6 +326,11 @@ impl Notes {
                     break;
                 }
             }
+            task.check()?;
+            if let Some(check) = ticket {
+                check.check(Some(service))?;
+            }
+            self.state.provider = Some(service);
         }
         let available = pins.into_iter().map(|pin| self.remember(pin)).collect();
         self.space.save("notes", &self.state)?;
@@ -284,18 +339,58 @@ impl Notes {
     pub fn contains(&self, revision: &Revision) -> bool {
         self.target(revision).is_ok()
     }
-    pub fn read(&self, revision: &Revision) -> Result<String> {
+    pub fn read(
+        &self,
+        package: &Pin,
+        revision: &Revision,
+        trace: &Trace,
+        ticket: &Ticket,
+    ) -> Result<String> {
         let pin = self.target(revision)?;
-        let stored = self
-            .network
-            .open_collection(self.signer.as_ref(), self.collection())?
-            .client()
-            .read(pin.item, NOTE)?;
+        let selection = Selection {
+            release: package.release_digest(),
+            actor: self.signer.credential(),
+            network: self.network.issuer,
+            provider: ticket.provider(),
+            item: pin.item,
+            destination: Destination::View,
+        };
+        let task = self
+            .signer
+            .read_task(self.route(ticket.provider()), trace)?;
+        let mut session =
+            ReadSession::prepare(&self.network.observed(trace), &task, selection, |request| {
+                let dest = match &request {
+                    trust_network::launch::Request::Open {
+                        profile: trust_network::profiles::IDS,
+                        service,
+                        ..
+                    } => Some(*service),
+                    _ => None,
+                };
+                ticket.check(dest).is_ok() && selection.permits(request)
+            })?;
+        let stored = session.read(session.reference(), selection, Some(NOTE), |request| {
+            #[cfg(feature = "test-interrupt")]
+            if matches!(request, trust_network::launch::Request::Deliver(_))
+                && std::env::var_os("TN_HOLD_NOTE_DELIVERY").is_some()
+            {
+                eprintln!("awaiting-note-delivery");
+                let mut signal = String::new();
+                if std::io::stdin().read_line(&mut signal).is_err() || signal.trim() != "resume" {
+                    return false;
+                }
+            }
+            selection.permits(request)
+                && ticket.check(ticket.provider()).is_ok()
+                && task.check().is_ok()
+        })?;
         pin.verify(&stored.record, stored.record.issuer)?;
         let Content::Value(data) = stored.record.body.content else {
             anyhow::bail!("not an inline note")
         };
         ensure!(data.len() <= 4000, "note too long");
+        ticket.check(ticket.provider())?;
         Ok(String::from_utf8(data)?)
     }
     pub fn conflicts(&self) -> Vec<String> {
@@ -320,7 +415,13 @@ impl Notes {
     pub fn pending(&self) -> bool {
         self.state.pending.is_some()
     }
-    pub fn write(&mut self, op: &Operation, value: &str) -> Result<Revision> {
+    pub fn write(
+        &mut self,
+        op: &Operation,
+        value: &str,
+        trace: &Trace,
+        ticket: &Ticket,
+    ) -> Result<Revision> {
         ensure!(!self.pending(), "reconcile the pending write first");
         let previous = &op.resource;
         let collection = self.collection();
@@ -336,9 +437,27 @@ impl Notes {
             revision: previous.version.checked_add(1).context("revision limit")?,
             content: Content::Value(value.as_bytes().to_vec()),
         };
-        let mut route = self
-            .network
-            .open_collection(self.signer.as_ref(), collection)?;
+        ensure!(value.len() <= 4000, "note too long");
+        body.validate(self.signer.credential(), item, NOTE)?;
+        let task = self
+            .signer
+            .edit_task(self.route(ticket.provider()), &body, trace)?;
+        let target = Target::Item(item);
+        let effect = if previous.id == 0 {
+            Effect::CreateText
+        } else {
+            Effect::ReviseText
+        };
+        let limit = super::permissions::limit(effect, target)?;
+        let mut route = self.network.observed(trace).open_checked(
+            &task,
+            target,
+            ticket.provider(),
+            &limit,
+            |service, profile, _| {
+                ticket.check((profile == trust_network::profiles::IDS).then_some(service))
+            },
+        )?;
         let assignment = route.revision();
         let destination = route
             .resolution()
@@ -348,16 +467,14 @@ impl Notes {
             .context("missing assignment")?
             .locator
             .ids;
+        ticket.check(Some(destination))?;
         let mut client = route.client();
-        client
-            .describe(collection)?
-            .context("missing notes collection")?
-            .check_record(&body)?;
         if previous.id != 0 {
             let current = client.read(item, NOTE)?.record;
             self.target(previous)?.verify(&current, current.issuer)?;
         }
-        let record = self.signer.sign(body)?;
+        ticket.check(Some(destination))?;
+        let record = task.sign(body)?;
         let exact = Record::verify(&record, self.signer.credential(), item, NOTE)?;
         self.state.pending = Some(Submission {
             package: op.package.clone(),
@@ -368,15 +485,79 @@ impl Notes {
             record: record.clone(),
             exact: exact.clone(),
         });
-        self.space.save("notes", &self.state)?;
-        let accepted = client.submit(assignment, record)?;
+        let journal = trace.attempt(Step::Journal, Recipient::Local, Scope::item(item));
+        #[cfg(feature = "test-interrupt")]
+        let fail = std::env::var_os("TN_FAIL_PENDING_NOTE").is_some();
+        #[cfg(not(feature = "test-interrupt"))]
+        let fail = false;
+        let saved = if fail {
+            Err(anyhow::anyhow!("pending journal unavailable"))
+        } else {
+            self.space.save("notes", &self.state)
+        };
+        if let Err(error) = saved {
+            journal.finish(Outcome::LocalFailure);
+            return Err(error);
+        }
+        journal.finish(Outcome::Pending);
+        #[cfg(feature = "test-interrupt")]
+        if std::env::var_os("TN_CHECK_PENDING_NOTE").is_some() {
+            // Observe the durable proposal independently of the in-memory edit.
+            let saved = self
+                .space
+                .load::<Journal>("notes")?
+                .and_then(|j| j.pending)
+                .context("missing saved proposal")?;
+            ensure!(
+                saved.record == record
+                    && saved.exact == exact
+                    && saved.network == self.network.issuer
+                    && saved.destination == destination
+                    && saved.assignment == assignment
+                    && saved.expected == previous.version,
+                "pending proposal differs from dispatch"
+            );
+            saved
+                .exact
+                .verify(&saved.record, self.signer.credential())?;
+            eprintln!(
+                "pending-note {}",
+                serde_json::json!({
+                    "provider": saved.destination.id.to_string(),
+                    "assignment": saved.assignment,
+                    "item": saved.exact.item.key.to_string(),
+                    "expected": saved.expected,
+                    "revision": saved.exact.revision,
+                    "digest": saved.exact.digest.to_string()
+                })
+            );
+            if std::env::var_os("TN_INTERRUPT_BEFORE_SUBMIT").is_some() {
+                super::observe::trial(&self.trial);
+                std::process::exit(85);
+            }
+        }
+        task.check()?;
+        ticket.check(Some(destination))?;
+        let result = client.submit(assignment, record);
+        #[cfg(feature = "test-interrupt")]
+        if std::env::var_os("TN_CHECK_PENDING_NOTE").is_some() {
+            let outcome = match &result {
+                Ok(_) => "accepted",
+                Err(e) if e.is::<trust_network::Refusal>() => "refused",
+                Err(_) => "unknown",
+            };
+            eprintln!("note-submit {outcome}");
+        }
+        let accepted = result?;
         ensure!(accepted == exact, "unrelated acceptance");
         #[cfg(feature = "test-interrupt")]
         if std::env::var_os("TN_INTERRUPT_AFTER_COMMIT").is_some() {
+            super::observe::trial(&self.trial);
             std::process::exit(86);
         }
         drop(client);
         drop(route);
+        ticket.check(Some(destination))?;
         self.confirm(accepted)
     }
     fn confirm(&mut self, accepted: Exact) -> Result<Revision> {
@@ -388,22 +569,44 @@ impl Notes {
         }
         Ok(revision)
     }
-    pub fn recover(&mut self) -> Result<Option<Revision>> {
+    pub fn recover(&mut self, trace: &Trace) -> Result<Option<Revision>> {
+        let result = self.inspect_pending(trace);
+        trace.finish(match &result {
+            Ok(Some(_)) => Outcome::Recovered,
+            Ok(None) => Outcome::Conflict,
+            Err(_) => Outcome::Unknown,
+        });
+        result
+    }
+
+    fn inspect_pending(&mut self, trace: &Trace) -> Result<Option<Revision>> {
         let op = self.state.pending.as_ref().context("no pending write")?;
         ensure!(
             op.network == self.network.issuer
                 && op.exact.item.collection == self.collection()
-                && op.expected + 1 == op.exact.revision,
+                && op.expected.checked_add(1) == Some(op.exact.revision),
             "mismatched pending operation"
         );
-        op.exact.verify(&op.record, op.record.issuer)?;
+        op.exact.verify(&op.record, self.signer.credential())?;
+        let task = self
+            .signer
+            .read_task(self.route(Some(op.destination)), trace)?;
         let stored = self
             .network
-            .open_collection(self.signer.as_ref(), self.collection())?
+            .observed(trace)
+            .open_limited_target(
+                &task,
+                Target::Item(op.exact.item),
+                Some(op.destination),
+                &CircuitLimit::item(op.exact.item)?,
+            )?
             .client()
             .inspect(op.exact.item, None)?;
+        task.check()?;
         if stored.record == op.record {
             let pin = op.exact.clone();
+            let journal = trace.attempt(Step::Journal, Recipient::Local, Scope::item(pin.item));
+            journal.inspected(&pin);
             return Ok(Some(self.confirm(pin)?));
         }
         ensure!(

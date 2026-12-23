@@ -84,14 +84,30 @@ def vectors(proof):
     listing = {"nonce": [7] * 16, "subject": subject, "after": None}
     assignments = sign(network, "irs/assignments/1", {"request": digest(compact(listing)),
         "owner": identity(mira), "entries": [{"Unresolved": collection}], "next": None})
+    restricted = sign(mira, "ncs/connect/1", {
+        "profile": "trust-internet/circuit-json-secretbox-restricted/1",
+        "service_profile": "ids/2", "network": network["id"], "service": archive["host"],
+        "recipient": archive["introduction"]["body"]["recipient"]})
+    collection_scope = {"Reference": ["IdsCollection", digest(compact(
+        ["ids/collection/1", subject, collection]))]}
+
+    def limit(profile, entries):
+        return {"schema": "ncs/limit/1", "service_profile": profile, "capabilities": entries}
+
+    observe = limit("ids/2", [
+        [{"Subscribe": "CollectionChanged"}, collection_scope, "ids/change/1"],
+        [{"Query": "List"}, collection_scope, None]])
+    editions = limit("collection/1", [
+        [{"Subscribe": "EditionPublished"}, {"Id": ["Collection", collection]}, "collection/release/1"]])
     return {
         "document": document, "event": event, "linked": linked, "assignments": [listing, assignments],
         "owner": identity(mira), "host": archive["host"], "printer": identity(printer),
         "profile": profile, "proof_scope": {"Reference": ["Proof", proof_key]},
         "proof_item_scope": {"Reference": ["IdsItem", digest(compact(
             ["ids/item/1", subject, collection, proof_key]))]},
-        "collection_scope": {"Reference": ["IdsCollection", digest(compact(
-            ["ids/collection/1", subject, collection]))]},
+        "collection_scope": collection_scope,
+        "restricted": restricted, "restricted_reference": digest(compact(restricted)),
+        "observe": observe, "accepted": {"Ok": observe}, "editions": editions,
         "edition": edition, "entry": watch,
         "pin": record(digest(b"bookmark"), "ids/exact/1", 1, value(pin)),
         "removal": removal, "removal_reference": digest(compact(removal)),

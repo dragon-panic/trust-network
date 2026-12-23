@@ -20,6 +20,9 @@ fn private(path: &Path) -> Result<()> {
             .mode(0o700)
             .create(path)?;
     }
+    check_private(path)
+}
+fn check_private(path: &Path) -> Result<()> {
     let m = fs::symlink_metadata(path)?;
     ensure!(
         m.is_dir() && m.mode() & 0o077 == 0,
@@ -64,15 +67,18 @@ impl Drop for Installation {
 impl Installation {
     pub fn open(dir: &Path) -> Result<Self> {
         private(dir)?;
+        Self::load(dir, true)
+    }
+    fn load(dir: &Path, create: bool) -> Result<Self> {
         let lock = File::open(dir)?;
         lock.lock()?;
         let marker = dir.join(".tn-private");
         let key = dir.join("installation");
-        if !key.try_exists()? {
+        if create && !key.try_exists()? {
             ensure!(!marker.try_exists()?, "missing installation key");
             atomic(&key, &crypto::random::<32>()?, false)?;
         }
-        if !marker.try_exists()? {
+        if create && !marker.try_exists()? {
             atomic(&marker, b"tn-host/1", false)?;
         }
         let m = fs::symlink_metadata(&key)?;
@@ -89,22 +95,47 @@ impl Installation {
         })
     }
     pub fn scope(&self, network: Credential, persona: Id, app: &str) -> Result<Space> {
-        let scope = Address::of(&serde_json::to_vec(&(
+        self.open_space(Self::scope_id(network, persona, app)?, true)
+    }
+    /// Inspect an installed application without provisioning a missing key,
+    /// installation or scope on a lookup miss.
+    pub fn existing_scope(
+        dir: &Path,
+        network: Credential,
+        persona: Id,
+        app: &str,
+    ) -> Result<Space> {
+        check_private(dir)?;
+        ensure!(
+            dir.join(".tn-private").is_file(),
+            "missing installation marker"
+        );
+        check_private(&dir.join("private"))?;
+        Self::load(dir, false)?.open_space(Self::scope_id(network, persona, app)?, false)
+    }
+    fn scope_id(network: Credential, persona: Id, app: &str) -> Result<Address> {
+        Ok(Address::of(&serde_json::to_vec(&(
             "tn/sandbox/1",
             network,
             persona,
             app,
-        ))?);
-        self.open_space(scope)
+        ))?))
     }
     /// Local-only work has neither a signing identity nor a network. It
     /// cannot join a network scope by choosing a matching application name.
     pub fn local_scope(&self, app: &str) -> Result<Space> {
-        self.open_space(Address::of(&serde_json::to_vec(&("tn/local-only/1", app))?))
+        self.open_space(
+            Address::of(&serde_json::to_vec(&("tn/local-only/1", app))?),
+            true,
+        )
     }
-    fn open_space(&self, scope: Address) -> Result<Space> {
+    fn open_space(&self, scope: Address, create: bool) -> Result<Space> {
         let dir = self.dir.join("private").join(scope.to_string());
-        private(&dir)?;
+        if create {
+            private(&dir)?;
+        } else {
+            check_private(&dir)?;
+        }
         let mut input = [self.key.as_slice(), scope.as_bytes()].concat();
         let key = *Address::of(&input).as_bytes();
         crypto::wipe(&mut input);
@@ -138,14 +169,25 @@ impl Space {
         self.dir.join(Address::of(name.as_bytes()).to_string())
     }
     pub fn load<T: DeserializeOwned>(&self, name: &str) -> Result<Option<T>> {
+        Ok(self.read_sealed(name)?.map(|(value, _)| value))
+    }
+    /// Compare this ciphertext digest again under the scope lock before
+    /// acting on an earlier preview. Each save uses a fresh nonce.
+    pub fn load_versioned<T: DeserializeOwned>(&self, name: &str) -> Result<Option<(T, Address)>> {
+        Ok(self
+            .read_sealed(name)?
+            .map(|(value, sealed)| (value, Address::of(&sealed))))
+    }
+    fn read_sealed<T: DeserializeOwned>(&self, name: &str) -> Result<Option<(T, Vec<u8>)>> {
         let file = self.file(name);
         if !file.try_exists()? {
             return Ok(None);
         }
-        let mut raw = aead::open(&self.key, name.as_bytes(), &fs::read(file)?)?;
+        let sealed = fs::read(file)?;
+        let mut raw = aead::open(&self.key, name.as_bytes(), &sealed)?;
         let value = serde_json::from_slice(&raw);
         crypto::wipe(&mut raw);
-        Ok(Some(value?))
+        Ok(Some((value?, sealed)))
     }
     pub fn save<T: Serialize>(&self, name: &str, value: &T) -> Result<()> {
         let mut raw = serde_json::to_vec(value)?;
@@ -210,6 +252,28 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn review_uses_only_existing_scopes_and_distinguishes_rewrites() -> Result<()> {
+        let dir = Temp::new()?;
+        let net = Wallet::new()?.credential();
+        let owner = Id::new()?;
+        let existing = |id| Installation::existing_scope(&dir.0, net, id, "activity");
+        assert!(existing(owner).is_err());
+        assert_eq!(fs::read_dir(&dir.0)?.count(), 0);
+        let space = Installation::open(&dir.0)?.scope(net, owner, "activity")?;
+        assert!(existing(Id::new()?).is_err());
+        assert_eq!(fs::read_dir(dir.0.join("private"))?.count(), 1);
+        space.save("copy", &42)?;
+        let read = || -> Result<_> { Ok(existing(owner)?.load_versioned::<u32>("copy")?.unwrap()) };
+        let (first, token) = read()?;
+        assert_eq!(read()?, (first, token));
+        space.save("copy", &first)?;
+        assert_ne!(read()?.1, token);
+        fs::write(space.file("copy"), b"unauthenticated")?;
+        assert!(read().is_err());
+        Ok(())
     }
 
     #[test]

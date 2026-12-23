@@ -9,6 +9,7 @@ use std::{
     os::unix::fs::OpenOptionsExt,
 };
 use trust_network::{
+    activity::{Category, Claim, Direction, Evidence},
     agent::private::{Access as Key, Domain, Output},
     resources::{Collection, private::SCHEMA as SEALED},
 };
@@ -22,12 +23,12 @@ pub(super) fn references(doc: &Document) -> impl Iterator<Item = (&sdk::Entry, &
 pub(in crate::desktop) struct OpenWork {
     proof: Proof,
     pin: Exact,
-    max_age: Option<u64>,
+    pub(super) max_age: Option<u64>,
 }
 
 pub(in crate::desktop) struct Refresh {
-    q: app_runtime::publications::RefreshRequest,
-    follow: sdk::Follow,
+    pub(super) q: app_runtime::publications::RefreshRequest,
+    pub(super) follow: sdk::Follow,
     expected: u64,
 }
 
@@ -229,7 +230,10 @@ impl Access<'_> {
                 .chars()
                 .map(|c| if c.is_control() && c != '\n' { ' ' } else { c })
                 .collect();
-            return Ok(Reply::Text(format!(
+            if schema == sdk::work::POST && pin.schema == sdk::work::POST {
+                return Ok(Reply::Article(safe));
+            }
+            return Ok(Reply::Article(format!(
                 "{safe} · {}",
                 self.uri(Link::Revision(pin.clone()))
             )));
@@ -319,13 +323,10 @@ impl Access<'_> {
         let domain = self.domain(&q.collection)?;
         let key = q.key.parse()?;
         ensure!(
-            self.load_private::<sdk::Follow>(domain, key, sdk::FOLLOW)?
-                == (follow.clone(), expected),
+            self.open_follow(domain, key)? == (follow.clone(), expected),
             "changed follow"
         );
-        let mut history: History = self.space.load("history")?.unwrap_or_default();
-        follow.remember_in(&mut history)?;
-        self.space.save("history", &history)?;
+        self.update_history(follow.source, |history| follow.remember_in(history))?;
         let prior = follow.clone();
         let mut status = String::new();
         let change = if q.public {
@@ -352,10 +353,15 @@ impl Access<'_> {
                 |_| self.public_bytes(&proof),
             )?
         } else {
-            c.refresh(&mut follow)?
+            let signer = c.signer.observed(c.network.trace());
+            Client {
+                network: c.network,
+                signer: &signer,
+            }
+            .refresh(&mut follow)?
         };
         if follow != prior {
-            self.store_private(domain, key, expected, sdk::FOLLOW, &follow)?;
+            self.write_follow(domain, key, expected, &follow)?;
         }
         if let Some(selected) = change {
             self.document(
@@ -405,9 +411,8 @@ impl Access<'_> {
                     self.preview_supplier(rows);
                 }
                 format!(
-                    "Check public access for {} / {} from {}? Query {} at the authorities. A listing alone gives no access.",
-                    entry.id,
-                    r.name,
+                    "Check public access for {} from {}? Query {} at the authorities. A listing alone gives no access.",
+                    feed::label(entry, r),
                     self.uri(Link::Revision(pin.clone())),
                     read(&r.address)?
                 )
@@ -441,7 +446,7 @@ impl Access<'_> {
                 self.export.context("choose an export path")?
             ),
             Read::Follow(s) => format!(
-                "Save {} and label {:?} privately in {}? Notify {}. Maximum mirror age {} seconds. No publisher lookup.",
+                "Save {} and label {:?} privately in {}? Notify on manual refresh {}. Maximum mirror age {} seconds. No publisher lookup or automatic updates.",
                 read(&s.address)?,
                 s.label,
                 s.collection,
@@ -491,6 +496,43 @@ impl Access<'_> {
             },
         })
     }
+    fn open_follow(&self, domain: Domain, key: Address) -> Result<(sdk::Follow, u64)> {
+        let attempt = self.client.network.trace().attempt(
+            Operation::OpenFollow,
+            Recipient::Local,
+            Scope::item(domain.collection.item(key)),
+        );
+        let result = self.load_private(domain, key, sdk::FOLLOW);
+        if result.is_ok() {
+            attempt.access(Direction::In, Category::Record);
+            attempt.finish(Observed::Acknowledged);
+        } else {
+            attempt.finish(Observed::LocalFailure);
+        }
+        result
+    }
+
+    fn write_follow(
+        &self,
+        domain: Domain,
+        key: Address,
+        expected: u64,
+        value: &sdk::Follow,
+    ) -> Result<Exact> {
+        let attempt = self.client.network.trace().attempt(
+            Operation::UpdateFollow,
+            Recipient::Local,
+            Scope::item(domain.collection.item(key)),
+        );
+        let result = self.store_private(domain, key, expected, sdk::FOLLOW, value);
+        attempt.finish(if result.is_ok() {
+            Observed::Acknowledged
+        } else {
+            Observed::Unknown
+        });
+        result
+    }
+
     fn load_private<T: DeserializeOwned>(
         &self,
         domain: Domain,
@@ -498,13 +540,15 @@ impl Access<'_> {
         schema: &str,
     ) -> Result<(T, u64)> {
         let c = &self.client;
+        let signer = c.signer.observed(c.network.trace());
         let stored = c
             .network
-            .open_collection(c.signer, domain.collection)?
+            .open_collection(&signer, domain.collection)?
             .client()
             .read(domain.collection.item(key), SEALED)?;
         let rev = stored.record.body.revision;
-        let Output::Opened(bytes) = c.signer.private(
+        let Output::Opened(bytes) = c.signer.private_observed(
+            c.network.trace(),
             domain,
             Key::Read {
                 stored: Box::new(stored),
@@ -525,7 +569,8 @@ impl Access<'_> {
         value: &impl Serialize,
     ) -> Result<Exact> {
         let c = &self.client;
-        let Output::Prepared(record) = c.signer.private(
+        let Output::Prepared(record) = c.signer.private_observed(
+            c.network.trace(),
             domain,
             Key::Seal {
                 key,
@@ -537,8 +582,9 @@ impl Access<'_> {
         else {
             anyhow::bail!("private write unavailable")
         };
-        let record = c.signer.sign(*record)?;
-        let mut route = c.network.open_collection(c.signer, domain.collection)?;
+        let signer = c.signer.observed(c.network.trace());
+        let record = signer.sign(*record)?;
+        let mut route = c.network.open_collection(&signer, domain.collection)?;
         let revision = route.revision();
         let result = route.client().submit(revision, record)?;
         Ok(result)
@@ -546,6 +592,12 @@ impl Access<'_> {
 
     fn document(&self, pin: Exact, doc: Document, status: String) -> Result<Reply> {
         use std::fmt::Write;
+        if doc.form == sdk::Form::Feed && !doc.entries.is_empty() && references(&doc).all(|(e,r)| {
+            feed::post_title(e,r).is_some() && matches!(self.address(&r.address),Ok(Link::Revision(p)) if p.schema==sdk::work::POST)
+        }) {
+            let title = format!("{} · Newest first\n{status}",doc.title);
+            return Ok(Reply::Document(pin,doc,title));
+        }
         let mut text = format!(
             "{status}\n{} · {:?}\n{}\n",
             doc.title, doc.form, doc.description
@@ -780,7 +832,24 @@ impl Access<'_> {
                 self.document(pin, doc, status)
             }
             Read::Save((a, id)) => self.save_copy(&a, &id),
-            Read::Historical(a) => self.saved(&a, false),
+            Read::Historical(a) => {
+                let pin = self.exact(&a)?;
+                let attempt = c.network.trace().attempt(
+                    Operation::VerifyCopy,
+                    Recipient::Local,
+                    Scope::item(pin.item),
+                );
+                let result = self.saved(&a, false);
+                if result.is_ok() {
+                    attempt.access(Direction::In, Category::Record);
+                    attempt.trust(Claim::Record, Evidence::Acceptance);
+                    attempt.inspected(&pin);
+                    attempt.finish(Observed::Acknowledged);
+                } else {
+                    attempt.finish(Observed::LocalFailure);
+                }
+                result
+            }
             Read::Extract(a) => self.saved(&a, true),
             Read::Follow(s) => {
                 let domain = self.domain(&s.collection)?;
@@ -790,14 +859,13 @@ impl Access<'_> {
                 if !s.label.is_empty() {
                     follow.labels.push(s.label);
                 }
-                let pin = self.store_private(domain, new_key()?, 0, sdk::FOLLOW, &follow)?;
+                let pin = self.write_follow(domain, new_key()?, 0, &follow)?;
                 Ok(Reply::Text(format!("Private follow {}", pin.item.key)))
             }
             Read::Refresh(q) => {
                 let domain = self.domain(&q.collection)?;
                 let key = q.key.parse()?;
-                let (follow, expected) =
-                    self.load_private::<sdk::Follow>(domain, key, sdk::FOLLOW)?;
+                let (follow, expected) = self.open_follow(domain, key)?;
                 ensure!(follow.network == network, "wrong network");
                 Ok(Reply::Confirm(Request::Refresh(Box::new(Refresh {
                     q,

@@ -1,7 +1,7 @@
 use super::*;
 use delivery::{indexed, membership};
 use swarm::retention::Term;
-use trust_tests::{payment::Balance, store::save};
+use trust_tests::{crypto::Id, payment::Balance, store::save};
 use webm::indexed::Draft;
 
 fn balance(r: &Run<'_>, who: &str) -> Result<Balance> {
@@ -49,7 +49,14 @@ fn custody(w: &mut World) -> Result<()> {
     let draft: Draft = load(&w.temp.0.join("staging/draft.json"))?;
     r.ok(
         crate::share_bin(),
-        &["swarm", "issue", "village", "jo", "10000"],
+        &[
+            "swarm",
+            "issue",
+            "village",
+            "jo",
+            "10000",
+            &Id::new()?.to_string(),
+        ],
     )?;
     for (i, p) in ["alice", "bob", "carol"].iter().enumerate() {
         r.ok(
@@ -623,7 +630,14 @@ fn earn(w: &mut World) -> Result<()> {
     let reader = "village/wallets/reader.json";
     r.ok(
         crate::share_bin(),
-        &["swarm", "issue", "village", "reader", "2000"],
+        &[
+            "swarm",
+            "issue",
+            "village",
+            "reader",
+            "2000",
+            &Id::new()?.to_string(),
+        ],
     )?;
     buy(&r, "reader", "second", 100)?;
     let args = [

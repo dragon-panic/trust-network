@@ -37,6 +37,11 @@ Feature: Earned fees and posted funds have different custodians
     When the custodian records a dispute hold before the instruction arrives
     Then the held credits stay reserved until the named arbitrator acts
 
+  Scenario: Delayed requests cannot reopen a resolved dispute
+    When the custodian records a dispute hold before the instruction arrives
+    And the clearer joins the dispute and the arbitrator allows posting
+    Then after restart both requests recover the dispute without blocking payment
+
   Scenario: A later reviewer can work with the operator offline
     When the reader keeps the settled evidence bundle and the providers go offline
     Then the retained offer, acceptance, result, acknowledgment, calculation and execution receipt cross-check

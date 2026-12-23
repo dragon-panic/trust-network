@@ -72,7 +72,7 @@ int tn_restrict_worker(void) {
         return -1;
     const int modes[] = {
         PROT_NONE, PROT_READ, PROT_READ | PROT_WRITE,
-#ifndef TN_MEDIA
+#if !defined(TN_MEDIA) && !defined(TN_CLI)
         // Only Cranelift needs to publish completed code pages.
         PROT_READ | PROT_EXEC,
 #endif

@@ -4,6 +4,8 @@ The foreground Linux signing agent holds participant keys for [tn and independen
 
 The sibling `tn` is the default trusted manager. Follow the [policy example](../../docs/applications/signing-agent.md#specify-applications-and-targets) to enable other programs. An application requests a persona through the SDK and receives a connection-bound signer. Only the trusted console offers the choice. The encrypted vault holds remembered access alongside the keys. Back it up while stopped and review bindings on restore.
 
+Use [signing controls](../../docs/applications/signing-agent.md#limit-signatures-within-the-allowlist) to block a provider, ask once or for the unlocked session, or remember a target. The executable allowlist and mandatory signature confirmations still apply.
+
 Run `tests/architecture/verify.sh` to exercise independent executable checks, switching and revocation, and `cargo test --locked --offline -p tn-agent` for the [vault transition](../../docs/architecture/migration.md#participant-agent-and-context-storage).
 
 A manager with the `private` operation can [protect a collection](../../docs/applications/private-collections.md). Each release of a private value requires a separate console decision. Application bindings alone provide no data keys.

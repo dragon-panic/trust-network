@@ -21,6 +21,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+use trust_network::activity::{Operation as Step, Outcome as Observed, Rule, Scope, Trace};
 use trust_network::{
     Authority, Credential, Id, Signed, Signer, Statement, Wallet, agent::Persona, resources::Exact,
 };
@@ -134,12 +135,19 @@ impl Desk {
     }
     fn approve(&self, message: &str) -> Result<()> {
         self.live()?;
-        confirm(&format!(
+        let result = confirm(&format!(
             "{} · {} @ {} · {message}",
             self.app,
             self.account.signer.id(),
             self.account.network.issuer.id
-        ))?;
+        ));
+        self.account.network.trace().permission(
+            Step::FileRequest,
+            Scope::Session,
+            Rule::Confirmation,
+            result.is_ok(),
+        );
+        result?;
         self.live()
     }
     fn secret(&self) -> Result<&Secret> {
@@ -407,7 +415,9 @@ impl Settings {
         single: Option<&Exact>,
         picker: bool,
         browse: bool,
+        trace: &Trace,
     ) -> Result<Desk> {
+        let network = self.network.observed(trace);
         let organizer = guest.supports("Organize");
         let offline = self.options.offline;
         let visitor = self.options.guest.is_some();
@@ -438,7 +448,7 @@ impl Settings {
                 .bearer()?
                 .context("named link requires its reader persona")?;
             if !offline {
-                let (pin, doc) = ticket.read(&self.network, &buyer)?;
+                let (pin, doc) = ticket.read(&network, &buyer)?;
                 println!(
                     "Publisher {} · {} r{} · expires {}",
                     pin.item.collection.subject, doc.title, pin.revision, doc.through
@@ -469,7 +479,7 @@ impl Settings {
             FileSigner::Participant(signer)
         };
         let account = Account {
-            network: self.network.clone(),
+            network,
             signer,
             suppliers: self.options.suppliers.clone(),
         };
@@ -773,11 +783,23 @@ impl super::Desktop {
                 | Search
                 | Reindex
         );
-        match self.file_operation(request) {
-            Ok(outcome) => {
+        let step = match request.action {
+            Play => Step::Play,
+            Browse => Step::BrowseFiles,
+            Unlock | Setup => Step::UnlockFiles,
+            Select => Step::SelectFile,
+            _ => Step::FileRequest,
+        };
+        let trace = self
+            .library
+            .action(self.page.guest.as_ref().map(|g| &g.pin), step);
+        match self.file_operation(request, &trace) {
+            Ok((outcome, status)) => {
+                trace.finish(status);
                 self.send(false, super::Input::Reply(outcome));
             }
             Err(error) => {
+                trace.finish(Observed::Unknown);
                 println!("Unavailable · {error:#}");
                 review = true;
                 self.page.files = None;
@@ -789,7 +811,12 @@ impl super::Desktop {
         }
     }
 
-    fn file_operation(&mut self, request: FileRequest) -> Result<super::Outcome> {
+    fn file_operation(
+        &mut self,
+        request: FileRequest,
+        trace: &Trace,
+    ) -> Result<(super::Outcome, Observed)> {
+        let mut status = Observed::Acknowledged;
         use super::policy::Verb;
         let config = self
             .library
@@ -820,7 +847,7 @@ impl super::Desktop {
                     target.is_none() && page.invocation.is_none() && page.files.is_none(),
                     "unexpected file request"
                 );
-                let desk = config.open(guest, false, None, false, true)?;
+                let desk = config.open(guest, false, None, false, true, trace)?;
                 guest.revoke_all();
                 let mut entries = vec![];
                 for personal in desk.library.iter().take(32) {
@@ -830,7 +857,7 @@ impl super::Desktop {
                         label: format!("{} r{}", personal.entry.name, personal.pin.revision),
                     });
                 }
-                return Ok(super::Outcome::Entries(entries));
+                return Ok((super::Outcome::Entries(entries), status));
             }
             FileAction::Unlock | FileAction::Setup => {
                 ensure!(
@@ -846,12 +873,15 @@ impl super::Desktop {
                     selected,
                     picker,
                     false,
+                    trace,
                 )?;
                 page.files = Some(Box::new(desk));
             }
             action => {
                 let desk = page.files.as_mut().context("open library first")?;
+                desk.account.network = desk.account.network.observed(trace);
                 if let Err(e) = desk.request(action, target.as_ref()) {
+                    status = Observed::Unknown;
                     println!("Unavailable · {e:#}");
                     self.notice = "File request failed or declined";
                 }
@@ -866,6 +896,6 @@ impl super::Desktop {
                 "playback unavailable"
             );
         }
-        Ok(super::Outcome::Files(snapshot))
+        Ok((super::Outcome::Files(snapshot), status))
     }
 }

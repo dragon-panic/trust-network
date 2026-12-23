@@ -63,6 +63,47 @@ fn create(w: &mut World) -> Result<()> {
     inspect(root)
 }
 
+#[then("after losing the rotation reply she confirms the same version after restart")]
+fn lost_rotation(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    w.agent = None;
+    let (running, console) = super::tn::agent_console(root, &format!("yes\n{PASS}\n"))?;
+    w.agent = Some(running);
+    tn(root, &["vault", "unlock", VAULT])?;
+    let rotate = ["vault", "rotate", VAULT];
+    super::tn::approve_without_caller(
+        root,
+        &rotate,
+        "console",
+        "Protect future entries with version 2?",
+        console,
+    )?;
+    assert_eq!(tn(root, &["vault", "status", VAULT])?["version"], 2);
+
+    agent(w, &format!("yes\n{PASS}\nno\nyes\nyes\nyes\n"))?;
+    let root = &w.temp.0;
+    assert_eq!(tn(root, &["vault", "unlock", VAULT])?["version"], 2);
+    denied(root, &rotate)?;
+    let before = fs::read(root.join("client/vault.json"))?;
+    let retry = tn(root, &rotate)?;
+    assert_eq!(retry["rotated_to"], 2);
+    assert_eq!(retry["version"], 2);
+    assert_eq!(before, fs::read(root.join("client/vault.json"))?);
+    Ok(())
+}
+
+#[then("a delayed rotation retry leaves the newer version in use")]
+fn delayed_rotation(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    assert_eq!(tn(root, &["vault", "rotate", VAULT])?["version"], 3);
+    let retry = tn(root, &["vault", "rotate", VAULT, "--expected", "1"])?;
+    assert_eq!(retry["rotated_to"], 2);
+    assert_eq!(retry["version"], 3);
+    denied(root, &["vault", "rotate", VAULT, "--expected", "5"])?;
+    assert_eq!(tn(root, &["vault", "status", VAULT])?["version"], 3);
+    Ok(())
+}
+
 #[when("she privately saves a disposable login and generates a second one")]
 fn store(w: &mut World) -> Result<()> {
     agent(
@@ -233,6 +274,8 @@ fn host(w: &mut World) -> Result<()> {
         &[
             "vault",
             "grant",
+            "--access",
+            "both",
             VAULT,
             &w.private.grantee,
             "--through",

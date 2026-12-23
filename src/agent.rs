@@ -1,9 +1,15 @@
 //! Local signing over a private Unix socket. Only public credentials and typed
 //! statements cross this boundary. Applications never receive a signing seed.
 pub mod backup;
+mod observations;
+use crate::activity::Trace;
+pub use observations::activity_from_audit;
+use observations::exchange;
 pub mod private;
 pub mod reader;
+pub mod review;
 pub mod secrets;
+pub mod task;
 pub mod transfer;
 use crate::{Authority, Credential, Id, Signed, Signer, Statement};
 use anyhow::{Context, Result, ensure};
@@ -63,6 +69,17 @@ pub enum Request {
     Check {
         handle: Id,
     },
+    ManagerReadTask {
+        key: Key,
+        route: task::ReadTask,
+    },
+    PrepareTask {
+        handle: Id,
+        task: Box<task::Task>,
+    },
+    ActivateTask {
+        ticket: Id,
+    },
     ReaderAs {
         handle: Id,
         details: Box<reader::Reader>,
@@ -119,6 +136,9 @@ pub struct Application {
     pub effective: serde_json::Value,
     pub personas: Vec<String>,
     pub active: Option<String>,
+    /// Inspection only. A binding change can invalidate current connections.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<review::Review>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -129,6 +149,7 @@ pub enum Reply {
     Private(private::Output),
     Applications(Vec<Application>),
     Selected(Id),
+    TaskTicket(Id),
     Ready { credential: Credential, handle: Id },
     Keys(Vec<Key>),
     Installed(Key),
@@ -141,12 +162,21 @@ pub type Response = std::result::Result<Reply, String>;
 /// A client for a trusted agent socket. Applications use [Agent::persona].
 /// Named keys, inventory and binding changes require a trusted manager.
 pub struct Agent {
+    trace: Trace,
     socket: PathBuf,
 }
 impl Agent {
     pub fn new(socket: impl Into<PathBuf>) -> Self {
         Self {
             socket: socket.into(),
+            trace: Trace::default(),
+        }
+    }
+    /// Attribute requests on this client and the signers it creates.
+    pub fn observed(&self, trace: &Trace) -> Self {
+        Self {
+            socket: self.socket.clone(),
+            trace: trace.clone(),
         }
     }
     fn connect(&self) -> Result<UnixStream> {
@@ -160,66 +190,88 @@ impl Agent {
         stream.set_write_timeout(Some(Duration::from_secs(5)))?;
         Ok(stream)
     }
-    fn request(&self, request: Request) -> Result<Reply> {
-        exchange(&mut self.connect()?, request)
+    fn request<T>(&self, request: Request, check: impl FnOnce(Reply) -> Result<T>) -> Result<T> {
+        exchange(&self.trace, || self.connect(), request, check).map(|(_, value)| value)
     }
     pub fn applications(&self) -> Result<Vec<Application>> {
-        let Reply::Applications(apps) = self.request(Request::Applications)? else {
-            anyhow::bail!("expected application list")
-        };
-        Ok(apps)
+        self.request(Request::Applications, |reply| match reply {
+            Reply::Applications(apps) => Ok(apps),
+            _ => anyhow::bail!("expected application list"),
+        })
     }
     pub fn manage(&self, application: &str, change: Change) -> Result<Application> {
-        let Reply::Applications(mut apps) = self.request(Request::Manage {
-            application: application.into(),
-            change,
-        })?
-        else {
-            anyhow::bail!("expected application")
-        };
-        apps.pop()
-            .filter(|a| a.name == application)
-            .context("unexpected application")
+        self.request(
+            Request::Manage {
+                application: application.into(),
+                change,
+            },
+            |reply| {
+                let Reply::Applications(mut apps) = reply else {
+                    anyhow::bail!("expected application")
+                };
+                apps.pop()
+                    .filter(|a| a.name == application)
+                    .context("unexpected application")
+            },
+        )
     }
     /// Ask for the remembered persona, or prompt in the agent terminal.
     /// Set `different` to ask again. Supply the trusted network for a fresh IRS
     /// lookup. Without a network this selects the initial credential.
     pub fn persona(&self, network: Option<&Authority>, different: bool) -> Result<Persona> {
-        let mut stream = self.connect()?;
-        let Reply::Selected(subject) = exchange(&mut stream, Request::Choose { different })? else {
-            anyhow::bail!("expected selected subject")
+        let (stream, subject) = exchange(
+            &self.trace,
+            || self.connect(),
+            Request::Choose { different },
+            |reply| match reply {
+                Reply::Selected(subject) => Ok(subject),
+                _ => anyhow::bail!("expected selected subject"),
+            },
+        )?;
+        let (recognized, trace) = match network {
+            Some(n) if self.trace.enabled() => {
+                let trace = self.trace.context(n.issuer.id, subject);
+                let recognized = n.observed(&trace).resolve(subject)?.credential;
+                (Some(recognized), trace)
+            }
+            Some(n) => (Some(n.resolve(subject)?.credential), self.trace.clone()),
+            None => (None, self.trace.clone()),
         };
-        let recognized = network
-            .map(|n| n.resolve(subject).map(|r| r.credential))
-            .transpose()?;
-        let Reply::Ready { credential, handle } =
-            exchange(&mut stream, Request::Activate { recognized })?
-        else {
-            anyhow::bail!("expected signing handle")
-        };
-        ensure!(
-            credential.id == subject && recognized.is_none_or(|c| c == credential),
-            "wrong persona credential"
-        );
+        let (stream, (credential, handle)) = exchange(
+            &trace,
+            || Ok(stream),
+            Request::Activate { recognized },
+            |reply| {
+                let Reply::Ready { credential, handle } = reply else {
+                    anyhow::bail!("expected signing handle")
+                };
+                ensure!(
+                    credential.id == subject && recognized.is_none_or(|c| c == credential),
+                    "wrong persona credential"
+                );
+                Ok((credential, handle))
+            },
+        )?;
         Ok(Persona {
+            agent: self.clone(),
             stream: std::sync::Mutex::new(stream),
             credential,
             handle,
+            trace,
         })
     }
     /// List only the public keys visible to this executable.
     pub fn keys(&self) -> Result<Vec<Key>> {
-        let Reply::Keys(keys) = self.request(Request::List)? else {
-            anyhow::bail!("expected public credentials")
-        };
-        Ok(keys)
+        self.request(Request::List, |reply| match reply {
+            Reply::Keys(keys) => Ok(keys),
+            _ => anyhow::bail!("expected public credentials"),
+        })
     }
     pub fn lock(&self) -> Result<()> {
-        ensure!(
-            matches!(self.request(Request::Lock)?, Reply::Locked),
-            "expected agent lock"
-        );
-        Ok(())
+        self.request(Request::Lock, |reply| match reply {
+            Reply::Locked => Ok(()),
+            _ => anyhow::bail!("expected agent lock"),
+        })
     }
     /// Use `initial` for a new identity. Other names retain its GUID.
     pub fn create(&self, identity: &str, name: &str) -> Result<AgentSigner> {
@@ -241,14 +293,16 @@ impl Agent {
                 name: name.into(),
             },
         };
-        let Reply::Installed(key) = self.request(request)? else {
-            anyhow::bail!("expected installed key")
-        };
-        ensure!(
-            key.identity == identity && key.name == name,
-            "agent returned the wrong key"
-        );
-        Ok(self.signer(key))
+        self.request(request, |reply| {
+            let Reply::Installed(key) = reply else {
+                anyhow::bail!("expected installed key")
+            };
+            ensure!(
+                key.identity == identity && key.name == name,
+                "agent returned the wrong key"
+            );
+            Ok(self.signer(key))
+        })
     }
     /// A manager can pin a known credential without a listing.
     pub fn signer(&self, key: Key) -> AgentSigner {
@@ -275,18 +329,27 @@ pub struct AgentSigner {
     key: Key,
 }
 impl AgentSigner {
+    /// Observe this key's requests without changing the manager or key.
+    pub fn observed(&self, trace: &Trace) -> Self {
+        Self {
+            agent: self.agent.observed(trace),
+            key: self.key.clone(),
+        }
+    }
     /// Ask for one priced retention agreement with its signed offer.
     pub fn retain(
         &self,
         offer: &Signed<custody::Provider>,
         agreement: custody::Agreement,
     ) -> Result<Signed<custody::Agreement>> {
-        let reply = self.agent.request(Request::Retention {
-            key: self.key.clone(),
-            offer: Box::new(offer.clone()),
-            agreement: Box::new(agreement.clone()),
-        })?;
-        verified(self.credential(), agreement, reply)
+        self.agent.request(
+            Request::Retention {
+                key: self.key.clone(),
+                offer: Box::new(offer.clone()),
+                agreement: Box::new(agreement.clone()),
+            },
+            |reply| verified(self.credential(), agreement, reply),
+        )
     }
 }
 impl Signer for AgentSigner {
@@ -299,41 +362,79 @@ impl Signer for AgentSigner {
             schema: T::SCHEMA.into(),
             body: serde_json::to_string(&body)?,
         };
-        verified(self.credential(), body, self.agent.request(request)?)
+        self.agent
+            .request(request, |reply| verified(self.credential(), body, reply))
     }
-}
-
-fn exchange(mut stream: &mut UnixStream, request: Request) -> Result<Reply> {
-    transport::send(&mut stream, &serde_json::to_vec(&request)?)?;
-    let bytes = transport::packet(&mut stream)?.context("agent closed without replying")?;
-    serde_json::from_slice::<Response>(&bytes)?.map_err(anyhow::Error::msg)
 }
 
 /// An opaque, connection-bound signer. Drop or close it to end this approval.
 /// Lock, expiry, a changed selection or unbinding require a new request.
 pub struct Persona {
+    agent: Agent,
+    trace: Trace,
     stream: std::sync::Mutex<UnixStream>,
     credential: Credential,
     handle: Id,
 }
 
 impl Persona {
-    fn request(&self, request: Request) -> Result<Reply> {
-        let mut stream = self
+    /// Observe just this action while borrowing the existing live connection.
+    pub fn observed(&self, trace: &Trace) -> impl Signer + '_ {
+        ObservedPersona {
+            persona: self,
+            trace: trace.clone(),
+        }
+    }
+
+    fn request<T>(&self, request: Request, check: impl FnOnce(Reply) -> Result<T>) -> Result<T> {
+        self.request_with(&self.trace, request, check)
+    }
+
+    fn request_with<T>(
+        &self,
+        trace: &Trace,
+        request: Request,
+        check: impl FnOnce(Reply) -> Result<T>,
+    ) -> Result<T> {
+        let stream = self
             .stream
             .lock()
             .map_err(|_| anyhow::anyhow!("agent connection failed"))?;
-        exchange(&mut stream, request)
+        exchange(trace, || Ok(&*stream), request, check).map(|(_, value)| value)
     }
 
     /// Recheck the live selection before using local data after a prompt.
     pub fn check(&self) -> Result<()> {
-        ensure!(
-            matches!(self.request(Request::Check { handle: self.handle })?,
-                         Reply::Selected(id) if id == self.id()),
-            "no active persona"
-        );
-        Ok(())
+        self.check_observed(&self.trace)
+    }
+
+    /// Recheck the selection on the existing connection for this action.
+    pub fn check_observed(&self, trace: &Trace) -> Result<()> {
+        self.request_with(
+            trace,
+            Request::Check {
+                handle: self.handle,
+            },
+            |reply| {
+                ensure!(
+                    matches!(reply, Reply::Selected(id) if id == self.id()),
+                    "no active persona"
+                );
+                Ok(())
+            },
+        )
+    }
+
+    fn sign_with<T: Statement>(&self, trace: &Trace, body: T) -> Result<Signed<T>> {
+        self.request_with(
+            trace,
+            Request::SignAs {
+                handle: self.handle,
+                schema: T::SCHEMA.into(),
+                body: serde_json::to_string(&body)?,
+            },
+            |reply| verified(self.credential, body, reply),
+        )
     }
 
     pub fn close(self) -> Result<()> {
@@ -350,12 +451,20 @@ impl Signer for Persona {
         self.credential
     }
     fn sign<T: Statement>(&self, body: T) -> Result<Signed<T>> {
-        let reply = self.request(Request::SignAs {
-            handle: self.handle,
-            schema: T::SCHEMA.into(),
-            body: serde_json::to_string(&body)?,
-        })?;
-        verified(self.credential, body, reply)
+        self.sign_with(&self.trace, body)
+    }
+}
+
+struct ObservedPersona<'a> {
+    persona: &'a Persona,
+    trace: Trace,
+}
+impl Signer for ObservedPersona<'_> {
+    fn credential(&self) -> Credential {
+        self.persona.credential
+    }
+    fn sign<T: Statement>(&self, body: T) -> Result<Signed<T>> {
+        self.persona.sign_with(&self.trace, body)
     }
 }
 

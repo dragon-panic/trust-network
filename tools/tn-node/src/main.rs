@@ -157,10 +157,16 @@ enum Action {
     /// Verify an owner export at this storage operator.
     Import {
         package: PathBuf,
+        /// Supply a new ID to request fresh visibility after closing a previous import.
+        #[arg(long)]
+        operation: Option<crypto::Id>,
     },
     /// Withdraw temporary visibility after an interrupted import.
     CloseLookup {
         package: PathBuf,
+        /// Match the import's operation ID if one was supplied.
+        #[arg(long)]
+        operation: Option<crypto::Id>,
     },
     Init {
         /// Provision a fresh IDS with an opaque destination and a private local contact.
@@ -301,18 +307,14 @@ fn serve_ids(
         limit,
         supplier,
     )?;
-    if !network
-        .resolve(wallet.id())?
-        .services
-        .iter()
-        .any(|s| s.body.profile == "ids/2")
-    {
-        let proof = network.service_change(
-            wallet.as_ref(),
-            protocol::profiles::IDS,
-            vec![provider.connection_method()?],
-        )?;
-        network.register_service(&proof)?;
+    if let Some(change) = setup::initial_route(
+        network.issuer.id,
+        &wallet,
+        &network.resolve(wallet.id())?,
+        protocol::profiles::IDS,
+        provider.connection_method()?,
+    )? {
+        network.register_service(&change)?;
     }
     let data = identity::IdentityData::at(&lab.providers, provider.issuer);
     if data.find(provider.issuer.id, "ids/2")?.is_none() {
@@ -441,12 +443,7 @@ fn start(
     }
     if let Some(id) = supplier {
         pins.network.locate(id, protocol::profiles::ARCHIVE)?;
-        circuit::Ncs::at(&lab.providers, admin.credential()).permit(
-            &admin,
-            pins.ids.id,
-            id,
-            true,
-        )?;
+        circuit::Ncs::at(&lab.providers, admin.credential()).bootstrap(&admin, pins.ids.id, id)?;
         status["supplier"] = json!(id.to_string());
     }
     let mut service = Service(
@@ -641,8 +638,12 @@ fn main() -> Result<()> {
         }
         Action::Directory { network, peer } => return standalone::directory(&home, network, peer),
         Action::Host { network, supplier } => return provider::run(&home, network, *supplier),
-        Action::Import { package } => return provider::import(&home, package, false),
-        Action::CloseLookup { package } => return provider::import(&home, package, true),
+        Action::Import { package, operation } => {
+            return provider::import(&home, package, *operation, false);
+        }
+        Action::CloseLookup { package, operation } => {
+            return provider::import(&home, package, *operation, true);
+        }
         _ => {}
     }
     if let Action::Init { alias, routed } = cli.action {

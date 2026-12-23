@@ -1,7 +1,12 @@
+#[path = "identity_resources/import.rs"]
+mod import;
+#[path = "identity_resources/limits.rs"]
+mod limits;
+
 use serde::{Deserialize, Serialize};
 use trust_network::{
     Address, Credential, Id, Inventory, Result, Signed, Statement, Wallet,
-    authorization::{Scope, ServiceProfile},
+    authorization::{CircuitLimit, LimitRequest, Permission, Scope, ServiceProfile},
     resolution::{Lookup, Resolution},
     resources::{Collection, Content, Exact, MAX_VALUE_BYTES, Record},
 };
@@ -23,6 +28,11 @@ struct Vectors {
     proof_scope: Scope,
     proof_item_scope: Scope,
     collection_scope: Scope,
+    restricted: Signed<trust_network::Connect>,
+    restricted_reference: Address,
+    observe: LimitRequest,
+    accepted: std::result::Result<LimitRequest, String>,
+    editions: LimitRequest,
     edition: Signed<Edition>,
     entry: Signed<Record>,
     pin: Signed<Record>,
@@ -42,6 +52,50 @@ fn value(record: &Signed<Record>) -> &[u8] {
         panic!("expected inline value")
     };
     bytes
+}
+
+#[test]
+fn python_and_sdk_agree_on_restricted_openings_and_accepted_limits() -> Result<()> {
+    use trust_network::{profiles, resources::Target};
+    let v: Vectors = serde_json::from_slice(EXAMPLES)?;
+    let mut introduction = v.restricted;
+    introduction.verify(v.owner)?;
+    assert_eq!(introduction.reference()?, v.restricted_reference);
+    assert_eq!(introduction.body.network, v.network.id);
+    assert_eq!(introduction.body.service, v.host);
+    assert_eq!(introduction.body.service_profile, profiles::IDS);
+    assert_eq!(introduction.body.profile, protocol::RESTRICTED_PROFILE);
+    assert!(introduction.body.supported());
+    introduction.body.profile = protocol::PROFILE.into();
+    assert!(introduction.verify(v.owner).is_err());
+
+    let notes = v.entry.body.item.collection;
+    let target = Target::Collection(notes);
+    let mut observe = CircuitLimit {
+        capabilities: vec![
+            (target.subscribe(), notes.scope()?),
+            (target.read(), notes.scope()?),
+        ],
+    };
+    assert_eq!(v.observe.validate(profiles::IDS)?, observe);
+    assert_eq!(v.observe, LimitRequest::new(profiles::IDS, &observe)?);
+    assert_eq!(v.accepted, Ok(v.observe.clone()));
+    observe.capabilities.reverse();
+    assert_ne!(v.observe, LimitRequest::new(profiles::IDS, &observe)?);
+
+    let editions = CircuitLimit {
+        capabilities: vec![(
+            Permission::Subscribe(profiles::PUBLISHED.into()),
+            Scope::Id("Collection".into(), notes.collection),
+        )],
+    };
+    assert_eq!(v.editions.validate(profiles::COLLECTION)?, editions);
+    assert_eq!(
+        v.editions,
+        LimitRequest::new(profiles::COLLECTION, &editions)?
+    );
+    assert!(v.editions.validate(profiles::IDS).is_err());
+    Ok(())
 }
 
 #[test]
@@ -421,6 +475,169 @@ fn authorized_feed_continues_after_recovery_without_resigning_old_values() -> Re
         assert_eq!(batch.notices[0].revision, 2);
         client.read(item, schema)?.record.verify(new.credential())
     })?;
+    std::fs::remove_dir_all(path)?;
+    Ok(())
+}
+
+#[test]
+fn release_retries_recover_the_original_proof_without_refreshing_it() -> Result<()> {
+    use protocol::resources::{Definition, Link, Reply, Request};
+    use trust_network::public::{Change, Disclosure, Proof, Query, Release, Reliance};
+
+    let path = std::env::temp_dir().join(format!("trust-release-{}", Id::new()?));
+    let lab = lab::Lab::initialize(&path, false)?;
+    let admin = lab.wallet("network")?;
+    let owner = lab.wallet("mira")?;
+    let reader = lab.wallet("society")?;
+    let provider = lab.wallet("ids")?;
+    let collection = Collection::named(owner.id(), "media/watchlist/1");
+    let item = collection.item(Address::of(b"Friday"));
+    let schema = "notes/text/1";
+    let pin = lab.session(&owner, &provider, "ids/2", |c| {
+        let mut client = service_host::resource_client(&lab, &provider, c)?;
+        client.define(Definition {
+            metadata: Default::default(),
+            collection,
+            schemas: vec![schema.into()],
+        })?;
+        client.submit(
+            1,
+            owner.sign(Record {
+                item,
+                schema: schema.into(),
+                revision: 1,
+                content: Content::Value(vec![1]),
+            })?,
+        )
+    })?;
+    let lookup = || Lookup::new(owner.id(), Some(collection.collection));
+    let assignment = lab
+        .directory()?
+        .answer(&admin, &lookup()?)?
+        .body
+        .assignment
+        .unwrap();
+    lab.directory()?.disclose(
+        &admin,
+        owner.credential(),
+        Disclosure {
+            collection,
+            assignment,
+            challenge: Id::new()?,
+        },
+    )?;
+    let call = |actor: &Wallet, request: Request| -> Result<Proof> {
+        let lab = lab::Lab::open(&path)?;
+        let reply = lab.call(actor, "ids", request.pattern(), &request, |s, c, req| {
+            service_host::endpoint::resources(&lab, s, c, req)
+        })?;
+        let Reply::Public(proof) = reply else {
+            anyhow::bail!("missing proof")
+        };
+        Ok(*proof)
+    };
+    let route = || lab.directory()?.observe(&admin, &lookup()?);
+    let change = |expected, release| -> Result<Change> {
+        Ok(Change {
+            item,
+            schema: schema.into(),
+            route: route()?,
+            expected,
+            release,
+        })
+    };
+    let decide = |actor: &Wallet, expected, release| -> Result<Proof> {
+        let change = change(expected, release)?;
+        let proof = call(actor, Request::Release(Box::new(change.clone())))?;
+        proof.verify_change(admin.credential(), &change)?;
+        Ok(proof)
+    };
+    let release = Some(Release {
+        pin,
+        material: None,
+    });
+    // Capture the service result for comparison and drop the reply frame.
+    let mut committed = None;
+    lab.session(&owner, &provider, "ids/2", |c| {
+        let first = Request::Release(Box::new(change(0, release.clone())?));
+        let frame = c.request(first.pattern(), &first)?;
+        let _lost = c.dispatch(&frame, |caller, request| {
+            let reply = service_host::endpoint::resources(&lab, &provider, caller, request)?;
+            if let Reply::Public(proof) = &reply {
+                committed = Some(*proof.clone());
+            }
+            Ok(reply)
+        })?;
+        Ok(())
+    })?;
+    let original = committed.expect("missing original proof");
+    let suspended = decide(&owner, 1, None)?;
+    let journal = lab
+        .providers
+        .join(provider.id().to_string())
+        .join("collections")
+        .join(admin.id().to_string())
+        .join(owner.id().to_string())
+        .join(collection.collection.to_string());
+    let revisions = || -> Result<usize> {
+        let entries = journal.read_dir()?.collect::<std::io::Result<Vec<_>>>()?;
+        Ok(entries
+            .iter()
+            .filter(|e| e.path().extension().is_some_and(|e| e == "json"))
+            .count())
+    };
+    let count = revisions()?;
+    let replacement = Wallet::for_id(owner.id())?;
+    lab.rotate(&owner, &replacement)?;
+    assert!(decide(&owner, 0, release.clone()).is_err());
+    assert!(decide(&reader, 0, release.clone()).is_err());
+    assert!(decide(&replacement, 0, None).is_err());
+    assert!(decide(&replacement, 1, release.clone()).is_err());
+    let gate = std::sync::Barrier::new(2);
+    let retry = || {
+        gate.wait();
+        decide(&replacement, 0, release.clone())
+    };
+    std::thread::scope(|scope| -> Result<()> {
+        let other = scope.spawn(retry);
+        assert_eq!(retry()?, original);
+        assert_eq!(other.join().unwrap()?, original);
+        Ok(())
+    })?;
+    let observe = || -> Result<Proof> {
+        let query = Query {
+            item,
+            schema: schema.into(),
+            route: route()?,
+        };
+        let challenge = query.route.body.challenge;
+        let target = Link::Address {
+            item,
+            schema: schema.into(),
+        };
+        let current = call(&reader, Request::Public(Box::new(query)))?;
+        let policy = Reliance::Fresh {
+            now: types::now()?,
+            challenge,
+        };
+        current.verify(admin.credential(), &target, policy)?;
+        assert!(
+            original
+                .verify(admin.credential(), &target, policy)
+                .is_err()
+        );
+        Ok(current)
+    };
+    let current = observe()?;
+    assert_eq!(current.observation.body.sequence, 2);
+    assert!(current.accepted.is_none());
+    assert_eq!(revisions()?, count);
+    decide(&replacement, 2, release)?;
+    assert_eq!(decide(&replacement, 1, None)?, suspended);
+    let current = observe()?;
+    assert_eq!(current.observation.body.sequence, 3);
+    assert_eq!(current.accepted, original.accepted);
+    assert_eq!(revisions()?, count + 1);
     std::fs::remove_dir_all(path)?;
     Ok(())
 }

@@ -1,7 +1,9 @@
 //! One instance proposes a publication operation. Resolve its selections
 //! locally and bind the answer to the exact preview still on screen.
 mod decisions;
+mod discovery;
 mod editor;
+mod feed;
 mod reader;
 mod streams;
 mod works;
@@ -12,11 +14,12 @@ use app_runtime::publications::{EditionRequest as Edit, ReadingRequest as Read};
 use std::path::Path;
 use trust_network::{
     Address, Credential, Id, Signed, Signer,
+    activity::{Operation, Outcome as Observed, Recipient, Rule, Scope, Trace},
     agent::Persona,
     profiles,
     public::{History, Proof},
     publications::{self as sdk, Client, Document},
-    resources::{Exact, Link, Record, address::ResourceAddress},
+    resources::{Exact, Item, Link, Record, address::ResourceAddress},
 };
 
 #[derive(Default)]
@@ -33,24 +36,92 @@ pub(super) struct Session {
 
 pub(super) enum Request {
     Edit(Edit),
+    Personal(Box<feed::Post>),
     SignWork(Box<works::Prepared>),
     Post(Box<works::Post>),
     OpenWork(Box<reader::OpenWork>),
     Club(Box<trust_network::community::Issue>),
     Read(Read),
-    Placement(Box<trust_network::resolution::Assignment>, Address),
+    Discovery(Box<discovery::Discovery>),
     Stream(Box<streams::Stream>),
     Retain(Box<streams::Retention>),
     Release(Box<streams::Preview>),
+    Suspend(Box<decisions::Change>),
     Linked(Edit),
     EditApproved(Edit),
     Refresh(Box<reader::Refresh>),
 }
 
+impl Request {
+    fn operation(&self) -> Option<Operation> {
+        Some(match self {
+            Self::Read(Read::Refresh(_)) | Self::Refresh(_) => Operation::Refresh,
+            Self::Read(Read::Historical(_)) => Operation::Historical,
+            Self::Read(Read::Follow(_)) => Operation::Follow,
+            Self::Read(Read::Public(_)) => Operation::ReadPublic,
+            Self::Read(Read::OpenReference(_)) => Operation::OpenReference,
+            Self::OpenWork(work) if work.max_age.is_none() => Operation::Historical,
+            Self::OpenWork(_) => Operation::ReadPublic,
+            Self::Personal(post) => post.operation(),
+            Self::Edit(Edit::Disclose(address)) if address == "home-link" => {
+                Operation::CheckPublication
+            }
+            Self::Edit(Edit::Work(_)) | Self::SignWork(_) => Operation::SaveWork,
+            Self::Edit(Edit::Submit(_))
+            | Self::Linked(_)
+            | Self::EditApproved(_)
+            | Self::Stream(_) => Operation::SaveEdition,
+            Self::Edit(Edit::Review(_)) => Operation::ReviewTarget,
+            Self::Edit(Edit::Reconcile) => Operation::CheckPublication,
+            Self::Edit(Edit::Disclose(_)) | Self::Discovery(_) => Operation::DisclosePlacement,
+            Self::Edit(Edit::Release(_) | Edit::Suspend(_))
+            | Self::Post(_)
+            | Self::Release(_)
+            | Self::Suspend(_) => Operation::Release,
+            _ => return None,
+        })
+    }
+}
+
 pub(super) struct Prompt {
+    trace: Trace,
     instance: u64,
     request: Request,
     rows: Vec<String>,
+}
+
+impl Prompt {
+    pub(super) fn directory(&self) -> bool {
+        match &self.request {
+            Request::Refresh(r) => r.q.public && !r.q.directory.is_empty(),
+            Request::Read(Read::Public(q)) => !q.directory.is_empty(),
+            _ => false,
+        }
+    }
+    fn decision(&self, allowed: bool) {
+        let (operation, scope) = match &self.request {
+            Request::Personal(post) if post.operation() == Operation::SaveEdition => {
+                self.trace.permission(
+                    Operation::SaveEdition,
+                    Scope::Session,
+                    Rule::Confirmation,
+                    allowed,
+                );
+                (Operation::Release, Scope::Session)
+            }
+            Request::Read(Read::Refresh(_)) => (Operation::OpenFollow, Scope::Session),
+            Request::Refresh(r) => (Operation::Refresh, Scope::item(r.follow.source)),
+            r => match r.operation() {
+                Some(op) => (op, Scope::Session),
+                None => return,
+            },
+        };
+        self.trace
+            .permission(operation, scope, Rule::Confirmation, allowed);
+        if !allowed {
+            self.trace.finish(Observed::Refused);
+        }
+    }
 }
 
 struct Access<'a> {
@@ -58,14 +129,18 @@ struct Access<'a> {
     offline: bool,
     space: Space,
     work: &'a Work,
+    library: &'a super::Library,
     page: &'a Page,
     export: Option<&'a Path>,
 }
 
 enum Reply {
+    DiscoveryFailed,
     Named(files::Named),
     Present(super::activity::Selection, String),
     Work(app_runtime::publications::AcceptedWork),
+    Unreleased(app_runtime::publications::AcceptedWork),
+    Article(String),
     Text(String),
     Confirm(Request),
     Review(Signed<Record>),
@@ -91,17 +166,51 @@ impl Desktop {
                 .scope(network.issuer, signer.id(), "desktop/publications-v1")?,
             work,
             page: &self.page,
+            library: &self.library,
             export: self.export.as_deref(),
         })
     }
 
     pub(super) fn propose_publication(&mut self, request: Request) {
         if let Request::Read(Read::Page(page)) = request {
-            return self.show_publication_page(page);
+            return self.show_publication_page(page, None);
         }
+        let trace = request
+            .operation()
+            .zip(self.page.guest.as_ref())
+            .map(|(op, guest)| self.library.action(Some(&guest.pin), op))
+            .unwrap_or_default();
+        self.continue_publication(request, trace);
+    }
+
+    // A refresh has separate approvals for opening the private value and
+    // disclosing the target. Both belong to the same initiating action.
+    fn continue_publication(&mut self, request: Request, trace: Trace) {
+        let hint = match &request {
+            Request::Edit(Edit::Review(_)) => "Review needs an exact revision in Target address",
+            Request::Edit(Edit::Release(_)) => "Use your exact revision in Public decision address",
+            Request::Edit(Edit::Submit(s)) if s.title.trim().is_empty() => {
+                "Enter a Title before Preview edition"
+            }
+            Request::Edit(Edit::Work(w)) if w.entry_id.is_empty() => {
+                "Enter a post and select a network"
+            }
+            Request::Edit(Edit::Work(w))
+                if !trust_network::resources::relation_name(&w.entry_id)
+                    || !trust_network::resources::relation_name(&w.name) =>
+            {
+                "Entry ID and Reference name need 1-64 letters, digits or ._-"
+            }
+            Request::Edit(Edit::Work(_)) => {
+                "Check Destination (home), Post and Expected work revision"
+            }
+            Request::Edit(Edit::Reconcile) => "No submission available to check in this profile",
+            _ => "Unavailable",
+        };
         let build = || -> Result<_> {
             let a = self.publications()?;
             let request = match request {
+                Request::Edit(Edit::Work(w)) if w.entry_id.is_empty() => a.composer(w)?,
                 Request::Edit(Edit::Submit(s)) if a.foreign(&s)? => {
                     Request::Linked(Edit::Submit(s))
                 }
@@ -111,9 +220,13 @@ impl Desktop {
             Ok((request, rows))
         };
         let Ok((request, rows)) = build() else {
-            return self.refuse("Unavailable");
+            trace.finish(Observed::LocalFailure);
+            self.refuse("Unavailable");
+            self.notice = hint;
+            return;
         };
         let prompt = Prompt {
+            trace,
             instance: self.page.instance,
             request,
             rows: rows.clone(),
@@ -121,7 +234,7 @@ impl Desktop {
         self.review_publication(prompt, rows);
     }
 
-    fn show_publication_page(&mut self, n: u32) {
+    fn show_publication_page(&mut self, n: u32, article: Option<&Trace>) {
         let pages = &self.page.publications.pages;
         let Some(part) = n.checked_sub(1).and_then(|i| pages.get(i as usize)) else {
             return self.refuse("Unavailable");
@@ -167,7 +280,7 @@ impl Desktop {
                 .enumerate()
                 .map(|(i, (entry, r))| app_runtime::Shortcut {
                     id: base + i as u32 + 1,
-                    label: format!("{} / {}", entry.id, r.name),
+                    label: feed::label(entry, r),
                 })
                 .collect();
             session.visible = choices.len();
@@ -175,14 +288,32 @@ impl Desktop {
         } else {
             Outcome::Content(text)
         };
-        self.send(false, Input::Reply(outcome));
+        let recipient = self
+            .page
+            .guest
+            .as_ref()
+            .map(|g| super::observe::guest(&g.pin));
+        self.send_checked(false, Input::Reply(outcome), || {
+            if let Some((trace, guest)) = article.zip(recipient) {
+                trace.handoff(guest, trust_network::activity::Category::Text);
+            }
+        });
     }
 
     pub(super) fn decline_publication(&mut self, prompt: Prompt) {
+        prompt.decision(false);
         if prompt.instance == self.page.instance
             && let Request::Post(post) = prompt.request
         {
             self.send(false, Input::Reply(Outcome::Work(post.decline())));
+        } else if let Request::Personal(post) = &prompt.request {
+            self.send(
+                false,
+                Input::Reply(Outcome::Content(post.cancelled().into())),
+            );
+        } else if matches!(prompt.request, Request::Discovery(_)) {
+            self.refuse("Denied");
+            self.notice = "Cancelled. No locations shared or content published.";
         } else {
             self.refuse("Denied");
         }
@@ -190,18 +321,27 @@ impl Desktop {
 
     pub(super) fn accept_publication(&mut self, prompt: Prompt) {
         if self.page.instance != prompt.instance {
+            prompt.decision(false);
             return self.refuse("Denied");
         }
+        prompt.decision(true);
+        let trace = prompt.trace;
         let run = || -> Result<Reply> {
-            let a = self.publications()?;
+            let mut a = self.publications()?;
+            let network;
+            if trace.enabled() {
+                network = a.client.network.observed(&trace);
+                a.client.network = &network;
+            }
             let _lock = a.space.lock()?;
-            a.client.signer.check()?;
+            a.client.signer.check_observed(&trace)?;
             ensure!(
                 a.preview(&prompt.request)? == prompt.rows,
                 "changed proposal"
             );
             match prompt.request {
                 Request::Edit(edit) => a.edit(edit),
+                Request::Personal(post) => a.personal(*post),
                 Request::SignWork(prepared) => a.sign_work(*prepared),
                 Request::Post(post) => a.publish_post(*post),
                 Request::OpenWork(work) => a.open_work(*work),
@@ -212,29 +352,35 @@ impl Desktop {
                 Request::Stream(stream) => a.submit(stream.draft, Some(stream.stock)),
                 Request::Retain(job) => a.retain(*job),
                 Request::Release(preview) => a.release(*preview),
+                Request::Suspend(change) => a.suspend(*change),
                 Request::Refresh(r) => a.refresh(*r),
-                Request::Placement(assignment, digest) => {
-                    a.client.disclose(
-                        trust_network::resources::Collection {
-                            subject: a.subject(),
-                            collection: assignment.collection,
-                        },
-                        digest,
-                    )?;
-                    Ok(Reply::Text("Placement disclosed".into()))
-                }
+                Request::Discovery(plan) => a.make_discoverable(*plan),
             }
         };
         let result = run();
         let mut selection = None;
         let mut named = None;
         let mut choice_pages = 0;
+        let article = matches!(result, Ok(Reply::Article(_)));
         let text = match result {
-            Ok(Reply::Work(accepted)) => {
+            Ok(Reply::DiscoveryFailed) => {
+                trace.finish(Observed::Unknown);
+                self.refuse("Failed");
+                self.notice = "Some locations may be public. Nothing published. Retry to check.";
+                return;
+            }
+            Ok(Reply::Unreleased(accepted)) => {
+                trace.finish(Observed::LocalFailure);
+                self.notice = "Post saved. No release sent. Retry with the saved address";
                 self.send(false, Input::Reply(Outcome::Work(accepted)));
                 return;
             }
-            Ok(Reply::Confirm(next)) => return self.propose_publication(next),
+            Ok(Reply::Work(accepted)) => {
+                trace.finish(Observed::Acknowledged);
+                self.send(false, Input::Reply(Outcome::Work(accepted)));
+                return;
+            }
+            Ok(Reply::Confirm(next)) => return self.continue_publication(next, trace),
             Ok(Reply::Review(signed)) => {
                 self.page.publications.review = Some(signed);
                 "Signed review ready for this exact revision".into()
@@ -269,14 +415,32 @@ impl Desktop {
             }
             Ok(Reply::Present(media, status)) => {
                 if !self.activity.present(&self.page, media) {
+                    trace.finish(Observed::LocalFailure);
                     return self.refuse("Failed");
                 }
                 status
             }
-            Ok(Reply::Text(status)) => status,
-            Err(_) => {
+            Ok(Reply::Text(status) | Reply::Article(status)) => status,
+            Err(error) => {
+                if let Some(missing) = error.downcast_ref::<decisions::PlacementUnavailable>() {
+                    trace.finish(Observed::LocalFailure);
+                    self.refuse("Failed");
+                    self.notice = if missing.0 {
+                        "Post location unavailable. No release sent"
+                    } else {
+                        "Publication location unavailable. No release sent"
+                    };
+                    return;
+                }
+                trace.finish(Observed::Unknown);
                 let pending = self.publications().is_ok_and(|a| a.pending());
-                return self.refuse(if pending { "Indeterminate" } else { "Failed" });
+                if pending {
+                    self.refuse("Indeterminate");
+                    self.notice = "Unconfirmed. Choose Reconcile submission before retrying";
+                } else {
+                    self.refuse("Failed");
+                }
+                return;
             }
         };
         // Bound each reply independently of a streamed selection. Turning a
@@ -301,7 +465,8 @@ impl Desktop {
         while session.pages.len() < choice_pages {
             session.pages.push("More references".into());
         }
-        self.show_publication_page(1);
+        self.show_publication_page(1, article.then_some(&trace));
+        trace.finish(Observed::Acknowledged);
     }
 }
 
@@ -351,8 +516,9 @@ impl Access<'_> {
                 rows.push("Disclose references to other identities in this proposal? Signing requires a separate decision.".into());
                 self.preview_edit(edit, &mut rows)?;
             }
+            Request::Personal(post) => post.show(self, &mut rows)?,
             Request::SignWork(prepared) => prepared.show(self, &mut rows)?,
-            Request::Post(post) => post.show(&mut rows),
+            Request::Post(post) => post.show(self, &mut rows),
             Request::OpenWork(work) => self.preview_open(work, &mut rows)?,
             Request::Club(issue) => {
                 ensure!(
@@ -364,25 +530,12 @@ impl Access<'_> {
             }
             Request::Stream(stream) => stream.preview(self, &mut rows)?,
             Request::Retain(job) => job.preview(&mut rows)?,
-            Request::Release(preview) => preview.show(&mut rows)?,
+            Request::Release(preview) => preview.show(self, &mut rows)?,
+            Request::Suspend(change) => change.show(self, &mut rows),
             Request::Refresh(r) => self.preview_refresh(r, &mut rows)?,
 
             Request::Read(read) => self.preview_read(read, &mut rows)?,
-            Request::Placement(assignment, _) => {
-                rows.extend([
-                    "Disclose this collection and its locator to the public?".into(),
-                    format!(
-                        "Collection {} assignment r{}",
-                        assignment.collection, assignment.revision
-                    ),
-                    format!(
-                        "Provider {} key {}",
-                        assignment.locator.ids.id,
-                        Address::of(&assignment.locator.ids.key)
-                    ),
-                    format!("Contact {:?}", assignment.locator.access_point),
-                ]);
-            }
+            Request::Discovery(plan) => plan.show(&mut rows),
         }
         Ok(rows
             .into_iter()
@@ -392,11 +545,47 @@ impl Access<'_> {
 
     fn observe(&self, link: &Link, directory: Option<(Id, u64)>) -> Result<Proof> {
         ensure!(!self.offline, "offline");
-        let observation = self.client.observe(link, directory)?;
-        let mut history: History = self.space.load("history")?.unwrap_or_default();
-        let proof = observation.accept(&mut history, now()?)?;
-        self.space.save("history", &history)?;
-        Ok(proof)
+        let ticket = directory
+            .map(|_| {
+                self.library
+                    .directory_ticket(&self.page.guest.as_ref().context("expired reader")?.pin)
+            })
+            .transpose()?;
+        let network = self.client.network;
+        let signer = self.client.signer.observed(network.trace());
+        let observation = Client {
+            network,
+            signer: &signer,
+        }
+        .observe(link, directory)?;
+        if let Some(t) = ticket {
+            t.check(None)?;
+        }
+        self.update_history(link.item(), |history| observation.accept(history, now()?))
+    }
+
+    fn update_history<T>(
+        &self,
+        item: Item,
+        update: impl FnOnce(&mut History) -> Result<T>,
+    ) -> Result<T> {
+        let attempt = self.client.network.trace().attempt(
+            Operation::CheckHistory,
+            Recipient::Local,
+            Scope::item(item),
+        );
+        let result = (|| {
+            let mut history: History = self.space.load("history")?.unwrap_or_default();
+            let value = update(&mut history)?;
+            self.space.save("history", &history)?;
+            Ok(value)
+        })();
+        attempt.finish(if result.is_ok() {
+            Observed::Acknowledged
+        } else {
+            Observed::LocalFailure
+        });
+        result
     }
 }
 fn now() -> Result<u64> {

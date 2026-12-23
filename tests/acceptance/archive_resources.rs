@@ -268,8 +268,13 @@ fn recover(w: &mut World) -> Result<()> {
         &[PublicLink::from(&a), PublicLink::from(&b)],
     )?;
     for actor in [&ops.jo, &lee, &visitor] {
-        ops.directory
-            .permit_lookup(&ops.network, collection, actor.id(), true)?;
+        ops.directory.permit_lookup(
+            &ops.network,
+            trust_network::Id::new()?,
+            collection,
+            actor.id(),
+            true,
+        )?;
         for r in all
             .iter()
             .take(if actor.id() == visitor.id() { 3 } else { 4 })

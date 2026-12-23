@@ -203,6 +203,7 @@ fn reachable(w: &mut World) -> Result<()> {
     let admin = lab.wallet("network")?;
     circuit::Ncs::at(&lab.providers, admin.credential()).permit(
         &admin,
+        trust_network::Id::new()?,
         lab.wallet("mira")?.id(),
         lab.attachment.role("calculator")?.id,
         true,

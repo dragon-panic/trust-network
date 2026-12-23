@@ -227,10 +227,21 @@ def check(bins, client, root):
     rules = {"applications": [outside, browser, record]}
     policy.write_bytes(wire.compact(rules))
     configured = ("--policy", policy)
-    with serve(*configured, decisions=b"remember mira\nyes\nno\n", success=False) as proc:
+    with serve(*configured, decisions=b"remember mira\nyes\nno\nyes\n", success=False) as proc:
         assert json.loads(run(*tn, "identity", "list")) == ["mira"]
+        # A manager with a filtered inventory cannot use per-rule status
+        # to probe for other credentials.
+        assert "review" not in json.loads(run(*tn, "app", "show", "calculator"))
         run(*tn, "identity", "create", "another", ok=False)
         assert run(*query).strip() == b"42"
+        offset = log.stat().st_size
+        run(client, attachment, "--observed-circuit", sock, *query[4:])
+        # One unsent introduction, another with two successful calls. The
+        # mandatory log cannot distinguish them or report the call count.
+        trial = [json.loads(line) for line in log.read_bytes()[offset:].splitlines()]
+        assert [e["operation"] for e in trial] == ["choose", "activate", "connect", "connect"]
+        assert all(e["peer"] == "Other" and e["decision"] == "allow"
+                   and e["request"] is None for e in trial)
         key = {"identity": "mira", "name": "initial", "credential": pins["mira"]}
         body = {"item": {"collection": {"subject": pins["mira"]["id"], "collection": list(collection.bytes)},
                          "key": [1] * 32}, "schema": "private/note/1", "revision": 1,
@@ -249,7 +260,15 @@ def check(bins, client, root):
         assert "Err" in sign()  # independent refusal for identical request
         log.rename(home / "history")
         log.mkdir()
-        run(*query, ok=False)  # fail closed even for an allowed signature
+        # Submit the same record directly. The last confirmation is yes, but
+        # the mandatory log is unavailable. Not even a reply header may escape.
+        with socket.socket(socket.AF_UNIX) as stream:
+            stream.settimeout(5)
+            stream.connect(str(sock))
+            with stream.makefile("rwb") as pipe:
+                wire.send(pipe, wire.compact({"Sign": {"key": key, "schema": "ids/record/2",
+                                                       "body": wire.compact(body).decode()}}))
+                assert pipe.read(1) == b""
         assert proc.wait(timeout=3) != 0
     log.rmdir()
     (home / "history").rename(log)
@@ -257,7 +276,12 @@ def check(bins, client, root):
     assert all(value not in history for value in (password.strip(), b"seed", b"private/note",
                                                   b"private content", b"signature", b"recipient"))
     events = [json.loads(line) for line in history.splitlines()]
+    assert any(e["peer"] is None and e["operation"] == "list" and e["decision"] == "deny"
+               for e in events)
+    assert any(e["peer"] == "Cli" and e["operation"] == "list" for e in events)
     matching = [e for e in events if e["operation"] == "record"]
+    assert all(e["peer"] == "Other" for e in matching)
+    assert [e["confirmation"] for e in matching[-3:]] == [None, True, False]
     assert matching[-2]["request"] == matching[-1]["request"]
     assert [e["decision"] for e in matching[-2:]] == ["allow", "deny"]
 
@@ -282,6 +306,17 @@ def check(bins, client, root):
             assert app.returncode and not output and b"invalid claim signature" in error
     sock.unlink()
 
+    # Lock the signer between two queries on the same live calculator circuit.
+    outside["allow"].append({"operation": "lock"})
+    policy.write_bytes(wire.compact(rules))
+    with serve(*configured) as proc:
+        offset = log.stat().st_size
+        run(client, attachment, "--lock-circuit", sock, *query[4:])
+        assert proc.wait(timeout=5) == 0
+        trial = [json.loads(line) for line in log.read_bytes()[offset:].splitlines()]
+        assert [e["operation"] for e in trial] == ["choose", "activate", "connect", "connect", "lock"]
+        assert all(e["decision"] == "allow" for e in trial)
+    outside["allow"].pop()
     scope["service"] = pins["network"]
     policy.write_bytes(wire.compact(rules))
     with serve(*configured):

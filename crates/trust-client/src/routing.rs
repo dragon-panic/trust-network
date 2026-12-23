@@ -1,10 +1,16 @@
 //! Local destination selection followed by a fresh, authenticated IRS lookup.
-use crate::{Authority, ResourceClient, RoutedChannel};
+use crate::activity::{Category, Direction, Operation, Recipient, Scope, Trace};
+use crate::{Authority, ConnectionMethod, ResourceClient, RoutedChannel};
 use anyhow::{Context, Result, ensure};
-use crypto::{Address, Id, Signed, Signer};
+use crypto::{Address, Credential, Id, Signed, Signer};
 use protocol::{
-    resolution::{Lookup, Resolution},
-    resources::{Collection, Content, Definition, Exact, Record, Reply, Request, Snapshot, Target},
+    Pattern,
+    authorization::CircuitLimit,
+    contributions, profiles,
+    resolution::{Assignment, Lookup, Resolution},
+    resources::{
+        Collection, Content, Definition, Exact, Item, Record, Reply, Request, Snapshot, Target,
+    },
 };
 use std::collections::BTreeMap;
 
@@ -86,6 +92,51 @@ pub struct RoutedCollection {
     lookup: Lookup,
     resolution: Signed<Resolution>,
     channel: RoutedChannel,
+    trace: Trace,
+}
+
+/// A restricted session bound to one assignment. Persist a signed mutation
+/// before calling and retry that same request if the outcome is unknown.
+pub struct RoutedContributions {
+    route: contributions::Route,
+    channel: RoutedChannel,
+    trace: Trace,
+}
+
+impl RoutedContributions {
+    pub fn route(&self) -> contributions::Route {
+        self.route
+    }
+
+    /// Verify the provider's reply against the exact request before returning it.
+    pub fn call(&mut self, request: contributions::Request) -> Result<contributions::Reply> {
+        ensure!(request.route() == self.route, "wrong contribution route");
+        let operation =
+            Operation::contribution(request.operation()).context("unknown operation")?;
+        let attempt = self.trace.attempt(
+            operation,
+            Recipient::Contributions(self.route.provider.id),
+            Scope::Collection(self.route.collection.collection),
+        );
+        let (outgoing, incoming) = match request {
+            contributions::Request::Change(_) => (Category::Statement, Category::Receipt),
+            contributions::Request::Append(_) => (Category::Record, Category::Receipt),
+            contributions::Request::Notices { .. } => (Category::Identifier, Category::Metadata),
+            contributions::Request::Read { .. } | contributions::Request::History { .. } => {
+                (Category::Identifier, Category::Record)
+            }
+        };
+        crate::checked(&attempt, || {
+            let reply: contributions::Reply =
+                self.channel
+                    .call_with_dispatch(request.pattern(), &request, || {
+                        attempt.sent(Direction::Out, outgoing);
+                    })?;
+            reply.verify(&request)?;
+            attempt.access(Direction::In, incoming);
+            Ok(reply)
+        })
+    }
 }
 
 impl RoutedCollection {
@@ -111,16 +162,19 @@ impl RoutedCollection {
             .clone()
             .expect("verified assignment");
         let provider = assignment.locator.ids;
-        ResourceClient::new(network, provider, move |request| {
+        let trace = self.trace.clone();
+        ResourceClient::with_dispatch(network, provider, move |request, sent| {
             let collection = request.collection();
             ensure!(
                 collection.subject == self.lookup.subject
                     && Some(collection.collection) == self.lookup.collection,
                 "request outside selected collection"
             );
-            self.channel.call(request.pattern(), &request)
+            self.channel
+                .call_with_dispatch(request.pattern(), &request, sent)
         })
         .routed(assignment)
+        .observed(&trace)
     }
 }
 
@@ -130,7 +184,154 @@ pub struct Source {
     pub result: Result<Snapshot>,
 }
 
+fn assignment(resolution: &Resolution, expected: Option<Credential>) -> Result<&Assignment> {
+    let assignment = resolution
+        .assignment
+        .as_ref()
+        .context("missing assignment")?;
+    ensure!(
+        expected.is_none_or(|pin| pin == assignment.locator.ids),
+        "assignment differs from preferred provider"
+    );
+    Ok(assignment)
+}
+
+fn limited_scope(profile: &str, target: Target, limit: &CircuitLimit) -> Result<Scope> {
+    ensure!(limit.supported(profile), "unsupported IDS circuit limit");
+    let (selected, scope) = match target {
+        Target::Item(item) => (item.scope()?, Scope::item(item)),
+        _ => (
+            target.collection().scope()?,
+            Scope::Collection(target.collection().collection),
+        ),
+    };
+    ensure!(
+        limit
+            .capabilities
+            .iter()
+            .all(|(_, scope)| *scope == selected),
+        "circuit limit outside selected target"
+    );
+    Ok(scope)
+}
+
 impl Authority {
+    /// Resolve exactly one collection, then retain only the assigned
+    /// IDS channel with a confirmed Read limit on the requested item.
+    pub fn open_item_read(&self, actor: &impl Signer, item: Item) -> Result<RoutedCollection> {
+        self.open_limited_target(actor, Target::Item(item), None, &CircuitLimit::item(item)?)
+    }
+
+    /// Resolve only the selected collection at the IRS, check the provider
+    /// pin, then require the IDS to confirm the exact limit, even when empty.
+    pub fn open_limited_collection(
+        &self,
+        actor: &impl Signer,
+        collection: Collection,
+        expected: Option<Credential>,
+        limit: &CircuitLimit,
+    ) -> Result<RoutedCollection> {
+        self.open_limited_target(actor, Target::Collection(collection), expected, limit)
+    }
+
+    /// Verify even opaque item scopes against the concrete target before
+    /// sending a lookup or opening a connection to its assigned provider.
+    pub fn open_limited_target(
+        &self,
+        actor: &impl Signer,
+        target: Target,
+        expected: Option<Credential>,
+        limit: &CircuitLimit,
+    ) -> Result<RoutedCollection> {
+        self.open_checked(actor, target, expected, limit, |_, _, _| Ok(()))
+    }
+
+    /// Recheck host policy before the lookup and at the verified destination
+    /// before opening the assigned service circuit.
+    pub fn open_checked(
+        &self,
+        actor: &impl Signer,
+        target: Target,
+        expected: Option<Credential>,
+        limit: &CircuitLimit,
+        mut approve: impl FnMut(Credential, &'static str, &CircuitLimit) -> Result<()>,
+    ) -> Result<RoutedCollection> {
+        let scope = limited_scope(profiles::IDS, target, limit)?;
+        let (lookup, resolution) = self.limited_lookup(actor, target.collection(), &mut approve)?;
+        let locator = &assignment(&resolution.body, expected)?.locator;
+        approve(locator.ids, profiles::IDS, limit)?;
+        let channel = self.introduce(
+            actor,
+            locator.ids,
+            profiles::IDS,
+            Some((limit, scope)),
+            || self.assigned(locator)?.open(),
+        )?;
+        Ok(RoutedCollection {
+            lookup,
+            resolution,
+            channel,
+            trace: self.trace.clone(),
+        })
+    }
+
+    fn limited_lookup(
+        &self,
+        actor: &impl Signer,
+        collection: Collection,
+        approve: impl FnOnce(Credential, &'static str, &CircuitLimit) -> Result<()>,
+    ) -> Result<(Lookup, Signed<Resolution>)> {
+        let lookup = Lookup::new(collection.subject, Some(collection.collection))?;
+        let lookup_limit = CircuitLimit::lookup(collection)?;
+        approve(self.issuer, profiles::IRS, &lookup_limit)?;
+        let mut irs = self.introduce(
+            actor,
+            self.issuer,
+            profiles::IRS,
+            Some((&lookup_limit, Scope::Collection(collection.collection))),
+            || self.open(),
+        )?;
+        let resolution = self.resolve_with(&lookup, |sent| {
+            irs.call_with_dispatch(Pattern::Query, &lookup, sent)
+        })?;
+        Ok((lookup, resolution))
+    }
+
+    /// Resolve one collection and require the assigned local IDS to confirm
+    /// the contribution profile and its exact limits before any submission.
+    pub fn open_contributions(
+        &self,
+        actor: &impl Signer,
+        collection: Collection,
+        expected: Option<Credential>,
+        limit: &CircuitLimit,
+    ) -> Result<RoutedContributions> {
+        let profile = profiles::CONTRIBUTIONS;
+        let scope = limited_scope(profile, Target::Collection(collection), limit)?;
+        let policy = self.policy()?;
+        ensure!(
+            matches!(policy, crate::Policy::Local(_)),
+            "local IDS required"
+        );
+        let (_, resolution) = self.limited_lookup(actor, collection, |_, _, _| Ok(()))?;
+        let assignment = assignment(&resolution.body, expected)?;
+        let locator = &assignment.locator;
+        let channel = self.introduce(actor, locator.ids, profile, Some((limit, scope)), || {
+            let method = ConnectionMethod::decode(&locator.access_point)?;
+            policy.open(locator.ids, profile, &method, self.delivery)
+        })?;
+        Ok(RoutedContributions {
+            route: contributions::Route {
+                network: self.issuer.id,
+                collection,
+                provider: locator.ids,
+                assignment: assignment.revision,
+            },
+            channel,
+            trace: self.trace.clone(),
+        })
+    }
+
     pub fn open_collection(
         &self,
         actor: &impl Signer,
@@ -145,30 +346,20 @@ impl Authority {
         &self,
         actor: &impl Signer,
         collection: Collection,
-        expected: Option<crypto::Credential>,
+        expected: Option<Credential>,
     ) -> Result<RoutedCollection> {
         let lookup = Lookup::new(collection.subject, Some(collection.collection))?;
         let resolution = self.private_lookup(actor, &lookup)?;
-        let assignment = resolution
-            .body
-            .assignment
-            .as_ref()
-            .context("missing assignment")?;
-        ensure!(
-            expected.is_none_or(|pin| pin == assignment.locator.ids),
-            "assignment differs from preferred provider"
-        );
-        let stream = self.assigned(&assignment.locator)?.open()?;
-        let channel = stream.channel(
-            self.issuer.id,
-            actor,
-            assignment.locator.ids,
-            protocol::profiles::IDS,
-        )?;
+        let assignment = assignment(&resolution.body, expected)?;
+        let locator = &assignment.locator;
+        let channel = self.introduce(actor, locator.ids, profiles::IDS, None, || {
+            self.assigned(locator)?.open()
+        })?;
         Ok(RoutedCollection {
             lookup,
             resolution,
             channel,
+            trace: self.trace.clone(),
         })
     }
 
@@ -227,5 +418,131 @@ impl Edit {
         })?;
         let exact = route.client().submit(revision, signed)?;
         Ok(Save::Committed(exact))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::activity::{Capture, Operation, Source};
+    use crypto::Wallet;
+    use protocol::resolution::Locator;
+
+    #[test]
+    fn limited_opening_keeps_the_selected_scope() -> Result<()> {
+        let notes = Collection::named(Id::new()?, "notes");
+        let friday = notes.item(Address::of(b"Friday"));
+        let mut editor = CircuitLimit::item(friday)?;
+        assert_eq!(
+            limited_scope(profiles::IDS, Target::Item(friday), &editor)?,
+            Scope::item(friday)
+        );
+        editor
+            .capabilities
+            .push((Target::Item(friday).submit(), friday.scope()?));
+        assert_eq!(
+            limited_scope(profiles::IDS, Target::Item(friday), &editor)?,
+            Scope::item(friday)
+        );
+
+        let saturday = notes.item(Address::of(b"Saturday"));
+        editor
+            .capabilities
+            .push((Target::Item(saturday).read(), saturday.scope()?));
+        assert!(limited_scope(profiles::IDS, Target::Item(friday), &editor).is_err());
+        editor.capabilities.clear();
+        assert_eq!(
+            limited_scope(profiles::IDS, Target::Collection(notes), &editor)?,
+            Scope::Collection(notes.collection)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn wrong_profile_or_collection_stops_before_lookup() -> Result<()> {
+        let actor = Wallet::new()?;
+        let notes = Collection::named(actor.id(), "notes");
+        let activity = Collection::named(actor.id(), "activity");
+        let list = CircuitLimit {
+            capabilities: vec![(Target::Collection(activity).read(), activity.scope()?)],
+        };
+        assert_eq!(
+            limited_scope(profiles::IDS, Target::Collection(activity), &list)?,
+            Scope::Collection(activity.collection)
+        );
+        let capture = Capture::new(Source::SdkTrial, 16);
+        let trace = capture.action(None, Operation::List, None, Some(actor.id()));
+        let network = Authority::local(Wallet::new()?.credential(), "/unused/endpoint".as_ref())?
+            .observed(&trace);
+        let before = capture.snapshot();
+        let append = contributions::limit(activity, &["Append"])?;
+        assert!(
+            network
+                .open_limited_collection(&actor, activity, None, &append)
+                .is_err()
+        );
+        for (target, limit) in [(activity, &list), (notes, &append)] {
+            assert!(
+                network
+                    .open_contributions(&actor, target, None, limit)
+                    .is_err()
+            );
+        }
+        let service = Wallet::new()?.credential();
+        assert!(
+            network
+                .channel(&actor, service, profiles::CONTRIBUTIONS)
+                .is_err()
+        );
+        assert!(
+            network
+                .limited_channel(&actor, service, profiles::CONTRIBUTIONS, &append)
+                .is_err()
+        );
+        let key = Address::of(b"Friday");
+        let unrelated = CircuitLimit::item(activity.item(key))?;
+        assert!(
+            network
+                .open_limited_target(&actor, Target::Item(notes.item(key)), None, &unrelated)
+                .is_err()
+        );
+        for limit in [CircuitLimit::lookup(notes)?, list, unrelated] {
+            assert!(
+                network
+                    .open_limited_collection(&actor, notes, None, &limit)
+                    .is_err()
+            );
+        }
+        assert_eq!(capture.snapshot(), before);
+        Ok(())
+    }
+
+    #[test]
+    fn provider_pin_checks_the_entire_credential() -> Result<()> {
+        let ids = Wallet::new()?.credential();
+        let mut resolution = Resolution {
+            request: Address::of(b"lookup"),
+            credential: Wallet::new()?.credential(),
+            credential_revision: 1,
+            assignment: None,
+            service_revision: 0,
+            services: vec![],
+        };
+        assert!(assignment(&resolution, None).is_err());
+        resolution.assignment = Some(Assignment {
+            collection: Id::new()?,
+            locator: Locator {
+                ids,
+                access_point: "unused".into(),
+            },
+            revision: 1,
+        });
+        assert_eq!(assignment(&resolution, Some(ids))?.locator.ids, ids);
+        let previous = Credential {
+            key: Wallet::new()?.credential().key,
+            ..ids
+        };
+        assert!(assignment(&resolution, Some(previous)).is_err());
+        Ok(())
     }
 }

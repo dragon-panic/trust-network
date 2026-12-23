@@ -66,25 +66,35 @@ impl Stream {
     }
 }
 
+pub(super) struct Inspected {
+    decision: Decision,
+    detail: String,
+    stock: Option<Inventory>,
+    release: Release,
+    assignment: trust_network::resolution::Assignment,
+}
+
 pub(in crate::desktop) struct Preview {
     decision: Decision,
     detail: String,
-    release: Release,
+    change: decisions::Change,
 }
 
 impl Preview {
-    pub(super) fn show(&self, rows: &mut Vec<String>) -> Result<()> {
-        rows.push(format!(
-            "Release or restore {} to everyone after sequence {}?",
-            self.decision.address, self.decision.expected
-        ));
-        if let Some(share) = &self.release.material {
+    pub(super) fn show(&self, a: &Access<'_>, rows: &mut Vec<String>) -> Result<()> {
+        self.change.show(a, rows);
+        if let Some(share) = &self
+            .change
+            .release
+            .as_ref()
+            .context("missing release")?
+            .material
+        {
             rows.push(format!(
                 "Storage confirmed. Publish the decryption key for root {}.",
                 share.root
             ));
         }
-        rows.push("Anyone can keep a copy after withdrawal.".into());
         rows.push(self.detail.clone());
         Ok(())
     }
@@ -223,10 +233,37 @@ impl Access<'_> {
             pin,
             material: stock.as_ref().map(|s| s.share.clone()),
         };
+        let assignment = stored
+            .resolution
+            .body
+            .assignment
+            .context("missing assignment")?;
+        self.discover(
+            &[release.pin.item.collection],
+            discovery::Next::Release(Box::new(Inspected {
+                decision,
+                detail,
+                stock,
+                release,
+                assignment,
+            })),
+        )
+    }
+
+    pub(super) fn finish_inspection(&self, inspection: Inspected) -> Result<Reply> {
+        let Inspected {
+            decision,
+            detail,
+            stock,
+            release,
+            assignment,
+        } = inspection;
+        let c = &self.client;
+        let change = self.publication(assignment, decision.expected, release)?;
         let publication = Preview {
             decision,
             detail,
-            release,
+            change,
         };
         let Some(stock) = stock else {
             return Ok(Reply::Confirm(Request::Release(Box::new(publication))));
@@ -259,7 +296,10 @@ impl Access<'_> {
             terms,
         } = job;
         let root = publication
+            .change
             .release
+            .as_ref()
+            .context("missing release")?
             .material
             .as_ref()
             .context("missing root")?
@@ -278,11 +318,7 @@ impl Access<'_> {
     }
 
     pub(super) fn release(&self, p: Preview) -> Result<Reply> {
-        let target = Link::Address {
-            item: p.release.pin.item,
-            schema: p.release.pin.schema.clone(),
-        };
-        let sequence = self.decide(target, p.decision.expected, Some(p.release))?;
+        let sequence = self.decide(p.change)?;
         Ok(Reply::Text(format!("Public release sequence {sequence}")))
     }
 
@@ -302,13 +338,19 @@ impl Access<'_> {
                 profiles::ARCHIVE,
             )?
             .credential;
-        let mut supplier = archive::open(c.network, c.signer, peer)?;
+        let trace = c.network.trace();
+        let signer = c.signer.observed(trace);
+        let mut supplier = archive::open(c.network, &signer, peer)?;
         let mut bytes = vec![];
         sdk::copy_public(
             self.issuer(),
             pin,
             proof,
-            |hash| supplier.buy(hash),
+            |hash| {
+                let block = supplier.buy(hash)?;
+                trace.delivery(peer.id, block.len());
+                Ok(block)
+            },
             &mut bytes,
         )?;
         Ok(bytes)

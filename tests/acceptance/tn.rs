@@ -16,6 +16,8 @@ use trust_network::{
     resources::{Collection, Content, Definition, Metadata, Record, Target, schema::Schema},
 };
 
+pub(crate) mod notes;
+
 pub(super) struct Agent(std::process::Child);
 impl Drop for Agent {
     fn drop(&mut self) {
@@ -29,15 +31,33 @@ pub(super) fn start(root: &Path) -> Result<Agent> {
 }
 
 pub(super) fn with_decisions(root: &Path, decisions: &str) -> Result<Agent> {
+    Ok(agent_console(root, decisions)?.0)
+}
+
+pub(super) fn agent_console(
+    root: &Path,
+    decisions: &str,
+) -> Result<(Agent, std::process::ChildStdin)> {
+    agent_console_with_policy(root, decisions, None)
+}
+
+fn agent_console_with_policy(
+    root: &Path,
+    decisions: &str,
+    policy: Option<&Path>,
+) -> Result<(Agent, std::process::ChildStdin)> {
     use std::{
         io::{BufRead, BufReader, Write},
         process::Stdio,
     };
     let home = root.join("client");
     let spawn = |cmd: &str| {
-        Command::new(binary("tn-agent"))
-            .env("TN_HOME", &home)
-            .args(["--console-stdin", cmd])
+        let mut agent = Command::new(binary("tn-agent"));
+        agent.env("TN_HOME", &home).args(["--console-stdin", cmd]);
+        if let Some(policy) = policy.filter(|_| cmd == "serve") {
+            agent.arg("--policy").arg(policy);
+        }
+        agent
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(fs::File::create(root.join("console")).unwrap())
@@ -53,16 +73,45 @@ pub(super) fn with_decisions(root: &Path, decisions: &str) -> Result<Agent> {
     }
     let mut agent = Agent(spawn("serve")?);
     let answers = format!("test fixture\n{decisions}");
-    agent
-        .0
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(answers.as_bytes())?;
+    let mut console = agent.0.stdin.take().unwrap();
+    console.write_all(answers.as_bytes())?;
     let mut ready = String::new();
     BufReader::new(agent.0.stdout.take().unwrap()).read_line(&mut ready)?;
     ensure!(ready == "ready\n", "starting test agent");
-    Ok(agent)
+    Ok((agent, console))
+}
+
+// Kill the waiting caller before the decision. The authority can still
+// commit but there is no process left to acknowledge its reply.
+pub(super) fn approve_without_caller(
+    root: &Path,
+    args: &[&str],
+    log: &str,
+    prompt: &str,
+    mut console: std::process::ChildStdin,
+) -> Result<()> {
+    use std::{
+        io::Write,
+        time::{Duration, Instant},
+    };
+    let mut caller = client(root).args(args).spawn()?;
+    let limit = Instant::now() + Duration::from_secs(10);
+    while !fs::read_to_string(root.join(log))?.contains(prompt) {
+        ensure!(
+            caller.try_wait()?.is_none(),
+            "caller exited before approval"
+        );
+        if Instant::now() >= limit {
+            caller.kill()?;
+            caller.wait()?;
+            anyhow::bail!("missing console prompt {prompt:?}")
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    caller.kill()?;
+    caller.wait()?;
+    console.write_all(b"yes\n")?;
+    Ok(())
 }
 
 pub(super) fn text_client(root: &Path) -> Command {
@@ -394,8 +443,13 @@ fn watch(w: &mut World) -> Result<()> {
     let target = Target::Item(c.item(key));
     let src = format!("{}/{}", c.subject, c.collection);
     let item = format!("{src}/{key}");
-    ops.directory
-        .permit_lookup(&ops.network, c, ops.jo.id(), true)?;
+    ops.directory.permit_lookup(
+        &ops.network,
+        trust_network::Id::new()?,
+        c,
+        ops.jo.id(),
+        true,
+    )?;
     let mut route = ops.authority.open_collection(&ops.mira, c)?;
     let mut owner = route.client();
     let grant = |permission| {
@@ -614,8 +668,13 @@ fn relations(w: &mut World) -> Result<()> {
                 content: Content::Value(b"first".to_vec()),
             })?,
         )?;
-    ops.directory
-        .permit_lookup(&ops.network, item.collection, ops.jo.id(), true)?;
+    ops.directory.permit_lookup(
+        &ops.network,
+        trust_network::Id::new()?,
+        item.collection,
+        ops.jo.id(),
+        true,
+    )?;
     share_photo(&ops, FIRST)?;
     attach(&ops)?;
     fs::write(root.join("jo-wallet"), serde_json::to_vec(&ops.jo)?)?;
@@ -1003,9 +1062,45 @@ fn enroll_family(w: &mut World) -> Result<()> {
     assert_eq!(tn(root, &["whoami"])?["context"], "personal@home");
     tn(root, &["context", "use", "personal@family"])?;
     assert_eq!(tn(root, &["get", &address])?["value"], "Supper at seven");
+    fs::write(root.join("family-note"), address)?;
     denied(root, &["service", "show", "desk"])?;
     Ok(())
 }
+#[then("delayed retries recover permission receipts without restoring access to the note")]
+fn retry_permissions(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let family = root.join("family");
+    let address = fs::read_to_string(root.join("family-note"))?;
+    let reader = tn(root, &["whoami"])?;
+    let reader = reader["identity"].as_str().unwrap();
+    let status = tn(&family, &["status"])?;
+    let service = status["storage"].as_str().unwrap();
+    for (command, allow) in [
+        (vec!["network", "permit", "family", reader, service], vec![]),
+        (vec!["access", "lookup", "notes", reader], vec!["--allow"]),
+    ] {
+        let mut args = command.clone();
+        args.extend(allow);
+        // An independent no-op while admission is still in force.
+        let receipt = tn(&family, &args)?;
+        let id = receipt["operation"].as_str().unwrap();
+        assert!(family.join("client/permissions").join(id).is_file());
+        let mut revoke = command;
+        revoke.push("--deny");
+        tn(&family, &revoke)?;
+        args.extend(["--operation", id]);
+        assert_eq!(tn(&family, &args)?, receipt);
+        denied(root, &["get", &address])?;
+        revoke.extend(["--operation", id]);
+        denied(&family, &revoke)?;
+        args.truncate(args.len() - 2);
+        let fresh = tn(&family, &args)?;
+        assert_ne!(fresh["operation"], id);
+        assert_eq!(tn(root, &["get", &address])?["value"], "Supper at seven");
+    }
+    Ok(())
+}
+
 #[then("family can go offline while the same home note and preferred service remain available")]
 fn leave_family(w: &mut World) -> Result<()> {
     let root = &w.temp.0;

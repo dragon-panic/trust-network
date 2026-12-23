@@ -224,8 +224,13 @@ fn trial(w: &mut World) -> Result<()> {
     )?;
     let pin = submit(&ops, &r)?;
     deposit(&r)?;
-    ops.directory
-        .permit_lookup(&ops.network, catalog, ops.jo.id(), true)?;
+    ops.directory.permit_lookup(
+        &ops.network,
+        trust_network::Id::new()?,
+        catalog,
+        ops.jo.id(),
+        true,
+    )?;
     assert!(
         ops.authority
             .open_collection(&ops.jo, catalog)?

@@ -88,8 +88,13 @@ fn publication(ops: &Operators) -> Result<(Release, Release)> {
     let crop = project.build(&ops.mira, item, "1.3", None, hint.clone())?;
     let pin = publish(ops, &crop)?;
     let next = project.build(&ops.mira, item, "1.4", Some(&pin), hint.clone())?;
-    ops.directory
-        .permit_lookup(&ops.network, collection, ops.jo.id(), true)?;
+    ops.directory.permit_lookup(
+        &ops.network,
+        trust_network::Id::new()?,
+        collection,
+        ops.jo.id(),
+        true,
+    )?;
     grant(ops, item, FIRST)?;
     Ok((crop, next))
 }

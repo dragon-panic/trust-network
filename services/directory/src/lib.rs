@@ -5,7 +5,9 @@ pub use protocol::resolution::{
     Assignment, ChangeProof, KeyChange, Locator, Lookup, LookupPermission, MAX_SERVICES,
     Registration, Resolution, ServiceRegistration,
 };
-use protocol::resources::transfer::Handoff;
+use protocol::{
+    contributions::transfer::Handoff as ContributionHandoff, resources::transfer::Handoff,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -16,14 +18,72 @@ use store::{Aggregate, Stream};
 mod federation;
 #[cfg(test)]
 mod resource_trial;
+#[cfg(test)]
+mod retries;
 pub use protocol::federation::Recognition;
 use protocol::federation::{Agreement, Decision};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 enum Evidence {
     Registration(Signed<Registration>),
     /// A lab operator verified the participant's original signed service offer.
     ServiceOffer(Address),
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Enrollment {
+    key: Signed<Recognition>,
+    placement: Option<Signed<Recognition>>,
+    recovery: Credential,
+    evidence: Evidence,
+}
+
+impl Enrollment {
+    fn records(&self) -> Vec<Signed<Recognition>> {
+        std::iter::once(&self.key)
+            .chain(&self.placement)
+            .cloned()
+            .collect()
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Switch {
+    record: Signed<Recognition>,
+    evidence: Transfer,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+enum Transfer {
+    Complete(Handoff),
+    Contributions(ContributionHandoff),
+}
+
+impl Transfer {
+    fn source(&self) -> &Assignment {
+        match self {
+            Self::Complete(h) => &h.checkpoint.body.source,
+            Self::Contributions(h) => &h.checkpoint.body.source,
+        }
+    }
+
+    fn verify(&self, network: Credential) -> Result<(protocol::resources::Collection, &Locator)> {
+        Ok(match self {
+            Self::Complete(h) => (
+                h.checkpoint.body.collection,
+                h.destination(network, self.source())?,
+            ),
+            Self::Contributions(h) => (
+                h.checkpoint.body.collection,
+                h.destination(network.id, self.source())?,
+            ),
+        })
+    }
+}
+
+struct PeerImport {
+    record: Signed<Recognition>,
+    withdrawn: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -31,27 +91,15 @@ enum Event {
     Disclosed(Assignment),
     Offered(Box<Signed<Agreement>>),
     Considered(Box<Decision>),
-    Enrolled {
-        key: Signed<Recognition>,
-        placement: Option<Box<Signed<Recognition>>>,
-        recovery: Credential,
-        evidence: Box<Evidence>,
-    },
+    Enrolled(Box<Enrollment>),
     Service(Signed<ServiceRegistration>),
     Changed {
         key: Signed<Recognition>,
         proof: Box<ChangeProof>,
     },
     Assigned(Signed<Recognition>),
-    Switched {
-        record: Signed<Recognition>,
-        evidence: Box<Handoff>,
-    },
-    Visibility {
-        collection: Id,
-        reader: Id,
-        allowed: bool,
-    },
+    Switched(Box<Switch>),
+    VisibilityDecided(Signed<LookupPermission>),
     Recognized(Signed<Recognition>),
     Withdrawn {
         source: Id,
@@ -63,11 +111,16 @@ enum Event {
 struct State {
     public: BTreeMap<Id, Assignment>,
     service_revision: u64,
-    services: BTreeMap<String, Signed<ServiceRegistration>>,
-    withdrawals: BTreeMap<String, Signed<ServiceRegistration>>,
+    services: BTreeMap<String, u64>,
+    service_decisions: BTreeMap<u64, Signed<ServiceRegistration>>,
     offers: BTreeMap<(Id, Option<Id>), Signed<Agreement>>,
     decisions: BTreeMap<(Id, Option<Id>), Decision>,
-    recovery: Option<Credential>,
+    reliance_receipts: BTreeMap<(Address, bool), Signed<protocol::federation::Receipt>>,
+    imports: BTreeMap<(Id, Option<Id>), BTreeMap<u64, PeerImport>>,
+    enrollment: Option<Box<Enrollment>>,
+    initial: BTreeMap<Id, Signed<Recognition>>,
+    switches: BTreeMap<(Id, u64), Box<Switch>>,
+    visibility_decisions: BTreeMap<Id, Signed<LookupPermission>>,
     readers: BTreeMap<(Id, Id), (bool, u64)>,
     // None selects the signing credential. Each collection has a separate set of sources.
     records: BTreeMap<Option<Id>, BTreeMap<Id, Signed<Recognition>>>,
@@ -176,51 +229,80 @@ impl Aggregate for State {
                 } else if let Some(records) = self.records.get_mut(&key.1) {
                     records.remove(&key.0);
                 }
+                let receipt = &decision.receipt;
+                self.reliance_receipts.insert(
+                    (receipt.body.agreement, receipt.body.relied),
+                    receipt.clone(),
+                );
                 self.decisions.insert(key, *decision.clone());
             }
-            Event::Enrolled {
-                key,
-                placement,
-                recovery,
-                ..
-            } => {
-                self.recovery = Some(*recovery);
-                self.insert(key);
-                if let Some(placement) = placement {
+            Event::Enrolled(enrollment) => {
+                self.enrollment = Some(enrollment.clone());
+                self.insert(&enrollment.key);
+                if let Some(placement) = &enrollment.placement {
                     self.insert(placement);
                 }
             }
             Event::Service(record) => {
                 self.service_revision = record.body.revision;
+                self.service_decisions
+                    .insert(record.body.revision, record.clone());
                 if record.body.methods.is_empty() {
                     self.services.remove(&record.body.profile);
-                    self.withdrawals
-                        .insert(record.body.profile.clone(), record.clone());
                 } else {
-                    self.withdrawals.remove(&record.body.profile);
                     self.services
-                        .insert(record.body.profile.clone(), record.clone());
+                        .insert(record.body.profile.clone(), record.body.revision);
                 }
             }
-            Event::Visibility {
-                collection,
-                reader,
-                allowed,
-            } => {
-                let decision = self.readers.entry((*collection, *reader)).or_default();
-                *decision = (*allowed, decision.1 + 1);
+            Event::VisibilityDecided(receipt) => {
+                let d = &receipt.body;
+                self.readers
+                    .insert((d.collection.collection, d.reader), (d.allowed, d.revision));
+                self.visibility_decisions
+                    .insert(d.operation, receipt.clone());
             }
             Event::Changed { key, .. } => {
                 self.services.clear();
-                self.withdrawals.clear();
                 self.insert(key);
             }
-            Event::Assigned(record)
-            | Event::Switched { record, .. }
-            | Event::Recognized(record) => self.insert(record),
+            Event::Assigned(record) => {
+                if let Recognition::Placement { assignment, .. } = &record.body {
+                    self.initial.insert(assignment.collection, record.clone());
+                }
+                self.insert(record);
+            }
+            Event::Switched(change) => {
+                let source = change.evidence.source();
+                self.switches
+                    .insert((source.collection, source.revision), change.clone());
+                self.insert(&change.record);
+            }
+            Event::Recognized(record) => {
+                self.imports
+                    .entry((record.issuer.id, record.body.collection()))
+                    .or_default()
+                    .insert(
+                        record.body.revision(),
+                        PeerImport {
+                            record: record.clone(),
+                            withdrawn: false,
+                        },
+                    );
+                self.insert(record);
+            }
             Event::Withdrawn { source, collection } => {
-                if let Some(records) = self.records.get_mut(collection) {
-                    records.remove(source);
+                // The event removes exactly the revision active at this
+                // position in the subject stream, including on replay.
+                if let Some(record) = self
+                    .records
+                    .get_mut(collection)
+                    .and_then(|r| r.remove(source))
+                    && let Some(import) = self
+                        .imports
+                        .get_mut(&(*source, *collection))
+                        .and_then(|history| history.get_mut(&record.body.revision()))
+                {
+                    import.withdrawn = true;
                 }
             }
         }
@@ -292,11 +374,12 @@ impl Directory {
             "wrong registration network"
         );
         let state = self.stream(proof.issuer.id).state()?;
-        let Some(recovery) = state.recovery else {
+        let Some(enrollment) = &state.enrollment else {
             return Ok(false);
         };
         ensure!(
-            recovery == proof.body.recovery && state.key(self.authority)?.0 == proof.issuer,
+            enrollment.recovery == proof.body.recovery
+                && state.key(self.authority)?.0 == proof.issuer,
             "conflicting enrollment"
         );
         Ok(true)
@@ -338,7 +421,27 @@ impl Directory {
         );
         let subject = credential.id;
         self.stream(subject).decide(|state, _| {
-            ensure!(state.recovery.is_none(), "already enrolled");
+            if let Some(old) = &state.enrollment {
+                let original = match &old.placement {
+                    Some(p) => match &p.body {
+                        Recognition::Placement { assignment, .. } => Some(&assignment.locator),
+                        _ => anyhow::bail!("invalid enrollment placement"),
+                    },
+                    None => None,
+                };
+                ensure!(
+                    state.key(self.authority)? == (credential, 1)
+                        && old.evidence == evidence
+                        && old.recovery == recovery
+                        && original == locator.as_ref(),
+                    "conflicting enrollment"
+                );
+                return Ok((None, old.records()));
+            }
+            ensure!(
+                locator.is_none() || state.get(admin.id(), Some(subject)).is_none(),
+                "existing public assignment"
+            );
             let key = admin.sign(Recognition::Key {
                 credential,
                 revision: 1,
@@ -356,17 +459,14 @@ impl Directory {
                     })
                 })
                 .transpose()?;
-            let mut records = vec![key.clone()];
-            records.extend(placement.iter().cloned());
-            Ok((
-                Some(Event::Enrolled {
-                    key,
-                    placement: placement.map(Box::new),
-                    recovery,
-                    evidence: Box::new(evidence),
-                }),
-                records,
-            ))
+            let enrollment = Enrollment {
+                key,
+                placement,
+                recovery,
+                evidence,
+            };
+            let records = enrollment.records();
+            Ok((Some(Event::Enrolled(Box::new(enrollment))), records))
         })
     }
 
@@ -383,20 +483,20 @@ impl Directory {
             let (key, revision) = state.key(self.authority)?;
             ServiceRegistration::verify(&record, admin.id(), key, revision)?;
             let digest = record.reference()?;
-            let old = state.services.get(&record.body.profile);
-            if state.withdrawals.get(&record.body.profile) == Some(&record) || old == Some(&record)
-            {
+            if let Some(old) = state.service_decisions.get(&record.body.revision) {
+                ensure!(old == &record, "service revision conflict");
                 return Ok((None, digest));
             }
             ensure!(
                 state.service_revision.checked_add(1) == Some(record.body.revision),
                 "service revision conflict"
             );
+            let active = state.services.contains_key(&record.body.profile);
             if record.body.methods.is_empty() {
-                ensure!(old.is_some(), "unknown service profile");
+                ensure!(active, "unknown service profile");
             } else {
                 ensure!(
-                    old.is_some() || state.services.len() < MAX_SERVICES,
+                    active || state.services.len() < MAX_SERVICES,
                     "too many services"
                 );
             }
@@ -409,8 +509,10 @@ impl Directory {
         let subject = proof.possession.body.previous.id;
         self.stream(subject).decide(|state, _| {
             let recovery = state
-                .recovery
-                .context("only the enrolling directory can change this key")?;
+                .enrollment
+                .as_ref()
+                .context("only the enrolling directory can change this key")?
+                .recovery;
             let (current, revision) = state.key(self.authority)?;
             let credential = proof.verify(admin.id(), current, revision, recovery)?;
             let revision = revision
@@ -445,27 +547,27 @@ impl Directory {
         );
         self.stream(subject).decide(|state, _| {
             state.key(self.authority)?;
-            let current = state
-                .get(admin.id(), Some(collection))
-                .map_or(0, |r| r.body.revision());
-            ensure!(expected == current, "directory reassignment conflict");
+            ensure!(expected == 0, "directory reassignment conflict");
+            if let Some(old) = state.initial.get(&collection) {
+                ensure!(
+                    matches!(&old.body, Recognition::Placement { assignment, .. } if assignment.locator == locator),
+                    "directory reassignment conflict"
+                );
+                return Ok((None, old.clone()));
+            }
             ensure!(
-                current == 0
-                    && state
+                state
                         .records
                         .get(&Some(collection))
                         .is_none_or(|r| r.is_empty()),
                 "existing assignment requires a verified handoff"
             );
-            let revision = current
-                .checked_add(1)
-                .context("assignment revision exhausted")?;
             let record = admin.sign(Recognition::Placement {
                 subject,
                 assignment: Assignment {
                     collection,
                     locator,
-                    revision,
+                    revision: 1,
                 },
             })?;
             Ok((Some(Event::Assigned(record.clone())), record))
@@ -474,10 +576,23 @@ impl Directory {
 
     /// The current assignment must match the source's exact signed cutoff.
     pub fn switch(&self, admin: &Wallet, evidence: Handoff) -> Result<Signed<Recognition>> {
+        self.reassign(admin, Transfer::Complete(evidence))
+    }
+
+    /// Both providers attest to the same final index of a contribution log.
+    pub fn switch_contributions(
+        &self,
+        admin: &Wallet,
+        evidence: ContributionHandoff,
+    ) -> Result<Signed<Recognition>> {
+        self.reassign(admin, Transfer::Contributions(evidence))
+    }
+
+    fn reassign(&self, admin: &Wallet, evidence: Transfer) -> Result<Signed<Recognition>> {
         self.authorize(admin)?;
-        let list = evidence.checkpoint.body.collection;
-        let source = &evidence.checkpoint.body.source;
-        let locator = evidence.destination(self.authority, source)?.clone();
+        let (list, destination) = evidence.verify(self.authority)?;
+        let locator = destination.clone();
+        let source = evidence.source().clone();
         ensure!(
             self.credential(locator.ids.id)? == locator.ids,
             "unrecognized replacement"
@@ -489,8 +604,12 @@ impl Directory {
         self.stream(list.subject).decide(|state, _| {
             state.key(self.authority)?;
             let current = state.assignment(self.authority, list.collection)?;
+            if let Some(old) = state.switches.get(&(list.collection, source.revision)) {
+                ensure!(old.evidence == evidence, "directory reassignment conflict");
+                return Ok((None, old.record.clone()));
+            }
             ensure!(
-                current == evidence.checkpoint.body.source
+                current == source
                     && state
                         .get(admin.id(), Some(list.collection))
                         .is_some_and(|r| r.body.revision() == current.revision),
@@ -505,10 +624,10 @@ impl Directory {
                 },
             })?;
             Ok((
-                Some(Event::Switched {
+                Some(Event::Switched(Box::new(Switch {
                     record: record.clone(),
-                    evidence: Box::new(evidence),
-                }),
+                    evidence,
+                }))),
                 record,
             ))
         })
@@ -523,22 +642,19 @@ impl Directory {
         self.authorize(admin)?;
         ensure!(peer.id != admin.id(), "expected a different network");
         record.verify(peer)?;
-        ensure!(record.body.revision() > 0, "invalid peer revision");
+        let revision = record.body.revision();
+        ensure!(revision > 0, "invalid peer revision");
+        let key = (peer.id, record.body.collection());
         self.stream(record.body.subject()).decide(|state, _| {
-            ensure!(
-                !state
-                    .decisions
-                    .contains_key(&(peer.id, record.body.collection())),
-                "use scoped federation"
-            );
-            if let Some(old) = state.get(peer.id, record.body.collection()) {
-                if old == &record {
+            ensure!(!state.decisions.contains_key(&key), "use scoped federation");
+            if let Some(history) = state.imports.get(&key) {
+                if let Some(old) = history.get(&revision) {
+                    ensure!(old.record == record, "contradictory peer record");
                     return Ok((None, ()));
                 }
-                ensure!(
-                    old.body.revision() < record.body.revision(),
-                    "stale or contradictory peer record"
-                );
+                if let Some((last, _)) = history.last_key_value() {
+                    ensure!(*last < revision, "stale peer record");
+                }
             }
             Ok((Some(Event::Recognized(record)), ()))
         })
@@ -547,20 +663,31 @@ impl Directory {
     pub fn withdraw(
         &self,
         admin: &Wallet,
-        source: Id,
+        peer: Credential,
         subject: Id,
         collection: Option<Id>,
+        revision: u64,
     ) -> Result<()> {
         self.authorize(admin)?;
+        let source = peer.id;
         ensure!(source != admin.id(), "expected a peer");
         self.stream(subject).decide(|state, _| {
             ensure!(
                 !state.decisions.contains_key(&(source, collection)),
                 "use scoped federation"
             );
+            let import = state
+                .imports
+                .get(&(source, collection))
+                .and_then(|history| history.get(&revision))
+                .context("unknown peer record")?;
+            ensure!(import.record.issuer == peer, "peer pin changed");
+            if import.withdrawn {
+                return Ok((None, ()));
+            }
             ensure!(
-                state.get(source, collection).is_some(),
-                "unknown peer record"
+                state.get(source, collection) == Some(&import.record),
+                "peer revision changed"
             );
             Ok((Some(Event::Withdrawn { source, collection }), ()))
         })
@@ -589,33 +716,34 @@ impl Directory {
     pub fn permit_lookup(
         &self,
         admin: &Wallet,
+        operation: Id,
         collection: protocol::resources::Collection,
         reader: Id,
         allowed: bool,
     ) -> Result<Signed<LookupPermission>> {
         self.authorize(admin)?;
-        let revision = self.stream(collection.subject).decide(|state, _| {
-            let collection = collection.collection;
+        self.stream(collection.subject).decide(|state, _| {
+            if let Some(receipt) = state.visibility_decisions.get(&operation) {
+                let d = &receipt.body;
+                ensure!(
+                    (d.collection, d.reader, d.allowed) == (collection, reader, allowed),
+                    "lookup permission conflict"
+                );
+                return Ok((None, receipt.clone()));
+            }
             ensure!(
-                state.records.contains_key(&Some(collection)),
+                state.records.contains_key(&Some(collection.collection)),
                 "unknown collection assignment"
             );
-            let (prior, revision) = state.visibility(collection, reader);
-            let changed = prior != allowed;
-            Ok((
-                changed.then_some(Event::Visibility {
-                    collection,
-                    reader,
-                    allowed,
-                }),
-                revision + u64::from(changed),
-            ))
-        })?;
-        admin.sign(LookupPermission {
-            collection,
-            reader,
-            allowed,
-            revision,
+            let (prior, revision) = state.visibility(collection.collection, reader);
+            let receipt = admin.sign(LookupPermission {
+                operation,
+                collection,
+                reader,
+                allowed,
+                revision: revision + u64::from(prior != allowed),
+            })?;
+            Ok((Some(Event::VisibilityDecided(receipt.clone())), receipt))
         })
     }
 
@@ -666,9 +794,11 @@ impl Directory {
                 state
                     .services
                     .into_values()
+                    .map(|revision| &state.service_decisions[&revision])
                     .filter(|r| {
                         r.issuer == credential && r.body.credential_revision == credential_revision
                     })
+                    .cloned()
                     .collect()
             } else {
                 vec![]

@@ -1,27 +1,12 @@
 //! Installation policy and terminal presentation for portable releases.
+mod snapshot;
 use super::policy::Pin;
 use crate::release;
-use app_runtime::admission::{Approval, Inventory, Kind, digest};
+pub use app_runtime::admission::Declaration;
+use app_runtime::admission::{Approval, Inventory, Kind, Operation, Package, digest};
 use ed25519_dalek::{Signature, VerifyingKey};
-use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{io, path::Path};
-
-#[derive(serde::Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Declaration {
-    pub app: String,
-    pub release: String,
-    pub publisher: [u8; 32],
-    pub sha256: [u8; 32],
-    length: usize,
-    interface: String,
-    world: String,
-    state: String,
-    pub features: Vec<String>,
-    pub optional: Vec<String>,
-    pub offers: Vec<(String, Option<String>, Option<String>)>,
-}
 
 pub struct Inspected {
     pub pin: Pin,
@@ -83,46 +68,15 @@ pub fn checked(bytes: Vec<u8>, approved: &Approval) -> io::Result<Inspected> {
 
 pub fn verify(bytes: &[u8]) -> io::Result<Declaration> {
     let invalid = || io::Error::other("Unapproved desktop package");
-    let header = bytes.get(..68).ok_or_else(invalid)?;
-    let signature = Signature::from_slice(&header[..64]).map_err(|_| invalid())?;
-    let n = u32::from_le_bytes(header[64..].try_into().unwrap()) as usize;
-    if n > 4096 || bytes.len() < 68 + n {
-        return Err(invalid());
-    }
-    let (raw, component) = bytes[68..].split_at(n);
-    let d: Declaration = serde_json::from_slice(raw)?;
+    let package = Package::parse(bytes)?;
+    let signature = Signature::from_bytes(package.signature);
+    let d = package.declaration;
     let key = VerifyingKey::from_bytes(&d.publisher).map_err(|_| invalid())?;
     key.verify_strict(
-        &[b"tn-local-fixture-v1\0".as_slice(), raw].concat(),
+        &[b"tn-local-fixture-v1\0".as_slice(), package.raw].concat(),
         &signature,
     )
     .map_err(|_| invalid())?;
-    let identifier = |s: &str| {
-        (1..=48).contains(&s.len())
-            && s.as_bytes()[0].is_ascii_alphanumeric()
-            && s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"-.".contains(&b))
-    };
-    if !identifier(&d.app)
-        || !identifier(&d.release)
-        || !identifier(&d.state)
-        || d.features.len() + d.optional.len() > 32
-        || !d
-            .features
-            .iter()
-            .chain(&d.optional)
-            .all(|name| identifier(name))
-        || d.optional.iter().any(|f| f == "navigation")
-        || d.interface != "tn:host-trial@0.9.0"
-        || d.world != "sandbox"
-        || !component.starts_with(b"\0asm\x0d\0\x01\0")
-        || component.len() > 1 << 20
-        || d.length != component.len()
-        || d.sha256 != <[u8; 32]>::from(Sha256::digest(component))
-        || d.offers.len() > 16
-    {
-        return Err(invalid());
-    }
     Ok(d)
 }
 
@@ -144,8 +98,40 @@ impl Inspected {
         request: Option<(Intent, Option<super::Revision>)>,
         supported: &[&str],
     ) -> io::Result<Sandbox> {
-        let d = self.declaration;
-        let features = app_runtime::Features::negotiate(d.features, d.optional, supported)?;
-        Sandbox::open(self.pin, self.release, features, state, shortcuts, request)
+        let support = app_runtime::Support {
+            features: supported,
+            operations: &Operation::LIBRARY,
+        };
+        Sandbox::open(self.pin, self.release, support, state, shortcuts, request)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identical_component_and_offers_cannot_transfer_authority() {
+        let notes = include_bytes!("../../../guest-kit/fixtures/notes.tnapp");
+        let limited = include_bytes!("../../../guest-kit/fixtures/notes-readonly.tnapp");
+        let full = verify(notes).unwrap();
+        let read = verify(limited).unwrap();
+        assert_eq!(full.sha256, read.sha256);
+        assert_eq!(full.offers, read.offers);
+        assert_eq!(full.optional, read.optional);
+        assert_eq!(
+            read.permissions.unwrap().optional,
+            [(Operation::ReadText, app_runtime::admission::Scope::Selected)]
+        );
+        let mut forged = notes.to_vec();
+        forged[..64].copy_from_slice(&limited[..64]);
+        assert!(verify(&forged).is_err());
+        let approval = Approval {
+            app: read.app,
+            sha256: digest(limited),
+            kind: Kind::Application,
+        };
+        assert!(checked(notes.to_vec(), &approval).is_err());
+        assert!(checked(limited.to_vec(), &approval).is_ok());
     }
 }

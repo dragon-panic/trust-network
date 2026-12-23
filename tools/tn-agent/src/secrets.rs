@@ -264,20 +264,33 @@ impl Session<'_> {
                 self.vault.close(domain);
                 self.vault.dirty = true;
             }
-            Rotate => {
+            Rotate { expected } => {
                 let index = index.context("unknown vault")?;
                 let safe = &self.vault.safes[index];
-                let next = safe.version.checked_add(1).context("version exhausted")?;
+                let next = expected.checked_add(1).context("version exhausted")?;
+                let current = safe.version;
                 let salt = safe.salt;
-                self.console.approve(
-                    &format!("{ask}\nProtect future entries with version {next}?"),
-                    self.until,
-                )?;
+                let keys = &self.vault.active(domain)?.keys;
+                ensure!(
+                    keys.versions.contains_key(&expected)
+                        && (current == expected || keys.versions.contains_key(&next)),
+                    "vault version conflict"
+                );
+                let question = if current == expected {
+                    format!("Protect future entries with version {next}?")
+                } else {
+                    format!("Confirm existing version {next}? Version {current} stays in use.")
+                };
+                self.console
+                    .approve(&format!("{ask}\n{question}"), self.until)?;
                 let open = self.vault.active(domain)?;
-                open.keys.versions.insert(next, Secret(crypto::random()?));
-                let safe = wrap(&open.keys, salt, &open.wrapping.0)?;
-                self.vault.safes[index] = safe;
-                self.vault.dirty = true;
+                if current == expected {
+                    open.keys.versions.insert(next, Secret(crypto::random()?));
+                    let safe = wrap(&open.keys, salt, &open.wrapping.0)?;
+                    self.vault.safes[index] = safe;
+                    self.vault.dirty = true;
+                }
+                result = Some(Outcome::Rotated { version: next });
             }
             List => {
                 self.vault.active(domain)?;

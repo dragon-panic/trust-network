@@ -1,8 +1,12 @@
 mod actions;
+mod activity;
+#[path = "../../activity_review.rs"]
+mod activity_review;
 mod backup;
 mod browser;
 mod catalog;
 mod community;
+mod confined;
 mod display;
 mod edit;
 mod federation;
@@ -55,6 +59,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Review private activity reports offline as JSON.
+    #[command(override_usage = activity_review::USAGE)]
+    Review {
+        #[arg(num_args = 1.., allow_hyphen_values = true)]
+        args: Vec<std::ffi::OsString>,
+    },
     /// Operate the offline kit through the trusted agent terminal.
     #[command(disable_help_flag = true)]
     Recovery {
@@ -206,6 +216,9 @@ enum Command {
     /// List a page of records in key order.
     Ls {
         collection: String,
+        /// Limit all pages to List on this collection.
+        #[arg(long)]
+        limited: bool,
         #[arg(long)]
         schema: Option<String>,
         #[arg(long)]
@@ -378,6 +391,9 @@ enum Key {
 enum Network {
     /// Request an independent circuit admission decision.
     Permit {
+        /// Reuse the saved operation ID after an uncertain outcome.
+        #[arg(long)]
+        operation: Option<trust_network::Id>,
         network: String,
         actor: trust_network::Id,
         service: trust_network::Id,
@@ -438,6 +454,7 @@ enum Context {
 // Signed envelopes must keep their protocol field order when redirected to a file.
 enum Response {
     View(Value),
+    Confined(Box<confined::Prepared>),
     Summary(Value, String),
     Signed(String),
 }
@@ -447,8 +464,12 @@ impl Response {
         Ok(Self::Signed(serde_json::to_string(envelope)?))
     }
 
-    fn print(&self, output: Output) -> bool {
-        match self {
+    fn print(self, output: Output) -> Result<bool> {
+        Ok(match self {
+            Self::Confined(read) => {
+                read.run(output)?;
+                false
+            }
             Self::Signed(bytes) => {
                 println!("{bytes}");
                 false
@@ -461,10 +482,10 @@ impl Response {
                 false
             }
             Self::View(value) => {
-                print_result(output, value);
+                print_result(output, &value);
                 value.get("incomplete") == Some(&Value::Bool(true))
             }
-        }
+        })
     }
 }
 
@@ -482,6 +503,7 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
         .context("starting trusted terminal")
     };
     let view = match command {
+        Command::Review { .. } => unreachable!("offline review precedes opening a home"),
         Command::Recovery { args } => return recovery("recovery", args),
         Command::Recover { args } => return recovery("recover", args),
         Command::Federation(action) => federation::run(home, ctx, action),
@@ -565,7 +587,7 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
                         .into_iter()
                         .find(|a| a.name == application)
                         .context("unknown application")?;
-                    return Ok(Response::View(json!(app)));
+                    return Ok(display::application(&app));
                 }
                 App::Bind {
                     application,
@@ -630,14 +652,21 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
         },
         Command::Network(action) => match action {
             Network::Permit {
+                operation,
                 network,
                 actor,
                 service,
                 deny,
             } => {
                 let net = home.authority(&network)?;
-                let receipt = trust_network::local_operator::permit(&net, actor, service, !deny)?;
-                Ok(json!({"allowed":!deny,"receipt":receipt}))
+                let operation =
+                    home.permission(net.issuer, operation, ("Permit", actor, service, !deny))?;
+                let receipt =
+                    trust_network::local_operator::permit(&net, operation, actor, service, !deny)
+                        .with_context(|| {
+                        format!("permission request failed, retry with --operation {operation}")
+                    })?;
+                Ok(json!({"operation":operation.to_string(),"allowed":!deny,"receipt":receipt}))
             }
             Network::Prepare(args) => invitation::prepare(home, args),
             Network::Invite(args) => invitation::invite(home, args),
@@ -763,6 +792,7 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
         }
         Command::Ls {
             collection,
+            limited,
             schema,
             after,
             limit,
@@ -778,6 +808,7 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
                     limit,
                 },
                 all,
+                limited,
             )
         }
         Command::Address { address, pin } => Session::open(home, ctx)?.address(&address, pin),
@@ -792,6 +823,9 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             let s = Session::open(home, ctx)?;
             s.get(
                 Get {
+                    activity: false,
+                    confined: false,
+                    limited: false,
                     address: s.follow(&address, &rel)?,
                     schema: None,
                     export: None,
@@ -815,9 +849,15 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
                 Some(s.target_item(&address)?),
             )
         }
+        Command::Get(args) if args.confined || args.limited => {
+            return confined::prepare(home, ctx, args);
+        }
         Command::Get(args) => Session::open(home, ctx)?.get(args, false),
         Command::Describe(Describe::Item { address }) => Session::open(home, ctx)?.get(
             Get {
+                activity: false,
+                confined: false,
+                limited: false,
                 address,
                 schema: None,
                 export: None,
@@ -830,9 +870,10 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             Session::open(home, ctx)?.set_default(&collection, &schema)
         }
         Command::Group { name, sources } => Session::open(home, ctx)?.set_group(&name, &sources),
-        Command::Watch(args) => Session::open(home, ctx)?.watch(&args),
+        Command::Watch(args) => Session::open(home, ctx)?.watch(&args, &mut None),
         Command::SignSchema { file } => return Session::open(home, ctx)?.sign_schema(&file),
         Command::Define(args) => Session::open(home, ctx)?.define(args, false),
+        Command::Put(args) if args.limited => Session::open(home, ctx)?.put_note(args),
         Command::Put(args) => Session::open(home, ctx)?.edit(
             &args.address,
             args.schema,
@@ -870,22 +911,50 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
 }
 
 fn main() -> Result<std::process::ExitCode> {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new(confined::WORKER)) {
+        return confined::worker().map(|()| std::process::ExitCode::SUCCESS);
+    }
     let cli = Cli::parse();
-    let home = Home::open(cli.home)?;
+    if let Command::Review { args } = &cli.command {
+        ensure!(
+            cli.context.is_none(),
+            "supply network and subject IDs directly"
+        );
+        activity_review::run(args)?;
+        return Ok(std::process::ExitCode::SUCCESS);
+    }
+    if let Some(op) = activity::requested(&cli.command) {
+        return Ok(activity::capture(op, |trace| run(cli, trace)));
+    }
+    run(cli, Default::default())
+}
+
+fn run(cli: Cli, trace: trust_network::activity::Trace) -> Result<std::process::ExitCode> {
+    let mut home = Home::open(cli.home, trace)?;
     ensure!(
         matches!(cli.command, Command::Recover { .. })
             || !home.path("recovery-stage").try_exists()?,
         "recovery staged, inspect and complete installation first"
     );
-    let pin = cli.context.as_deref().map(|s| home.pin(s)).transpose()?;
+    confined::admit(&home, &cli.command)?;
+    let observed = activity::requested(&cli.command);
+    let pin = match cli.context.as_deref() {
+        Some(label) => Some(home.pin(label)?),
+        None if observed.is_some() => Some(home.current_pin()?),
+        None => None,
+    };
+    if let Some(pin) = &pin {
+        home.trace = home.trace.context(pin.issuer.id, pin.subject);
+    }
     let ctx = pin.as_ref();
     if matches!(cli.command, Command::Browse) {
         return browser::run(&home, ctx, cli.output);
     }
     if let Command::Watch(mut args) = cli.command {
         let session = Session::open(&home, ctx)?;
+        let mut pin = None;
         loop {
-            let batch = session.watch(&args)?;
+            let batch = session.watch(&args, &mut pin)?;
             if args.once || !batch["notices"].as_array().is_some_and(Vec::is_empty) {
                 print_result(cli.output, &batch);
             }
@@ -897,7 +966,13 @@ fn main() -> Result<std::process::ExitCode> {
         }
     }
     let value = execute(&home, ctx, cli.command)?;
-    if value.print(cli.output) {
+    if let Some(op) = observed
+        && let Response::View(ref view) = value
+    {
+        activity::output(&home.trace, op, cli.output, view)?;
+        return Ok(std::process::ExitCode::SUCCESS);
+    }
+    if value.print(cli.output)? {
         eprintln!("incomplete results");
         return Ok(std::process::ExitCode::from(2));
     }

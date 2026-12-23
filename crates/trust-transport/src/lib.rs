@@ -1,6 +1,7 @@
 //! A circuit carried over two byte streams, including subprocess pipes or SSH.
 //! Outer framing bounds allocations. Business errors travel inside encrypted replies.
 use crypto::{Credential, Id, Signed, Signer};
+use protocol::authorization::{CircuitLimit, LimitRequest};
 use protocol::{Opening, Pattern, Session, Welcome};
 use std::{
     cell::Cell,
@@ -103,18 +104,57 @@ pub struct Channel<R, W> {
     input: R,
     output: W,
     session: Session,
+    // Fields drop in declaration order. A stop observation describes the
+    // local channel only, once its session and both streams are released.
+    closed: Closed,
+}
+#[derive(Default)]
+struct Closed(Option<Box<dyn FnOnce() + Send + Sync>>);
+impl Drop for Closed {
+    fn drop(&mut self) {
+        if let Some(notify) = self.0.take() {
+            notify();
+        }
+    }
 }
 impl<R: Read, W: Write> Channel<R, W> {
     pub fn connect(
-        mut input: R,
-        mut output: W,
+        input: R,
+        output: W,
         network: Id,
         actor: &impl Signer,
         service: Credential,
         profile: &str,
     ) -> Result<Self> {
         let opening = Opening::begin(network, actor, service, profile)?;
-        send(&mut output, &serde_json::to_vec(&opening.request)?)?;
+        Self::open_with_dispatch(input, output, opening, None, || {}, || {})
+    }
+
+    /// Complete the local operator handshake before releasing the channel.
+    pub fn limited(input: R, output: W, opening: Opening, limit: &CircuitLimit) -> Result<Self> {
+        Self::open_with_dispatch(input, output, opening, Some(limit), || {}, || {})
+    }
+
+    /// Observe completed writes independently of the peer's replies.
+    pub fn open_with_dispatch(
+        mut input: R,
+        mut output: W,
+        opening: Opening,
+        limit: Option<&CircuitLimit>,
+        introduced: impl FnOnce(),
+        limit_sent: impl FnOnce(),
+    ) -> Result<Self> {
+        let request = match (opening.request.body.profile.as_str(), limit) {
+            (protocol::PROFILE, None) => None,
+            (protocol::RESTRICTED_PROFILE, Some(limit)) => Some(LimitRequest::new(
+                &opening.request.body.service_profile,
+                limit,
+            )?),
+            _ => anyhow::bail!("opening and circuit limit disagree"),
+        };
+        let bytes = serde_json::to_vec(&opening.request)?;
+        send(&mut output, &bytes)?;
+        introduced();
         let reply = packet(&mut input)?.ok_or_else(|| {
             std::io::Error::new(
                 std::io::ErrorKind::UnexpectedEof,
@@ -129,19 +169,59 @@ impl<R: Read, W: Write> Channel<R, W> {
                 anyhow!(Refusal(e))
             }
         })?)?;
-        Ok(Self {
+        let mut channel = Self {
             input,
             output,
             session,
-        })
+            closed: Closed::default(),
+        };
+        if let Some(request) = request {
+            let accepted: LimitRequest = channel.exchange(
+                Pattern::Command,
+                &request,
+                limit_sent,
+                LimitRequest::MAX_FRAME,
+            )?;
+            ensure!(accepted == request, "service changed the circuit limit");
+        }
+        Ok(channel)
     }
+
+    pub fn on_close(&mut self, notify: impl FnOnce() + Send + Sync + 'static) {
+        self.closed.0 = Some(Box::new(notify));
+    }
+
     pub fn call<I: Serialize, O: DeserializeOwned>(
         &mut self,
         pattern: Pattern,
         request: &I,
     ) -> Result<O> {
-        send(&mut self.output, &self.session.request(pattern, request)?)?;
-        let reply = packet(&mut self.input)?.ok_or_else(|| {
+        self.call_with_dispatch(pattern, request, || {})
+    }
+
+    /// Notify the caller only after writing and flushing the entire frame.
+    /// The peer may still refuse the request or never return a reply.
+    pub fn call_with_dispatch<I: Serialize, O: DeserializeOwned>(
+        &mut self,
+        pattern: Pattern,
+        request: &I,
+        sent: impl FnOnce(),
+    ) -> Result<O> {
+        self.exchange(pattern, request, sent, MAX_FRAME)
+    }
+
+    fn exchange<I: Serialize, O: DeserializeOwned>(
+        &mut self,
+        pattern: Pattern,
+        request: &I,
+        sent: impl FnOnce(),
+        maximum: usize,
+    ) -> Result<O> {
+        let frame = self.session.request(pattern, request)?;
+        ensure!(frame.len() <= maximum, "frame exceeds transport profile");
+        send(&mut self.output, &frame)?;
+        sent();
+        let reply = packet_bounded(&mut self.input, maximum)?.ok_or_else(|| {
             std::io::Error::new(
                 std::io::ErrorKind::UnexpectedEof,
                 "peer closed before reply",
@@ -192,6 +272,45 @@ pub fn with_channel<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dispatch_requires_a_complete_flush_but_no_reply() -> Result<()> {
+        struct Writer(bool);
+        impl Write for Writer {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                if self.0 {
+                    Ok(())
+                } else {
+                    Err(ErrorKind::BrokenPipe.into())
+                }
+            }
+        }
+        for flushed in [false, true] {
+            let mut channel = Channel {
+                input: std::io::empty(),
+                output: Writer(flushed),
+                session: Session::server(Id::new()?, crypto::random()?),
+                closed: Closed::default(),
+            };
+            let mut sent = false;
+            let result: Result<()> =
+                channel.call_with_dispatch(Pattern::Command, &(), || sent = true);
+            let error = result.unwrap_err().downcast::<std::io::Error>()?;
+            assert_eq!(
+                error.kind(),
+                if flushed {
+                    ErrorKind::UnexpectedEof
+                } else {
+                    ErrorKind::BrokenPipe
+                }
+            );
+            assert_eq!(sent, flushed);
+        }
+        Ok(())
+    }
 
     #[test]
     fn eof_is_clean_only_between_packets() -> Result<()> {

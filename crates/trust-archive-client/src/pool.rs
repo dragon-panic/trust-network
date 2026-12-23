@@ -42,6 +42,7 @@ pub struct Pool<'a> {
     actor: Id,
     link: Id,
     suppliers: Vec<Supplier>,
+    orders: FreeOrders,
     cursor: AtomicUsize,
     window: Mutex<BTreeMap<Address, Vec<u8>>>,
     cache: &'a dyn Cache,
@@ -84,6 +85,7 @@ impl<'a> Pool<'a> {
             actor: buyer.id(),
             link,
             suppliers,
+            orders: FreeOrders::temporary()?,
             cursor: AtomicUsize::new(0),
             window: Mutex::default(),
             cache,
@@ -94,6 +96,12 @@ impl<'a> Pool<'a> {
             root: None,
             hint: Mutex::default(),
         })
+    }
+
+    /// Share one instruction across fresh connections and uncached retries.
+    pub fn with_orders(mut self, orders: FreeOrders) -> Self {
+        self.orders = orders;
+        self
     }
 
     /// Use a fresh pool for one authorized item. On a verified cache miss,
@@ -196,11 +204,9 @@ impl<'a> Pool<'a> {
             let attempt = || -> Result<Vec<u8>> {
                 let (credential, link) = self.connection(supplier)?;
                 let mut locked = link.lock().unwrap();
-                let mut client = channel(self.actor, *credential, &mut locked);
-                let quote = client.manifest_quote(hash)?;
-                let (bytes, _) = client.fetch(Id::new()?, &quote)?;
-                inventory::merkle::Node::decode(hash, &bytes)?;
-                Ok(bytes)
+                channel(self.actor, *credential, &mut locked)
+                    .with_orders(self.orders.clone())
+                    .buy_manifest(hash)
             };
             match attempt() {
                 Ok(bytes) => {
@@ -277,7 +283,7 @@ impl<'a> Pool<'a> {
                             h.sent = true;
                         }
                     }
-                    client.buy(hash)
+                    client.with_orders(self.orders.clone()).buy(hash)
                 }
                 Err(error) => Err(anyhow::anyhow!("{error}")),
             };

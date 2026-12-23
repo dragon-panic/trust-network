@@ -1,5 +1,8 @@
 //! Signed authorization intent. The relying service selects the authority,
 //! derives the requested operation and resource, and orders uses against withdrawals.
+mod limits;
+pub use limits::{CircuitLimit, LimitRequest};
+
 use crate::{Pattern, resources::versioned};
 use anyhow::{Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement};

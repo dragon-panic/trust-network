@@ -38,6 +38,9 @@ impl Browser<'_> {
         };
         let loaded = s.get(
             Get {
+                activity: false,
+                confined: false,
+                limited: false,
                 address: address.clone(),
                 schema: None,
                 export: None,
@@ -113,6 +116,11 @@ impl Browser<'_> {
             _ => {}
         }
         let cli = Cli::try_parse_from(std::iter::once("tn".into()).chain(args))?;
+        ensure!(
+            crate::activity::requested(&cli.command).is_none(),
+            "use --activity on a standalone command"
+        );
+        crate::confined::admit(self.home, &cli.command)?;
         ensure!(
             cli.context.is_none() && cli.home.is_none(),
             "choose context and home when starting tn browse"
@@ -206,7 +214,7 @@ pub fn run(
             browser.step(args)
         }) {
             Ok(Some(value)) => {
-                if value.print(output) {
+                if value.print(output)? {
                     status = std::process::ExitCode::from(2);
                 }
             }

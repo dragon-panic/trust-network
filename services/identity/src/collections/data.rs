@@ -40,6 +40,9 @@ impl Collections<'_> {
             .join(self.network.id.to_string())
             .join(pin.digest.to_string())
     }
+    /// Frames are replaceable scratch space per signed record and caller.
+    /// Only the whole payload has a signed digest. An interrupted or corrupt
+    /// upload must be repairable before Submit verifies and installs it.
     pub(super) fn stage(
         &self,
         pin: &Exact,
@@ -165,4 +168,47 @@ fn verify_path(path: &Path, payload: Payload) -> Result<()> {
         "corrupt IDS payload"
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bad_frame_can_be_corrected_without_changing_the_signed_record() -> Result<()> {
+        let host = Wallet::new()?;
+        let actor = Wallet::new()?;
+        let network = Wallet::new()?.credential();
+        let root = std::env::temp_dir().join(format!("ids-staging-{}", host.id()));
+        let item = Collection::named(actor.id(), "letters").item(Address::of(b"Friday"));
+        let bytes = vec![42; FRAME_BYTES + 1];
+        let payload = Payload::of(&bytes);
+        let record = actor.sign(Record {
+            item,
+            revision: 1,
+            schema: "letter/text/1".into(),
+            content: Content::Data(payload),
+        })?;
+        let caller = actor.credential();
+        let pin = Record::verify(&record, caller, item, "letter/text/1")?;
+        let ids = Collections::new(&root, &host, network);
+        ids.stage(&pin, payload, caller, 0, &bytes[..FRAME_BYTES])?;
+        let last = FRAME_BYTES as u64;
+        ids.stage(&pin, payload, caller, last, &[41])?;
+        assert!(
+            ids.complete(&pin, payload, caller, true)
+                .unwrap_err()
+                .to_string()
+                .contains("payload digest mismatch")
+        );
+        assert!(!ids.directory(&pin).join("bytes").exists());
+        let reopened = Collections::new(&root, &host, network);
+        for _ in 0..2 {
+            reopened.stage(&pin, payload, caller, last, &[42])?;
+        }
+        reopened.complete(&pin, payload, caller, true)?;
+        assert_eq!(fs::read(reopened.local_payload(&pin, payload)?)?, bytes);
+        fs::remove_dir_all(root)?;
+        Ok(())
+    }
 }

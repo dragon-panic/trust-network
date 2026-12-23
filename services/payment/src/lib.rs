@@ -25,12 +25,21 @@ pub enum PaymentEvent {
     },
     ClearinghouseAdmitted(Credential),
     CreditsIssued {
+        operation: Id,
         owner: Id,
         amount: u64,
     },
     FundsReserved(Box<Signed<Funding>>),
     InstallmentsReserved(Vec<Signed<Funding>>),
     HoldPlaced {
+        operation: Id,
+        actor: Credential,
+        order: OrderId,
+        dispute: Id,
+    },
+    HoldJoined {
+        operation: Id,
+        actor: Credential,
         order: OrderId,
         dispute: Id,
     },
@@ -49,6 +58,8 @@ pub enum PaymentEvent {
 #[derive(Default, Serialize, Deserialize)]
 struct Accounts {
     #[serde(with = "store::pairs")]
+    issuances: BTreeMap<Id, (Id, u64)>,
+    #[serde(with = "store::pairs")]
     issued: BTreeMap<Id, u64>,
     #[serde(with = "store::pairs")]
     limits: BTreeMap<(Id, Address), Signed<budget::Limit>>,
@@ -59,6 +70,8 @@ struct Accounts {
     available: BTreeMap<Id, u64>,
     #[serde(with = "store::pairs")]
     reserves: BTreeMap<OrderId, Signed<Funding>>,
+    #[serde(with = "store::pairs")]
+    hold_requests: BTreeMap<Id, (Credential, OrderId, Id)>,
     #[serde(with = "store::pairs")]
     held: BTreeMap<OrderId, Id>,
     #[serde(with = "store::pairs")]
@@ -100,7 +113,12 @@ impl Aggregate for Accounts {
             PaymentEvent::ClearinghouseAdmitted(p) => {
                 self.clearers.insert((p.id, p.key));
             }
-            PaymentEvent::CreditsIssued { owner, amount } => {
+            PaymentEvent::CreditsIssued {
+                operation,
+                owner,
+                amount,
+            } => {
+                self.issuances.insert(*operation, (*owner, *amount));
                 *self.issued.entry(*owner).or_default() += amount;
                 *self.available.entry(*owner).or_default() += amount;
             }
@@ -114,8 +132,24 @@ impl Aggregate for Accounts {
             }
             PaymentEvent::FundsReserved(r) => self.reserve(r),
             PaymentEvent::InstallmentsReserved(rs) => rs.iter().for_each(|r| self.reserve(r)),
-            PaymentEvent::HoldPlaced { order, dispute } => {
+            PaymentEvent::HoldPlaced {
+                operation,
+                actor,
+                order,
+                dispute,
+            } => {
+                self.hold_requests
+                    .insert(*operation, (*actor, *order, *dispute));
                 self.held.insert(*order, *dispute);
+            }
+            PaymentEvent::HoldJoined {
+                operation,
+                actor,
+                order,
+                dispute,
+            } => {
+                self.hold_requests
+                    .insert(*operation, (*actor, *order, *dispute));
             }
             PaymentEvent::HoldResolved { order, ruling } => {
                 self.held.remove(order);
@@ -174,8 +208,18 @@ impl<'a> Payment<'a> {
             ))
         })
     }
-    pub fn issue(&self, owner: Id, amount: u64) -> Result<()> {
+    /// An opening allocation is a single instruction per account in this ledger.
+    pub fn issue_opening(&self, owner: Id, amount: u64) -> Result<()> {
+        let key = serde_json::to_vec(&("payment/opening/1", owner))?;
+        self.issue(Id::for_obligation(Address::of(&key)), owner, amount)
+    }
+    /// Keep the operation ID across retries. Choose a fresh one for a top-up.
+    pub fn issue(&self, operation: Id, owner: Id, amount: u64) -> Result<()> {
         self.stream.decide(|s, _| {
+            if let Some(prior) = s.issuances.get(&operation) {
+                ensure!(*prior == (owner, amount), "conflicting credit issuance");
+                return Ok((None, ()));
+            }
             // All issued credits remain inside this closed demonstration ledger.
             let circulating = s.available.values().copied().sum::<u64>();
             let locked = s
@@ -188,7 +232,14 @@ impl<'a> Payment<'a> {
                 .checked_add(locked)
                 .and_then(|n| n.checked_add(amount))
                 .context("credit supply overflow")?;
-            Ok((Some(PaymentEvent::CreditsIssued { owner, amount }), ()))
+            Ok((
+                Some(PaymentEvent::CreditsIssued {
+                    operation,
+                    owner,
+                    amount,
+                }),
+                (),
+            ))
         })
     }
     pub fn reserve(&self, caller: &Caller, terms: Funding, now: u64) -> Result<Signed<Funding>> {
@@ -294,20 +345,47 @@ impl<'a> Payment<'a> {
             Ok((event, receipts))
         })
     }
-    pub fn hold(&self, caller: &Caller, order: OrderId) -> Result<Id> {
+    /// Recover the original dispute even after resolution or posting.
+    pub fn hold(&self, caller: &Caller, operation: Id, terms: &Funding, now: u64) -> Result<Id> {
         let actor = caller.for_service(self.signer.credential(), Pattern::Command)?;
+        let order = terms.order;
         self.stream.decide(|s, _| {
             let funds = s.reserves.get(&order).context("unknown reservation")?;
             ensure!(
                 actor == funds.body.payer || actor == funds.body.clearer,
                 "no dispute authority"
             );
-            ensure!(s.open(order), "reservation closed");
-            if let Some(prior) = s.held.get(&order) {
-                return Ok((None, *prior));
+            ensure!(funds.body == *terms, "conflicting hold terms");
+            if let Some(&(who, previous, dispute)) = s.hold_requests.get(&operation) {
+                ensure!(
+                    who == actor && previous == order,
+                    "conflicting hold request"
+                );
+                return Ok((None, dispute));
             }
+            ensure!(s.open(order), "reservation closed");
+            if let Some(&dispute) = s.held.get(&order) {
+                return Ok((
+                    Some(PaymentEvent::HoldJoined {
+                        operation,
+                        actor,
+                        order,
+                        dispute,
+                    }),
+                    dispute,
+                ));
+            }
+            ensure!(now <= terms.through, "installment claim expired");
             let dispute = Id::new()?;
-            Ok((Some(PaymentEvent::HoldPlaced { order, dispute }), dispute))
+            Ok((
+                Some(PaymentEvent::HoldPlaced {
+                    operation,
+                    actor,
+                    order,
+                    dispute,
+                }),
+                dispute,
+            ))
         })
     }
     pub fn resolve(&self, caller: &Caller, order: OrderId, ruling: Signed<Ruling>) -> Result<()> {
@@ -467,6 +545,7 @@ impl<'a> Payment<'a> {
                 PaymentEvent::CreditsIssued {
                     owner: credited,
                     amount,
+                    ..
                 } if *credited == owner => view.balance.available += amount,
                 PaymentEvent::FundsReserved(funds)
                 | PaymentEvent::LimitedReservation { funds, .. }
@@ -495,5 +574,55 @@ impl<'a> Payment<'a> {
                 _ => {}
             })?;
         Ok(view.balance)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{sync::Barrier, thread};
+
+    #[test]
+    fn issuance_recovers_one_credit_per_instruction() -> Result<()> {
+        let custodian = Wallet::new()?;
+        let root = std::env::temp_dir().join(format!("payment-{}", custodian.id()));
+        let owner = Id::new()?;
+        let first = Id::new()?;
+        let race = || -> Result<()> {
+            let gate = Barrier::new(2);
+            let issue = || {
+                let payment = Payment::at(&root, &custodian);
+                gate.wait();
+                payment.issue(first, owner, 50)
+            };
+            thread::scope(|scope| {
+                let other = scope.spawn(issue);
+                issue()?;
+                other.join().unwrap()
+            })
+        };
+
+        race()?;
+        let payment = Payment::at(&root, &custodian);
+        assert_eq!(payment.balance(owner)?.available, 50);
+        payment.issue(Id::new()?, owner, 50)?;
+        let digest = payment.rebuild()?;
+        race()?;
+        assert!(payment.issue(first, owner, 51).is_err());
+        assert!(payment.issue(first, Id::new()?, 50).is_err());
+        assert_eq!(payment.rebuild()?, digest);
+        assert_eq!(payment.stream.project(0, |n, _| *n += 1)?, 2);
+        assert_eq!(payment.balance(owner)?.available, 100);
+        assert_eq!(payment.participant(owner)?.body.issued, 100);
+
+        // A refusal consumes no ID. At the supply limit only retries can succeed.
+        assert!(payment.issue_opening(owner, u64::MAX).is_err());
+        payment.issue_opening(owner, u64::MAX - 100)?;
+        payment.issue_opening(owner, u64::MAX - 100)?;
+        assert!(payment.issue_opening(owner, 1).is_err());
+        payment.issue(first, owner, 50)?;
+        assert_eq!(payment.balance(owner)?.available, u64::MAX);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
     }
 }

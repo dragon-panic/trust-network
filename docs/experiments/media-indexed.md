@@ -72,6 +72,8 @@ cargo test --locked --offline --test spec -- --input features/applications/paid_
 
 For a hands-on run, start in the repository root after [setup](../../GETTING_STARTED.md#build-on-linux). Use one shell for the following blocks. The [four-second fixture](../../tests/acceptance/media/purchase.rs) fits in three data blocks and an index. Each household below stores the index and skips a different data block. Keep the working directory private. It contains wallets, keys and the publisher’s draft.
 
+The last argument to `swarm issue` identifies the [credit instruction](../../services/payment/README.md#retry-an-instruction). Repeat the same command to retry. Choose a fresh UUID to credit the account again.
+
 ```sh
 set -eu
 cargo build --release --locked --offline --features trust-tests/service-fixtures
@@ -81,7 +83,7 @@ work=$(mktemp -d)
 sh tests/media/short.sh "$work/source"
 cd "$work"
 trust-share init village
-trust-share swarm issue village jo 10000
+trust-share swarm issue village jo 10000 445a3d7d-c03c-4b3b-8981-2201a66051e5
 service-fixture index village/wallets/mira.json source/film.m3u8 'Night screening' staging indexed
 python3 - <<'PYTHON'
 import json
@@ -174,7 +176,7 @@ from pathlib import Path
 roles = json.loads(Path("village/attachment.json").read_text())["roles"]
 Path("payout").write_text(json.dumps(roles["jo"]))
 PYTHON
-trust-share swarm issue village reader 2000
+trust-share swarm issue village reader 2000 f4299a8e-7e1e-48e3-8cd4-ac87c07b7fde
 trust-share swarm init seed --capacity 524288 --period-seconds 600 \
   --installment 0 --credits-per-kib 2 --payout payout
 trust-share swarm enroll village seed/offer.json seed/offer.json jo reader

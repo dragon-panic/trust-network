@@ -37,7 +37,7 @@ fn setup(w: &mut World, retain: bool) -> Result<()> {
             .retain(&mira, &parcel, 80, 10)?,
         )
     } else {
-        Archive::at(&lab.providers, &host).provision(mira.id(), 100)?;
+        Archive::at(&lab.providers, &host).provision(mira.id(), 1, 100)?;
         None
     };
     *w.archive = Case {
@@ -260,6 +260,7 @@ fn replicate(w: &mut World) -> Result<()> {
     for role in ["mira", "reader"] {
         lab.ncs()?.permit(
             &lab.wallet("ncs")?,
+            trust_network::Id::new()?,
             lab.attachment.role(role)?.id,
             replica.id(),
             true,
@@ -280,7 +281,7 @@ fn replicate(w: &mut World) -> Result<()> {
             .map(f)
             .collect::<Result<Vec<_>>>()
     })?;
-    Archive::at(&lab.providers, &replica).provision(mira.id(), 500_000)?;
+    Archive::at(&lab.providers, &replica).provision(mira.id(), 0, 500_000)?;
     let receipt = ArchiveClient {
         network: lab,
         host: &replica,
@@ -324,6 +325,40 @@ fn new_receipt(w: &mut World) -> Result<()> {
 #[given("a publisher with less capacity than the proposed inventory")]
 fn tiny(w: &mut World) -> Result<()> {
     setup(w, false)
+}
+#[when("the operator raises the limit, restores the lower limit and restarts the archive")]
+fn temporary_raise(w: &mut World) -> Result<()> {
+    let lab = w.lab()?;
+    let host = lab.wallet("archive")?;
+    let archive = Archive::at(&lab.providers, &host);
+    let customer = lab.attachment.role("mira")?.id;
+    assert_eq!(archive.provision(customer, 2, 500_000)?, 3);
+    assert_eq!(archive.provision(customer, 3, 100)?, 4);
+    w.lab = Some(lab::Lab::open(&lab.path)?);
+    Ok(())
+}
+#[then("concurrent retries recover the raise without changing capacity")]
+fn retry_raise(w: &mut World) -> Result<()> {
+    let lab = w.lab()?;
+    let host = lab.wallet("archive")?;
+    let archive = Archive::at(&lab.providers, &host);
+    let customer = lab.attachment.role("mira")?.id;
+    assert_eq!(
+        super::history::concurrent_retries(|| archive.provision(customer, 2, 500_000))?,
+        [3, 3]
+    );
+    for expected in [2, 5] {
+        assert!(
+            archive
+                .provision(customer, expected, 800_000)
+                .unwrap_err()
+                .to_string()
+                .contains("capacity revision conflict")
+        );
+    }
+    let stream = super::history::provider_stream(w, "archive", "capacity")?;
+    assert_eq!(super::history::revisions(&stream)?, 4);
+    Ok(())
 }
 #[when("the publisher asks the archive to retain the entire file")]
 fn over_capacity(w: &mut World) -> Result<()> {

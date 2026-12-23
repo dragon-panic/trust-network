@@ -132,6 +132,15 @@ impl Guest for App {
             actions.rotate_left(5);
             controls.insert(0, Control::Label("Gazette / Subscriptions".into()));
         }
+        #[cfg(feature = "reader")]
+        let more = if fields[1].is_empty() {
+            let mut extra = controls.split_off(1);
+            controls.push(actions.remove(1));
+            extra.append(&mut actions);
+            extra
+        } else {
+            vec![]
+        };
         controls.extend(actions);
         for entry in references {
             controls.push(button(1000 + entry.id, &format!("Open {}", entry.label)));
@@ -143,6 +152,14 @@ impl Guest for App {
             controls.push(button(15, "Previous page"));
             controls.push(button(16, "Next page"));
             controls.push(button(99, "Back to form"));
+        }
+        // Keep the address, public read and its results together.
+        #[cfg(feature = "reader")]
+        if !more.is_empty() {
+            if controls.len() + more.len() < 64 {
+                controls.push(Control::Label("More reading options".into()));
+            }
+            controls.extend(more);
         }
         Ok(Frame {
             state: saved,

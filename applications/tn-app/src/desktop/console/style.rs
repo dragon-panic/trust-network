@@ -1,4 +1,5 @@
 //! The host alone emits terminal sequences. Measure and clip plain cells first.
+mod form;
 use super::{Desktop, printable, visible};
 use std::{env, fmt::Write};
 
@@ -29,9 +30,13 @@ enum Ink {
     Bar,
     Brand,
     Rail,
-    RailTitle,
+    Current,
     Body,
     Heading,
+    Caption,
+    Input,
+    Editing,
+    Action,
     Focus,
     Approval,
     Key,
@@ -56,15 +61,19 @@ impl Canvas {
             Bar => (("223;239;230", 194), TOP, "0"),
             Brand => (("255;250;230", 230), ("31;99;80", 29), "1"),
             Rail => (("201;223;213", 152), SIDE, "0"),
-            RailTitle => (("144;218;184", 115), SIDE, "1;4"),
+            Current => (("152;237;194", 115), SIDE, "1"),
             Body => (("232;238;230", 254), PAPER, "0"),
             Heading => (("159;226;192", 115), PAPER, "1;4"),
+            Caption => (("176;204;198", 152), PAPER, "0"),
+            Input => (("231;242;248", 255), ("33;53;64", 237), "0"),
+            Editing => (("14;40;55", 17), ("189;225;246", 153), "1;7"),
+            Action => (("143;230;187", 115), PAPER, "1"),
             Focus => (("18;54;43", 22), ("161;224;191", 158), "1;7"),
             Approval => (("54;39;16", 52), ("248;202;127", 222), "1;7"),
             Key => (("171;231;199", 158), TOP, "1"),
             Status => (("255;220;152", 222), TOP, "1"),
         };
-        let weight = if matches!(ink, Bar | Body | Rail) {
+        let weight = if matches!(ink, Bar | Body | Rail | Caption | Input) {
             ""
         } else {
             "1;"
@@ -88,7 +97,7 @@ impl Canvas {
             room -= brand;
         }
         let settings = if room >= context.len() + mode.len() + 17 {
-            "    F10 Host"
+            "    Ctrl-O Host"
         } else {
             ""
         };
@@ -148,13 +157,40 @@ struct Panel<'a> {
 }
 
 impl<'a> Panel<'a> {
+    fn navigation(lines: &'a [String], height: usize, width: usize, group: usize) -> Self {
+        let space = height - lines.len();
+        let top = usize::from(space > 0 && height >= 15);
+        let mut rows = vec![(Rail, ""); top];
+        for (i, line) in lines.iter().enumerate() {
+            if i > 0 && i == group && space > top {
+                rows.push((Rail, ""));
+            }
+            let ink = if line.starts_with("> ") {
+                Focus
+            } else if line.starts_with("  * ") {
+                Current
+            } else if line.starts_with("Networks  ") || line.starts_with("In ") || line == "Review"
+            {
+                Key
+            } else {
+                Rail
+            };
+            rows.push((ink, line.as_str()));
+        }
+        Self {
+            base: Rail,
+            margin: 1,
+            width,
+            rows,
+        }
+    }
+
     fn new(lines: &'a [String], height: usize, width: usize, title: Ink, centered: bool) -> Self {
-        let nav = matches!(title, RailTitle);
-        let base = if nav { Rail } else { Body };
+        let base = Body;
         let margin = if centered {
             let widest = lines.iter().map(String::len).max().unwrap_or(0);
             (width.saturating_sub(62.max(widest + 2)) / 2).max(1)
-        } else if nav || width < 40 {
+        } else if width < 40 {
             1
         } else {
             2
@@ -167,16 +203,12 @@ impl<'a> Panel<'a> {
         } else {
             usize::from(space > 0 && height >= 15)
         };
-        let gap = usize::from(space > top && height >= 10);
         let mut rows = vec![(base, ""); top];
         rows.push((title, lines[0].as_str()));
-        if gap > 0 {
+        if space > top && height >= 10 {
             rows.push((base, ""));
         }
-        for (i, line) in lines[1..].iter().enumerate() {
-            if nav && i == super::PLACES.len() && space > top + gap {
-                rows.push((base, ""));
-            }
+        for line in &lines[1..] {
             // Only lists have a host-supplied focus prefix. Approval text is literal.
             let ink = if !matches!(title, Approval) && line.starts_with("> ") {
                 Focus
@@ -235,7 +267,11 @@ impl Desktop {
                 let subject = self.labels().1;
                 let guide = if self.navigating {
                     [
-                        "Choose a place or a section.",
+                        if self.library.work.is_some() {
+                            "Choose an application."
+                        } else {
+                            "Choose a place or a section."
+                        },
                         "",
                         "Up / Down   Move through the list",
                         "Enter       Open the selection",
@@ -244,14 +280,23 @@ impl Desktop {
                     [
                         "Press F2 to open navigation.",
                         "",
-                        "F10     Host settings",
+                        "Ctrl-O  Host settings",
                         "Ctrl-D  Exit",
                     ]
                 };
                 view.page = vec![format!("Welcome, {subject}")];
                 view.page.extend(guide.map(String::from));
             }
-            view.hints = if width >= 63 {
+            view.hints = if self.can_organize() && self.navigating && self.networks.focus.is_none()
+            {
+                "Enter Open  Ctrl-E Organize sidebar  Tab Move  F2 Navigation  Esc Back"
+            } else if self.page.release == "Organize sidebar" {
+                "Enter Edit shortcut  Tab Move  Esc Back"
+            } else if self.page.permissions.is_some() {
+                "Enter Open  Tab Move  Esc Back  F2 Navigation"
+            } else if self.page.release == "Observer" {
+                "Enter Details  Tab Move  Esc Back  F2 Navigation"
+            } else if width >= 63 {
                 "F2 Navigation  Tab Move  Enter Select  Esc Back  Ctrl-D Exit"
             } else if width >= 43 {
                 "F2 Nav  Tab Move  Enter Select  Esc Back"
@@ -259,15 +304,47 @@ impl Desktop {
                 "F2 Nav  Enter Select  Esc Back"
             };
         }
-        let rail = (nav > 0).then(|| Panel::new(&view.navigation, h, nav, RailTitle, false));
-        let page = (nav < width).then(|| {
-            Panel::new(
+        let rail = (nav > 0).then(|| {
+            let group = if self.library.work.is_some() {
+                view.navigation
+                    .iter()
+                    .position(|l| l.starts_with("In "))
+                    .unwrap_or(0)
+            } else {
+                super::PLACES.len()
+            };
+            Panel::navigation(&view.navigation, h, nav, group)
+        });
+        let form = self.page.guest.as_ref()
+            .filter(|_| nav < width && self.overlay.is_none())
+            .map(|guest| {
+                let controls = guest.controls();
+                if !self.navigating {
+                    view.hints = match controls.get(self.page.focus) {
+                        Some(app_runtime::Control::TextField(_)) => "Type to edit  Ctrl-U Clear  Tab Next  Shift-Tab Previous  Esc Back  F2 Navigation",
+                        Some(app_runtime::Control::Button(_)) => "Enter Run  Tab Next  Shift-Tab Previous  Esc Back  F2 Navigation",
+                        _ => view.hints,
+                    };
+                }
+                form::Form::new(&self.page.release, controls, self.page.focus, !self.navigating,
+                    width - nav - usize::from(divider), h)
+            });
+        let page = (nav < width && form.is_none()).then(|| {
+            let mut panel = Panel::new(
                 &view.page,
                 h,
                 width - nav - usize::from(divider),
                 if prompt { Approval } else { Heading },
                 self.overlay.is_some(),
-            )
+            );
+            if self.page.permissions.is_some() && self.overlay.is_none() {
+                for (ink, text) in &mut panel.rows {
+                    if matches!(*text, "On this device" | "Review this session") {
+                        *ink = Action;
+                    }
+                }
+            }
+            panel
         });
         for i in 0..height {
             write!(canvas.output, "\x1b[{};1H", i + 1).unwrap();
@@ -282,7 +359,9 @@ impl Desktop {
                 if divider {
                     canvas.span(Rail, "|", 1);
                 }
-                if let Some(page) = &page {
+                if let Some(form) = &form {
+                    form.draw(&mut canvas, i - 1);
+                } else if let Some(page) = &page {
                     canvas.panel(page, i - 1);
                 }
             }
@@ -308,11 +387,38 @@ mod tests {
             assert!(frame.contains("> Note?[2J??"));
             assert!(!frame.contains("\x1b[2J"));
             assert!(!frame.contains("> Resources"));
+            assert!(!frame.contains("Sidebar"));
+            assert!(frame.contains("Personal"));
             assert_eq!(frame.matches("> ").count(), 1);
             assert_eq!(
                 frame.matches("38;").count() > 0,
                 !matches!(palette, Palette::Mono)
             );
+        }
+    }
+
+    #[test]
+    fn permission_headings_never_take_focus_or_hide_the_selected_action() {
+        use crate::desktop::review::Section;
+        let mut desk = Desktop::new(Home::Demo("Sidebar".into()));
+        for section in [Section::Home, Section::Applications, Section::Services] {
+            desk.open_permissions(section);
+            for label in desk.page.rows.clone() {
+                for size in [(32, 7), (72, 10), (80, 16), (110, 32)] {
+                    let frame = desk.render(size, Palette::Mono);
+                    assert!(
+                        frame.contains(&format!("> [ {label} ]")),
+                        "{size:?} {frame}"
+                    );
+                    assert_eq!(frame.matches("> ").count(), 1);
+                    if size.1 >= 16 && section == Section::Home {
+                        assert!(frame.contains("On this device"));
+                        assert!(frame.contains("Review this session"));
+                    }
+                }
+                desk.handle(Event::Next);
+            }
+            assert_eq!(desk.page.focus, 0);
         }
     }
 

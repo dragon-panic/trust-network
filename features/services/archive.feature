@@ -38,6 +38,8 @@ Feature: A host keeps ciphertext under explicit retention and delivery terms
 
   Scenario: One upload cannot spend another customer's capacity
     Given a publisher with less capacity than the proposed inventory
+    When the operator raises the limit, restores the lower limit and restarts the archive
+    Then concurrent retries recover the raise without changing capacity
     When the publisher asks the archive to retain the entire file
     Then the archive declines the inventory before issuing a receipt
 

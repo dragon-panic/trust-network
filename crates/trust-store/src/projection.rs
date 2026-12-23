@@ -12,15 +12,18 @@ pub(super) fn enabled<A: Aggregate>() -> bool {
 }
 
 impl<A: Aggregate> Stream<A> {
-    pub(super) fn prefix(&self, n: u64) -> Result<Address> {
+    pub(super) fn prefix(&self, first: u64, n: u64) -> Result<Address> {
         use sha2::{Digest, Sha256};
         let mut hash = Sha256::new();
         hash.update(b"store/projection/1");
         hash.update(A::projection_name());
         // Event files are immutable. Replacing, truncating or editing any of
         // them invalidates the optimization. Copying a store forces a replay.
-        for i in 1..=n {
-            let m = self.event_path(i).metadata()?;
+        if first != 1 {
+            hash.update(first.to_be_bytes());
+        }
+        for i in 0..n {
+            let m = self.event_path(first + i).metadata()?;
             for field in [
                 m.dev(),
                 m.ino(),
@@ -43,7 +46,7 @@ impl<A: Aggregate> Stream<A> {
         );
         let n = u64::from_be_bytes(body[..8].try_into()?);
         ensure!(
-            n > 0 && n <= count && self.prefix(n)?.as_bytes() == &body[8..40],
+            n > 0 && n <= count && self.prefix(1, n)?.as_bytes() == &body[8..40],
             "stale projection"
         );
         Ok((n, A::restore(&body[40..])?))
@@ -51,7 +54,7 @@ impl<A: Aggregate> Stream<A> {
     pub(super) fn save_projection(&self, n: u64, state: &A) -> Result<()> {
         let mut data = vec![0; 32];
         data.extend_from_slice(&n.to_be_bytes());
-        data.extend_from_slice(self.prefix(n)?.as_bytes());
+        data.extend_from_slice(self.prefix(1, n)?.as_bytes());
         data.extend_from_slice(&state.encode()?);
         let checksum = Address::of(&data[32..]);
         data[..32].copy_from_slice(checksum.as_bytes());
@@ -76,11 +79,15 @@ impl<A: Aggregate> Stream<A> {
     pub fn rebuild(&self) -> Result<Address> {
         ensure!(A::PROJECT, "stream has no projection");
         let _lock = self.lock(true)?;
-        let (revision, fresh) =
-            self.fold(A::default(), A::apply, None::<fn(u64) -> Result<(u64, A)>>)?;
+        let (journal, fresh) = self.fold(
+            A::default(),
+            A::apply_checked,
+            None::<fn(u64) -> Result<(u64, A)>>,
+        )?;
         let (_, cached) = self.current()?;
         let bytes = fresh.encode()?;
         ensure!(bytes == cached.encode()?, "projection differs from journal");
+        let revision = journal.paths.len() as u64;
         if revision != 0 {
             self.save_projection(revision, &fresh)?;
         }

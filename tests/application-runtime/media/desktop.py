@@ -55,10 +55,10 @@ def keyboard(player, fixtures, film, second):
     def choose(t):
         t.frame(b"\r", "Browse recordings")
         t.frame(b"\r", "Host approval")
-        t.frame(b"y", "> * 1")
+        t.frame(b"y", "> [ * 1")
         t.frame(b"\t", "Local film 2")
-        t.frame(b"\r", "> * 2")
-        t.frame(b"\t", "> Play selected")
+        t.frame(b"\r", "> [ * 2")
+        t.frame(b"\t", "> [ Play selected")
         t.frame(b"\r", "Host approval", "Play Local film 2")
 
     args = [player / "tn-app", "--packages", fixtures,
@@ -128,7 +128,7 @@ def cached(player, fixtures, library, seconds, seek, *, full):
             t.frame(b"\r", "Host approval")
             t.frame(b"y", "Night screening", "The ferry")
             t.frame(b"\t", "The ferry")
-            t.frame(b"\t", "> Play selected")
+            t.frame(b"\t", "> [ Play selected")
             t.frame(b"\r", "Host approval")
             frame(t, b"y", "Playing Night screening  00:00")
             frame(t, b"\x1b[18~", "Paused Night screening  00:00")

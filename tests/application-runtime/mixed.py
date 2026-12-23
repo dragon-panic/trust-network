@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import zlib
 
+from disclosures import deletion_fixture, picture_notices
 from playlist import ROOT, activate, install, require_offline
 
 
@@ -48,6 +49,16 @@ def mixed(root):
         out = publish("activate 6", "yes")
         assert "Signed edition accepted" in out, out[-2600:]
         edition = author.tn("publication", "open", home)
+        if sequence == 1:
+            # The owner has saved a correction without releasing the list.
+            # Posting must not silently make that private draft public.
+            before = author.tn("ls", "tn-works")["records"]
+            out = publish("activate 23", "change 116 Keep the correction private",
+                          "activate 20", "yes", "activate 22")
+            assert "Your home has unpublished changes" in content(out), out[-2400:]
+            assert author.tn("ls", "tn-works")["records"] == before
+            assert author.tn("publication", "open", home)["exact"] == edition["exact"]
+            assert author.tn("publication", "public", home)["exact"] != edition["exact"]
         out = publish("change 112 " + edition["exact"], f"change 113 {sequence}", "activate 9", "yes", "yes")
         assert f"Public release sequence {sequence+1}" in out, out[-2600:]
         return edition["document"]["entries"]
@@ -81,11 +92,18 @@ def mixed(root):
         for helper in ("tn-decode", "tn-present"):
             (jo.root / "bin" / helper).rename(jo.root / helper)
         first = "The north door is locked. Use the garden entrance."
-        out = publish("activate 8", "yes", "yes", "activate 18", "yes", "yes", "change 103 Concert", "change 105 venue",
+        out = publish("activate 22", "activate 19", "activate 8", "yes", "yes",
+                      "change 103 Concert", "change 105 venue",
                       "change 108 notice", "change 116 " + first, "activate 14", "no")
+        assert "You approve publishing separately." in out, out[-2400:]
         assert "Denied" in out and not author.tn("ls", "tn-works")["records"]
+        out = publish("activate 14", "yes", "no")
+        assert "Anyone can find the server for your posts and works." in out
+        assert "Feed or publication" not in out and not author.tn("ls", "tn-works")["records"]
         publish("activate 15", "yes", interrupt="EDITION")
-        out = publish("activate 7", "yes", "activate 9", "yes", "yes")
+        out = publish("activate 7", "yes", "activate 9", "yes", "yes", "yes")
+        assert "Anyone can find the server for your posts and works." in out
+        assert "Publish this post for everyone?" in out and "Your feed stays unchanged." in out
         assert "Work reconciled" in out and "Public release sequence 1" in out, out[-3000:]
         out = publish("activate 7", "yes")
         assert "Recovered accepted work" in out and "Public status unchecked" in content(out), out[-1900:]
@@ -104,6 +122,7 @@ def mixed(root):
         assert 'New entries ["venue"]' in out, out[-2500:]
         revised = "Use the east garden entrance."
         out = publish("change 101 1", "change 113 1", "change 116 " + revised, "activate 14", "yes", "yes")
+        assert "Make your publications discoverable?" not in out
         assert "Post public at sequence 2" in out, out[-2600:]
         entry, = announce(1)
         new = entry["references"][0]["address"]
@@ -164,6 +183,12 @@ def mixed(root):
         publish("change 101 2")
         venue, friday = announce(2)
         assert venue == entry and friday["id"] == "friday"
+        before_posts = author.tn("ls", "tn-works")["records"]
+        out = publish("activate 23", "change 116 Keep my concert program", "activate 20", "yes",
+                      "activate 22")
+        assert "Your home lists other content" in content(out), out[-2400:]
+        assert author.tn("ls", "tn-works")["records"] == before_posts
+        assert author.tn("publication", "public", home)["document"]["entries"] == [venue, friday]
         refs = {r["name"]: r["address"] for r in friday["references"]}
         assert refs.keys() == sources.keys() | {"flat", "note"} and all("?schema=tn/work/" in r and "&rev=1" in r for r in refs.values())
         assert not any(path.name in json.dumps(friday) for path in sources.values())
@@ -220,12 +245,23 @@ def mixed(root):
         before = orders()
         out = desktop(jo, "Gazette", "change 100 " + refs["concert"], "activate 4", "yes", "yes", "wait", offline=True)
         assert "Historical copy only" in out and "Playback complete" in out and orders() == before, out[-2600:]
-        out = publish("change 112 " + refs["data"].partition("&rev=")[0], "change 113 1", "activate 10", "yes")
+        out = publish("change 112 " + refs["data"].partition("&rev=")[0], "change 113 1", "activate 10", "yes", "yes")
         assert "Suspended at sequence 2" in out, out[-2200:]
         before = orders()
         out = desktop(jo, "Reader", *read, "activate 1005", "yes", export=root / "withdrawn")
         assert "Open friday / data" in out and "Failed" in out and orders() == before
         assert not (root / "withdrawn").exists()
+
+        # Jo exported this picture earlier under its public release.
+        picture = refs["poster"]
+        download = root / ("jo-" + poster.name)
+        picture_notices(author, jo, jo_id, picture)
+        out = publish("change 112 " + picture, "change 113 1", "activate 10", "yes", "yes")
+        assert "Suspended at sequence 2" in out and "Earlier copies" in out, out[-2300:]
+        out = desktop(jo, "Reader", *read, "activate 1006", "yes", export=root / "unpublished")
+        assert "Failed" in out and not (root / "unpublished").exists()
+        assert download.read_bytes() == poster.read_bytes()
+        deletion_fixture(author, jo, picture, download)
 
         # A public program can cite the ordinary share address. Its named
         # reader must bring the separate link and still hold the IDS grant.

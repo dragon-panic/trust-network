@@ -136,18 +136,13 @@ fn pinned_bootstrap_and_competing_updates() -> Result<()> {
         let dir = open();
         dir.register(&admin, enrollment.clone(), None)?;
         let collection = lookup.collection.unwrap();
-        std::thread::scope(|s| {
-            let jobs = (0..2)
-                .map(|_| s.spawn(|| dir.assign(&admin, owner.id(), collection, 0, locator.clone())))
-                .collect::<Vec<_>>();
-            assert_eq!(
-                jobs.into_iter()
-                    .map(|j| j.join().unwrap())
-                    .filter(Result::is_ok)
-                    .count(),
-                1
-            );
-        });
+        std::thread::scope(|s| -> Result<()> {
+            let assign = || dir.assign(&admin, owner.id(), collection, 0, locator.clone());
+            let concurrent = s.spawn(assign);
+            assert_eq!(assign()?, concurrent.join().unwrap()?);
+            Ok(())
+        })?;
+        assert_eq!(dir.stream(owner.id()).decide(|_, n| Ok((None, n)))?, 2);
         let service = owner.sign(ServiceRegistration {
             network: admin.id(),
             subject: owner.id(),

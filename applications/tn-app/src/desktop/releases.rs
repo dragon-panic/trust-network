@@ -9,7 +9,7 @@ use std::{
     path::Path,
 };
 
-pub const USAGE: &str = "tn-app releases list | fetch PUBLISHER LINK TRACKER CACHE NEW_BUNDLE | unpack PUBLISHER BUNDLE NEW_FILE | inspect FILE | receive FILE SHA256 NEW_FILE | approve FILE SHA256 ROLE | preview FILE | install FILE | remove APP";
+pub const USAGE: &str = "tn-app releases list | fetch PUBLISHER LINK TRACKER CACHE NEW_BUNDLE | unpack PUBLISHER BUNDLE NEW_FILE | inspect FILE [PREVIOUS_REPORT] | receive FILE SHA256 NEW_FILE | approve FILE SHA256 ROLE | preview FILE | preview-snapshot FILE [NETWORK SUBJECT REPORT] | install FILE | remove APP";
 
 fn replace(path: &Path, data: &[u8]) -> io::Result<()> {
     let dir = path.parent().unwrap();
@@ -58,12 +58,39 @@ pub fn run(args: impl Iterator<Item = OsString>) -> io::Result<()> {
         let bytes = crate::release::read(Path::new(input))?;
         let declaration = sandbox::verify(&bytes)?;
         match (cmd, &args[2..]) {
-            ("inspect", []) => {
-                writeln!(
-                    io::stdout().lock(),
-                    "{}",
-                    serde_json::json!({"sha256":digest(&bytes),"declaration":declaration})
-                )?;
+            ("inspect", [] | [_]) => {
+                let requests = super::permissions::review(&declaration);
+                let broad: Vec<_> = declaration
+                    .features
+                    .iter()
+                    .chain(&declaration.optional)
+                    .filter(|f| !matches!(f.as_str(), "text" | "library"))
+                    .collect();
+                let mut report = serde_json::json!({
+                    "sha256": digest(&bytes),
+                    "declaration": declaration,
+                    "text_adapter": requests,
+                    "broad_features": broad,
+                    "control_examples": super::inspect::examples(),
+                });
+                if let Some(previous) = args.get(2) {
+                    // An old report is a comparison aid only. It cannot authorize the package.
+                    let old: serde_json::Value =
+                        serde_json::from_slice(&crate::release::read(Path::new(previous))?)?;
+                    let same_app = old["declaration"]["app"] == declaration.app
+                        && old["declaration"]["publisher"] == report["declaration"]["publisher"];
+                    let previous = old["text_adapter"]
+                        .as_array()
+                        .filter(|_| same_app)
+                        .ok_or(ErrorKind::InvalidData)?;
+                    report["added_or_changed"] = serde_json::json!(
+                        requests
+                            .iter()
+                            .filter(|row| !previous.contains(row))
+                            .collect::<Vec<_>>()
+                    );
+                }
+                writeln!(io::stdout().lock(), "{report}")?;
                 return Ok(());
             }
             ("receive", [expected, output]) if expected.to_str() == Some(&digest(&bytes)) => {
@@ -76,7 +103,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> io::Result<()> {
                 return file.sync_all();
             }
             ("approve", [expected, _]) if expected.to_str() == Some(&digest(&bytes)) => (),
-            ("install" | "preview", []) => (),
+            ("install" | "preview", []) | ("preview-snapshot", [] | [_, _, _]) => (),
             _ => return Err(usage()),
         }
         Some((declaration.app, bytes))
@@ -135,6 +162,13 @@ pub fn run(args: impl Iterator<Item = OsString>) -> io::Result<()> {
         .find(|r| r.app == app)
         .ok_or(ErrorKind::PermissionDenied)?;
     let checked = sandbox::checked(bytes.clone(), approved)?;
+    if cmd == "preview-snapshot" {
+        return writeln!(
+            io::stdout().lock(),
+            "{}",
+            checked.preview_snapshot(&args[2..])?
+        );
+    }
     if cmd == "preview" {
         let guest = checked.open(
             vec![],

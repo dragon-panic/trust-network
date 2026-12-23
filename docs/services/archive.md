@@ -12,6 +12,16 @@ Optional [Directory](record-directory.md) records use SHA-256 of the concatenati
 
 An operator can [publish automatically](../applications/tn-node.md#discover-and-advertise-holdings). If Jo plays the opening through X, X can retain and advertise just the verified blocks it bought. Lee can choose Z, which discovers X and buys as Z. Jo and Lee need no public inventory. Their operators know which hashes they requested. The [listening scenario](../../features/services/block_market.feature) tests publication after a Directory outage and checks that neither operator acquired the remaining recording.
 
+## Retry a zero-price read
+
+The Archive records a dispatch before sending the first fragment. If the reply disappears, even an eight-byte manifest can count twice when a buyer starts a new order. The [SDK](../../crates/trust-archive-client/src/free.rs) keeps one order and signed quote per buyer, supplier, hash and purchase type within a read. Direct delivery, advertised stock and a manifest are separate purchases. A retry can transfer the bytes again. It returns the original signed dispatch.
+
+An `ArchiveClient` or `Pool` keeps these quotes in memory by default. Use `FreeOrders::temporary()?` to share one read across connections. Call `orders.buy_advertised(&network, &buyer, &ad)` to retry an advertisement. The standalone `archive::buy_advertised` starts a fresh purchase each time.
+
+For recovery across process exit, save a fresh operation ID with the selected network, buyer, supplier and read instructions before starting. Reopen the same private quote store on retry. Pass `FreeOrders::new(operation, prepare)` to `client.with_orders(orders)` or `pool.with_orders(orders)` before the first request and after restart. The callback receives an order ID and a function to propose a quote. Return the saved quote if present. Otherwise install the first successful proposal atomically and return the winning quote before sending `Fetch`. The [restart test](../../tests/integration/archive_range/retries.rs) uses [`store::prepared`](../../crates/trust-store/src/lib.rs) for this step. Keep the quotes separate from any disposable block cache.
+
+Recovery requires current admission, the same seller and terms, available bytes and an unexpired quote. The reference seller quotes for 300 seconds. A failed retry can leave the original outcome unknown. Give a deliberate new read its own operation ID.
+
 ## Read a pinned manifest
 
 For a [Merkle edition](identity.md#pin-a-merkle-edition), use a known zero-price supplier with `Pool::connect(&network, &actor, supplier, &[supplier], &cache)`. Import `trust_network::data::Blocks` and pass `|hash| pool.fetch(supplier, hash)` to `edition.range(start..end, fetch, output)` or `edition.copy(fetch, output)`. The [outside reader](../../tests/architecture/consumer/src/merkle.rs) reads block 3,500 through the root, page 54 and entry 44. The supplier learns the hashes and can traverse the public nodes. It receives no key, ordered address description or permission to spend from the manifest itself.

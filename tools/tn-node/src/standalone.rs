@@ -189,24 +189,14 @@ where
             network.resolve(wallet.id())?
         }
     };
-    ensure!(
-        resolution.credential == wallet.credential(),
-        "service key mismatch"
-    );
-    if let Some(old) = resolution
-        .services
-        .iter()
-        .find(|s| s.body.profile == profile)
-    {
-        ensure!(
-            old.body.methods.len() == 1
-                && old.body.methods[0].method == method.method
-                && old.body.methods[0].endpoint == method.endpoint,
-            "conflicting service endpoint"
-        );
-    } else {
-        let registration = network.service_change(&wallet, profile, vec![method.clone()])?;
-        network.register_service(&registration)?;
+    if let Some(change) = setup::initial_route(
+        network.issuer.id,
+        &wallet,
+        &resolution,
+        profile,
+        method.clone(),
+    )? {
+        network.register_service(&change)?;
     }
     ensure!(
         network.locate(wallet.id(), profile)?.endpoint == method,

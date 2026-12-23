@@ -101,9 +101,14 @@ impl Directory {
             relied,
         })?;
         self.stream(terms.subject).decide(|state, _| {
+            if let Some(prior) = state
+                .reliance_receipts
+                .get(&(receipt.body.agreement, relied))
+            {
+                return Ok((None, prior.clone()));
+            }
             let key = (peer.id, terms.collection);
-            let current = state.decisions.get(&key);
-            if let Some(old) = current {
+            let prior = if let Some(old) = state.decisions.get(&key) {
                 ensure!(old.agreement.issuer == peer, "peer pin changed");
                 if old.agreement == agreement {
                     if old.receipt.body.relied == relied {
@@ -117,17 +122,25 @@ impl Directory {
                             && old.agreement.body.revision < terms.revision,
                         "stale or withdrawn agreement"
                     );
-                    if let (Some(prior), Some(new)) = (&old.agreement.body.record, &terms.record) {
-                        ensure!(
-                            prior == new || prior.body.revision() < new.body.revision(),
-                            "stale or contradictory recognition"
-                        );
-                    }
                 }
+                old.agreement.body.record.as_ref()
             } else {
                 ensure!(
                     !stop && state.get(peer.id, terms.collection).is_none(),
                     "unmanaged peer recognition"
+                );
+                // A fresh scoped agreement can cover the same recognition,
+                // but switching to it cannot reset the peer's record revision.
+                state
+                    .imports
+                    .get(&key)
+                    .and_then(|history| history.last_key_value())
+                    .map(|(_, import)| &import.record)
+            };
+            if let (Some(prior), Some(new)) = (prior, &terms.record) {
+                ensure!(
+                    prior == new || prior.body.revision() < new.body.revision(),
+                    "stale or contradictory recognition"
                 );
             }
             if relied {
@@ -171,6 +184,7 @@ impl Directory {
             if allowed {
                 self.permit_lookup(
                     admin,
+                    Id::new()?,
                     protocol::resources::Collection {
                         subject,
                         collection,
@@ -181,11 +195,17 @@ impl Directory {
             }
         }
         for (collection, sources) in &state.records {
-            for &source in sources.keys().filter(|id| **id != admin.id()) {
+            for (&source, record) in sources.iter().filter(|(id, _)| **id != admin.id()) {
                 if let Some(d) = state.decisions.get(&(source, *collection)) {
                     self.consider(admin, d.agreement.issuer, d.agreement.clone(), true)?;
                 } else {
-                    self.withdraw(admin, source, subject, *collection)?;
+                    self.withdraw(
+                        admin,
+                        record.issuer,
+                        subject,
+                        *collection,
+                        record.body.revision(),
+                    )?;
                 }
             }
         }

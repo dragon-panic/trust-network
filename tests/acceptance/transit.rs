@@ -559,8 +559,13 @@ fn subscriptions(w: &mut World) -> Result<()> {
     let subscribe = |owner: &Wallet, name: &str, host: &str| -> Result<_> {
         let list = Collection::named(owner.id(), name);
         ops.define(owner, list, vec![schema.into()], host)?;
-        ops.directory
-            .permit_lookup(&ops.network, list, reader.id(), true)?;
+        ops.directory.permit_lookup(
+            &ops.network,
+            trust_network::Id::new()?,
+            list,
+            reader.id(),
+            true,
+        )?;
         let item = list.item(Address::of(b"Thursday"));
         let target = Target::Item(item);
         let mut publication = ops.authority.open_collection(owner, list)?;

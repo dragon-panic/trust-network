@@ -1,3 +1,5 @@
+mod binding;
+mod trial;
 use super::{World, identity_resources::prepare, service_fixture};
 use anyhow::{Context, Result, ensure};
 use circuit::Circuit;
@@ -7,6 +9,7 @@ use std::{fs, process::Command};
 use trust_network::{
     Address, Id, Signed, Wallet,
     authorization::{Grant, Permission, Revoke, Rights},
+    launch::subscription::Subscription,
     resources::{
         Change, Collection, Content, Cursor, Item, Notice, Query, Record, Request, Submission,
         Target,
@@ -19,6 +22,7 @@ use trust_tests::media::{
 
 #[derive(Default)]
 pub struct Case {
+    trial: Option<Box<trial::Trial>>,
     open: Option<Circuit>,
     cursor: Option<Cursor>,
     subscription: Option<Signed<Grant>>,
@@ -259,6 +263,41 @@ fn changed(w: &mut World) -> Result<()> {
     assert!(client.poll(target, batch.cursor)?.notices.is_empty());
     Ok(())
 }
+#[then("a local stop withholds the queued notice and a fresh watch can poll it again")]
+fn local_stop(w: &mut World) -> Result<()> {
+    let item = first(w)?;
+    let target = Target::Collection(item.collection);
+    let lab = w.lab.as_ref().unwrap();
+    let provider = lab.wallet("ids")?;
+    let mut client =
+        service_host::resource_client(lab, &provider, w.access.open.as_mut().unwrap())?;
+    let cursor = w.access.cursor.unwrap();
+    let mut watch = Subscription::start(&mut client, target, cursor)?;
+    let queued = watch.poll()?;
+    assert_eq!(watch.stop(), cursor);
+    assert!(watch.deliver(queued, |_| panic!("late notice")).is_err());
+    assert!(watch.poll().is_err());
+
+    // Resume on the same circuit, with no new grant or remote cancellation.
+    let mut resumed = Subscription::start(&mut client, target, cursor)?;
+    let reply = resumed.poll()?;
+    let mut received = vec![];
+    resumed.deliver(reply, |batch| {
+        received.extend_from_slice(&batch.notices);
+        Ok(())
+    })?;
+    assert_eq!(
+        received,
+        [Notice {
+            item,
+            revision: 2,
+            change: Change::Replaced
+        }]
+    );
+    assert_ne!(resumed.stop(), cursor);
+    Ok(())
+}
+
 #[then("a request for the record body fails")]
 fn no_contents(w: &mut World) -> Result<()> {
     let item = first(w)?;

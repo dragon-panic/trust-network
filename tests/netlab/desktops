@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""Open Mira, Jo and Lee on a disposable network in a private tmux session."""
+
+import argparse
+import base64
+from contextlib import ExitStack
+import errno
+import json
+import os
+from pathlib import Path
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import textwrap
+import tty
+
+ROOT = Path(__file__).resolve().parents[2]
+NAMES = ("Mira", "Jo", "Lee")
+
+
+def build(installed):
+    if installed:
+        return Path.home() / ".local/bin/tn-net-test"
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(ROOT / "applications/tn-app/linux"))
+    import install
+
+    install.build(ROOT / "target")
+    install.cargo(ROOT / "target", ROOT, "-p", "tn", "-p", "tn-agent", "-p", "tn-node")
+    subprocess.run(["cargo", "build", "--locked", "--offline", "-p", "trust-tests",
+                    "--example", "desktop-link"], cwd=ROOT, check=True)
+    subprocess.run(["tests/netlab/build.sh"], cwd=ROOT, check=True)
+    return ROOT / "target/tn-net-test"
+
+
+def windows(tmux, people, stack):
+    # tmux keeps the master of each PTY. The idle child never reads input.
+    # Use the slaves directly so no shell or guest process needs a host socket.
+    panes = {}
+    for index, name in enumerate((*NAMES, "Help"), 1):
+        if index == 1:
+            cols, rows = shutil.get_terminal_size()
+            command = ["new-session", "-s", "desktops", "-x", str(cols), "-y", str(max(1, rows - 1))]
+        else:
+            command = ["new-window", "-t", f":{index}"]
+        path = subprocess.check_output(
+            [*tmux, *command, "-d", "-n", name, "-P", "-F", "#{pane_tty}",
+             "/usr/bin/sleep", "infinity"], text=True).strip()
+        fd = os.open(path, os.O_RDWR | os.O_NOCTTY)
+        stack.callback(os.close, fd)
+        panes[fd] = name
+        if index == 1:
+            subprocess.run([*tmux, "move-window", "-s", ":0", "-t", ":1"], check=True)
+
+    commands = [
+        ["unbind-key", "-a"], ["unbind-key", "-a", "-T", "root"],
+        ["set", "-g", "status-left", ""],
+        ["set", "-g", "status-right", " Ctrl-b H Settings  4 Help  d Detach  q Quit "],
+        ["set", "-g", "status-style", "bg=colour235,fg=colour252"],
+        ["set", "-g", "window-status-current-style", "bg=colour115,fg=colour232,bold"],
+        ["set", "-g", "window-status-format", " #I #W "],
+        ["set", "-g", "window-status-current-format", " #I #W "],
+        ["set", "-gw", "mode-keys", "vi"],
+        ["bind", "[", "copy-mode"],
+        ["bind", "]", "paste-buffer", "-p", "-s", " "],
+        ["bind", "d", "detach-client"], ["bind", "q", "kill-server"],
+        ["bind", "n", "next-window"], ["bind", "p", "previous-window"],
+        # R and D are local to the focused desktop. The lab resolves E
+        # after a successful publication, when it knows the exact revision.
+        ["bind", "R", "send-keys", "-H", "1e"],
+        ["bind", "D", "send-keys", "-H", "1f"],
+        ["bind", "E", "send-keys", "C-g"],
+        # Send the terminal sequence directly. Laptop firmware may intercept F10.
+        ["bind", "H", "send-keys", "-H", "1b", "5b", "32", "31", "7e"],
+    ]
+    for index, name in enumerate((*NAMES, "Help"), 1):
+        commands.append(["bind", str(index), "select-window", "-t", f":{index}"])
+        if name in NAMES:
+            commands.append(["bind", name[0], "send-keys", "-l",
+                             "\033[200~" + people[name]["home"] + "\033[201~"])
+    args = [word for cmd in commands for word in [*cmd, ";"]]
+    subprocess.run([*tmux, *args, "select-window", "-t", ":1"], check=True)
+    for fd in panes:
+        tty.setraw(fd)
+        # tmux wraps both terminal and buffer pastes for tn-app's paste decoder.
+        write_all(fd, b"\033[?2004h")
+    return panes
+
+
+def help_screen(people, size, offset):
+    lines = [
+        "First post   /   Mira writes and Jo reads",
+        "Tab moves. Enter selects. Read prompts with Down, then y to allow or n to stop.",
+        "",
+        "1   /   Post as Mira",
+        "Ctrl-b then 1. Open Publisher on Home. Type in the Post field.",
+        "  Post   | The roses are blooming. |",
+        "Choose [ Post to my feed ]. Everyone can read what you publish.",
+        "The first time, allow readers to find the servers for your feed and posts.",
+        "Approve publishing the post and adding it to your feed.",
+        "Look for \"Posted to your feed.\"",
+        "",
+        "2   /   Read as Jo",
+        "Ctrl-b then 2. Open Reader. In Address, Ctrl-b then Shift-M pastes Mira's link.",
+        "Choose [ Read public edition or work ], then [ Open post 1 ].",
+        "Approve opening and displaying the post. Jo should see the message about roses.",
+        "",
+        "3   /   Share one link",
+        "[ Show my feed link ] in Publisher gives you the address to share.",
+        "Post again as Mira. Jo can use the same link to see both posts, newest first.",
+        "",
+        "Missing reply? Choose [ Check last submission ] before retrying.",
+        "",
+        "Desktop   /   Networks and permissions",
+        "Home is the shared network. Each person has a separate feed there.",
+        "Personal keeps drafts on this device. Ctrl-N switches networks.",
+        "* marks the active network and app. > marks keyboard focus.",
+        "Agents approve automatically. Answer desktop prompts yourself.",
+        "Press F2 for the sidebar. Observer shows all work this desktop saw.",
+        "Open Permissions, then By application. Compare Publisher on Mira",
+        "with Reader and Gazette on Jo.",
+        "Ctrl-E organizes the sidebar. Ctrl-b then Shift-H opens settings.",
+        "",
+        "Keys   /   Press Ctrl-b, release it, then press the next key",
+        "Ctrl-b then [ to copy. Move with arrows, Space, arrows, Enter. Ctrl-b then ] pastes.",
+        "Ctrl-b then Shift-M, Shift-J or Shift-L pastes a feed into an empty field.",
+        "For advanced publishing, Shift-E pastes a link to the latest saved version.",
+        "Shift-R pastes your reading collection ID. Shift-D pastes the Directory ID.",
+        "Esc goes back. Ctrl-D restarts this desktop.",
+        "Ctrl-b then d detaches. Ctrl-b then q ends the lab and discards every profile.",
+    ]
+    for name in NAMES:
+        person = people[name]
+        lines.extend(["", f"{name:4}   [{name[0]}] {person['home']}",
+                      f"       [R] {person['reading']}   Reading collection",
+                      f"       [D] {person['directory']}   Directory"])
+        if "subject" in person:
+            lines.append(f"           {person['subject']}   Persona")
+    width = max(1, size.columns - 1)
+    rows = [row for line in lines for row in textwrap.wrap(line, width) or [""]]
+    page = max(1, size.lines - 1)
+    offset = max(0, min(offset, len(rows) - page))
+    shown = [f"\033[1;36m{row}\033[0m" if "   /   " in row else row
+             for row in rows[offset:offset + page]]
+    if len(rows) > page:
+        shown.append("j/k Scroll    Press Ctrl-b, release, then 1 Mira   2 Jo   3 Lee   4 Help"[:width])
+    return offset, ("\033[?25l\033[H\033[2J" + "\r\n".join(shown)).encode()
+
+
+def write_all(fd, data):
+    while data:
+        data = data[os.write(fd, data):]
+
+
+def relay(lab, panes, people, client):
+    def send(*message):
+        write_all(lab.stdin.fileno(), json.dumps(message).encode() + b"\n")
+
+    destinations = {name: fd for fd, name in panes.items()}
+    sizes = {}
+    offset = 0
+    pending = b""
+    while True:
+        if client and client.poll() is not None:
+            if client.returncode:
+                raise RuntimeError("could not attach to tmux")
+            print("Detached. Leave this process running, or press Ctrl-C to end the lab.", flush=True)
+            client = None
+        for fd, name in panes.items():
+            size = os.get_terminal_size(fd)
+            if sizes.get(fd) != size:
+                sizes[fd] = size
+                if name == "Help":
+                    offset, screen = help_screen(people, size, offset)
+                    write_all(fd, screen)
+                else:
+                    send("resize", name, size.lines, size.columns)
+
+        ready, _, _ = select.select([lab.stdout, *panes], [], [], 0.2)
+        for source in ready:
+            if source is lab.stdout:
+                data = os.read(source.fileno(), 65536)
+                if not data:
+                    raise RuntimeError("network lab ended")
+                *lines, pending = (pending + data).split(b"\n")
+                for line in lines:
+                    event = json.loads(line)
+                    if event["event"] == "output":
+                        write_all(destinations[event["name"]], base64.b64decode(event["data"]))
+            else:
+                data = os.read(source, 2048)
+                if not data:
+                    return
+                name = panes[source]
+                if name == "Help":
+                    offset += data.count(b"j") - data.count(b"k")
+                    sizes.pop(source)
+                else:
+                    for key, field in ((b"\x1e", "reading"), (b"\x1f", "directory")):
+                        value = people[name][field].encode()
+                        data = data.replace(key, b"\033[200~" + value + b"\033[201~")
+                    # Keep expanded pastes below the lab's 4096-byte base64 limit.
+                    for i in range(0, len(data), 2048):
+                        send("input", name, base64.b64encode(data[i:i + 2048]).decode())
+
+
+def run(launcher, attach):
+    print("Starting three desktops on private veth links...", flush=True)
+    with tempfile.TemporaryDirectory(prefix="tn-", dir="/tmp") as work, ExitStack() as stack:
+        tmux = ["tmux", "-f", "/dev/null", "-S", f"{work}/socket"]
+        lab = stack.enter_context(subprocess.Popen(
+            [launcher, "desktops", "veth"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0))
+
+        def stop():
+            subprocess.run([*tmux, "kill-server"], stderr=subprocess.DEVNULL)
+            if client:
+                client.wait()
+            lab.stdin.close()
+            try:
+                lab.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                lab.kill()
+
+        client = None
+        stack.callback(stop)
+        for line in lab.stdout:
+            event = json.loads(line)
+            if event["event"] == "desktops":
+                break
+        else:
+            raise RuntimeError("network lab exited before desktops were ready")
+        panes = windows(tmux, event["people"], stack)
+        print("Attach from another terminal with", *tmux, "attach", flush=True)
+        if attach:
+            client = subprocess.Popen([*tmux, "attach"])
+        try:
+            relay(lab, panes, event["people"], client)
+        except OSError as error:
+            # Closing the tmux server hangs up the Linux PTY slaves.
+            if error.errno != errno.EIO:
+                raise
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--installed", action="store_true",
+                        help="skip builds and run ~/.local/bin/tn-net-test with its prepared programs")
+    parser.add_argument("--no-attach", action="store_true", help="print the attach command and wait")
+    args = parser.parse_args()
+    if not shutil.which("tmux"):
+        parser.error("install tmux to run the desktop lab")
+    if not args.no_attach and not (sys.stdin.isatty() and sys.stdout.isatty()):
+        parser.error("use a terminal or --no-attach")
+    os.environ.pop("TMUX", None)
+    os.environ.pop("TMUX_PANE", None)
+    run(build(args.installed), not args.no_attach)
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGHUP, signal.default_int_handler)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+        sys.exit(f"desktops: {error}")

@@ -80,10 +80,10 @@ pub enum Outcome {
 }
 impl Agent {
     pub fn transfer(&self, op: Operation) -> Result<Outcome> {
-        let Reply::Transfer(out) = self.request(Request::Transfer(Box::new(op)))? else {
-            anyhow::bail!("expected transfer result")
-        };
-        Ok(*out)
+        self.request(Request::Transfer(Box::new(op)), |reply| match reply {
+            Reply::Transfer(out) => Ok(*out),
+            _ => anyhow::bail!("expected transfer result"),
+        })
     }
 }
 

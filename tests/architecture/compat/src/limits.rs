@@ -1,0 +1,146 @@
+//! Independent validation for the synthetic host's text operations.
+use super::{Declaration, Effect, Feature, Refusal, matches_item};
+use serde::Deserialize;
+use std::collections::HashSet;
+
+#[derive(Clone, Copy, Debug, Deserialize, Hash, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+enum Operation {
+    ReadSnapshot,
+    ReadText,
+    CreateText,
+    ReviseText,
+    ReturnReference,
+    ListItems,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Permissions {
+    profile: String,
+    required: Vec<(Operation, String)>,
+    optional: Vec<(Operation, String)>,
+}
+
+pub struct Limits {
+    declared: HashSet<Operation>,
+    supported: HashSet<Operation>,
+}
+
+impl Limits {
+    pub fn inspect(d: &Declaration, features: &[Feature]) -> Result<Self, &'static str> {
+        let permissions = &d.permissions;
+        if permissions.profile != "application-runtime/1" {
+            return Err("profile");
+        }
+        let mut declared = HashSet::new();
+        let mut supported = HashSet::new();
+        for (op, scope) in permissions.required.iter().chain(&permissions.optional) {
+            let (feature, expected) = match op {
+                Operation::ReadSnapshot => ("text", "snapshot"),
+                Operation::ReadText | Operation::ReviseText => ("text", "selected"),
+                Operation::CreateText => ("text", "collection"),
+                Operation::ListItems => ("library", "collection"),
+                Operation::ReturnReference => ("text", "result"),
+            };
+            if scope != expected
+                || !d.features.iter().chain(&d.optional).any(|f| f == feature)
+                || !declared.insert(*op)
+            {
+                return Err("permission");
+            }
+            // This small host implements creation, return and content reads.
+            if features.contains(&Feature::Text)
+                && matches!(
+                    op,
+                    Operation::ReadText | Operation::CreateText | Operation::ReturnReference
+                )
+            {
+                supported.insert(*op);
+            }
+        }
+        if declared.contains(&Operation::ReadSnapshot) && declared.contains(&Operation::ReadText) {
+            return Err("ambiguous read");
+        }
+        if permissions
+            .required
+            .iter()
+            .any(|(op, _)| !supported.contains(op))
+        {
+            return Err("incompatible");
+        }
+        Ok(Self {
+            declared,
+            supported,
+        })
+    }
+
+    pub fn check(&self, proposal: &Effect, current: Option<u64>) -> Result<(), Refusal> {
+        let (op, reference) = match proposal {
+            Effect::ReadText(item) if self.declared.contains(&Operation::ReadSnapshot) => {
+                (Operation::ReadSnapshot, Some(item))
+            }
+            Effect::ReadText(item) => (Operation::ReadText, Some(item)),
+            Effect::SaveText(write) => match &write.previous {
+                Some(item) => (Operation::ReviseText, Some(item)),
+                None => (Operation::CreateText, None),
+            },
+            Effect::Finish(Some(item)) => (Operation::ReturnReference, Some(item)),
+            Effect::ListItems => (Operation::ListItems, None),
+            _ => return Err(Refusal::Unavailable),
+        };
+        if !self.declared.contains(&op) {
+            return Err(Refusal::Denied);
+        }
+        if !self.supported.contains(&op) {
+            return Err(Refusal::Unavailable);
+        }
+        if reference.is_some_and(|item| !current.is_some_and(|token| matches_item(item, token))) {
+            return Err(Refusal::Denied);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::item;
+
+    #[test]
+    fn unknown_optional_is_invalid_but_known_optional_can_be_unavailable() {
+        let json = include_str!("../../../../applications/guest-kit/fixtures/notes.json");
+        let declaration = serde_json::from_str(json).unwrap();
+        let limits = Limits::inspect(&declaration, &[]).unwrap();
+        assert_eq!(
+            limits.check(&Effect::ReadText(item(3)), Some(3)),
+            Err(Refusal::Unavailable)
+        );
+        assert!(
+            serde_json::from_str::<Declaration>(&json.replace("read-text", "send-text")).is_err()
+        );
+        let snapshot = serde_json::from_str(include_str!(
+            "../../../../applications/guest-kit/fixtures/observe.json"
+        ))
+        .unwrap();
+        assert!(matches!(
+            Limits::inspect(&snapshot, &[Feature::Text]),
+            Err("incompatible")
+        ));
+        let wrong = serde_json::from_str(&json.replace("selected", "collection")).unwrap();
+        assert!(Limits::inspect(&wrong, &[Feature::Text]).is_err());
+    }
+
+    #[test]
+    fn stale_or_foreign_references_are_denied_even_with_read_support() {
+        let declaration = serde_json::from_str(include_str!(
+            "../../../../applications/guest-kit/fixtures/caller.json"
+        ))
+        .unwrap();
+        let limits = Limits::inspect(&declaration, &[Feature::Text, Feature::Intents]).unwrap();
+        let proposal = Effect::ReadText(item(114));
+        assert_eq!(limits.check(&proposal, Some(114)), Ok(()));
+        assert_eq!(limits.check(&proposal, Some(91)), Err(Refusal::Denied));
+        assert_eq!(limits.check(&proposal, None), Err(Refusal::Denied));
+    }
+}

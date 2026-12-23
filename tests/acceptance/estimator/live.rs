@@ -112,7 +112,7 @@ fn enroll(ops: &Operators) -> Result<Credential> {
     )?;
     let ncs = Ncs::at(&root.join("network/providers"), ops.network.credential());
     for id in [ops.network.id(), ops.locator(FIRST).ids.id] {
-        ncs.permit(&ops.network, public.id, id, true)?;
+        ncs.permit(&ops.network, trust_network::Id::new()?, public.id, id, true)?;
     }
     let c = Collection::named(public.id, "orders");
     ops.directory

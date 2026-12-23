@@ -47,6 +47,10 @@ impl Pin {
 }
 
 impl Pin {
+    pub(super) fn release_digest(&self) -> trust_network::Address {
+        trust_network::Address::from_bytes(self.digest)
+    }
+
     pub fn label(&self) -> String {
         let digest = self.digest[..6]
             .iter()
@@ -310,7 +314,7 @@ mod tests {
         let context = Context::default();
         let mut profile = Profile::default();
         let mut service = Library::default();
-        let notes = service.notes(context).unwrap();
+        let notes = service.notes(context, &Default::default()).unwrap();
         let action = Action {
             verb: Verb::Edit,
             schema: "text/plain".into(),
@@ -361,14 +365,18 @@ mod tests {
         ] {
             assert!(
                 service
-                    .read(op.clone().decide(true).unwrap(), &mismatch)
+                    .read(
+                        op.clone().decide(true).unwrap(),
+                        &mismatch,
+                        &Default::default()
+                    )
                     .is_none()
             );
         }
         assert_eq!(service.reads, 0);
         assert_eq!(
             service
-                .read(op.clone().decide(true).unwrap(), &op)
+                .read(op.clone().decide(true).unwrap(), &op, &Default::default())
                 .as_deref(),
             Some("Friday at six")
         );
@@ -377,6 +385,6 @@ mod tests {
             .remember(context.principal(), action.clone(), None)
             .unwrap();
         assert!(profile.default_for(&context.principal(), &action).is_none());
-        assert_eq!(service.notes(context).unwrap(), notes);
+        assert_eq!(service.notes(context, &Default::default()).unwrap(), notes);
     }
 }

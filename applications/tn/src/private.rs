@@ -41,6 +41,13 @@ pub struct Edit {
     offline: bool,
 }
 
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum CollectionAccess {
+    List,
+    Subscribe,
+    Both,
+}
+
 #[derive(Subcommand)]
 pub enum Sharing {
     /// Verify the signed history length, including edits and removals.
@@ -61,17 +68,25 @@ pub enum Sharing {
         #[arg(long)]
         handoff: Option<PathBuf>,
     },
-    /// Grant an enrolled identity collection list and subscription rights through inclusive Unix seconds.
+    /// Grant the selected collection rights through inclusive Unix seconds.
     Grant {
         name: String,
         reader: Id,
+        #[arg(long, value_enum)]
+        access: CollectionAccess,
         #[arg(long)]
         through: u64,
     },
     /// Revoke a specific previously issued grant at the current provider.
     Withdraw { name: String, grant: Address },
     /// Ask the operator to stop disclosing the assignment to this reader.
-    Hide { name: String, reader: Id },
+    Hide {
+        name: String,
+        reader: Id,
+        /// Reuse the saved operation ID after an uncertain outcome.
+        #[arg(long)]
+        operation: Option<Id>,
+    },
     /// Pair a reader for all records under one explicit key version.
     Share {
         name: String,
@@ -725,7 +740,7 @@ fn sharing(home: &Home, pin: &Pin, dir: &Path, action: &Sharing, passwords: bool
             );
             let (details, signed): (Reader, Signed<Grant>) = load(&dir.join(grant.to_string()))?;
             ensure!(
-                details.item.is_none()
+                details.access.can_list()
                     && details.grant()? == signed.body
                     && signed.reference()? == *grant
                     && details.collection == c,
@@ -768,19 +783,25 @@ fn sharing(home: &Home, pin: &Pin, dir: &Path, action: &Sharing, passwords: bool
             Ok(result)
         }
         Sharing::Grant {
-            reader, through, ..
-        } => grant_reader(&session()?, c, None, *reader, *through),
+            reader,
+            through,
+            access,
+            ..
+        } => {
+            let access = match access {
+                CollectionAccess::List => ReaderAccess::List,
+                CollectionAccess::Subscribe => ReaderAccess::Subscribe,
+                CollectionAccess::Both => ReaderAccess::ListAndSubscribe,
+            };
+            grant_reader(&session()?, c, access, *reader, *through, None)
+        }
         Sharing::Withdraw { grant, .. } => withdraw(&session()?, c, *grant),
-        Sharing::Hide { reader, .. } => {
-            trust_network::local_operator::apply(
-                &session()?.network,
-                trust_network::local_operator::Request::Lookup {
-                    collection: c,
-                    reader: *reader,
-                    allowed: false,
-                },
-            )?;
-            Ok(json!({"hidden":reader.to_string()}))
+        Sharing::Hide {
+            reader, operation, ..
+        } => {
+            let mut result = lookup_permission(home, &session()?, *operation, c, *reader, false)?;
+            result["hidden"] = json!(reader.to_string());
+            Ok(result)
         }
         Sharing::Discard { item, .. } => {
             let index = state
@@ -793,6 +814,25 @@ fn sharing(home: &Home, pin: &Pin, dir: &Path, action: &Sharing, passwords: bool
             Ok(state.view(pin, name))
         }
     }
+}
+
+fn lookup_permission(
+    home: &Home,
+    session: &Session,
+    operation: Option<Id>,
+    collection: Collection,
+    reader: Id,
+    allowed: bool,
+) -> Result<Value> {
+    let network = &session.network;
+    let operation = home.permission(
+        network.issuer,
+        operation,
+        ("PermitLookup", collection, reader, allowed),
+    )?;
+    let receipt = local_operator::permit_lookup(network, operation, collection, reader, allowed)
+        .with_context(|| format!("lookup request failed, retry with --operation {operation}"))?;
+    Ok(json!({"operation":operation.to_string(),"visible":allowed,"receipt":receipt}))
 }
 
 fn relocate(
@@ -835,6 +875,12 @@ fn relocate(
         apply(
             &s.network,
             Request::Admit {
+                operation: Id::for_obligation(Address::of(&serde_json::to_vec(&(
+                    "move/admit/1",
+                    c,
+                    &assignment,
+                    &destination,
+                ))?)),
                 actor: s.signer.id(),
                 provider: destination.ids,
             },
@@ -859,18 +905,25 @@ fn relocate(
     Ok(json!({"provider":destination.ids.id.to_string(),"assignment_revision":verified.revision()}))
 }
 
-use trust_network::{agent::reader::Reader, authorization::Grant, local_operator};
+use trust_network::{
+    agent::reader::{Access as ReaderAccess, Reader},
+    authorization::Grant,
+    local_operator,
+};
 
 fn grant_reader(
     s: &Session,
     c: Collection,
-    item: Option<Address>,
+    access: ReaderAccess,
     reader: Id,
     through: u64,
+    reviewed: Option<Credential>,
 ) -> Result<Value> {
     use local_operator::{Request, apply};
-    s.network.resolve(reader)?;
-    let mut route = s.network.open_collection(&s.signer, c)?;
+    if reviewed.is_none() {
+        s.network.resolve(reader)?;
+    }
+    let mut route = s.network.open_collection_at(&s.signer, c, reviewed)?;
     let provider = route
         .resolution()
         .body
@@ -880,18 +933,16 @@ fn grant_reader(
         .locator
         .ids;
     let dir = s.dir.join("reader-grants");
-    let request = if let Some(id) = item {
-        Address::of(&serde_json::to_vec(&(c, provider, reader, through, id))?)
-    } else {
-        Address::of(&serde_json::to_vec(&(c, provider, reader, through))?)
-    };
-    let target = item.map_or(Target::Collection(c), |id| Target::Item(c.item(id)));
+    let request = Address::of(&serde_json::to_vec(&(
+        c, provider, reader, through, access,
+    ))?);
+    let target = access.target(c);
     let path = dir.join(format!("request-{request}"));
     let pair: (Reader, Signed<Grant>) = if path.try_exists()? {
         load(&path)?
     } else {
         let details = Reader {
-            item,
+            access,
             collection: c,
             provider,
             reader,
@@ -908,7 +959,7 @@ fn grant_reader(
         details.collection == c
             && details.provider == provider
             && details.reader == reader
-            && details.item == item
+            && details.access == access
             && details.through == through
             && details.grant()? == grant.body,
         "grant conflict"
@@ -916,10 +967,11 @@ fn grant_reader(
     grant.verify(s.signer.credential())?;
     let reference = grant.reference()?;
     save(&dir.join(reference.to_string()), &pair, true)?;
-    if item.is_none() {
+    if access.item().is_none() {
         apply(
             &s.network,
             Request::Admit {
+                operation: details.issuance,
                 actor: reader,
                 provider,
             },
@@ -927,6 +979,7 @@ fn grant_reader(
         apply(
             &s.network,
             Request::Lookup {
+                operation: details.issuance,
                 collection: c,
                 reader,
                 allowed: true,
@@ -934,7 +987,9 @@ fn grant_reader(
         )?;
     }
     let accepted = route.client().grant(target, grant.clone())?;
-    Ok(json!({"grant":accepted.to_string(),"reader":reader.to_string(),"through":through,"keys":0}))
+    Ok(
+        json!({"grant":accepted.to_string(),"rights":grant.body.rights,"reader":reader.to_string(),"through":through,"keys":0}),
+    )
 }
 
 fn withdraw(s: &Session, c: Collection, reference: Address) -> Result<Value> {
@@ -1054,7 +1109,7 @@ pub fn check_reader(s: &Session, name: &str, reference: Address, subject: Id) ->
         signed.reference()? == reference
             && !dir.join(format!("withdrawn-{reference}")).try_exists()?
             && details.collection == c
-            && details.item.is_none()
+            && details.access.can_list()
             && details.grant()? == signed.body
             && signed.issuer.id == c.subject
             && details.reader != subject

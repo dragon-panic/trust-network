@@ -1,4 +1,6 @@
 mod operator;
+#[path = "../../architecture/consumer/src/read_task.rs"]
+mod read_task;
 mod watchlist;
 use anyhow::Result;
 use clap::{Args, Parser, Subcommand};
@@ -42,6 +44,11 @@ impl Client {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Run the standalone SDK background task on the disposable Friday note.
+    ReadTask {
+        attachment: PathBuf,
+        socket: PathBuf,
+    },
     /// Save and reopen signed edition references at the local identity service.
     Watchlist {
         network: PathBuf,
@@ -170,6 +177,9 @@ enum Action {
         archive: String,
         network: PathBuf,
         publisher: String,
+        /// Previous capacity revision for this publisher on this archive.
+        #[arg(long, default_value_t = 0)]
+        expected: u64,
         #[arg(long)]
         bytes: u64,
     },
@@ -318,6 +328,10 @@ fn custody_terms(custody: &[PathBuf]) -> Result<Vec<swarm::retention::Term>> {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Action::ReadTask { attachment, socket } => read_task::trial(
+            &std::fs::read(attachment)?,
+            trust_network::agent::Agent::new(socket),
+        )?,
         Action::Watchlist {
             network,
             owner,
@@ -528,6 +542,7 @@ fn main() -> Result<()> {
             archive,
             network,
             publisher,
+            expected,
             bytes,
         } => {
             let lab = Network::open(&network)?;
@@ -535,8 +550,12 @@ fn main() -> Result<()> {
                 matches!(archive.as_str(), "archive" | "archive-b"),
                 "unknown archive"
             );
-            archive::Archive::at(&lab.providers, &lab.wallet(&archive)?)
-                .provision(lab.attachment.role(&publisher)?.id, bytes)?;
+            let revision = archive::Archive::at(&lab.providers, &lab.wallet(&archive)?).provision(
+                lab.attachment.role(&publisher)?.id,
+                expected,
+                bytes,
+            )?;
+            println!("{revision}");
         }
         Action::Publish {
             publisher,

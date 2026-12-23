@@ -39,13 +39,19 @@ pub enum Operation {
     Delivery,
 }
 use Operation::*;
+mod controls;
+mod review;
+pub(crate) use controls::{Choice, Choices};
 
-#[derive(Default)]
+#[derive(Default, Serialize)]
 pub struct Target<'a> {
     pub network: Option<Id>,
     pub service: Option<Credential>,
     pub collection: Option<Id>,
     pub schema: Option<&'a str>,
+    pub profile: Option<&'a str>,
+    pub mode: Option<&'a str>,
+    pub item: Option<trust_network::Address>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -146,6 +152,8 @@ pub struct Application {
     #[serde(default)]
     pub confirm_connect: bool,
     allow: Vec<Rule>,
+    #[serde(default)]
+    controls: Vec<controls::Control>,
     #[serde(skip)]
     executable: Option<File>,
 }
@@ -173,6 +181,7 @@ impl Application {
                     },
                 },
             ],
+            controls: Vec::new(),
             executable: None,
         })
     }
@@ -370,6 +379,7 @@ impl Policy {
                         scope: Scope::default(),
                     })
                     .collect(),
+                    controls: Vec::new(),
                     executable: None,
                 }],
                 external: vec![],
@@ -396,6 +406,7 @@ impl Policy {
         let mut names = std::collections::HashSet::new();
         for app in &mut policy.applications {
             crate::sign::check_label(&app.name)?;
+            app.validate_controls()?;
             ensure!(names.insert(app.name.clone()), "duplicate application name");
             ensure!(app.program.is_absolute(), "use absolute executable paths");
             let file = File::open(&app.program)

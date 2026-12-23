@@ -2,6 +2,8 @@
 
 The Linux desktop opens Home, where you can choose an application. Start with a private draft. You can also [save a note on a network](#save-a-note-on-a-network), [open Files and Viewer](files.md), [publish or follow an edition](#publish-and-read-an-edition), [play a local recording](#play-a-trusted-local-film) or [watch a cached film](#play-a-saved-recording-offline).
 
+To write a post as Mira and read it as Jo or Lee, [start three live desktops](../../tests/netlab/README.md#try-three-live-desktops) with `tests/netlab/desktops`. Each run starts with fresh keys and empty collections.
+
 ## Take a seat
 
 Follow the [Linux setup](../../GETTING_STARTED.md#build-on-linux). You need Python 3.11 or newer, a C compiler and libseccomp headers. Cache the worker dependencies once with network access. Then build the [installation](../../applications/tn-app/linux/) offline from the repository root.
@@ -27,7 +29,21 @@ printf '%s\n' enter 'change 7 Friday at six' quit |
 
 ## Controls
 
-Use arrows or Tab to move, Enter to open, Esc to go back, F2 for navigation and F10 for host settings. Use **y** or **n** on a host question. Ctrl-D exits. The [demo](#try-the-desktop) includes line commands and narrow layouts. See [playback controls](#check-what-keeps-running) for pause, resume, seek and stop.
+In an application, look for the page title and field or action number at the top. Plain text is for reading. Type directly between the bars in a field like `| Friday_ |`. The underscore shows where the next character goes. Long addresses show the end while you type and the beginning after you leave the field. Buttons look like `[ Save ]`. The arrow `>` marks the current control.
+
+Use arrows or Tab to move, Enter to open, Ctrl-U to clear a focused text field, Esc to go back, F2 for navigation and Ctrl-O or F10 for host settings. Use **y** or **n** on a host question. Ctrl-D exits. The [demo](#try-the-desktop) includes line commands and narrow layouts. See [playback controls](#check-what-keeps-running) for pause, resume, seek and stop.
+
+Under **Networks**, **Personal** keeps drafts on this device without connecting to a service. **Home** opens the network configured as `home`. Other attached networks appear by name. The actions below the list follow your selection. A star marks the active place and open application. The arrow and highlight follow keyboard focus. Press **Ctrl-N** (`networks` in line mode) to refresh the list and focus the current place. Move with the arrows and press Enter to switch. Esc cancels. The host contacts the selected network to check your persona only when you switch online. A network listed here may be unreachable or may not recognize your persona.
+
+Press **F2** to reach the sidebar. Under **Review**, open **Observer** to see what happened on this desktop or **Permissions** to manage local rules and inspect access by app or service. Both are built into the host. You can also open either from **Applications**. The heading appears when the two shortcuts sit together and there is room.
+
+Press **Ctrl-E** (`organize` in line mode) or open **Applications → Organize sidebar**. Choose a numbered shortcut and press Enter to move or remove it. Choose a **+** entry to add it. **Applications** always stays on the sidebar. Changes take effect immediately and stay with this network and persona. **Personal** has its own order. Visitors use the starting layout.
+
+**Restore default sidebar** returns to the starting layout, including any `--shortcut` choices. You can specify `--shortcut Permissions` or `--shortcut Observer` to put either app earlier in that order. A saved layout takes precedence until you restore the default.
+
+Switching closes open applications and playback and starts a fresh activity view. Drafts and remembered rules stay with their network and persona. Offline mode stays offline. Visitor sessions stay on their original network. Launch again with any supplier, private link, community or import and export options needed on the other network.
+
+If you see **Package or restricted worker unavailable**, check that you are running the host, worker, read-only approval list and packages from the same installation. Replacing the running executable can invalidate its path. Reopen the desktop from a complete installation. The [three-machine lab](../../tests/netlab/README.md#check-the-desktop-lab) takes a private copy of the installation at startup.
 
 ## Try to reuse an approval
 
@@ -112,6 +128,8 @@ printf '%s\n' enter 'change 100 7' 'change 101 3' 'change 102 41' quit |
 To apply a signed price, add `--import FILE` and use **Apply signed price**. The [catalog exercise](../../tests/acceptance/estimator.rs) prepares this JSON input with the supplier credential, signed link and pairs of block addresses and bytes. The host verifies the publication locally and displays the signer, revision, price and validity window before applying it. Confirm a historical price separately. The saved draft includes the catalog digest, revision and effective dates. Recheck the date when reopening. Editing the part or unit price removes the pin.
 
 For the [local parts desk](../../tests/application-runtime/orders.py) use a network persona and [enable order signatures](signing-agent.md#files-and-viewer). The operator supplies `parts.json` in a private profile. Its fields are the provider credential, stock, reserve and purchase prices, a per-operation limit and a through time in Unix seconds. A cancellation costs zero. Each reservation covers one unit. The host writes signed requests to `parts/<account>/<operation>.outgoing`. The trial broker returns the signed receipt beside it with suffix `.incoming`. Choose **Check order status** to reconcile. Keep the exchange directory private. The supplier and balance are simulated.
+
+Open **Permissions → By application → Panels** to review this session. The estimate above produces local edits. An approved stock check shows the agent signature and the fields written to the outbox for the simulated supplier. The host cannot see when the broker picks up the file. An order stays pending until a matching signed receipt arrives and you check its status. Only a verified receipt contributes to the simulated credit total. Checking the same purchase again adds no charge. After a restart the review shows the reconciliation in the new session.
 
 The [host order trial](../../tests/acceptance/estimator/live.rs) uses an independently selected supplier and a test-credit balance. Checking stock discloses the part number and the payer, provider, operation, session and fee terms. The supplier sees no customer name, draft quantity or alternate parts. The guest can request a check and receive a count. Only the host can confirm a reservation, cancellation or purchase. Each request needs a fresh review. A newer live price requires a new decision.
 
@@ -200,12 +218,118 @@ Select `once personal` or `remember personal` on the agent console. The [agent p
 
 Open **Applications → Notes**, enter text and choose Save. Review the host prompt and check the signature request on the agent console. **The IDS operator can read this inline note.** For a later edit choose **Resources → List my notes**, approve the listing, pick a revision and select an editor. Approve **Read original** separately. The menu shows up to 32 references. A new blank editor creates a new item on approval.
 
-An unresolved save blocks another write in the same context. Use **F10 → Reconcile save** to check for the exact signed record. A match confirms it without sending again. A later or competing revision stays in place. Use **F10 → Review competing saves** to see a private copy of the earlier submission. An unavailable result leaves the request pending. The [restart exercise](../../tests/application-runtime/notes.py) uses two local networks, an interrupted host and the participant CLI to check the result independently.
+Before approval you can inspect the editor and the host's service requests with `tn-app releases inspect "$bin/packages/notes.tnapp"`. The [text adapter](../decisions/0078-runtime-tasks.md) uses a separate signing task for each operation. The host resolves the notes collection through the IRS. Listing opens a collection list circuit. Reading opens a circuit for one item. A revision lets the host check the previous record and submit the approved text for that same item. Creation only needs submission. The agent can check the mode and destination of each introduction and the exact record it signs. The IDS enforces the private list of allowed operations.
+
+An unresolved save blocks another write in the same context. Use **F10 → Reconcile save** to check for the exact signed record. A match confirms it without sending again. A later or competing revision stays in place. Use **F10 → Review competing saves** to see a private copy of the earlier submission. An unavailable result leaves the request pending. A pending proposal alone cannot tell you whether the edit reached the provider. Even if a quota refusal leaves the proposal unresolved, making space and running reconciliation will only inspect the record. The [restart exercise](../../tests/application-runtime/notes.py) uses two local networks, an interrupted host and the participant CLI to check the result independently.
 
 ```sh
 python3 -B tests/sandbox/build_spec.py --apps
 "$HOME/.local/bin/tn-ipc-test" apps notes
 ```
+
+### Make a local permission rule
+
+Open an existing note in Notes. Select **Read original** twice. If you press **y** the first time, the desktop asks again. Press **r** instead and the same release can read that item again after a restart. Try **Save**. Revising the note needs its own decision.
+
+Scroll through the **Host approval** prompt with **Down** before answering. For a read or replacement of an existing note, use these keys or their line mode equivalents.
+
+| Key | Line mode | Effect |
+| --- | --- | --- |
+| **y** or **n** | `yes` or `no` | Allow or deny just this request. |
+| **s** | `session` | Allow this operation on this item until you change context or exit. |
+| **r** | `remember` | Save the same permission in the private desktop profile. |
+| **b** | `block` | Deny this operation on this item, including later attempts. |
+| **p** | `block-provider` | Block this release's text operations at this IDS across items. |
+| **x** | `block-app` | Block this release's text operations across items and providers. |
+
+Rules apply to the selected persona, pinned network, signed release and service profile version. An item permission follows the item across revisions at the same IDS credential. Each request still needs a live reference to the selected revision. A new release, another editor or a changed provider credential gets no automatic approval. Listing and creating have separate one-use prompts. Remembering a revision leaves the agent's signature checks in force.
+
+Open **Permissions → Manage local rules**, select a rule and press **y** to remove it. The default editor and remote grants stay in place. A block wins over a question, and a question wins over an allow. Remove a saved **Ask** or expired rule before relying on a session allow for the same operation. The desktop stores persistent rules separately from exported preferences. In the simulation, blocks last only for the session.
+
+On a Directory lookup or simulated purchase prompt that offers **b**, the block covers that operation for the release across directories or desks. A purchase block still lets you check stock. None of these controls shuts off all network access. A listing by Resources and a read by Notes belong to separate releases.
+
+#### Narrow a saved rule from another terminal
+
+Use the same profile directory you gave `--profile`, or the default shown here. The command lists saved rules across the profile, including private identifiers. Session choices live only in the running host.
+
+```sh
+profile="${TN_HOME:-$HOME/.tn}/app-host/desktop"
+tn-app rules "$profile" | python3 -m json.tool
+```
+
+Set `RULE` to the `id` of a remembered read. To check it against a [saved session](#review-a-saved-desktop-session), run `tn-app rules "$profile" preview "$RULE" "$reports/desktop.json"`. The result lists possible outbound matches and gaps. The report omits provider keys, so a matching ID alone cannot establish that the credential matched.
+
+Choose one change. Every saved change invalidates all the listed IDs. List the rules again before another edit.
+
+| Command | Effect |
+| --- | --- |
+| `tn-app rules "$profile" ask "$RULE"` | Require another host question. |
+| `tn-app rules "$profile" until "$RULE" "$(( $(date +%s) + 3600 ))"` | Limit the allow through that Unix second, then ask. An existing deadline can only move earlier. |
+| `tn-app rules "$profile" block-provider "$RULE"` | Replace the item rule with a block on this release's text operations at that IDS. |
+
+If you block the provider while a read is waiting, the host rechecks the saved rules before delivering the result. The IDS may already have seen the request. Earlier copies survive. For an interrupted write, **Reconcile save** remains available to check what the IDS accepted.
+
+### Inspect this session
+
+Open **Observer** for **All observed work** in the current session. Press Enter on the heading for a full-width view or select a row and press Enter to read its details. Each desktop sees its own activity. For example, Jo's Observer can show that Reader received the text of Mira's post. Mira's Observer cannot tell her who saved a copy.
+
+If you opened Notes from Resources, you can inspect **Permissions** and **Observer** while editing. Press Esc to return to the same editor. Opening a different installed app ends that editing task.
+
+A one-time approval lets the desktop perform that particular operation for Notes. To give Jo access to a private item, use a [reader grant](tn.md#preview-and-withdraw-an-item-grant). Jo can keep a copy after withdrawal. A [public feed](#post-to-your-personal-feed) needs no individual grant. Following a feed saves its address for manual refresh.
+
+Open **Permissions** from the sidebar. Under **On this device**, choose **Manage local rules** to review or remove a rule, or **Active now** to check playback and jobs.
+
+Under **Review this session**, choose the question you have in mind.
+
+| Question | Open |
+| --- | --- |
+| What did Publisher do? | **By application → Publisher** |
+| What reached the Directory? | **By service → Directory** |
+| Which apps worked on the same item? | **By item**, then the item reference |
+| What evidence supports a claim? | [Inspect Trust](inspect-trust.md) |
+
+Esc returns to the same choice. You can still reach the combined review menu through **Ctrl-O → Permissions**.
+
+After answering a text read or save, choose **Permissions → Last text request**. **Could** checks the signed installation against this desktop. **May** evaluates the current local rule for the selection and shows a known approval deadline. **Has** reports what the host recorded for this request. **Active** checks the original editor instance, including pages in history. Scroll down for the owner, provider and recorded steps. A one-use read can show both “text handed to Notes” and “host asks again.” Opening this screen sends nothing to the agent or the IDS.
+
+To review the session for Notes, open **Permissions → By application → Notes**. Start with the newest save. The review identifies one-use, session and remembered permissions and distinguishes a blocked operation, provider or release. Older reports can show only a general host decision. The number at the left groups the host's decision, the collection lookup, any previous revision read, the agent request, the pending journal and the submission. An acknowledgment from the agent means the client checked a signature. **Accepted revision** appears only after the client verifies an IDS response. Seeing the same signed revision during reconciliation adds a read. It cannot tell you how many times a previous process tried to send it.
+
+Follow **Setup**, **Work** and **Cleanup** within an action. A read-only Notes release can request `ReadText` and have it admitted at launch. If it tries to create a note, the review shows the undeclared `CreateText` refusal before any approval dialog. A live read still needs your permission. The IDS accepts a limit for the selected item and checks the read itself separately. [The counts](../../crates/trust-client/src/activity/authority.rs) include each observed decision and use across these steps. **Unobserved** means the review has no evidence for that state. Closing the local circuit says nothing about expiry or withdrawal at the provider.
+
+Select **By service → Identity data services** to see the actions that contacted an IDS and the host's attribution of each step. A listing from Resources belongs to Resources even if you next choose Notes. A list that only the host's picker sees belongs to the host. **By item** lists references using the profile's item scope digest. Select one to review all matching actions. These views include the related local steps. The recipient on each row tells you who participated in that step.
+
+**Active now** reads the host's player state and last job observation. An offline provider leaves the status uncertain. Use Activity to request a refresh or cancellation. Stopping a player here does nothing to cancel a provider job.
+
+The trusted desktop keeps up to 512 [typed observations](../decisions/0077-local-activity.md) for this session in memory. Starting another persona clears the session review. Home and editor components cannot request the history. The timestamps, GUIDs, revision digests and release references can still identify relationships. Use `--no-activity` to disable the optional history. This leaves confirmation, the signing agent's mandatory audit, the pending write journal and the live controls in force.
+
+The review works from the local buffer and adds no network request or agent prompt. A new session cannot inspect the previous buffer. Check the start time, gaps and dropped event count. The desktop does not collect startup traffic, external programs' work or the agent's independent decisions. Use the [manager review](signing-agent.md#review-signing-decisions-offline) for the agent and [command reports](tn.md#review-one-read-or-write) for `tn`.
+
+| Adapter | Evidence in this review | Coverage limit |
+| --- | --- | --- |
+| Notes and Resources | Host decisions, local drafts, list, read, signed submission, inspection | A crash can leave only the pending journal. |
+| Reader and Gazette | Follow, refresh, historical verification and observed supplier calls | A saved follow opens no subscription. Extraction and opening a separate reference have their own boundaries. |
+| Panels | Local estimate edits, confirmed fields, writes to the simulated desk's outbox, verified receipts | Writing the file cannot establish when the desk collected it. Charges are simulated. |
+| Files and Viewer | Caller, approved file work, IDS calls, verified supplier bytes and local block hits | Byte totals describe the verified blocks at this client. Failed deliveries, helper operations and metered screenings can have missing evidence. |
+| Sessions | Local player and simulated provider status | The provider can change its state between observations. |
+
+### Review a saved desktop session
+
+To keep the current buffer when you quit, choose a new file in a private directory. The desktop writes plaintext JSON with mode 0600. Changing persona clears the earlier buffer. An interrupted host can lose the whole report. A failed export leaves the result of a save intact.
+
+```sh
+reports=$(mktemp -d)
+tn-app --network home --activity-report "$reports/desktop.json" --tui
+```
+
+Save a note in Notes, then quit. Use the selected network and subject GUIDs in `NETWORK` and `SUBJECT`. The [same offline filters and counts](tn.md#review-saved-activity-offline) work with either program. The review opens no desktop profile, application, agent or provider connection.
+
+```sh
+tn-app review "$NETWORK" "$SUBJECT" "$reports/desktop.json" --app Notes --trace | python3 -m json.tool
+```
+
+If you also have a protected daily summary, [inspect or clear a retained copy](../protocols/activity.md#inspect-and-clear-a-retained-copy) with `tn-app retained`. Clearing one installation leaves other copies in place.
+
+Look for a `Submit` attempt under the save action. A verified acceptance identifies the revision and signed digest. A later inspection of the same revision can settle a lost reply without adding a second edit. The [Observe exercise](../architecture/host-interface.md#offline-snapshot-fixture) shares only saved Notes outcomes with a separately approved viewer.
 
 ### Publish and read an edition
 
@@ -213,6 +337,10 @@ Start with the [participant installation](#save-a-note-on-a-network) and a selec
 
 ```sh
 tn collection create tn-publications --schema tn/publication/1
+tn collection create tn-works \
+  --schema tn/work/post/1 --schema tn/work/markdown/1 \
+  --schema tn/work/jpeg/1 --schema tn/work/png/1 \
+  --schema tn/work/webm/1 --schema tn/work/file/1
 tn collections
 tn private create reading
 tn publication home
@@ -226,27 +354,41 @@ tn-agent serve --desktop --publications --reading-collection "$READING" --files
 
 In the participant terminal open `tn-app --network home --shortcut Publisher --shortcut Reader --tui`. To use the library, first [set up Files](files.md). For an existing public edition, skip to Reader.
 
-1. In **Publisher** keep `home` or enter your stable publication address. Enter its current revision, initially zero. Choose `single`, `set`, `ordered_list` or `feed`. Enter a title and stable entry ID. Give each reference in the same entry a distinct name. The first row supplies the entry title and summary.
+#### Post to your personal feed
+
+In **Publisher**, type in **Post** and choose **Post to my feed**. Approve saving the text with your server. The first time, **Make your publications discoverable?** asks about the servers for the feed and its posts. Approve making the post public, then adding it to the feed. **Posted to your feed** confirms both steps. Each new post goes to the top.
+
+Choose **Show my feed link** and approve showing that address to Publisher. You can also get it as one line with `tn publication home` in the same network and persona. Share this one link for every update. To read it, paste the link into **Address** in **Reader**, choose **Read public edition or work**, then open a post. The [three-desktop lab](../../tests/netlab/README.md#send-your-first-post) lets you try both sides.
+
+If you stop before making the post public, the server may already have the text. If you stop at the last question, anyone with the post link can read it and your feed stays unchanged. Choose **Post to my feed** with the unchanged text to resume. After a missing reply, choose **Check last submission** first.
+
+This composer uses your home publication. It starts a feed when home is empty and adds posts to a public feed of your own posts. It leaves unpublished changes, private lists and mixed programs alone. The small feed holds eight links. Larger selections require Archive storage and the full editor. Choose **Advanced publishing** to manage a list or publish individual works. **Back to my feed** returns to your separate post draft.
+
+#### Publish a selection
+
+1. In **Publisher** choose **Advanced publishing**. Keep `home` or enter your stable publication address. Enter its current revision, initially zero. Choose `single`, `set`, `ordered_list` or `feed`. Enter a title and stable entry ID. Give each reference in the same entry a distinct name. The first row supplies the entry title and summary.
 2. Choose **Write text**, save in the editor and return the item. **Read selected text** needs its own approval. For a recording choose **Choose from Files**, open the library, select its row and use **Return selected file**. You can also enter a canonical IDS address and choose **Add target address**. Use `follow` to drop a revision pin. To attach a review, enter an exact target and review text, approve a public or direct review, then set **Attach signed review** to `yes` before adding it.
 3. Choose **Preview edition**. Review the relationships and the full signed content before approving. References to private files carry no tickets. If the reply is lost, use **Reconcile submission** in the same profile. After reopening a draft remove expired selections and pick them again. The editor allows nine references within the draft size limit. Larger documents and selections with more than eight links use IDS streams. To make a streamed selection releasable, start Publisher with `--supplier ARCHIVE_GUID` before signing it. Approve preparation, then check the exact Merkle root and selection before signing. Keep this profile and its local release material.
-4. Choose **Disclose placement** and review the exact locator. Put the accepted exact URI in **Public decision address** and enter the previous release sequence, initially zero. Choose **Release or restore exact edition**. Approve inspection at the IDS. For a Merkle edition approve one year of zero-price storage at the first selected Archive. Review the complete selection before making that cut public. Stopping here leaves the encrypted blocks with the supplier. If a reply is lost after releasing or suspending, **Reconcile submission** checks the latest pending decision once any outstanding IDS submission is resolved. Use the stable URI and latest sequence for **Suspend release**. To seed, specify the public address and a Directory GUID. Existing copies can outlive suspension. [Public release](publications.md#release-an-inline-selection) and the [Files link](files.md) need separate decisions.
+4. Put the accepted exact URI in **Public decision address** and enter the previous release sequence, initially zero. Choose **Release or restore exact edition for everyone**. Approve inspection at the IDS. If asked **Make your publications discoverable?**, review the server location for this edition. Sharing it lets people find the server. The edition still needs your approval before anyone can read it publicly. For a Merkle edition approve one year of zero-price storage at the first selected Archive. Stopping here leaves encrypted blocks with the supplier. At **Publish Version** check the assignment, previous sequence and complete selection. Anyone who obtains the release can keep a copy. To seed, specify the public address and a Directory GUID. [Public release](publications.md#release-an-inline-selection) and the [Files link](files.md) need separate decisions.
 5. In **Reader** or **Gazette** enter the stable address. Choose **Open directly** with access to the IDS or **Read public edition or work**. For a streamed public selection, start the reader with `--supplier ARCHIVE_GUID`. Reading or refreshing can request the list's blocks at zero price. Opening the list fetches none of its targets. Leave Directory empty for a fresh lookup. For a mirror enter its GUID and the permitted age in seconds. Use **Show page** for additional text. **Group open editions** compares references locally.
 6. Enter the dedicated private collection GUID to follow. Save the returned key. Paste that key in either reader, choose a refresh and review the destination. For a reading mark, open the entry, supply its ID and leave the state key blank the first time. Use the returned state key to update or read that list later.
 7. To keep a public copy enter the exact address and, for a streamed work, the approved Archive GUID. **Save public copy** verifies the proof and bytes. Restart with `tn-app --network home --offline --shortcut Reader --export NEW_FILE` to verify a historical copy and approve plaintext extraction separately. The path must be unused. Historical verification cannot check current withdrawal.
+
+To suspend a release, enter its exact or stable address and latest public sequence. Choose **Suspend release** and approve inspection. At **Unpublish Version**, check the current exact URI and provider. If a replacement wins while the prompt is open, the desktop shows the newer choice when it can verify it. A later race can still leave an uncertain outcome. **Reconcile submission** checks the latest pending decision once any outstanding IDS submission is resolved. Only the same assignment, next sequence and matching release or suspension confirm the decision. This check sends no new change and makes no storage order. Disclosed keys, mirrors and saved copies may survive.
+
+For a picture you already released, [Inspect Trust](inspect-trust.md#compare-the-two-photo-fixtures) illustrates the difference between a promise to delete a working copy and a recipient's later statement about it. Those examples send nothing.
+
+Open **Permissions → By application → Publisher** to review saves, shared server locations and public decisions. **Server location shared** means people can find the server. Each location has its own confirmation in the activity list. An IDS acknowledgment confirms a saved revision. A verified public sequence shows the release or suspension the service signed. The same observation can recur without a new edit. This desktop cannot establish who read or retained a copy.
+
+Open **Permissions → By application → Reader and Gazette** to review public lookups, opening references, saved follows, refreshes and historical reads in this session. A text handoff means the local worker accepted a page of text. Saving a follow writes a private record. It starts no subscription. A refresh first opens that record through your IDS and the signing agent. Decline the second prompt to stop there. Approval lets the host recheck the record, disclose the target to the selected service and save any change. A mirrored lookup can return a valid signature and still fail the local history check. See [separate controls for change notices](publications.md#send-and-receive-change-notices) for an arrangement where each side can stop independently.
+
+For streamed editions the review separates Archive quotes, fetch requests and verified bytes. An unchanged edition needs no more blocks. **Historical** checks a saved copy locally and asks the agent to confirm the selected persona. It contacts no publisher, Directory or Archive. Saving a public copy and extracting plaintext are outside this view.
 
 The [service exercises](../../tests/application-runtime/README.md#verify-publications-and-reader-replacement) use fresh installations. See the [independent participant commands](publications.md) for inspection, private sync and reader moves.
 
 ### Publish a post and a recording together
 
-Use the setup above. An existing `tn-publications` feed needs no change. Before starting the scoped desktop agent, use the participant CLI to create a separate collection for original works once. Keep both collections with providers you trust to read their contents.
-
-```sh
-tn collection create tn-works \
-  --schema tn/work/post/1 --schema tn/work/markdown/1 \
-  --schema tn/work/jpeg/1 --schema tn/work/png/1 \
-  --schema tn/work/webm/1 --schema tn/work/file/1
-tn collections
-```
+Use the [publication setup](#publish-and-read-an-edition) above and choose **Advanced publishing**. Keep both collections with providers you trust to read their contents.
 
 For recordings or files, run a node with `--archive`, import the originals in [Files](files.md) and set `ARCHIVE` to a zero-price supplier GUID. Use a [playback installation](#install-the-restricted-desktop-fixtures) for photo display, flattening or playback. A short post needs neither the supplier nor the playback helpers.
 
@@ -254,16 +396,22 @@ For recordings or files, run a node with `--archive`, import the originals in [F
 tn-app --network home --shortcut Publisher --shortcut Reader --supplier "$ARCHIVE" --tui
 ```
 
-1. In **Publisher** choose **Disclose work placement**. Review the current provider and locator. Do this once per assignment. **Disclose placement** covers the list separately.
-2. Keep `home` and `feed`. Enter a title, entry ID `friday` and reference name `notice`. Type “The north door is locked. Use the garden entrance.” in **Post**. Choose **Publish post**. Approve the signed write and then decide whether anyone can read it. **Save post without releasing** stops after acceptance. Either way the draft now cites the exact post and **Public decision address** holds its link. The feed has yet to change.
+In Publisher, `home` in **Destination** means your own home publication on the selected network. With `feed` selected, this is your personal feed. The audience shown here describes a public release. Anyone who can reach the service can read it. Saving alone leaves the public version unchanged. The provider can read a saved post. This form has no community or group audience control.
+
+1. In **Publisher** keep `home` and `feed`. Enter a title, entry ID `friday` and reference name `notice`. Type “The north door is locked. Use the garden entrance.” in **Post**.
+2. Choose **Publish post for everyone**. Approve saving the post. The first time you see **Make your publications discoverable?**, review the servers for your feed and works. Declining here keeps your draft local. Approving shares the listed locations and saves the post. Decide separately whether everyone can read it. **Save post without releasing** skips both public decisions. Once saved, the draft cites the exact post and **Public decision address** holds its link. The feed has yet to change.
 3. Keep `friday`, set the reference name to `concert`, and choose **Choose from Files**. Unlock, select the recording and return it. Choose **Make a separate work from selection**. Check the original, byte count, digest and new root before signing. This copies the bytes, including embedded metadata. The original's file name and read keys stay private. Existing permissions stay the same. For a post from a chosen text editor, use **Write text** or **Choose text** and the same copy action.
-4. Keep the new exact address. Enter its own previous release sequence, initially zero. Choose **Release or restore exact edition**. Approve the storage term, then the public key release. Add a UTF-8 `.md` or `.markdown` article, photograph or arbitrary attachment by repeating steps 3 and 4 with distinct reference names. For a JPEG or PNG you can instead choose **Make a flattened photo from selection** before signing. Check the grayscale preview. This creates a color PNG on white up to 960 × 720, omitting original metadata. The pixels themselves can still reveal personal details.
+4. Keep the new exact address. Enter its own previous release sequence, initially zero. Choose **Release or restore exact edition for everyone**. Approve the storage term, then the public key release. Add a UTF-8 `.md` or `.markdown` article, photograph or arbitrary attachment by repeating steps 3 and 4 with distinct reference names. For a JPEG or PNG you can instead choose **Make a flattened photo from selection** before signing. Check the grayscale preview. This creates a color PNG on white up to 960 × 720, omitting original metadata. The pixels themselves can still reveal personal details.
 5. Choose **Preview edition**. Review the list, including any private addresses it mentions. Approve the list and release its own exact address using its own counter. Share the stable feed address for updates, or an exact work address for one cut. To correct the post reuse `friday` and `notice`, enter its current **Expected work revision** and **Expected release sequence**, then publish again. Update the list at its current **Expected revision**. The existing entry ID keeps the correction from triggering another new-entry alert.
 6. In **Reader** enter the feed address, choose **Read public edition or work**, then **Open friday / concert**. Review the author's current public decision and the separate delivery prompt. **Return to last list** recalls the previously opened edition. Use **Next page** for more text or references. You can also paste a work address directly. Reading or following a list fetches no work blocks.
 
 Markdown appears as plain source with line breaks. Links, images and HTML in the text stay inert. The desktop accepts work copies up to 128 MiB. It displays JPEG and PNG inputs up to 32 MiB, 16,384 pixels per side and 16 megapixels, and plays [supported WebM](#play-a-selection-in-the-desktop) up to 64 MiB. Other files require `--export NEW_FILE`. With that option the reader offers verified original bytes for any work. Use a new path for each export. To replay a **Save public copy** recording, reopen the same profile with `--offline`, enter its exact URI and choose **Verify saved copy**. Approve historical playback. No new order or withdrawal check occurs.
 
 To include a protected recording instead, [make a named Files share](files.md#give-jo-a-link) and cite its ordinary share address. Keep its link file private. Reader accepts that file separately through `--private-link PATH` and checks the current grant.
+
+Publisher checks which server locations are already public. If a server changes or only one location was shared, it asks about the remaining locations. Sharing a location leaves drafts private, and the location stays public even if you decline to publish. You can share them individually under **Advanced settings** using **Share publication location** or **Share works location**. If sharing stops halfway through, retry publishing to check which locations still need approval.
+
+If you see **Post saved. No release sent**, use **Release or restore exact edition for everyone** with the post’s exact address already in **Public decision address**. This releases the saved revision without signing another edit.
 
 After a lost reply, choose **Reconcile submission**. Resolve outstanding work and list submissions first, then public decisions. With nothing pending, the host offers to put the most recent accepted work back into the draft. Check the entry and reference name before replacing an existing row. This local recovery cannot tell you whether the work is currently public.
 
@@ -273,7 +421,7 @@ Use [a community desk](communities.md) for changing membership. Give Reader `--c
 
 Add `--library --profile "$work/profile"` to the restricted `--demo --packages "$bin/packages"` command to try a disposable library. The host creates the private profile if absent. Use one desktop process per profile. Without a profile, choices last until exit. Home belongs to this installation. Handler choices include the network pin, subject, verb and representation. The menu identifies the fixture publisher and the inspected release by version and digest prefix.
 
-Open Resources, choose List my notes and allow one listing. Choose Edit text 1 r1. Select **Remember** for Notes. Choose **Read original**, decline, then try again and allow once. Go back and select another note. The host opens the remembered editor. It asks again before reading. Press **F3** on an edit action (`open-with` in line mode) to override the default. In **F10 → Default applications** choose Always ask to clear one choice. **F10 → Permissions** shows the last request in this context and where the host consumed it. A provider grant would have to be withdrawn at the provider.
+Open Resources, choose List my notes and allow one listing. Choose Edit text 1 r1. Select **Remember** for Notes. Choose **Read original**, decline, then try again and allow once. Go back and select another note. The host opens the remembered editor. It asks again before reading. Press **F3** on an edit action (`open-with` in line mode) to override the default. In **F10 → Default applications** choose Always ask to clear one choice. **Ctrl-O → Permissions** shows the last request in this demo and where the host consumed it. A provider grant would have to be withdrawn at the provider.
 
 Run `python3 -B "$trial/preferences_check.py" "$bin"` to replay the context changes and a replacement under the same name. The demo profile contains choices only. The library and drafts are in memory.
 

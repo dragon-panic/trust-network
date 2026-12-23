@@ -38,6 +38,13 @@ Feature: A private collection uses ordinary signed records
     Then the reader can follow opaque revisions but cannot sign as Mira or decrypt
     And the provider refuses further access after Mira withdraws the grant
 
+  Scenario: A reader can follow changes after losing the right to list
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she stores an encrypted orchard entry in a local private collection
+    And a second installation attaches and enrolls a separate reader
+    Then Mira can withdraw listing while the reader keeps notices
+
   Scenario: An approved reader pairs for just one collection key
     Given Mira initializes home without an external operator
     When she starts the node before unlocking the agent and enrolls personal

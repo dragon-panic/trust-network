@@ -31,6 +31,12 @@ The worker writes `TNR2` after policy setup. The host sends the verified package
 
 The [replay](../../tests/application-runtime/player.py) compares Player and Screenings across restarts, rejects malformed frames and tests altered releases. The [installation checks](../../tests/application-runtime/installed.py) change the package during approval and exercise helper substitution.
 
+## Review a text declaration
+
+Compare [Notes](fixtures/notes.json) with its [read-only test package](fixtures/notes-readonly.json). Both use `notes.wasm`. Both offer Create and Edit. Only the first requests permission to create a new item, revise a selection or return a result. The read-only package, [Resources without a list request](fixtures/resources-nolist.json) and [Observe](fixtures/observe.json) stay outside the [installation inventory](../tn-app/linux/reviewed.json). Use the [two-host exercise](compat/README.md) to test the first two with synthetic data. The [offline snapshot exercise](../../docs/architecture/host-interface.md#offline-snapshot-fixture) uses Observe, which shares `notes.wasm` and requests only a filtered local snapshot.
+
+Follow the [signed text rules](../../docs/architecture/host-interface.md#signed-text-permissions) when editing [the package producer](desktop_packages.py). List the operations the guest can propose, including optional ones, with the exact supported scope. A release can request both read and revise on a selection. A read alone cannot save. [Resources](fixtures/resources.json) requests a collection list separately. The [installation checks](../../tests/application-runtime/releases.py) sign invalid declarations over the same Letter component to check that inspection and approval both refuse them.
+
 ## Build the photo fixtures
 
 Use the [same pinned Rust toolchain](#rebuild-the-guest) from the repository root. The [build script](rebuild-desktop.sh) builds the [Crop sample](crop/) twice. The `clip` feature selects the 1.4 behavior. The [Square guest](square/) builds independently against the same WIT, with no manual input. Each build must match its corresponding component and signed package. The packer rejects imports. The host and restricted worker each pin executable bytes.

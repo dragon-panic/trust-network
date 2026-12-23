@@ -26,7 +26,7 @@ The [personal network scenarios](../features/applications/personal_network.featu
 ~/.local/bin/tn-ipc-test experiment experiments/network/local.py
 ```
 
-The [persona feature](../features/applications/personas.feature) runs eight scenarios. Its [steps](acceptance/personas.rs) share the participant and operator fixtures and use the outside client for the [Linux process trials](architecture/personas.py). These require executable temporary files, private sockets and Python 3. Run `python3 experiments/identity/tn.py` for a complete walkthrough after building the workspace.
+The [persona feature](../features/applications/personas.feature) runs nine scenarios. Its [steps](acceptance/personas.rs) share the participant and operator fixtures and use the outside client for the [Linux process trials](architecture/personas.py). These require executable temporary files, private sockets and Python 3. Run `python3 experiments/identity/tn.py` for a complete walkthrough after building the workspace.
 
 `--name` matches scenario titles. Check the reported scenario count because a filter can select zero tests. The [long experiments](../experiments) require release binaries and explicit input paths.
 
@@ -54,6 +54,15 @@ cargo test --locked --offline --test spec -- --input features/services/archive_i
 ```
 
 The [Python client](../interop/identity_resources.py) uses public test seeds and the archive's original signed inventory. The [SDK test](integration/identity_resources.rs) checks portable schemas, named links, owner assignment pages and the [fixed envelopes and scopes](../interop/identity_resources.json), including a watchlist entry, a bookmark pinned to that entry, its removal and the two kinds of directory answer. The [resource scenarios](../features/services/resource_contracts.feature) run two cases with eight steps. The [archive scenarios](../features/services/archive_interop.feature) run fourteen cases across the Rust and SQLite hosts.
+
+### Follow one contribution stream
+
+The [independent encoder](../interop/contribution_notices.py) uses a disposable IDS key and synthetic batch digests. The first poll establishes a cutoff. Two pages follow, then a poll with no changes. The [Rust check](../crates/trust-protocol/src/contributions/feed.rs) verifies the signed [notices](../interop/contribution_notices.json) and rejects a different stream selection, cursor or page size. For the live grant and cursor checks see [Follow one writer](../docs/services/identity.md#follow-one-writer).
+
+```sh
+python3 -B interop/contribution_notices.py | cmp - interop/contribution_notices.json
+cargo test --locked --offline -p trust-protocol --lib independent_notices
+```
 
 ## Private collections
 

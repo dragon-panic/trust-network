@@ -176,6 +176,7 @@ fn emerge(w: &mut World) -> Result<()> {
     }
     Ncs::at(&lab.providers, hill.credential()).permit(
         &hill,
+        trust_network::Id::new()?,
         lab.attachment.role("mira")?.id,
         lab.attachment.role("calculator")?.id,
         true,
@@ -209,7 +210,13 @@ fn local_governance(w: &mut World) -> Result<()> {
     let client = lab.wallet("mira")?;
     let server = lab.wallet("calculator")?;
     let ncs = Ncs::at(&lab.providers, hill.credential());
-    ncs.permit(hill, client.id(), server.id(), false)?;
+    ncs.permit(
+        hill,
+        trust_network::Id::new()?,
+        client.id(),
+        server.id(),
+        false,
+    )?;
     assert!(
         ncs.establish(
             &Directory::attach(&lab.providers, hill.credential()),
@@ -447,11 +454,13 @@ fn revoked(w: &mut World) -> Result<()> {
     let ncs = lab.ncs()?;
     let mut session = ncs.establish(&lab.directory()?, &actor, &server, "addition/1")?;
     let admin = lab.wallet("ncs")?;
-    let receipt = ncs.permit(&admin, actor.id(), server.id(), false)?;
+    let operation = Id::new()?;
+    let receipt = ncs.permit(&admin, operation, actor.id(), server.id(), false)?;
     receipt.verify(admin.credential())?;
     assert_eq!(
         receipt.body,
         trust_network::ConnectPermission {
+            operation,
             actor: actor.id(),
             service: server.id(),
             allowed: false,
@@ -459,7 +468,8 @@ fn revoked(w: &mut World) -> Result<()> {
         }
     );
     assert_eq!(
-        lab.ncs()?.permit(&admin, actor.id(), server.id(), false)?,
+        lab.ncs()?
+            .permit(&admin, operation, actor.id(), server.id(), false)?,
         receipt
     );
     let mut operations = 0;

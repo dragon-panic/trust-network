@@ -101,7 +101,11 @@ fn history(w: &mut World) -> Result<()> {
     let wallet = lab.wallet("payment")?;
     let service = trust_tests::payment::Payment::at(&lab.providers, &wallet);
     for _ in 0..130 {
-        service.issue(lab.attachment.role("jo")?.id, 1)?;
+        service.issue(
+            trust_tests::crypto::Id::new()?,
+            lab.attachment.role("jo")?.id,
+            1,
+        )?;
     }
     let file = projection(&lab)?;
     assert!(file.exists());

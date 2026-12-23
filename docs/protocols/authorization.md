@@ -57,6 +57,40 @@ The [SDK resource types](../../crates/trust-protocol/src/resources.rs) derive tw
 
 Changing the subject changes both scopes, even if two people choose identical keys and collection GUIDs. Editing a note preserves both scopes. A player with a grant for one item has no grant for listing the collection. A move preserves the address but the grant still names the original service.
 
+### Open a restricted circuit
+
+Use [`Opening::restricted`](../../crates/trust-protocol/src/lib.rs) to sign `ncs/connect/1` with profile `trust-internet/circuit-json-secretbox-restricted/1`. The remaining fields are the exact service profile, network, service credential and fresh recipient key. The agent approves this introduction under its Connect policy. Network admission sees these fields and the signing credential. Neither sees the capability list in this exchange. A network acting as the directory also receives the actual lookup on its directory circuit.
+
+1. Check the provider signature and request reference in the welcome. The signed profile places the [service circuit](../../services/circuit/src/lib.rs) in a pending state. No application handler can run yet.
+2. Send the [limit request](../../crates/trust-protocol/src/authorization/limits.rs) as the first encrypted Command. Its ordered fields are `schema` (`ncs/limit/1`), `service_profile` and `capabilities`. Each array entry is a triple of permission, concrete scope and public event schema. Use the exact profile schema for subscriptions and JSON null otherwise. Resolve selections and expand role permissions before sending. No wildcards, role objects, duplicates, unknown fields or mixed profiles are accepted.
+3. Use at most 16 entries for IDS or Collection and one for the IRS. An explicit empty array permits no service operations. The compact command body is at most 8,192 bytes. Both directions cap the complete encrypted frame at 8,704 bytes before allocation, excluding the four-byte length prefix.
+4. Require a matching encrypted Ok reply with the same typed request in the same entry order on this session. A missing, unsupported or changed limit ends setup. The [transport](../../crates/trust-transport/src/lib.rs) returns a channel only after confirmation. No retry with an ordinary introduction is permitted. See [independent encodings](../../interop/identity_resources.py) and [opening checks](../../tests/integration/authorization/opening.rs).
+
+The ceiling is fixed until close. For a broader request start another approved opening. Recheck admission, credentials, grants and service rules for each use. A new grant cannot add operations to an existing limit. Ordinary openings keep `trust-internet/circuit-json-secretbox/1` and skip negotiation.
+
+For [Collection](../../services/collection/src/lib.rs) use [`Authority::limited_channel`](../../crates/trust-client/src/lib.rs) with the registered provider credential and `collection/1`. All seven operations use the selected Collection GUID. The publisher, admitted-reader policy and current grants are checked within this ceiling. The [withdrawal scenarios](../../features/services/authorization.feature) keep a separate query session open while publication and subscription lose their authority.
+
+For [ordered contributions](../../features/services/contributions.feature), use `Authority::open_contributions` with the local operator. For example, `contributions::limit(collection, &["Append"])?` selects only the append command on that collection. The [SDK](../../crates/trust-client/src/routing.rs) checks the scope before lookup, resolves the assignment on a restricted IRS circuit and checks any provider pin. It requires a separate restricted introduction for `ids-contributions/1`. The local IDS refuses ordinary introductions for this profile. The reader link refuses the profile entirely.
+
+Use `route()` on the resulting session to bind the network, provider, collection and assignment revision to a signed instruction. Preserve that instruction before dispatch. The session's `call` checks the route before sending and verifies the signed reply against the request. An append limit alone gives the caller no right to deliver a batch. The IDS also checks its stream grant and the owner's signatures.
+
+### Limit a local read
+
+[`Authority::open_item_read`](../../crates/trust-client/src/routing.rs) opens an IRS circuit for `ResolveCollection` on one `IdsCollection`, verifies the assignment against the request and network pin, and drops that channel. It then opens a restricted circuit to the assigned IDS for `Read` on one `IdsItem`. This works through local and routed connections. A reader endpoint retains its own narrower exposure.
+
+For each subsequent request the [IRS](../../services/service-host/src/directory_host.rs) or [IDS](../../services/service-host/src/endpoint.rs) derives the operation and scope from the decoded message before applying the usual access rules. Even an owner cannot list, subscribe or submit on an item read circuit. An item scope follows the key across revisions. Ordinary introductions retain their existing behavior. The [two-note scenario](../../features/applications/tn.feature) exercises both paths.
+
+Use [`Authority::open_limited_collection`](../../crates/trust-client/src/routing.rs) to pin the provider and request a specific set of IDS operations. The [collection handler](../../services/identity/src/collections/access.rs) checks requests before placement lookup and checks current authority when accessing the journal.
+
+| Permission | Scope and effect |
+| --- | --- |
+| Read | One item, including its schema and parts. |
+| List | One collection, including its definition and record bodies. |
+| ItemChanged or CollectionChanged | A cursor and notices for the target. Snapshot bodies and continuations also need Read or List respectively. A filter narrows a collection subscription. |
+| Submit or SubmitAny | Stage or deliver an owner-signed record for one item or any item in one ordinary collection. Circuit and current authority must agree on the same permission and scope. A removal also qualifies. |
+
+A private query permission gives no access to public release queries on that circuit. Grant administration, publication and transfer also require separate authority. [Observe and an editor](../../features/services/resource_access.feature) can run concurrently under one credential with different limits. Closing one host session ends that use. The owner retains authority to open a new one. A delegate also depends on live grants at each use, including recovery of an accepted submission.
+
 ### Signed bytes and references
 
 Use the signing and reference rules above. The following fields appear in order. Reject unknown fields on the envelope, credential and resource structures. Encode values as byte arrays so that reading a record never requires reordering the fields inside an application value.
@@ -104,9 +138,11 @@ Track each recipient as pending until its receipt verifies. A lost reply can mea
 | Key desk | `keydesk/1` | Reference of the signed membership |
 | [Paid delegation recipients](../experiments/media-operators.md#withdraw-a-paid-delegation) | `membership/1` | Reference of the signed access offer |
 
-The runner returns its own `function/revocation/1` with `grant, entry` for the purchase cutoff. The network signs a separate `ncs/permission/1` decision with `actor, service, allowed, revision`. The revision counts changes to that pair, starting at zero for default denial. Check the signer and pair and retain the latest revision. A later permission change can reopen connectivity. The [IRS signs a separate decision](../services/directory.md#route-two-private-calendars) for permission to locate a private collection.
+The runner returns its own `function/revocation/1` with `grant, entry` for the purchase cutoff. The network signs a separate `ncs/permission/2` decision with `operation, actor, service, allowed, revision`. The revision counts changes to that pair, starting at zero for default denial. Check the signer, operation, pair and requested value. Retain the highest revision. A [retry](../../tests/integration/authorization/permits.rs) can return an earlier receipt after a withdrawal without changing access. A later permission change can reopen connectivity. The [IRS signs a separate decision](../services/directory.md#route-two-private-calendars) for permission to locate a private collection.
 
 [Collection](../../services/collection/src/lib.rs) accepts grants and revocations signed and submitted by its configured owner. A grant follows the subject GUID across accepted key changes. The owner may use `set_read_access` to select `ReadAccess::Granted` before publishing private editions. The default `Admitted` allows any admitted caller to query or subscribe. In either mode the owner retains access and other writers need a grant.
+
+Choose a fresh operation ID for each read-access decision. If Mira confirms `Admitted` and later requires grants, retrying that first operation still returns her original confirmation. Jo still needs a grant. The [collection receipt](../../services/collection/README.md) names the owner, collection, operation, mode and revision. Only a change of mode advances that revision. The service checks owner authority on every attempt.
 
 Collection serializes grants, withdrawals and writes in its collection stream. An unknown withdrawal fails. Repeating a recorded withdrawal succeeds without another event. Replaying a withdrawn grant fails. Another grant for the same permission survives. Each query and cursor poll uses the same snapshot for authorization and content. A withdrawal applies to subsequent snapshots, including requests on open circuits. An earlier reply can still arrive. Revocation cannot recover copies already delivered.
 

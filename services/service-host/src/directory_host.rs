@@ -3,7 +3,9 @@ use client::{Answer, Decision, Question, Reply};
 use crypto::{Address, Signed};
 use directory::{Locator, Recognition, Registration};
 use identity::IdentityData;
+use protocol::authorization::Permission;
 use protocol::resolution::{PrivateAnswer, PrivateQuery};
+use protocol::resources::Request;
 use serde::Deserialize;
 
 fn decide(lab: &Network, role: &str, owner: &Wallet, decision: Decision) -> Result<Reply> {
@@ -28,9 +30,7 @@ fn decide(lab: &Network, role: &str, owner: &Wallet, decision: Decision) -> Resu
             Decision::Admit(opening) => {
                 cost::count("directory_calls", "admit", 1);
                 ensure!(
-                    opening.body.network == owner.id()
-                        && opening.body.profile == circuit::PROFILE
-                        && protocol::resources::versioned(&opening.body.service_profile),
+                    opening.body.network == owner.id() && opening.body.supported(),
                     "wrong introduction"
                 );
                 let service = opening.body.service;
@@ -103,12 +103,72 @@ pub fn serve_with_limit(
     limit: usize,
     placement: Option<&identity::collections::Placement<'_>>,
 ) -> Result<()> {
-    serve_operator(lab, role, owner, stream, limit, placement, Exposure::Local)
+    serve_operator(
+        lab,
+        role,
+        owner,
+        stream,
+        limit,
+        placement,
+        Exposure::Local(None),
+    )
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Exposure {
-    Local,
+/// One authenticated IDS request. The observer sees neither the record
+/// nor the credential, accepted capabilities or error details.
+pub struct IdsDispatch {
+    pub caller: Id,
+    pub limited: bool,
+    pub operation: &'static str,
+    pub collection: Id,
+    pub ok: bool,
+}
+
+fn operation(request: &Request) -> &'static str {
+    match request {
+        Request::Release(_) => "Release",
+        Request::Public(_) => "Public",
+        Request::Checkpoint(..) => "Checkpoint",
+        Request::History(..) => "History",
+        Request::Define(_) => "Define",
+        Request::Describe(_) => "Describe",
+        Request::Stage(..) => "Stage",
+        Request::Submit(_) => "Submit",
+        Request::Part(..) => "Part",
+        Request::ExportData(..) => "ExportData",
+        Request::Read(_) => "Read",
+        Request::Schema(_) => "Schema",
+        Request::List(_) => "List",
+        Request::Grant(..) => "Grant",
+        Request::Withdraw(..) => "Withdraw",
+        Request::Snapshot(_) => "Snapshot",
+        Request::Continue(..) => "Continue",
+        Request::Poll(..) => "Poll",
+    }
+}
+
+/// Serve the local IDS and report each decision before sending the reply.
+/// Introduction and admission failures precede dispatch.
+pub fn serve_observed_ids(
+    lab: &Network,
+    owner: &Wallet,
+    stream: transport::endpoint::Stream,
+    observe: impl Fn(IdsDispatch),
+) -> Result<()> {
+    serve_operator(
+        lab,
+        "ids",
+        owner,
+        stream,
+        protocol::resources::transfer::MAX_REVISIONS,
+        None,
+        Exposure::Local(Some(&observe)),
+    )
+}
+
+#[derive(Clone, Copy)]
+enum Exposure<'a> {
+    Local(Option<&'a dyn Fn(IdsDispatch)>),
     Reader,
 }
 
@@ -132,20 +192,22 @@ fn serve_operator(
     stream: transport::endpoint::Stream,
     limit: usize,
     placement: Option<&identity::collections::Placement<'_>>,
-    exposure: Exposure,
+    exposure: Exposure<'_>,
 ) -> Result<()> {
+    let local = matches!(exposure, Exposure::Local(_));
     let (input, output) = stream.split();
     let mut input = Traffic(role, input);
     let mut stream = Traffic(role, output);
     let bytes = transport::packet(&mut input)?.context("missing question")?;
     let Ok(q) = serde_json::from_slice::<Question>(&bytes) else {
         let request: Signed<circuit::Connect> = serde_json::from_slice(&bytes)?;
-        let expected = if role == "network" {
-            protocol::profiles::IRS
-        } else {
-            protocol::profiles::IDS
-        };
-        if request.body.service_profile != expected {
+        let profile = request.body.service_profile.as_str();
+        if !matches!(
+            (role, profile, local),
+            ("network", protocol::profiles::IRS, _)
+                | ("ids", protocol::profiles::IDS, _)
+                | ("ids", protocol::profiles::CONTRIBUTIONS, true)
+        ) {
             return transport::send(
                 &mut stream,
                 &serde_json::to_vec(&std::result::Result::<(), _>::Err("wrong service profile"))?,
@@ -161,8 +223,7 @@ fn serve_operator(
                     .map(|(c, w)| (owner, c, w)),
                 |owner, caller, lookup: PrivateQuery| {
                     ensure!(
-                        exposure == Exposure::Local
-                            || matches!(lookup, PrivateQuery::One(_) | PrivateQuery::List(_)),
+                        local || matches!(lookup, PrivateQuery::One(_) | PrivateQuery::List(_)),
                         "private operation unavailable on the reader link"
                     );
                     cost::count("directory_calls", "private", 1);
@@ -171,7 +232,22 @@ fn serve_operator(
                     } else {
                         Pattern::Query
                     };
-                    let reader = caller.for_service(owner.credential(), pattern)?;
+                    let reader = if let PrivateQuery::One(q) = &lookup
+                        && let Some(collection) = q.collection
+                    {
+                        let selected = protocol::resources::Collection {
+                            subject: q.subject,
+                            collection,
+                        };
+                        caller.for_capability(
+                            owner.credential(),
+                            protocol::profiles::IRS,
+                            &Permission::Query("ResolveCollection".into()),
+                            &selected.scope()?,
+                        )?
+                    } else {
+                        caller.for_service(owner.credential(), pattern)?
+                    };
                     match lookup {
                         PrivateQuery::Disclose(q) => {
                             dir.disclose(owner, reader, q).map(PrivateAnswer::Disclosed)
@@ -187,30 +263,80 @@ fn serve_operator(
             );
         }
         ensure!(role == "ids", "expected an identity operator");
-        let session = Circuit::accept_remote(lab.authority()?, owner, &request);
-        return endpoint::serve_session(
-            input,
-            stream,
-            session.map(|(c, w)| (owner, c, w)),
-            |owner, caller, request| {
-                use protocol::resources::Request;
-                ensure!(
-                    exposure == Exposure::Local
-                        || matches!(
-                            request,
-                            Request::Read(_)
-                                | Request::Part(..)
-                                | Request::Schema(_)
-                                | Request::Describe(_)
-                                | Request::Public(_)
-                        ),
-                    "storage operation unavailable on the reader link"
-                );
-                endpoint::limited_resources(lab, owner, caller, request, limit, placement)
-            },
-        );
+        let authority = lab.authority()?;
+        let session =
+            Circuit::accept_remote(authority, owner, &request).map(|(c, w)| (owner, c, w));
+        if profile == protocol::profiles::CONTRIBUTIONS {
+            return endpoint::serve_session(
+                input,
+                stream,
+                session,
+                |owner, caller, request: protocol::contributions::Request| {
+                    let (actor, ceiling) =
+                        caller.for_contributions(owner.credential(), request.pattern())?;
+                    let operation = request.operation();
+                    let collection = request.collection().collection;
+                    let result = identity::collections::Collections::new(
+                        &lab.providers,
+                        owner,
+                        authority.issuer,
+                    )
+                    .with_revision_limit(limit)
+                    .with_limit(ceiling)
+                    .handle_contribution(actor, request, |lookup| {
+                        authority.private_lookup(*owner, lookup)
+                    });
+                    if let Exposure::Local(Some(observe)) = exposure {
+                        observe(IdsDispatch {
+                            caller: actor.id,
+                            limited: true,
+                            operation,
+                            collection,
+                            ok: result.is_ok(),
+                        });
+                    }
+                    result
+                },
+            );
+        }
+        return endpoint::serve_session(input, stream, session, |owner, caller, request| {
+            ensure!(
+                local
+                    || matches!(
+                        request,
+                        Request::Read(_)
+                            | Request::Part(..)
+                            | Request::Schema(_)
+                            | Request::Describe(_)
+                            | Request::Public(_)
+                    ),
+                "storage operation unavailable on the reader link"
+            );
+            let report = if let Exposure::Local(Some(observe)) = exposure {
+                let (actor, bound) = caller.for_ids(owner.credential(), request.pattern())?;
+                let limited = bound.is_some();
+                let operation = operation(&request);
+                let collection = request.collection().collection;
+                Some(move |ok| {
+                    observe(IdsDispatch {
+                        caller: actor.id,
+                        limited,
+                        operation,
+                        collection,
+                        ok,
+                    })
+                })
+            } else {
+                None
+            };
+            let result = endpoint::limited_resources(lab, owner, caller, request, limit, placement);
+            if let Some(report) = report {
+                report(result.is_ok());
+            }
+            result
+        });
     };
-    if exposure == Exposure::Reader
+    if !local
         && !matches!(
             (role, &q.decision),
             ("network", Decision::Resolve(_) | Decision::Observe(_))
@@ -288,7 +414,7 @@ pub fn enroll(path: &Path, setup: Enrollment) -> Result<Vec<Signed<Recognition>>
         records.extend(dir.register(&owner, proof, locator.clone())?);
     }
     for (actor, service) in setup.permissions {
-        ncs.permit(&owner, actor, service, true)?;
+        ncs.bootstrap(&owner, actor, service)?;
     }
     Ok(records)
 }
@@ -324,6 +450,19 @@ pub fn import(
     let authority = lab.authority()?;
     identity::collections::Collections::new(&lab.providers, &provider, authority.issuer)
         .import(package, |lookup| {
+            authority.private_lookup(&provider, lookup)
+        })
+}
+
+/// Recover a committed handoff using only the replacement's current access.
+pub fn recover_import(
+    lab: &Network,
+    package: protocol::resources::transfer::Package,
+) -> Result<protocol::resources::transfer::Handoff> {
+    let provider = lab.wallet("ids")?;
+    let authority = lab.authority()?;
+    identity::collections::Collections::new(&lab.providers, &provider, authority.issuer)
+        .recover_import(package, |lookup| {
             authority.private_lookup(&provider, lookup)
         })
 }

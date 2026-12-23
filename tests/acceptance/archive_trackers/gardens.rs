@@ -143,8 +143,13 @@ fn browse(w: &mut World) -> Result<()> {
     assert!(paths[1].check(publisher, &next.link).is_err());
     drop(paths);
     assert!(direct.matches(&next_pin));
-    ops.directory
-        .permit_lookup(&ops.network, item.collection, ops.jo.id(), true)?;
+    ops.directory.permit_lookup(
+        &ops.network,
+        trust_network::Id::new()?,
+        item.collection,
+        ops.jo.id(),
+        true,
+    )?;
     let target = Target::Item(direct.item());
     let grant = ops.mira.sign(Grant {
         issuance: Id::new()?,

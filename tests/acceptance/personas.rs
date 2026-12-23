@@ -70,7 +70,13 @@ fn notes(root: &Path, ops: &Operators, context: &str) -> Result<String> {
     let network = &ops.network;
     let ncs = circuit::Ncs::at(&ops.root.join("network/providers"), network.credential());
     for service in [network.id(), ops.locator(FIRST).ids.id] {
-        ncs.permit(network, credential.id, service, true)?;
+        ncs.permit(
+            network,
+            trust_network::Id::new()?,
+            credential.id,
+            service,
+            true,
+        )?;
     }
     let c = Collection::named(credential.id, "notes");
     ops.directory
@@ -234,6 +240,42 @@ fn selected(w: &mut World) -> Result<()> {
         ],
     )
 }
+#[when("the calendar requests two concurrent signatures for different editors")]
+fn editors(w: &mut World) -> Result<()> {
+    trial(w, "observed")
+}
+
+#[then("the host can attribute each result and the agent records only the program")]
+fn unlinked(w: &mut World) -> Result<()> {
+    use trust_network::activity::{Detail, Operation, Peer, Rule, Source};
+    let log = fs::read(w.temp.0.join("result"))?;
+    let view = trust_network::agent::activity_from_audit(&log, 128).snapshot();
+    assert_eq!((view.gaps, view.truncated), (0, 0));
+    let records = view
+        .events
+        .iter()
+        .filter(|e| e.operation == Operation::SignRecord)
+        .collect::<Vec<_>>();
+    assert_eq!(records.len(), 2);
+    for (event, allowed) in records.into_iter().zip([true, false]) {
+        assert_eq!(
+            event.detail,
+            Detail::Permission {
+                rule: Rule::Confirmation,
+                allowed
+            }
+        );
+        assert_eq!(event.source, Source::Agent);
+        assert_eq!(event.peer, Some(Peer::Other));
+        assert_eq!(event.guest, None);
+        assert_eq!(event.action, event.sequence);
+        assert_eq!(
+            (event.attempt, event.parent, event.network, event.subject),
+            (None, None, None, None)
+        );
+    }
+    Ok(())
+}
 #[when("the participant creates, declines, times out and remembers choices")]
 fn create(w: &mut World) -> Result<()> {
     trial(w, "choices")
@@ -245,11 +287,27 @@ fn remembered(w: &mut World) -> Result<()> {
         &[("choose", "deny"), ("choose", "allow"), ("idle", "allow")],
     )
 }
+#[when("the agent blocks one provider and asks about the other")]
+fn agent_controls(w: &mut World) -> Result<()> {
+    trial(w, "controls")
+}
+#[then("one use and an unlocked session expire while signature confirmation remains")]
+fn control_decisions(w: &mut World) -> Result<()> {
+    decisions(
+        w,
+        &[
+            ("connect", "allow"),
+            ("connect", "deny"),
+            ("choose", "allow"),
+        ],
+    )
+}
+
 #[when("the manager switches and unbinds the publisher's pen names")]
 fn switch(w: &mut World) -> Result<()> {
     trial(w, "switch")
 }
-#[then("old handles fail without fallback and the calendar keeps its access")]
+#[then("Notes and Quill lose their handles and the calendar keeps its access")]
 fn stale(w: &mut World) -> Result<()> {
     decisions(
         w,
@@ -340,8 +398,13 @@ fn relationship(w: &mut World) -> Result<()> {
     ] {
         assert!(!bytes.contains(label));
     }
-    ops.directory
-        .permit_lookup(&ops.network, photo(ops).collection, ops.jo.id(), false)?;
+    ops.directory.permit_lookup(
+        &ops.network,
+        trust_network::Id::new()?,
+        photo(ops).collection,
+        ops.jo.id(),
+        false,
+    )?;
     denied(&ops.root, &["follow", &path, "--rel", "photo"])?;
     Ok(())
 }
@@ -436,4 +499,25 @@ fn dispatch(w: &mut World) -> Result<()> {
         (status["archive"]["dispatched_bytes"].as_u64().unwrap() + sample.bytes).into();
     assert_eq!(status, files::sharing::status(w.lab()?)?);
     Ok(())
+}
+
+#[when("one host starts concurrent read and edit tasks and switches persona")]
+fn concurrent_tasks(w: &mut World) -> Result<()> {
+    trial(w, "tasks")
+}
+
+#[then("the agent enforces each task and records the edit confirmations")]
+fn task_decisions(w: &mut World) -> Result<()> {
+    decisions(
+        w,
+        &[
+            ("read_task", "allow"),
+            ("edit_task", "allow"),
+            ("activate_task", "allow"),
+            ("activate_task", "deny"),
+            ("connect", "deny"),
+            ("record", "deny"),
+            ("record", "allow"),
+        ],
+    )
 }

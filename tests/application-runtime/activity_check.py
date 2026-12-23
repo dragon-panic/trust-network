@@ -38,6 +38,15 @@ out = run(job + ["host", "enter", "next", "enter", "activate 11", "next", "enter
 assert "No job for this persona" in out and "Provider: running" in out
 assert "Provider: cancellation accepted" not in out
 
+active = ["host", "next", "next", "enter", *(["next"] * 6), "enter"]
+out = run(job + ["back"] + active, "--test-provider")
+assert "Provider accepted job" in out and "Provider: running" not in out
+out = run(job + activity + ["disconnect"] + active, "--test-provider")
+assert "Status unknown" in out.rsplit("Activity - Active now", 1)[-1]
+out = run(job + activity + ["next", "enter"] + active, "--test-provider")
+assert "Provider: cancellation accepted" in out.rsplit("Activity - Active now", 1)[-1]
+
+
 os.environ.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
 with tempfile.TemporaryDirectory() as tmp:
     film = Path(tmp) / "trial"
@@ -54,7 +63,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 pid = t.child.pid
                 return set(map(int, Path(f"/proc/{pid}/task/{pid}/children").read_text().split()))
 
-            t.frame(None, "Sidebar")
+            t.frame(None, "> Personal")
             t.frame(b"\r", "> Resources")
             t.frame(b"\t", "> Applications")
             t.frame(b"\r", "> Notes")
@@ -65,7 +74,7 @@ with tempfile.TemporaryDirectory() as tmp:
             worker, = children() - {home}
             t.frame(b"\r", "Local film fixture")
             t.frame(b"\r", "Play")
-            t.frame(b"\t", "> Play")
+            t.frame(b"\t", "> [ Play")
             t.frame(b"\r", "Host approval")
             if stop == "pending":
                 os.kill(worker, signal.SIGKILL)

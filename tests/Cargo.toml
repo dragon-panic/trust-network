@@ -22,6 +22,7 @@ name = "tn-source"
 path = "fixtures/tn-source.rs"
 
 [dependencies]
+trust-network = { path = ".." }
 clap.workspace = true
 transport.workspace = true
 types.workspace = true
@@ -66,7 +67,6 @@ tn-node = { path = "../tools/tn-node" }
 tn-app = { path = "../applications/tn-app" }
 local-storage.workspace = true
 client.workspace = true
-trust-network = { path = ".." }
 cucumber.workspace = true
 futures.workspace = true
 
@@ -110,6 +110,10 @@ path = "fixtures/publication.rs"
 [[example]]
 name = "direct-link"
 path = "netlab/workloads/direct.rs"
+
+[[example]]
+name = "desktop-link"
+path = "netlab/workloads/desktop_link.rs"
 
 [[example]]
 name = "note-reader"

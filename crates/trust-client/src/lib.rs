@@ -1,13 +1,18 @@
 //! Resolve public endpoints and verify challenge-bound decisions.
+pub mod activity;
 pub mod direct;
 pub mod directory;
 pub mod federation;
 pub mod invitation;
+pub mod launch;
 pub mod local_operator;
 pub mod public;
 pub mod recovery;
 mod resources;
 pub mod routing;
+use activity::{
+    Attempt, Category, Claim, Direction, Evidence, Operation, Outcome, Recipient, Scope, Trace,
+};
 use anyhow::{Context, Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement};
 use protocol::{
@@ -20,6 +25,27 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 pub use transport::endpoint::{ConnectionMethod, RoutedChannel, Stream};
 pub use transport::routes::{self, Delivery};
+
+// Keep failure classification local. No transport or application error text
+// enters the participant's activity history.
+fn checked<T>(attempt: &Attempt, work: impl FnOnce() -> Result<T>) -> Result<T> {
+    let result = work();
+    match &result {
+        Ok(_) => attempt.finish(Outcome::Acknowledged),
+        Err(error) => failed(attempt, error),
+    }
+    result
+}
+
+fn failed(attempt: &Attempt, error: &anyhow::Error) {
+    attempt.finish(if error.is::<transport::Refusal>() {
+        Outcome::Refused
+    } else if attempt.was_sent() || error.is::<std::io::Error>() {
+        Outcome::Unknown
+    } else {
+        Outcome::LocalFailure
+    });
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Attachment {
     pub profile: String,
@@ -59,6 +85,8 @@ pub struct Authority {
     assigned_provider: bool,
     #[serde(skip)]
     delivery: Delivery,
+    #[serde(skip)]
+    trace: Trace,
 }
 
 #[derive(Deserialize)]
@@ -124,6 +152,19 @@ impl Statement for Answer {
 }
 
 impl Authority {
+    /// Observe this caller's operations without changing the stored authority.
+    pub fn observed(&self, trace: &Trace) -> Self {
+        Self {
+            trace: trace.clone(),
+            ..self.clone()
+        }
+    }
+
+    /// Carry the caller's activity context into a service adapter.
+    pub fn trace(&self) -> &Trace {
+        &self.trace
+    }
+
     pub fn local(issuer: Credential, path: &Path) -> Result<Self> {
         Self::bootstrap(issuer, &ConnectionMethod::from_path(path)?)
     }
@@ -143,6 +184,7 @@ impl Authority {
             local_routes: vec![],
             assigned_provider: false,
             delivery: Delivery::default(),
+            trace: Trace::default(),
         }
     }
 
@@ -194,6 +236,7 @@ impl Authority {
             issuer: locator.ids,
             endpoint,
             delivery: self.delivery,
+            trace: self.trace.clone(),
             via: self.via.clone(),
             assigned_provider: true,
             local_routes: self.local_routes.clone(),
@@ -227,18 +270,118 @@ impl Authority {
         service: Credential,
         profile: &str,
     ) -> Result<RoutedChannel> {
+        self.service_channel(actor, service, profile, None)
+    }
+
+    /// Require the resolved service to accept this exact ceiling. The
+    /// initial service lookup uses the pinned network independently.
+    pub fn limited_channel(
+        &self,
+        actor: &impl crypto::Signer,
+        service: Credential,
+        profile: &str,
+        limit: &protocol::authorization::CircuitLimit,
+    ) -> Result<RoutedChannel> {
+        ensure!(limit.supported(profile), "unsupported circuit limit");
+        self.service_channel(actor, service, profile, Some(limit))
+    }
+
+    fn service_channel(
+        &self,
+        actor: &impl crypto::Signer,
+        service: Credential,
+        profile: &str,
+        limit: Option<&protocol::authorization::CircuitLimit>,
+    ) -> Result<RoutedChannel> {
+        ensure!(
+            profile != protocol::profiles::CONTRIBUTIONS,
+            "open contributions through the assigned collection"
+        );
         let record = self.locate(service.id, profile)?;
         ensure!(
             record.credential == service,
             "service differs from attachment"
         );
-        let stream = self
-            .policy()?
-            .open(service, profile, &record.endpoint, self.delivery)?;
-        stream.channel(self.issuer.id, actor, service, profile)
+        let connect = || {
+            self.policy()?
+                .open(service, profile, &record.endpoint, self.delivery)
+        };
+        self.introduce(
+            actor,
+            service,
+            profile,
+            limit.map(|v| (v, Scope::Session)),
+            connect,
+        )
+    }
+
+    fn introduce(
+        &self,
+        actor: &impl crypto::Signer,
+        service: Credential,
+        profile: &str,
+        limit: Option<(&protocol::authorization::CircuitLimit, Scope)>,
+        connect: impl FnOnce() -> Result<Stream>,
+    ) -> Result<RoutedChannel> {
+        let recipient = match profile {
+            protocol::profiles::IRS => Recipient::Irs(service.id),
+            protocol::profiles::IDS => Recipient::Ids(service.id),
+            protocol::profiles::CONTRIBUTIONS => Recipient::Contributions(service.id),
+            protocol::profiles::DIRECTORY => Recipient::Directory(service.id),
+            protocol::profiles::ARCHIVE => Recipient::Archive(service.id),
+            protocol::profiles::COLLECTION => Recipient::Collection(service.id),
+            _ => {
+                ensure!(limit.is_none(), "unsupported circuit limit");
+                return connect()?.channel(self.issuer.id, actor, service, profile);
+            }
+        };
+        let (operation, scope) = match limit {
+            Some((_, scope)) => (Operation::OpenLimited, scope),
+            None => (Operation::Open, Scope::Session),
+        };
+        let attempt = self.trace.attempt(operation, recipient, scope);
+        checked(&attempt, || {
+            let (input, output) = connect()?.split();
+            let opening = if limit.is_some() {
+                protocol::Opening::restricted(self.issuer.id, actor, service, profile)?
+            } else {
+                protocol::Opening::begin(self.issuer.id, actor, service, profile)?
+            };
+            let mut channel = transport::Channel::open_with_dispatch(
+                input,
+                output,
+                opening,
+                limit.map(|l| l.0),
+                || attempt.sent(Direction::Out, Category::Introduction),
+                || {
+                    attempt.access(Direction::Out, Category::Identifier);
+                    if let Some((limit, _)) = limit {
+                        attempt.limit(limit, activity::Authority::Requested);
+                    }
+                },
+            )?;
+            attempt.trust(Claim::Credential, Evidence::CircuitReply);
+            if let Some((limit, _)) = limit {
+                attempt.trust(Claim::Limit, Evidence::CircuitReply);
+                attempt.limit(limit, activity::Authority::Admitted);
+            }
+            if self.trace.enabled() {
+                let trace = self.trace.clone();
+                channel.on_close(move || {
+                    trace
+                        .attempt(Operation::Close, recipient, scope)
+                        .finish(Outcome::Stopped);
+                });
+            }
+            Ok(channel)
+        })
     }
 
     pub fn ask(&self, decision: Decision) -> Result<Reply> {
+        self.ask_with_dispatch(decision, || {})
+    }
+
+    fn ask_with_dispatch(&self, decision: Decision, sent: impl FnOnce()) -> Result<Reply> {
         let request = Question {
             nonce: Id::new()?,
             decision,
@@ -246,6 +389,7 @@ impl Authority {
         let bytes = serde_json::to_vec(&request)?;
         let mut stream = self.open()?;
         transport::send(&mut stream, &bytes)?;
+        sent();
         let msg = transport::packet(&mut stream)?.context("directory unavailable")?;
         let reply: std::result::Result<Signed<Answer>, String> = serde_json::from_slice(&msg)?;
         let signed = reply.map_err(transport::Refusal::new)?;
@@ -303,11 +447,38 @@ impl Authority {
     }
 
     pub fn lookup(&self, request: &Lookup) -> Result<Signed<Resolution>> {
-        let Reply::Resolution(answer) = self.ask(Decision::Resolve(request.clone()))? else {
-            anyhow::bail!("expected a signed directory resolution")
+        self.resolve_with(request, |sent| {
+            let Reply::Resolution(answer) =
+                self.ask_with_dispatch(Decision::Resolve(request.clone()), sent)?
+            else {
+                anyhow::bail!("expected a signed directory resolution")
+            };
+            Ok(*answer)
+        })
+    }
+
+    fn resolve_with(
+        &self,
+        request: &Lookup,
+        exchange: impl FnOnce(&dyn Fn()) -> Result<Signed<Resolution>>,
+    ) -> Result<Signed<Resolution>> {
+        let (operation, scope) = match request.collection {
+            Some(collection) => (Operation::ResolveCollection, Scope::Collection(collection)),
+            None => (Operation::Resolve, Scope::Persona),
         };
-        request.verify(&answer, self.issuer)?;
-        Ok(*answer)
+        let attempt = self
+            .trace
+            .attempt(operation, Recipient::Irs(self.issuer.id), scope);
+        checked(&attempt, || {
+            let answer = exchange(&|| attempt.sent(Direction::Out, Category::Identifier))?;
+            request.verify(&answer, self.issuer)?;
+            attempt.access(Direction::In, Category::Metadata);
+            attempt.trust(Claim::Credential, Evidence::SignedResolution);
+            if answer.body.assignment.is_some() {
+                attempt.trust(Claim::Assignment, Evidence::SignedResolution);
+            }
+            Ok(answer)
+        })
     }
 
     /// Keep private collection identifiers inside a circuit to the pinned IRS.
@@ -316,12 +487,13 @@ impl Authority {
         actor: &impl crypto::Signer,
         request: &Lookup,
     ) -> Result<Signed<Resolution>> {
-        let stream = self.open()?;
         let mut channel =
-            stream.channel(self.issuer.id, actor, self.issuer, protocol::profiles::IRS)?;
-        let answer = channel.call(protocol::Pattern::Query, request)?;
-        request.verify(&answer, self.issuer)?;
-        Ok(answer)
+            self.introduce(actor, self.issuer, protocol::profiles::IRS, None, || {
+                self.open()
+            })?;
+        self.resolve_with(request, |sent| {
+            channel.call_with_dispatch(protocol::Pattern::Query, request, sent)
+        })
     }
 
     pub fn resolve(&self, id: Id) -> Result<Resolution> {
@@ -483,12 +655,22 @@ impl Authority {
             subject: actor.id(),
             after,
         };
-        let stream = self.open()?;
+        let recipient = Recipient::Irs(self.issuer.id);
         let mut channel =
-            stream.channel(self.issuer.id, actor, self.issuer, protocol::profiles::IRS)?;
-        let page = channel.call(protocol::Pattern::Query, &request)?;
-        request.verify(&page, self.issuer, actor.credential())?;
-        Ok(page)
+            self.introduce(actor, self.issuer, protocol::profiles::IRS, None, || {
+                self.open()
+            })?;
+        let attempt = self
+            .trace
+            .attempt(Operation::ListAssignments, recipient, Scope::Persona);
+        checked(&attempt, || {
+            let page = channel.call_with_dispatch(protocol::Pattern::Query, &request, || {
+                attempt.sent(Direction::Out, Category::Identifier);
+            })?;
+            request.verify(&page, self.issuer, actor.credential())?;
+            attempt.access(Direction::In, Category::Metadata);
+            Ok(page)
+        })
     }
 }
 pub use resources::data;
@@ -510,6 +692,7 @@ pub fn routed(
         assigned_provider: false,
         local_routes: vec![],
         delivery: Delivery::default(),
+        trace: Trace::default(),
     })
 }
 
@@ -555,4 +738,64 @@ pub fn installed_provider(
         });
     }
     Authority::local(service, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use activity::{Capture, Detail, Source};
+    use crypto::Wallet;
+
+    #[test]
+    fn a_trace_stays_local_and_requires_verified_directory_evidence() -> Result<()> {
+        let issuer = Wallet::new()?;
+        let actor = Wallet::new()?.credential();
+        let network = Authority::local(issuer.credential(), Path::new("/unused/endpoint"))?;
+        let capture = Capture::new(Source::Cli, 32);
+        let trace = capture.action(None, Operation::Get, Some(issuer.id()), Some(actor.id));
+        let observed = network.observed(&trace);
+        let wire = serde_json::to_vec(&observed)?;
+        assert_eq!(wire, serde_json::to_vec(&network)?);
+        assert!(!serde_json::from_slice::<Authority>(&wire)?.trace.enabled());
+
+        let request = Lookup::new(actor.id, None)?;
+        let answer = issuer.sign(Resolution {
+            request: request.reference()?,
+            credential: actor,
+            credential_revision: 1,
+            assignment: None,
+            service_revision: 0,
+            services: Vec::new(),
+        })?;
+        let exchange = |sent: &dyn Fn()| {
+            sent();
+            Ok(answer.clone())
+        };
+        let fresh = Lookup::new(actor.id, None)?;
+        assert!(observed.resolve_with(&fresh, exchange).is_err());
+        let snapshot = capture.snapshot();
+        assert!(
+            !snapshot
+                .events
+                .iter()
+                .any(|e| matches!(e.detail, Detail::Trust { .. }))
+        );
+        assert_eq!(
+            snapshot.events.last().unwrap().detail,
+            Detail::Outcome(Outcome::Unknown)
+        );
+
+        assert_eq!(observed.resolve_with(&request, exchange)?, answer);
+        let snapshot = capture.snapshot();
+        assert!(snapshot.events.iter().any(|e| e.detail
+            == Detail::Trust {
+                claim: Claim::Credential,
+                evidence: Evidence::SignedResolution
+            }));
+        assert_eq!(
+            snapshot.events.last().unwrap().detail,
+            Detail::Outcome(Outcome::Acknowledged)
+        );
+        Ok(())
+    }
 }

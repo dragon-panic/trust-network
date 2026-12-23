@@ -61,6 +61,12 @@ def verify():
                  "/work/screen", "/work/fixture.py"):
         if os.path.exists(path) and not os.statvfs(path).f_flag & os.ST_RDONLY:
             raise RuntimeError("writable workload " + path)
+    if os.path.exists("/work/desktops.py"):
+        for path in ("tn", "tn-node", "tn-agent", "tn-app", "tn-worker", "admissions.json",
+                     "packages/publisher.tnapp"):
+            file = Path("/work", path)
+            if file.stat().st_dev != os.stat("/").st_dev or file.is_mount():
+                raise RuntimeError("expected private installation copy " + path)
     return local
 
 
@@ -80,6 +86,9 @@ def serve():
             local.close()
             for bound in ports.values():
                 bound.close()
+            if os.path.exists("/work/desktops.py"):
+                os.execve("/usr/bin/python3",
+                          ["/usr/bin/python3", "-ISB", "/work/desktops.py", name], os.environ)
             if os.path.exists("/work/screen"):
                 os.execve("/work/screen", ["/work/screen", name, sys.argv[3]], os.environ)
             if name == "relay" and os.path.exists("/work/live-relay"):

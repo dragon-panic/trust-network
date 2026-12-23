@@ -127,8 +127,13 @@ fn connected(w: &mut World) -> Result<()> {
         let snapshot = client.snapshot(target)?;
         w.handoff.cursors.push((target, snapshot.cursor));
     }
-    ops.directory
-        .permit_lookup(&ops.network, list, ops.jo.id(), true)?;
+    ops.directory.permit_lookup(
+        &ops.network,
+        trust_network::Id::new()?,
+        list,
+        ops.jo.id(),
+        true,
+    )?;
     ops.authority
         .open_collection(&ops.jo, list)?
         .client()
@@ -196,12 +201,8 @@ fn switch(w: &mut World) -> Result<()> {
     forged.import.body.verified_revision += 1;
     assert!(ops.switch(&forged).is_err());
     ops.switch(evidence)?;
-    assert!(
-        ops.switch(evidence)
-            .unwrap_err()
-            .to_string()
-            .contains("reassignment conflict")
-    );
+    ops.switch(evidence)?;
+    assert!(ops.switch(&forged).is_err());
     assert_eq!(
         ops.directory
             .placement(ops.mira.id(), watch(ops).collection)?
@@ -420,8 +421,13 @@ fn photo_setup(w: &mut World) -> Result<()> {
     let mut recipes_route = ops.authority.open_collection(&ops.mira, recipes)?;
     recipes_route.client().submit(1, recipe.clone())?;
     assert_eq!(photo::open(&mut photos, image)?.pin, pin);
-    ops.directory
-        .permit_lookup(&ops.network, image.collection, ops.jo.id(), true)?;
+    ops.directory.permit_lookup(
+        &ops.network,
+        trust_network::Id::new()?,
+        image.collection,
+        ops.jo.id(),
+        true,
+    )?;
     photos.grant(
         Target::Item(image),
         read_grant(&ops, Target::Item(image), FIRST)?,

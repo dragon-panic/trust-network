@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-13.
 
+[ADR 0078](0078-runtime-tasks.md) replaces the optional item selector with an explicit access choice.
+
 A participant wants to show Friday's note while keeping Monday's note private. The collection list and subscription rights in [ADR 0018](0018-private-readers.md) would reveal both.
 
 ## Decisions

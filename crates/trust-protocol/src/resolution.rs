@@ -21,13 +21,14 @@ pub struct Assignment {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LookupPermission {
+    pub operation: Id,
     pub collection: crate::resources::Collection,
     pub reader: Id,
     pub allowed: bool,
     pub revision: u64,
 }
 impl Statement for LookupPermission {
-    const SCHEMA: &'static str = "irs/lookup-permission/1";
+    const SCHEMA: &'static str = "irs/lookup-permission/2";
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

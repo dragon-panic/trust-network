@@ -93,6 +93,10 @@ An operator can consider one signed application through an expiring reference. T
 tn network invite home --once --seconds 600 --out home-once.json
 ```
 
+Before contacting the operator, `tn` saves the offer ID, expiry, lifetime and attachment fingerprint under `$TN_HOME/offers`. If the operator reply goes missing, repeat the command in that home. The pending offer keeps its original expiry. If an output file already exists, use another name. After `tn` receives the decision and prepares the output, a new invocation normally asks for a new offer.
+
+For scripts, choose a fresh UUID before the first call and include `--operation UUID` on every attempt. This also works if the script lost the CLI output. Keep the same contact and lifetime. A withdrawn, claimed or expired offer cannot be reissued. To start another offer while one is pending, provide a fresh UUID. This leaves the earlier offer in place until withdrawal, use or expiry.
+
 Verify and join as above. On the recipient, use the printed offer ID for a separate request. The operator is the recovery signer for this registration and can approve a replacement signing credential. Choose a fresh reader for independent withdrawal.
 
 ```sh
@@ -122,6 +126,12 @@ tn address notes/FRIDAY_KEY
 ```
 
 The first two commands ask the operator for permission to open circuits to the directory and IDS. The third asks the directory to reveal the collection's placement. The fourth asks the owner's agent to sign a read grant for one item through the chosen inclusive Unix second. Check its exact service credential, subject, collection, item, reader and expiry. It gives no list, subscription, signing or decryption rights. A successful read still requires all the independent decisions. Send the printed address to the reader. On that installation run `tn get ADDRESS` in the right context.
+
+### Recover a permission receipt
+
+Each invocation of `tn network permit` or `tn access lookup` starts a new instruction unless you pass `--operation ID`. The same rule applies to `tn private hide` and `tn vault hide`. For a scripted request, choose a fresh UUID and record it with the command before dispatch. The CLI saves the network credential and exact instruction under `$TN_HOME/permissions/ID` before contacting the operator. If you let the CLI choose the UUID, look for the operation in the result, error message or that private directory.
+
+After a lost reply, rerun the same command with `--operation ID`. Check the ID and terms again at the operator console. A retry of an old allow can recover the signed receipt while the reader remains blocked by a later denial. To authorize that reader again, issue a new instruction.
 
 ## End access
 

@@ -49,7 +49,7 @@ def trial(root):
     def agent(app):
         return app.agent(500, "--desktop", "--files")
 
-    def run(app, persona, commands, *options, release="files", errors=False):
+    def run(app, persona, commands, *options, release="files", errors=False, observe=None):
         start = "setup" if "--setup" in options else "unlock"
         flags = [option for option in options if option != "--setup"]
         if persona == "visitor":
@@ -57,8 +57,15 @@ def trial(root):
             commands = "check\nyes\n" if "--offline" in flags else "download\nyes\nyes\n"
         events = ["enter", activate(start), "yes", *map(activate, commands.splitlines()), "quit", ""]
         proc = subprocess.run(desktop(app, supplier, persona, release, *flags, "--line"),
-                              env=app.env, input="\n".join(events).encode(), cwd=root,
-                              capture_output=True, timeout=90)
+                              env=app.env if observe is None else dict(app.env, TN_CHECK_ACTIVITY="1"),
+                              input="\n".join(events).encode(), cwd=root, capture_output=True, timeout=90)
+        if observe is not None:
+            raw, = [line.split(b" ", 1)[1] for line in proc.stderr.splitlines()
+                    if line.startswith(b"session-activity ")]
+            assert b"film.webm" not in raw and b"letter.txt" not in raw and str(root).encode() not in raw
+            snapshot = json.loads(raw)
+            assert not snapshot["gaps"] and not snapshot["truncated"]
+            observe.extend(snapshot["events"])
         output = proc.stdout.decode()
         assert not proc.returncode and (errors or ("Unavailable" not in output and "No matching control" not in output and "Expired or invalid control" not in output)), (
             output[-5500:], proc.stderr.decode()[-800:])
@@ -144,13 +151,23 @@ def trial(root):
             shared = run(home, "lee", f"library\nshare\nWebM\n\n\n{people['jo']}\n\nyes\nyes\nlink\nfollowing\n{film_link}\nyes\n")
             assert "Private link saved" in shared
             totals = [traffic()]
+            observed = []
             for app in (home, home, other):
-                output = run(app, "lee", "play\nyes\nyes\nwait\n", release="viewer")
+                events = []
+                output = run(app, "lee", "play\nyes\nyes\nwait\n", release="viewer", observe=events)
+                start, = [e for e in events if e["operation"] == "Play" and e["detail"] == "Action"]
+                assert start["guest"] == "Viewer"
+                steps = [e for e in events if e["action"] == start["action"]]
+                observed.append(sum(e["detail"]["Blocks"]["bytes"] for e in steps if "Blocks" in e["detail"]))
+                if len(observed) == 2:
+                    assert any("CacheHits" in e["detail"] for e in steps)
+                    assert not any("Archive" in e["recipient"] for e in steps)
                 assert "Play verified film.webm r1 · 4 s" in output, output
                 assert "Playing Verified recording" in output and "Playback complete" in output, output
                 totals.append(traffic())
             changes = [b-a for a,b in zip(totals, totals[1:])]
             assert changes[0] == changes[2] > 0 and changes[1] == 0, changes
+            assert observed == changes, (observed, changes)
             print("Cold, warm and independent player delivery bytes", changes, flush=True)
             assert "declined" in run(home, "lee", "play\nno\n", release="viewer", errors=True)
             assert traffic() == totals[-1]
@@ -341,7 +358,7 @@ class Keyboard:
         return self.screen
 
     def select(self, action):
-        marker = b"> " + LABEL.get(action, action.title()).encode()
+        marker = b"> [ " + LABEL.get(action, action.title()).encode()
         for _ in range(40):
             if re.search(re.escape(marker) + rb"(?![A-Za-z])", self.screen):
                 os.write(self.master, b"\r")

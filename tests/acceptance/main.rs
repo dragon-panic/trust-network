@@ -16,6 +16,7 @@ mod cas_swarm;
 mod collection_cost;
 mod collection_exit;
 mod collection_resolution;
+mod contributions;
 mod cooperation;
 mod devices;
 mod estimator;
@@ -82,12 +83,18 @@ impl Drop for Sandbox {
 #[derive(cucumber::World, Default)]
 struct World {
     started: Option<Instant>,
+    edits: Option<Box<tn::notes::edits::Trial>>,
+    friday: Option<(
+        trust_network::activity::Capture,
+        trust_network::activity::Trace,
+    )>,
     record_directory: Option<Box<record_directory::Trial>>,
     simulation: String,
     measurements: Vec<collection_cost::Trial>,
     handoff: Box<collection_exit::Case>,
     calendars: Box<collection_resolution::Case>,
     operators: Option<resource_operators::Operators>,
+    contributions: Option<Box<contributions::Trial>>,
     second_network: Option<resource_operators::Operators>,
     agent: Option<tn::Agent>,
     personal: personal_network::Case,

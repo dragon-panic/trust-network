@@ -23,7 +23,13 @@ fn main() -> Result<()> {
     let start = Instant::now();
     op::enroll(&network, &actor)?;
     let archive: Credential = serde_json::from_str(&args[3])?;
-    op::permit(&network, actor.id(), archive.id, true)?;
+    op::permit(
+        &network,
+        trust_network::Id::new()?,
+        actor.id(),
+        archive.id,
+        true,
+    )?;
     if args[2] == "publish" {
         let address = home(network.issuer.id, actor.id());
         let c = address.link.item().collection;
@@ -109,7 +115,7 @@ fn main() -> Result<()> {
         )?;
         if let Some(mirror) = args.get(4) {
             let m: Credential = serde_json::from_str(mirror)?;
-            op::permit(&network, actor.id(), m.id, true)?;
+            op::permit(&network, trust_network::Id::new()?, actor.id(), m.id, true)?;
             let mut client = network.directory(&actor, m)?;
             for proof in [movie, journal] {
                 client.seed(Evidence::Edition(Box::new(proof)))?;
@@ -124,9 +130,15 @@ fn main() -> Result<()> {
     let subject = args[2].parse()?;
     let mirror: Option<Credential> = serde_json::from_str(&args[4])?;
     if let Some(m) = mirror {
-        op::permit(&network, actor.id(), m.id, true)?;
+        op::permit(&network, trust_network::Id::new()?, actor.id(), m.id, true)?;
         if let Some(ids) = args.get(5) {
-            op::permit(&network, m.id, ids.parse()?, true)?;
+            op::permit(
+                &network,
+                trust_network::Id::new()?,
+                m.id,
+                ids.parse()?,
+                true,
+            )?;
         }
     }
     let attach = start.elapsed().as_micros();

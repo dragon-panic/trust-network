@@ -8,6 +8,9 @@ kit = Path(__file__).resolve().parents[3] / "applications/guest-kit"
 paths = ["wit-host/host.wit", "compat/cases.json", "compat/README.md"]
 paths.extend(f"fixtures/{guest}.{suffix}" for guest in ("notes", "caller")
              for suffix in ("tnapp", "wasm", "json"))
+paths.append("fixtures/resources.wasm")
+paths.extend(f"fixtures/{guest}.{suffix}" for guest in ("notes-readonly", "resources-nolist")
+             for suffix in ("tnapp", "json"))
 target = Path(sys.argv[1])
 with tarfile.open(target, "w", format=tarfile.USTAR_FORMAT) as archive:
     for name in sorted(paths):

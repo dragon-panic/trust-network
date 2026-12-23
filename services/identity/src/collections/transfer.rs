@@ -1,7 +1,7 @@
 //! A freeze and an edit compete under the same collection lock.
 use super::{Collections, Event, State};
 use anyhow::{Context, Result, ensure};
-use crypto::{Credential, Signed, Wallet};
+use crypto::{Address, Credential, Signed, Wallet};
 use protocol::{
     resolution::{Assignment, Locator, Lookup, Resolution},
     resources::{
@@ -12,6 +12,7 @@ use protocol::{
 
 impl State {
     pub(super) fn active(&self) -> Result<()> {
+        ensure!(self.log.is_none(), "contribution collection");
         ensure!(self.frozen.is_none(), "collection frozen");
         ensure!(
             self.import
@@ -81,47 +82,94 @@ impl Collections<'_> {
         package: Package,
         resolve: impl FnOnce(&Lookup) -> Result<Signed<Resolution>>,
     ) -> Result<Handoff> {
+        self.intake(package, resolve, true)
+    }
+
+    /// Look up existing evidence only. Even a valid, never-before-seen
+    /// package cannot install history through this path.
+    pub fn recover_import(
+        &self,
+        package: Package,
+        resolve: impl FnOnce(&Lookup) -> Result<Signed<Resolution>>,
+    ) -> Result<Handoff> {
+        self.intake(package, resolve, false)
+    }
+
+    fn intake(
+        &self,
+        package: Package,
+        resolve: impl FnOnce(&Lookup) -> Result<Signed<Resolution>>,
+        install: bool,
+    ) -> Result<Handoff> {
         let checkpoint = &package.checkpoint;
         let collection = checkpoint.body.collection;
         let lookup = Lookup::new(collection.subject, Some(collection.collection))?;
         let answer = resolve(&lookup)?;
         lookup.verify(&answer, self.network)?;
-        let source = answer
+        let current = answer
             .body
             .assignment
             .as_ref()
             .context("missing assignment")?;
-        ensure!(
-            source.locator.ids.id != self.provider.id(),
-            "already assigned here"
-        );
-        ensure!(
-            package.records.len() <= self.revision_limit,
-            "collection full"
-        );
+        let source = &checkpoint.body.source;
+        let switched = current != source;
+        if switched {
+            ensure!(
+                current.locator.ids == self.provider.credential()
+                    && source.revision.checked_add(1) == Some(current.revision),
+                "unrelated import assignment"
+            );
+        }
         package.verify(self.network, collection, source)?;
-        let status = match &checkpoint.body.destination {
-            Some(locator) => {
-                ensure!(
-                    locator.ids == self.provider.credential(),
-                    "wrong import destination"
-                );
-                Status::ReadyForSwitch
-            }
-            None => Status::PendingReconciliation,
-        };
-        let evidence = Handoff {
-            checkpoint: checkpoint.clone(),
-            import: self.provider.sign(Import {
-                checkpoint: checkpoint.reference()?,
-                verified_revision: checkpoint.body.revision,
-                status,
-            })?,
-        };
+        let reference = checkpoint.reference()?;
+        // The checkpoint covers definition, records and byte digests, but
+        // an Archive placement hint is supplied separately in the package.
+        let sources: Vec<_> = package.backings.iter().map(|b| b.source()).collect();
+        let backing_sources = Address::of(&serde_json::to_vec(&sources)?);
         self.stream(collection).decide(|state, _| {
-            if state.import.as_ref() == Some(&evidence) {
-                return Ok((None, evidence));
+            ensure!(state.log.is_none(), "contribution collection");
+            if let Some((prior, receipt)) = state.import_receipts.get(&reference) {
+                ensure!(
+                    *prior == backing_sources && receipt.checkpoint == *checkpoint,
+                    "conflicting import package"
+                );
+                receipt.import.verify(self.provider.credential())?;
+                if switched {
+                    let final_import = state.import.as_ref().context("missing final import")?;
+                    ensure!(
+                        final_import.destination(self.network, source)? == &current.locator,
+                        "wrong switched destination"
+                    );
+                }
+                return Ok((None, receipt.clone()));
             }
+            ensure!(install && !switched, "no matching import");
+            ensure!(
+                source.locator.ids.id != self.provider.id(),
+                "already assigned here"
+            );
+            ensure!(
+                package.records.len() <= self.revision_limit,
+                "collection full"
+            );
+            let status = match &checkpoint.body.destination {
+                Some(locator) => {
+                    ensure!(
+                        locator.ids == self.provider.credential(),
+                        "wrong import destination"
+                    );
+                    Status::ReadyForSwitch
+                }
+                None => Status::PendingReconciliation,
+            };
+            let evidence = Handoff {
+                checkpoint: checkpoint.clone(),
+                import: self.provider.sign(Import {
+                    checkpoint: reference,
+                    verified_revision: checkpoint.body.revision,
+                    status,
+                })?,
+            };
             if let Some(previous) = &state.import {
                 ensure!(
                     previous.import.body.status == Status::PendingReconciliation
@@ -153,6 +201,7 @@ impl Collections<'_> {
                 }
             }
             let event = Event::Imported {
+                backing_sources,
                 evidence: Box::new(evidence.clone()),
                 definition: package.definition,
                 records: package.records,

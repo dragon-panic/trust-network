@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import uuid
 import sys
 import tempfile
 
@@ -29,7 +30,7 @@ def prepare(root, library, *, live=False, indexed_cuts=20):
         return command(root, "service-fixture", *args)
 
     command(root, "trust-share", "init", "village")
-    swarm("issue", "village", "jo", "10000")
+    swarm("issue", "village", "jo", "10000", str(uuid.uuid4()))
     hosts = ("alice", "bob", "carol")
     for host in hosts:
         swarm("init", host, "--capacity", "67108864", "--period-seconds", "3600",

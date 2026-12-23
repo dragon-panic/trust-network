@@ -27,7 +27,7 @@ pub(crate) enum Decision {
     Statement(Address),
     Account(Id),
     Release(OrderId),
-    Hold(Box<Funding>),
+    Hold(Id, Box<Funding>),
     Post(Box<(Signed<Instruction>, Option<Signed<Ruling>>)>),
     ClearDelivery(Box<Evidence>),
     Membership(Box<membership::Request>),
@@ -120,15 +120,7 @@ impl Decision {
                 payment().refund_expired(c, order, time)?;
                 Value::Null
             }
-            Self::Hold(t) => {
-                let p = payment();
-                let status = p.reservation(t.order)?;
-                ensure!(
-                    status.funding.body == *t && (time <= t.through || status.dispute.is_some()),
-                    "installment claim expired or unmatched"
-                );
-                to_value(p.hold(c, t.order)?)?
-            }
+            Self::Hold(operation, t) => to_value(payment().hold(c, operation, &t, time)?)?,
             Self::Funding(terms) => {
                 let p = payment();
                 let installments = terms

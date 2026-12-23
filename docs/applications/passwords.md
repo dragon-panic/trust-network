@@ -40,6 +40,10 @@ An edit replaces all fields. Omitting `--expected` uses the revision read before
 
 Use `tn vault passwd personal` while unlocked to change the independent passphrase and lock again. An earlier copy still opens with its original passphrase. Use `tn vault rotate personal` to generate an independent key for future entries. Existing records keep their original key version.
 
+If the agent reply goes missing, unlock again if necessary and repeat the rotation in the same home. The CLI remembers the last version it acknowledged. Confirm the version at the agent console, including on a retry. After a successful return, repeating the bare command asks for another rotation.
+
+To identify one rotation even if you lose the CLI output, use `tn vault rotate personal --expected 1` on every attempt to move from version 1 to 2. The result reports `rotated_to` for this instruction and `version` for the key currently in use. If someone later rotated to 3, repeating `--expected 1` reports 2 and leaves 3 in use.
+
 The agent snapshot contains an independently protected keyring for each vault. The agent uses Argon2id with its own random salt, three passes and 64 MiB. XChaCha20-Poly1305 authenticates the pinned issuer, collection and version. The [private envelope](../protocols/private-collections.md) protects a password entry under an independent 32-byte random key. Ordinary signing and private record access cannot open it. Loss of every copy of these keys or their protection makes the entries unreadable.
 
 The [SDK](../../src/agent/secrets.rs) uses opaque references and typed requests. The peer must match the executable in the agent policy. The `vault` rule requires a manager and governs vault administration. The `store` rule allows metadata listing and requests to store or remove entries. The `reveal` rule permits requesting a terminal reveal of one selected entry. Scope the rules to a network and collection where possible. A reveal still requires independent approval. The sibling manager includes all three operations by default. Neither a read grant nor signing access implies any of them.
@@ -59,7 +63,7 @@ The replacement now holds the authoritative ciphertext. The previous host retain
 Enroll a separate reader. Choose the expiry in Unix seconds. Each grant covers this collection at its current provider. Give the recipient a separate grant after a move.
 
 ```sh
-tn vault grant personal READER_GUID --through 2100000000
+tn vault grant personal READER_GUID --access both --through 2100000000
 # On the reader
 tn persona receive request
 # On the owner after comparing request fingerprints

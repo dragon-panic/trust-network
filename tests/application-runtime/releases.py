@@ -10,11 +10,12 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "applications/guest-kit"))
-from sign import package
+from desktop_packages import EDITOR
+from sign import FIXTURES, package
 sys.path.insert(0, str(HERE.parents[1] / "applications/tn-app/tests"))
 from terminal import Terminal
 
-LETTER = "a2474c7b9598a987e3bbc0b097e02b35efdbe12397a1b9803a732a4164517794"
+LETTER = "12e72ccb3dc35f7f311a8525c5f2af96513408c7d53875dbce361ad3123a9315"
 
 
 def test(home):
@@ -61,7 +62,52 @@ def test(home):
     data = letter.read_bytes()
     assert sha256(data).hexdigest() == LETTER
     raw = data[68 + int.from_bytes(data[64:68], "little"):]
-    assert json.loads(release("inspect", letter))["sha256"] == LETTER
+    inspected = json.loads(release("inspect", letter))
+    assert inspected["sha256"] == LETTER
+    assert inspected["declaration"]["permissions"] == EDITOR
+
+    prior = home.parent / "review.json"
+    prior.write_text(json.dumps(inspected))
+    assert not json.loads(release("inspect", letter, prior))["added_or_changed"]
+    # A host upgrade adding a read before revision requires review even
+    # when the guest release itself is unchanged.
+    old = json.loads(prior.read_text())
+    revision, = [row for row in old["text_adapter"] if row["operation"] == "revise-text"]
+    assert "desktop" in revision["host_support"]
+    assert "separate network signing confirmation" in revision["decision"]
+    assert "text" not in inspected["broad_features"]
+    player = json.loads(release("inspect", packages / "player.tnapp"))
+    assert "presentation" in player["broad_features"] and not player["text_adapter"]
+    assert revision["network_adapter"]["assigned_provider"] == ["ids/2", ["Read", "Submit"]]
+    revision["network_adapter"]["assigned_provider"][1].remove("Read")
+    prior.write_text(json.dumps(old))
+    changed, = json.loads(release("inspect", letter, prior))["added_or_changed"]
+    assert changed["operation"] == "revise-text"
+    assert "SignRecord" in changed["network_adapter"]["signer"][1]
+
+    # Each candidate carries a valid publisher signature over the same code.
+    # Refuse an obsolete or ambiguous limit even before release approval.
+    fields = {k: v for k, v in inspected["declaration"].items()
+              if k not in ("app", "publisher", "length", "sha256", "permissions")}
+    candidate = home.parent / "candidate.tnapp"
+    viewer = EDITOR | {"optional": [["read-text", "selected"]]}
+    candidate.write_bytes(package(raw, "Letter", **fields, permissions=viewer))
+    prior.write_text(release("inspect", candidate))
+    new = json.loads(release("inspect", letter, prior))["added_or_changed"]
+    assert {row["operation"] for row in new} == {"create-text", "revise-text", "return-reference"}
+    for change in [
+        {},
+        {"permissions": EDITOR | {"profile": "application-runtime/2"}},
+        {"permissions": EDITOR | {"optional": [["send-text", "selected"]]}},
+        {"permissions": EDITOR | {"optional": [["revise-text", "collection"]]}},
+        {"permissions": EDITOR | {"required": [["read-text", "selected"]]}},
+        {"permissions": EDITOR | {"optional": [["list-items", "collection"]]}},
+        {"permissions": EDITOR | {"required": [["read-snapshot", "snapshot"]]}},
+    ]:
+        proposal = package(raw, "Letter", **fields, **change)
+        candidate.write_bytes(proposal)
+        release("inspect", candidate, ok=False)
+        release("approve", candidate, sha256(proposal).hexdigest(), "application", ok=False)
     release("receive", letter, "0" * 64, inputs, ok=False)
     assert not inputs.exists()
     release("receive", letter, LETTER, inputs)
@@ -85,7 +131,7 @@ def test(home):
     # The same public test key can sign a different declaration over the very
     # same reviewed code. Neither host nor worker may inherit that approval.
     version = package(raw, "Letter", interface="tn:host-trial@0.9.0", world="sandbox",
-                      state="private-2", release="1.0.1", features=[], optional=["text"],
+                      state="private-2", release="1.0.1", features=[], optional=["text"], permissions=EDITOR,
                       offers=[["create", None, "text/plain"], ["edit", "text/plain", "text/plain"]])
     inputs.write_bytes(version)
     release("install", inputs, ok=False)
@@ -110,7 +156,7 @@ def test(home):
 
     # A menu selection and a draft each refer to the exact package seen.
     with Terminal(host, "--demo", "--packages", packages, "--library") as terminal:
-        terminal.frame(None, "Sidebar")
+        terminal.frame(None, "> Personal")
         terminal.frame(b"\r", "> Resources")
         terminal.frame(b"\t", "> Applications")
 
@@ -154,6 +200,26 @@ def test(home):
     recovered = desktop(["host", "next", "next", "next", "next", "next", "enter",
                          "enter", "next", "enter", "enter", "change 7 Recovered"])
     assert "No Home" in recovered and "Text: Recovered" in recovered
+    # Observe uses the same code as Notes, but can see only one local
+    # projection. Neither the normal library nor an editor can substitute.
+    observe = FIXTURES / "observe.tnapp"
+    signed = observe.read_bytes()
+    assert signed[68 + int.from_bytes(signed[64:68], "little"):] == (FIXTURES / "notes.wasm").read_bytes()
+    report = json.loads(release("inspect", observe))
+    row, = report["text_adapter"]
+    assert row["operation"] == "read-snapshot" and row["scope"] == "snapshot"
+    assert row["required"] and "network_adapter" not in row
+    release("preview-snapshot", observe, ok=False)
+    release("preview-snapshot", packages / "notes.tnapp", ok=False)
+    pin = "3f7a48eacb326400dad881611f6d2afe92ea396fd7e356996daf57eb97f9c7c8"
+    release("approve", observe, pin, "application")
+    release("preview", observe, ok=False)
+    assert json.loads(release("preview-snapshot", observe)) == {
+        "rendered": "Notes Save Simulated", "save": "Denied", "replay": "Denied"
+    }
+    release("remove", "Observe")
+    release("preview-snapshot", observe, ok=False)
+    print("Observe received only the selected synthetic save. Replay and save denied.")
     assert binaries() == before
     print("Letter received, denied, approved, previewed, installed, used, updated and removed")
     print("Same binaries, zero reads from remembered choice, recovery without either Home")

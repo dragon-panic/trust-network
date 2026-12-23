@@ -1,5 +1,5 @@
 use super::activity::Transport;
-use super::{Desktop, Event, Home, Overlay, PLACES, Page};
+use super::{Desktop, Event, Home, Overlay, PLACES};
 use crate::terminal::{Terminal, byte, sequence};
 
 use rustix::termios::{QueueSelector, tcflush, tcgetwinsize};
@@ -10,7 +10,7 @@ use std::{
 
 mod style;
 
-pub const USAGE: &str = "tn-app [--network NAME [--different | --guest LINK] [--private-link LINK | --community DESK] [--offline] [--supplier ID] [--quota BYTES] | --demo] [--import FILE] [--export NEW_FILE] [--shortcut APP] [--packages DIR] [--profile DIR] [--film PATH SECONDS ...] [--library [--test-provider] [--lose-reply]] [--home NAME|none|failed] [--line|--tui]";
+pub const USAGE: &str = "tn-app [--network NAME [--different | --guest LINK] [--private-link LINK | --community DESK] [--offline] [--supplier ID] [--quota BYTES] | --demo] [--import FILE] [--export NEW_FILE] [--shortcut APP] [--packages DIR] [--profile DIR] [--film PATH SECONDS ...] [--library [--test-provider] [--lose-reply]] [--home NAME|none|failed] [--no-activity | --activity-report NEW_FILE] [--line|--tui]";
 const SPLIT: usize = 72;
 const NAV: usize = 22;
 const LINE_WIDTH: usize = 120;
@@ -31,6 +31,8 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
     let mut import = None;
     let mut jobs = false;
     let mut lose_reply = false;
+    let mut observe = true;
+    let mut activity_report = None;
     let mut home = None;
     let mut keyboard = tty;
     let mut args = args;
@@ -118,6 +120,11 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
             Some("--test-provider") => jobs = true,
             Some("--library") => library = true,
             Some("--lose-reply") => lose_reply = true,
+            Some("--no-activity") if activity_report.is_none() => observe = false,
+            Some("--activity-report") if observe && activity_report.is_none() => {
+                let path = args.next().ok_or_else(|| io::Error::other(USAGE))?;
+                activity_report = Some(std::path::absolute(path)?);
+            }
             Some("--packages") => {
                 packages = Some(args.next().ok_or_else(|| io::Error::other(USAGE))?.into())
             }
@@ -172,6 +179,7 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
         return Err(io::Error::other(USAGE));
     }
     let mut pins = vec![];
+    let mut network_home = std::path::PathBuf::new();
     let (profile, work) = if demo {
         (
             profile_path
@@ -204,15 +212,29 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
         }
         let installed = super::sandbox::discover(packages.as_deref().unwrap());
         for name in shortcuts {
+            if let Some(tool) = super::App::review(&name) {
+                if !pins.iter().any(|(a, _)| a == &tool) {
+                    pins.push((tool, vec![]));
+                }
+                continue;
+            }
             let app = installed
                 .iter()
                 .find(|a| a.pin.app == name && a.kind != super::Kind::Home)
                 .ok_or_else(|| io::Error::other("Unknown shortcut"))?;
-            pins.push(app.pin.clone());
+            let target = if app.kind == super::Kind::Resources {
+                super::App::Resources
+            } else {
+                super::App::Installed(app.pin.clone())
+            };
+            if !pins.iter().any(|(pin, _)| pin == &target) {
+                pins.push((target, app.declaration.features.clone()));
+            }
         }
         if pins.len() > 32 {
             return Err(io::Error::other("Too many shortcuts"));
         }
+        network_home = base;
         (profile, Some(work))
     };
     let mut terminal = keyboard.then(Terminal::enter).transpose()?;
@@ -223,27 +245,21 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
     } else {
         Home::initial(packages.as_deref(), home.as_deref())
     };
-    let mut desk = Desktop::installed(home, packages, work, pins);
-    if desk
-        .library
-        .work
-        .as_ref()
-        .and_then(|w| w.notes.as_ref())
-        .is_some_and(|n| n.pending())
-    {
-        desk.notice = "Unresolved write. F10 to reconcile save";
-    }
-    desk.export = export;
-    desk.import = import;
-    desk.profile = profile;
-    desk.activity.films = match screenings {
+    let networks = super::networks::Networks::new(network_home, pins);
+    let mut activity = super::activity::Activity::default();
+    activity.films = match screenings {
         Some(path) => crate::media::catalog(path)?,
         None => films,
     };
-    desk.activity.screening = live
+    activity.screening = live
         .map(crate::media::screening::Service::open)
         .transpose()?;
-    desk.activity.provider = jobs.then(Default::default);
+    activity.provider = jobs.then(Default::default);
+    let mut desk = Desktop::installed(home, packages, work, networks, activity, 1);
+    desk.configure_session(observe);
+    desk.export = export;
+    desk.import = import;
+    desk.profile = profile;
     desk.library.lose_reply = lose_reply;
     desk.text |= library && desk.packages.is_some();
     let stdin = std::fs::File::from(rustix::io::dup(io::stdin())?);
@@ -337,7 +353,7 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
         }
         if let Some(Overlay::Dialog(d)) = &desk.overlay
             && d.approval()
-            && matches!(event, Event::Answer(true))
+            && matches!(event, Event::Answer(true) | Event::Rule(_))
             && !d.reviewed(size.1)
         {
             continue;
@@ -346,7 +362,27 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
             wait = true;
             continue;
         }
+        if keyboard
+            && matches!(event, Event::Enter)
+            && desk
+                .networks
+                .selection()
+                .is_some_and(|name| name.len() + 3 > size.0)
+        {
+            continue;
+        }
         if !desk.handle(event) {
+            if let (Some(path), Some(capture)) = (&activity_report, &desk.library.capture)
+                && capture
+                    .snapshot()
+                    .encode()
+                    .and_then(|bytes| crate::storage::atomic(path, &bytes, false))
+                    .is_err()
+            {
+                eprintln!("Activity report unavailable. Coverage is incomplete.");
+            }
+            #[cfg(feature = "test-interrupt")]
+            super::observe::trial(&desk.library.capture);
             if desk.text && !keyboard && desk.library.work.is_none() {
                 println!(
                     "Simulation calls  list={} read={} write={} pending={}",
@@ -427,11 +463,18 @@ fn read(input: &mut impl BufRead) -> io::Result<Event> {
             event @ ("disconnect" | "reconnect" | "expire") => Provider(event.into()),
             "redraw" => Redraw,
             "host" => Host,
+            "networks" => Networks,
+            "organize" => Organize,
             "nav" => Navigation,
             "next" | "tab" => Next,
             "previous" => Previous,
             "enter" => Enter,
             "back" => Back,
+            "session" => Rule(super::rules::Answer::Session),
+            "remember" => Rule(super::rules::Answer::Remember),
+            "block" => Rule(super::rules::Answer::Block),
+            "block-provider" => Rule(super::rules::Answer::Provider),
+            "block-app" => Rule(super::rules::Answer::Application),
             "yes" => Answer(true),
             "no" => Answer(false),
             "quit" => Quit,
@@ -440,17 +483,45 @@ fn read(input: &mut impl BufRead) -> io::Result<Event> {
     )
 }
 
+// Consume a whole bracketed paste as one text edit. A pasted URI can
+// contain every approval hotkey. None of those bytes are decisions.
+fn paste(prompt: bool, mut next: impl FnMut() -> io::Result<Option<u8>>) -> io::Result<Event> {
+    const END: &[u8] = b"\x1b[201~";
+    let mut input = Vec::new();
+    while !input.ends_with(END) {
+        if input.len() >= 4096 + END.len() {
+            return Err(io::Error::other("paste too large"));
+        }
+        input.push(next()?.ok_or_else(|| io::Error::other("incomplete paste"))?);
+    }
+    input.truncate(input.len() - END.len());
+    if prompt || !input.iter().all(|b| (32..=126).contains(b)) {
+        return Ok(Event::Invalid);
+    }
+    Ok(Event::Text(String::from_utf8(input).unwrap()))
+}
+
 fn decode(key: u8, prompt: bool) -> io::Result<Event> {
     use Event::*;
     Ok(match key {
         3 | 4 => Quit,
+        14 if !prompt => Networks,
+        5 if !prompt => Organize,
+        15 => Host, // Ctrl-O for terminals that reserve F10.
         b'\t' => Next,
         b'\r' | b'\n' => Enter,
+        b's' if prompt => Rule(super::rules::Answer::Session),
+        b'r' if prompt => Rule(super::rules::Answer::Remember),
+        b'b' if prompt => Rule(super::rules::Answer::Block),
+        b'p' if prompt => Rule(super::rules::Answer::Provider),
+        b'x' if prompt => Rule(super::rules::Answer::Application),
         b'y' if prompt => Answer(true),
         b'n' if prompt => Answer(false),
         8 | 127 => Erase,
+        21 if !prompt => Clear,
         32..=126 => Text(char::from(key).to_string()),
         27 => match sequence()?.as_slice() {
+            b"200~" => paste(prompt, || byte(500))?,
             [] => Back,
             b"A" | b"Z" => Previous,
             b"B" => Next,
@@ -468,28 +539,23 @@ fn decode(key: u8, prompt: bool) -> io::Result<Event> {
 }
 
 fn list(
-    title: &str,
+    title: Option<&str>,
     rows: impl Iterator<Item = impl AsRef<str>>,
     focus: usize,
     active: bool,
     height: usize,
 ) -> Vec<String> {
-    let mut result = vec![title.to_owned()];
+    let mut result: Vec<_> = title.into_iter().map(str::to_owned).collect();
+    let visible = height - result.len();
     for (i, row) in rows
         .enumerate()
-        .skip((focus + 2).saturating_sub(height))
-        .take(height - 1)
+        .skip((focus + 1).saturating_sub(visible))
+        .take(visible)
     {
         let marker = if active && i == focus { ">" } else { " " };
         result.push(format!("{marker} {}", row.as_ref()));
     }
     result
-}
-
-impl Page {
-    fn lines(&self, focused: bool, height: usize) -> Vec<String> {
-        list(&self.release, self.rows.iter(), self.focus, focused, height)
-    }
 }
 
 // Both presentations start from the same viewport, including the exact rows
@@ -541,6 +607,40 @@ impl Layout {
 }
 
 impl Desktop {
+    fn permission_list(
+        &self,
+        section: super::review::Section,
+        width: usize,
+        h: usize,
+    ) -> Vec<String> {
+        let home = section == super::review::Section::Home;
+        let buttons = section.actions(self).iter().map(|action| {
+            let label = format!("[ {} ]", action.label());
+            if home && width >= 80 {
+                format!("{label:<24}{}", action.hint(self))
+            } else {
+                label
+            }
+        });
+        let mut lines = list(
+            Some(section.title()),
+            buttons,
+            self.page.focus,
+            !self.navigating,
+            h,
+        );
+        // Keep decorations out of the focus order and drop them before
+        // allowing a heading to push a selectable row out of the viewport.
+        if home && lines.len() + 2 <= h {
+            lines.insert(3, "Review this session".into());
+            if lines.len() + 1 < h {
+                lines.insert(3, String::new());
+            }
+            lines.insert(1, "On this device".into());
+        }
+        lines
+    }
+
     fn prompt(&self) -> bool {
         matches!(self.overlay, Some(Overlay::Overview { .. }))
             || matches!(&self.overlay,Some(Overlay::Dialog(d)) if d.approval())
@@ -553,7 +653,7 @@ impl Desktop {
             if work.files.as_ref().is_some_and(|f| f.options.offline) {
                 "Offline"
             } else if work.files.is_some() {
-                "Personal"
+                "Network"
             } else {
                 "Private"
             }
@@ -569,7 +669,7 @@ impl Desktop {
                     lines.push(d.title.clone());
                     lines.extend(d.rows.iter().skip(d.focus).take(h - 1).cloned());
                 } else {
-                    lines.extend(list(&d.title, d.rows.iter(), d.focus, true, h));
+                    lines.extend(list(Some(&d.title), d.rows.iter(), d.focus, true, h));
                 }
                 footer = if d.approval() && !d.reviewed(height) {
                     "Down Review more  Esc Cancel"
@@ -581,7 +681,7 @@ impl Desktop {
             }
             Some(Overlay::Menu(menu, focus)) => {
                 lines.extend(list(
-                    menu.title(),
+                    Some(menu.title()),
                     menu.entries(self).iter(),
                     focus,
                     true,
@@ -607,14 +707,79 @@ impl Desktop {
                     && !self.collapsed
                     && (width >= SPLIT || self.navigating)
                 {
-                    navigation = nav.lines(self.navigating, h);
+                    if let Some(work) = &self.library.work {
+                        navigation = self.networks.rows(work, (h / 3).max(1));
+                        navigation.push(format!("In {place}"));
+                    }
+                    let active = self.navigating && self.networks.focus.is_none();
+                    let room = h - navigation.len();
+                    let mut actions = list(None, nav.rows.iter(), nav.focus, active, room);
+                    if self.library.work.is_some() {
+                        // Home may omit the current app or scroll its shortcut
+                        // out of view. Keep the host's indication visible.
+                        let app = &self.page.release;
+                        let open = actions.iter_mut().find(|line| {
+                            let name = &line[2..];
+                            name.strip_prefix("Go to ").unwrap_or(name) == app
+                        });
+                        if let Some(line) = open {
+                            line.insert_str(2, "* ");
+                        } else if (self.page.guest.is_some() || super::App::review(app).is_some())
+                            && room > 1
+                        {
+                            navigation.push(format!("  * {app}"));
+                            actions = list(None, nav.rows.iter(), nav.focus, active, room - 1);
+                        }
+                    }
+                    // A section label has no control ID and cannot take focus.
+                    // Keep the keyboard and the two Home guests on the same IDs.
+                    if self.library.work.is_some() && actions.len() + navigation.len() < h {
+                        let mut reviews = actions.iter().enumerate().filter_map(|(i, row)| {
+                            let label = row[2..].trim_start_matches("* ");
+                            super::App::review(label.strip_prefix("Go to ").unwrap_or(label))
+                                .map(|_| i)
+                        });
+                        if let (Some(i), Some(j)) = (reviews.next(), reviews.next())
+                            && j == i + 1
+                        {
+                            // Sidebar adds Library overview after the shortcuts.
+                            // Keep it visibly separate when there is room.
+                            if j + 1 < actions.len() && actions.len() + navigation.len() + 1 < h {
+                                actions.insert(j + 1, String::new());
+                            }
+                            actions.insert(i, "Review".into());
+                        }
+                    }
+                    navigation.extend(actions);
                 }
                 if navigation.is_empty() || width >= SPLIT {
-                    lines = self.page.lines(!self.navigating, h);
+                    if let Some(section) = self.page.permissions {
+                        lines = self.permission_list(section, width, h);
+                    } else {
+                        lines = list(
+                            Some(&self.page.release),
+                            self.page.rows.iter(),
+                            self.page.focus,
+                            !self.navigating,
+                            h,
+                        );
+                    }
                 }
             }
         }
-        let status = if self.overlay.is_none() {
+        let status = if self.overlay.is_none()
+            && let Some(name) = self.networks.selection()
+        {
+            Some(if name.len() + 3 > width {
+                "Widen window to see network".into()
+            } else if name == "Personal" {
+                "Personal   Local drafts only   Enter selects   Esc cancels".into()
+            } else if name == place {
+                format!("{name}   Active network   Esc cancels")
+            } else {
+                format!("{name}   Enter switches network and closes apps   Esc cancels")
+            })
+        } else if self.overlay.is_none() {
             self.activity
                 .controls(subject)
                 .or_else(|| (!self.notice.is_empty()).then(|| self.notice.into()))
@@ -636,6 +801,20 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pasted_address_cannot_answer_an_approval() {
+        for prompt in [true, false] {
+            let mut keys = b"ids://yes/remember\x1b[201~n".iter().copied();
+            let event = paste(prompt, || Ok(keys.next())).unwrap();
+            if prompt {
+                assert!(matches!(event, Event::Invalid));
+            } else {
+                assert!(matches!(event, Event::Text(s) if s == "ids://yes/remember"));
+            }
+            assert_eq!(keys.next(), Some(b'n'));
+        }
+    }
 
     #[test]
     fn invalid_input_consumes_a_whole_line_and_eof_quits() {

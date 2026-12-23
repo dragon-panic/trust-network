@@ -11,7 +11,9 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+mod journal;
 mod projection;
+use journal::Journal;
 
 /// JSON map keys can only be strings. Encode typed keys as sorted pairs.
 pub mod pairs {
@@ -49,6 +51,16 @@ pub trait Aggregate: Default {
         anyhow::bail!("projection disabled")
     }
     type Event: Serialize + DeserializeOwned;
+    /// Check invariants both before a durable append and before folding a
+    /// committed event. A failed check must not leave a partial read model.
+    fn validate_event(&self, _event: &Self::Event) -> Result<()> {
+        Ok(())
+    }
+    fn apply_checked(&mut self, event: &Self::Event) -> Result<()> {
+        self.validate_event(event)?;
+        self.apply(event);
+        Ok(())
+    }
     fn apply(&mut self, event: &Self::Event);
 }
 
@@ -104,32 +116,14 @@ impl<A: Aggregate> Stream<A> {
         Ok(lock)
     }
 
-    fn paths(&self) -> Result<Vec<PathBuf>> {
-        let mut paths = Vec::new();
-        for entry in self.directory.read_dir()? {
-            let path = entry?.path();
-            if path.extension().is_some_and(|ext| ext == "json") {
-                paths.push(path);
-            }
-        }
-        paths.sort();
-        for (index, path) in paths.iter().enumerate() {
-            ensure!(
-                *path == self.event_path(index as u64 + 1),
-                "gap in stream before {}",
-                path.display()
-            );
-        }
-        Ok(paths)
-    }
-
     fn fold<T>(
         &self,
         mut view: T,
-        mut apply: impl FnMut(&mut T, &A::Event),
+        mut apply: impl FnMut(&mut T, &A::Event) -> Result<()>,
         restore: Option<impl FnOnce(u64) -> Result<(u64, T)>>,
-    ) -> Result<(u64, T)> {
-        let paths = self.paths()?;
+    ) -> Result<(Journal, T)> {
+        let journal = self.journal()?;
+        let paths = &journal.paths;
         let mut start = 0;
         if let Some(restore) = restore
             && let Ok((n, state)) = restore(paths.len() as u64)
@@ -143,20 +137,27 @@ impl<A: Aggregate> Stream<A> {
             }
             let event = serde_json::from_reader(BufReader::new(File::open(path)?))
                 .with_context(|| format!("invalid event in {}", path.display()))?;
-            apply(&mut view, &event);
+            apply(&mut view, &event)?;
         }
         cost::count("events", A::projection_name(), paths.len() as u64 - start);
-        Ok((paths.len() as u64, view))
+        Ok((journal, view))
     }
 
     fn event_path(&self, revision: u64) -> PathBuf {
         self.directory.join(format!("{revision:020}.json"))
     }
 
-    pub fn project<T>(&self, empty: T, apply: impl FnMut(&mut T, &A::Event)) -> Result<T> {
+    pub fn project<T>(&self, empty: T, mut apply: impl FnMut(&mut T, &A::Event)) -> Result<T> {
         let _lock = self.lock(false)?;
         Ok(self
-            .fold(empty, apply, None::<fn(u64) -> Result<(u64, T)>>)?
+            .fold(
+                empty,
+                |v, e| {
+                    apply(v, e);
+                    Ok(())
+                },
+                None::<fn(u64) -> Result<(u64, T)>>,
+            )?
             .1)
     }
 
@@ -170,7 +171,8 @@ impl<A: Aggregate> Stream<A> {
             return Ok(Arc::new(self.current()?.1));
         }
         let mut slot = cache.0.lock().unwrap();
-        let digest = self.prefix(self.paths()?.len() as u64)?;
+        let journal = self.journal()?;
+        let digest = self.prefix(journal.first(), journal.paths.len() as u64)?;
         if let Some((previous, state)) = &*slot
             && *previous == digest
         {
@@ -193,10 +195,10 @@ impl<A: Aggregate> Stream<A> {
         write(&state)
     }
 
-    fn current(&self) -> Result<(u64, A)> {
+    fn current(&self) -> Result<(Journal, A)> {
         self.fold(
             A::default(),
-            A::apply,
+            A::apply_checked,
             projection::enabled::<A>().then_some(|count| self.restore(count)),
         )
     }
@@ -207,11 +209,14 @@ impl<A: Aggregate> Stream<A> {
         command: impl FnOnce(&A, u64) -> Result<(Option<A::Event>, R)>,
     ) -> Result<R> {
         let _lock = self.lock(true)?;
-        let (revision, mut state) = self.current()?;
+        let (journal, mut state) = self.current()?;
+        self.cleanup(&journal.obsolete)?;
+        let revision = journal.paths.len() as u64;
         let (event, reply) = command(&state, revision)?;
         if let Some(event) = event {
+            state.validate_event(&event)?;
             let bytes = serde_json::to_vec(&event)?;
-            atomic_write(&self.event_path(revision + 1), &bytes)?;
+            self.append(&journal, &bytes)?;
             if projection::enabled::<A>() && (revision + 1).is_multiple_of(projection::INTERVAL) {
                 state.apply(&event);
                 let _ = self.save_projection(revision + 1, &state);
@@ -224,6 +229,14 @@ impl<A: Aggregate> Stream<A> {
 /// Install only complete files. Hard linking gives create-new semantics even
 /// if a second process prepares the same destination concurrently.
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
+    write_staged(path, bytes, |_, _| Ok(()))
+}
+
+fn write_staged(
+    path: &Path,
+    bytes: &[u8],
+    reserve: impl FnOnce(&File, usize) -> Result<()>,
+) -> Result<()> {
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -235,6 +248,7 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
         .mode(0o600)
         .open(&temporary)?;
     let outcome = (|| -> Result<()> {
+        reserve(&file, bytes.len())?;
         file.write_all(bytes)?;
         cost::count("write", "atomic", bytes.len() as u64);
         file.sync_all()?;
@@ -271,6 +285,21 @@ pub fn prepared<T: Serialize + DeserializeOwned>(
     load(path)
 }
 
+/// Under the decision lock, reserve the whole replacement before acceptance. A crash
+/// after staging can leave a complete copy. Reuse it without needing room
+/// for another one, and repeat the directory sync before committing.
+pub fn stage_replacement(path: &Path, bytes: &[u8]) -> Result<()> {
+    if path.try_exists()? {
+        ensure!(
+            read_limited(path, bytes.len())? == bytes,
+            "staged replacement conflict"
+        );
+        File::open(path.parent().context("missing replacement directory")?)?.sync_all()?;
+        return Ok(());
+    }
+    write_staged(path, bytes, journal::reserve)
+}
+
 /// Retry a completed local write without replacing somebody else's file.
 pub fn install_or_compare(path: &Path, bytes: &[u8]) -> Result<()> {
     match atomic_write(path, bytes) {
@@ -305,6 +334,31 @@ pub fn save<T: Serialize>(path: &Path, value: &T) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_reservation_leaves_no_partial_summary() -> Result<()> {
+        let dir = std::env::temp_dir().join(types::Id::new()?.to_string());
+        fs::create_dir(&dir)?;
+        let path = dir.join("replacement");
+        let bytes = b"signed replacement";
+        let err = write_staged(&path, bytes, |file, length| {
+            assert_eq!(file.metadata()?.len(), 0);
+            assert_eq!(length, bytes.len());
+            Err(std::io::Error::from(ErrorKind::StorageFull).into())
+        })
+        .unwrap_err();
+        assert_eq!(
+            err.downcast::<std::io::Error>()?.kind(),
+            ErrorKind::StorageFull
+        );
+        assert_eq!(dir.read_dir()?.count(), 0);
+        stage_replacement(&path, bytes)?;
+        stage_replacement(&path, bytes)?;
+        assert!(stage_replacement(&path, b"changed").is_err());
+        assert_eq!(fs::read(&path)?, bytes);
+        fs::remove_dir_all(dir)?;
+        Ok(())
+    }
 
     #[derive(Default)]
     struct Sum(u64);

@@ -36,9 +36,9 @@ pub enum Outcome {
 }
 impl Agent {
     pub fn backup(&self, op: Operation) -> Result<Outcome> {
-        let Reply::Backup(out) = self.request(Request::Backup(Box::new(op)))? else {
-            anyhow::bail!("expected backup response")
-        };
-        Ok(*out)
+        self.request(Request::Backup(Box::new(op)), |reply| match reply {
+            Reply::Backup(out) => Ok(*out),
+            _ => anyhow::bail!("expected backup response"),
+        })
     }
 }

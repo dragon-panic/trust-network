@@ -33,9 +33,9 @@ QUICK = [
 # Start the slower process checks first so they overlap the shorter tests.
 INTEGRATION = [
     Path("features", path + ".feature") for path in (
-        "applications/private_collections", "services/block_market",
+        "applications/private_collections", "applications/checked_edits", "services/block_market",
         "applications/personas", "services/recovery", "services/media_operators",
-        "applications/tn", "network/devices", "services/archive_resources",
+        "applications/tn", "network/devices", "services/archive_resources", "services/contributions",
         "applications/file_sharing", "applications/personal_network",
         "services/accounts", "services/archive", "applications/publications",
         "network/public_placement", "services/identity_resources", "services/voluntary_support",

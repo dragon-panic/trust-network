@@ -33,7 +33,7 @@ def compile_programs(target):
     common = profile()
     bins = [flag for name in PROGRAMS for flag in ("--bin", name)]
     subprocess.run(["cargo", "build", *common, "--target-dir", target,
-                    "--features", "tn-app/desktop,trust-tests/service-fixtures", *bins], check=True)
+                    "--features", "tn-app/desktop,tn/test-worker,trust-tests/service-fixtures", *bins], check=True)
     subprocess.run(["cargo", "build", *common, "--target-dir", target,
                     "-p", "trust-tests", "--example", "note-reader"], check=True)
     output = subprocess.check_output([

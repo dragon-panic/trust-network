@@ -7,6 +7,7 @@ use trust_tests::{
     collection::{Collection, Edition},
     crypto::{Address, Id, Signed, Wallet},
     identity::{Descriptor, IdentityData},
+    lab::Lab,
     optional::{
         Admission, Discovery, Indemnity, Loss, Policy, Relay, assess_loss, reputation_reference,
     },
@@ -36,6 +37,7 @@ fn described(w: &mut World) -> Result<()> {
     let ids = IdentityData::at(&lab.providers, lab.attachment.role("ids")?);
     lab.ncs()?.permit(
         &lab.wallet("ncs")?,
+        trust_network::Id::new()?,
         lab.attachment.role("observer")?.id,
         lab.attachment.role("runner")?.id,
         false,
@@ -46,29 +48,88 @@ fn described(w: &mut World) -> Result<()> {
     );
     Ok(())
 }
-#[when("the runner publishes that descriptor to a discovery provider")]
-fn list(w: &mut World) -> Result<()> {
-    let lab = w.lab()?;
+fn publish_listing(
+    lab: &Lab,
+    actor: &str,
+    expected: u64,
+    descriptor: &Signed<Descriptor>,
+) -> Result<u64> {
     lab.call(
-        &lab.wallet("runner")?,
+        &lab.wallet(actor)?,
         "discovery",
         Pattern::Command,
-        w.optional.descriptor.as_ref().unwrap(),
-        |s, c, d| Discovery::at(&lab.providers, s.credential()).publish(c, d),
+        &(expected, descriptor.clone()),
+        |s, c, (previous, d)| Discovery::at(&lab.providers, s.credential()).publish(c, previous, d),
     )
 }
-#[then("a search for its function profile returns the original signed descriptor")]
-fn search(w: &mut World) -> Result<()> {
-    let lab = w.lab()?;
-    let list = lab.call(
+
+fn listings(lab: &Lab) -> Result<Vec<Signed<Descriptor>>> {
+    lab.call(
         &lab.wallet("observer")?,
         "discovery",
         Pattern::Query,
         &"file-inspection/1".to_owned(),
         |s, c, profile| Discovery::at(&lab.providers, s.credential()).find(c, &profile),
-    )?;
+    )
+}
+
+#[when("the runner publishes that descriptor to a discovery provider")]
+fn list(w: &mut World) -> Result<()> {
+    let descriptor = w.optional.descriptor.as_ref().unwrap();
+    assert_eq!(publish_listing(w.lab()?, "runner", 0, descriptor)?, 1);
+    Ok(())
+}
+#[then("a search for its function profile returns the original signed descriptor")]
+fn search(w: &mut World) -> Result<()> {
+    let lab = w.lab()?;
+    let list = listings(lab)?;
     assert_eq!(list, vec![w.optional.descriptor.clone().unwrap()]);
     list[0].verify(lab.attachment.role("runner")?)
+}
+
+#[when("the runner replaces the listing and the discovery provider restarts")]
+fn replace_listing(w: &mut World) -> Result<()> {
+    let lab = w.lab()?;
+    let replacement = lab.wallet("runner")?.sign(Descriptor {
+        profile: "file-inspection/1".into(),
+        description: "Night shift".into(),
+    })?;
+    assert_eq!(publish_listing(lab, "runner", 1, &replacement)?, 2);
+    assert_eq!(listings(lab)?, [replacement]);
+    w.lab = Some(Lab::open(&lab.path)?);
+    Ok(())
+}
+
+#[then("concurrent retries of the first listing leave the replacement visible")]
+fn retry_listing(w: &mut World) -> Result<()> {
+    let lab = w.lab()?;
+    let first = w.optional.descriptor.as_ref().unwrap();
+    let replacement = listings(lab)?;
+    assert_eq!(replacement[0].body.description, "Night shift");
+    assert_eq!(
+        super::history::concurrent_retries(|| publish_listing(lab, "runner", 0, first))?,
+        [1, 1]
+    );
+    assert!(publish_listing(lab, "observer", 0, first).is_err());
+    for (expected, descriptor) in [(0, &replacement[0]), (4, first)] {
+        assert!(
+            publish_listing(lab, "runner", expected, descriptor)
+                .unwrap_err()
+                .to_string()
+                .contains("listing revision conflict")
+        );
+    }
+    assert_eq!(listings(lab)?, replacement);
+    let stream = super::history::provider_stream(w, "discovery", "discovery")?;
+    assert_eq!(super::history::revisions(&stream)?, 2);
+    Ok(())
+}
+
+#[then("the runner can deliberately restore the original listing")]
+fn restore_listing(w: &mut World) -> Result<()> {
+    let first = w.optional.descriptor.as_ref().unwrap();
+    assert_eq!(publish_listing(w.lab()?, "runner", 2, first)?, 3);
+    search(w)
 }
 #[then("finding the listing grants the observer no circuit")]
 fn still_private(w: &mut World) -> Result<()> {

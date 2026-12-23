@@ -49,7 +49,7 @@ class Terminal:
         text = re.sub(rb"\x1b\[[?;0-9]*[A-Za-z]", b" ", raw).decode()
         mode = "Simulation"
         if "--demo" not in self.args:
-            mode = "Personal" if "--network" in self.args else "Private"
+            mode = "Network" if "--network" in self.args else "Private"
         assert mode in text and all(part in text for part in expected), text
         return text
 

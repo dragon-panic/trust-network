@@ -12,13 +12,23 @@ use std::{
     time::{Duration, Instant},
 };
 use trust_network::{
-    Authority, Wallet,
+    Authority, Id, Wallet,
     resources::{Collection, Definition},
 };
 
 pub const FIRST: &str = "cooperative";
 pub const SECOND: &str = "studio";
 const NETWORK: &str = "network";
+
+#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IdsEvidence {
+    pub caller: Id,
+    pub limited: bool,
+    pub operation: String,
+    pub collection: Id,
+    pub ok: bool,
+}
 
 pub struct Operators {
     pub root: PathBuf,
@@ -29,6 +39,7 @@ pub struct Operators {
     pub mira: Wallet,
     pub jo: Wallet,
     hosts: BTreeMap<&'static str, Wallet>,
+    observe_first: bool,
 }
 
 impl Drop for Operators {
@@ -56,6 +67,7 @@ impl Operators {
             mira: Wallet::new()?,
             jo: Wallet::new()?,
             hosts: BTreeMap::from([(FIRST, Wallet::new()?), (SECOND, Wallet::new()?)]),
+            observe_first: false,
         };
         let admin = &ops.network;
         for actor in [admin, &ops.mira, &ops.jo]
@@ -67,9 +79,21 @@ impl Operators {
                 recovery: admin.credential(),
             })?;
             ops.directory.register(admin, proof, ops.locator(FIRST))?;
-            ncs.permit(admin, actor.id(), admin.id(), true)?;
+            ncs.permit(
+                admin,
+                trust_network::Id::new()?,
+                actor.id(),
+                admin.id(),
+                true,
+            )?;
             for host in ops.hosts.values() {
-                ncs.permit(admin, actor.id(), host.id(), true)?;
+                ncs.permit(
+                    admin,
+                    trust_network::Id::new()?,
+                    actor.id(),
+                    host.id(),
+                    true,
+                )?;
             }
         }
         for name in [NETWORK, FIRST, SECOND] {
@@ -97,11 +121,28 @@ impl Operators {
     fn endpoint(&self, name: &str) -> PathBuf {
         self.root.join(format!("{name}-pipe"))
     }
+    pub fn enable_evidence(&mut self) -> Result<()> {
+        self.stop(FIRST)?;
+        self.observe_first = true;
+        self.start(FIRST)
+    }
+    pub fn evidence(&self) -> Result<Vec<IdsEvidence>> {
+        let log = fs::read_to_string(self.root.join(FIRST).join("ids-evidence.jsonl"))?;
+        Ok(log
+            .lines()
+            .map(serde_json::from_str)
+            .collect::<serde_json::Result<_>>()?)
+    }
     pub fn start(&mut self, name: &'static str) -> Result<()> {
         ensure!(!self.running.contains_key(name), "operator already running");
         let path = self.endpoint(name);
         let role = if name == NETWORK { NETWORK } else { "ids" };
-        let child = Command::new(service_fixture())
+        let mut command = Command::new(service_fixture());
+        command.env_remove("TN_TEST_IDS_EVIDENCE");
+        if self.observe_first && name == FIRST {
+            command.env("TN_TEST_IDS_EVIDENCE", "1");
+        }
+        let child = command
             .env("TN_COUNTERS", self.root.join("traffic"))
             .args(["operator", "serve"])
             .arg(self.root.join(name))
@@ -260,6 +301,8 @@ impl Operators {
         )?;
         self.command(&[
             "permit-lookup",
+            "--operation",
+            &trust_network::Id::new()?.to_string(),
             "network",
             "mira/subject",
             name,
@@ -269,6 +312,8 @@ impl Operators {
         let result = self.command(&["import-collection", host, "package.json"]);
         self.command(&[
             "permit-lookup",
+            "--operation",
+            &trust_network::Id::new()?.to_string(),
             "network",
             "mira/subject",
             name,

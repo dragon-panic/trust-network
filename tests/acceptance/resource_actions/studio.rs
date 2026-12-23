@@ -199,8 +199,13 @@ fn studio(w: &mut World) -> Result<()> {
     // A distinct reader identity represents the composer. It gets one IDS
     // read grant and no editor session or copy of the private source.
     let composer = &ops.mira;
-    ops.directory
-        .permit_lookup(&ops.network, collection, composer.id(), true)?;
+    ops.directory.permit_lookup(
+        &ops.network,
+        trust_network::Id::new()?,
+        collection,
+        composer.id(),
+        true,
+    )?;
     let mut reader = a.open_collection(composer, collection)?;
     assert!(reader.client().read(flat, PHOTO).is_err());
     let target = Target::Item(flat);

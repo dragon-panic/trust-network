@@ -37,6 +37,13 @@ pub(super) fn launch(root: &Path, decisions: &str) -> Result<Node> {
     launch_with(root, decisions, &[])
 }
 pub(super) fn launch_with(root: &Path, decisions: &str, args: &[&str]) -> Result<Node> {
+    Ok(node_console(root, decisions, args)?.0)
+}
+pub(super) fn node_console(
+    root: &Path,
+    decisions: &str,
+    args: &[&str],
+) -> Result<(Node, std::process::ChildStdin)> {
     let mut node = Node(
         client(root)
             .args(["start", "--console-stdin"])
@@ -46,11 +53,8 @@ pub(super) fn launch_with(root: &Path, decisions: &str, args: &[&str]) -> Result
             .stderr(fs::File::create(root.join("operator-console"))?)
             .spawn()?,
     );
-    node.0
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(decisions.as_bytes())?;
+    let mut console = node.0.stdin.take().unwrap();
+    console.write_all(decisions.as_bytes())?;
     let mut ready = String::new();
     BufReader::new(node.0.stdout.take().unwrap()).read_line(&mut ready)?;
     ensure!(
@@ -58,7 +62,7 @@ pub(super) fn launch_with(root: &Path, decisions: &str, args: &[&str]) -> Result
         "node failed: {}",
         fs::read_to_string(root.join("operator-console"))?
     );
-    Ok(node)
+    Ok((node, console))
 }
 fn init(root: &Path) -> Result<Value> {
     let mut cmd = client(root)

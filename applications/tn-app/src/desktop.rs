@@ -1,16 +1,26 @@
 //! The host owns the stack, keyboard focus and the exclusive settings/approval surface.
 mod activity;
+mod authority;
 mod commerce;
 mod console;
 mod dispatch;
 mod distribution;
 mod files;
 mod images;
+mod inspect;
 mod library;
+mod networks;
+mod observe;
+mod permissions;
 mod policy;
 mod publications;
 pub mod releases;
+mod review;
+mod rules;
+pub use rules::manage;
 mod sandbox;
+mod sidebar;
+use sidebar::App;
 mod work;
 use app_runtime::admission::{Inventory, Kind};
 pub use console::{USAGE, run};
@@ -112,15 +122,19 @@ impl Context {
 
 enum Event {
     Host,
+    Networks,
+    Organize,
     Navigation,
     Next,
     Previous,
     Enter,
     Back,
     Answer(bool),
+    Rule(rules::Answer),
     Quit,
     Text(String),
     Erase,
+    Clear,
     Change(u32, String),
     Activate(u32),
     FrameButton(u64, u64, u32),
@@ -134,7 +148,8 @@ enum Event {
 
 struct Page {
     release: String,
-    launches: Vec<Pin>,
+    launches: Vec<App>,
+    permissions: Option<review::Section>,
     instance: u64,
     context: Context,
     rows: Vec<String>,
@@ -255,9 +270,10 @@ struct Desktop {
     library: Library,
     activity: activity::Activity,
     text: bool,
-    last_permission: Option<Operation>,
+    last_permission: Option<authority::Request>,
     packages: Option<PathBuf>,
-    shortcuts: Vec<Pin>,
+    shortcuts: Vec<App>,
+    networks: networks::Networks,
     drafts: HashMap<(Context, Pin, Option<Revision>), Vec<u8>>,
     homes: Vec<Home>,
     home: Home,
@@ -276,25 +292,35 @@ struct Desktop {
 impl Desktop {
     #[cfg(test)]
     fn new(home: Home) -> Self {
-        Self::installed(home, None, None, vec![])
+        Self::installed(
+            home,
+            None,
+            None,
+            networks::Networks::default(),
+            activity::Activity::default(),
+            1,
+        )
     }
 
     fn installed(
         home: Home,
         packages: Option<PathBuf>,
         work: Option<work::Work>,
-        shortcuts: Vec<Pin>,
+        networks: networks::Networks,
+        activity: activity::Activity,
+        next_id: u64,
     ) -> Self {
         let online = work.as_ref().is_some_and(|w| w.notes.is_some());
         let mut desk = Self {
             context: Context::default(),
             personas: [0; 4],
-            next_id: 1,
+            next_id,
+            networks,
             next_invocation: 1 << 32,
             profile: Profile::default(),
             library: Library::open(work),
-            shortcuts,
-            activity: activity::Activity::default(),
+            shortcuts: Vec::new(),
+            activity,
             text: online,
             last_permission: None,
             packages,
@@ -307,6 +333,7 @@ impl Desktop {
             page: Page {
                 release: "Host".into(),
                 launches: vec![],
+                permissions: None,
                 instance: 0,
                 context: Context::default(),
                 rows: vec![],
@@ -325,6 +352,8 @@ impl Desktop {
             export: None,
             file_request: None,
         };
+        desk.refresh_networks();
+        desk.shortcuts = desk.load_sidebar();
         desk.start_home(home);
         desk
     }
@@ -335,6 +364,7 @@ impl Desktop {
         Page {
             release: release.into(),
             launches: vec![],
+            permissions: None,
             instance,
             context: self.context,
             rows,
@@ -350,7 +380,7 @@ impl Desktop {
 
     fn labels(&self) -> (&str, &str) {
         if let Some(w) = &self.library.work {
-            (&w.place, &w.subject)
+            (networks::label(&w.place), &w.subject)
         } else {
             (PLACES[self.context.place], PERSONAS[self.context.persona])
         }
@@ -369,7 +399,7 @@ impl Desktop {
 
     fn shortcut_count(&self) -> usize {
         if self.library.work.is_some() {
-            self.shortcuts.len() + 1 + usize::from(self.text)
+            self.shortcuts.len()
         } else {
             PLACES.len() + SECTIONS.len()
         }
@@ -413,11 +443,7 @@ impl Desktop {
         let name = home.name();
         let mut rows = Vec::new();
         if self.library.work.is_some() {
-            rows.extend(self.shortcuts.iter().map(|pin| pin.app.clone()));
-            rows.push("Applications".into());
-            if self.text {
-                rows.push("Resources".into());
-            }
+            rows.extend(self.shortcuts.iter().map(|app| app.name().to_owned()));
         } else {
             rows.extend(PLACES.iter().map(|x| x.to_string()));
             rows.extend((0..SECTIONS.len()).map(|i| self.context.section(i).to_owned()));
@@ -465,6 +491,9 @@ impl Desktop {
         self.overlay = None;
         self.personas[place] = persona;
         self.context = Context { place, persona };
+        self.library.rules.reset();
+        self.library.reset_capture();
+        self.last_permission = None;
         self.history.clear();
         self.page = self.build("Host", vec![]);
         self.start_home(self.home.clone());
@@ -495,19 +524,22 @@ impl Desktop {
         self.notice = "";
     }
 
+    // Only host pages (the catalogue and reviews) may cover a live handler.
+    // Keep its waiting caller immediately below it for resume, even when
+    // repeatedly switching review tools with a bounded page history.
+    fn leave_review(&mut self) {
+        if let Some(i) = self.history.iter().rposition(|p| p.invocation.is_some()) {
+            self.history.truncate(i + 1);
+            self.page = self.history.pop().unwrap();
+            self.navigating = false;
+        }
+    }
+
     fn select(&mut self, index: usize) {
         if self.library.work.is_some() {
-            if self.page.invocation.is_some() {
-                self.resume(Err("Cancelled"));
-            }
-            if let Some(pin) = self.shortcuts.get(index) {
-                return self.launch(pin.clone());
-            }
-            if index == self.shortcuts.len() {
-                return self.section("Applications");
-            }
-            if self.text && index == self.shortcuts.len() + 1 {
-                return self.section("Resources");
+            if let Some(app) = self.shortcuts.get(index).cloned() {
+                self.leave_review();
+                self.open_app(app);
             }
             return;
         }
@@ -552,25 +584,12 @@ impl Desktop {
                 return;
             }
             "Applications" if self.packages.is_some() => {
-                let apps: Vec<_> = sandbox::discover(self.packages.as_deref().unwrap())
-                    .into_iter()
-                    .filter(|app| {
-                        matches!(app.kind, Kind::Application | Kind::Publications)
-                            && (self.library.work.is_some()
-                                || !app.declaration.features.iter().any(|f| {
-                                    matches!(f.as_str(), "files" | "recordings" | "reading")
-                                }))
-                            && (self.library.work.is_none()
-                                || app
-                                    .declaration
-                                    .features
-                                    .iter()
-                                    .all(|f| self.features().contains(&f.as_str())))
-                    })
-                    .map(|app| app.pin)
-                    .collect();
+                let apps = self.available_apps();
                 self.open(section, &[]);
-                self.page.rows = apps.iter().map(|p| p.app.clone()).collect();
+                self.page.rows = apps.iter().map(|app| app.name().to_owned()).collect();
+                if self.can_organize() {
+                    self.page.rows.push("Organize sidebar".into());
+                }
                 self.page.launches = apps;
                 return;
             }
@@ -594,11 +613,21 @@ impl Desktop {
         } else if self.page.release == "Host" {
             self.overlay = Some(Overlay::Menu(Menu::Host, 0));
         } else if self.page.release == "Applications" && self.packages.is_some() {
-            if let Some(pin) = self.page.launches.get(self.page.focus) {
-                self.launch(pin.clone());
+            if let Some(app) = self.page.launches.get(self.page.focus) {
+                self.open_app(app.clone());
+            } else if self.can_organize() {
+                self.organize();
             } else {
                 self.notice = "No applications installed";
             }
+        } else if self.page.release == "Organize sidebar" && self.page.guest.is_none() {
+            self.sidebar_options();
+        } else if let Some(section) = self.page.permissions {
+            if let Some(action) = section.actions(self).get(self.page.focus) {
+                self.permission_selection(*action);
+            }
+        } else if self.page.release == "Observer" && self.page.guest.is_none() {
+            self.observer_detail();
         } else if self.page.release == "Activity" && self.activity.provider.is_some() {
             self.activity_page(true, self.page.focus == 1);
         } else if self.page.release == "Resources" {
@@ -621,6 +650,7 @@ impl Desktop {
         {
             Ok(guest) => {
                 self.open(&pin.app, &[]);
+                self.library.admission(&guest);
                 self.page.guest = Some(guest);
                 self.page.refresh();
             }
@@ -649,6 +679,15 @@ impl Desktop {
 
     fn poll(&mut self) -> bool {
         let nav = self.nav.as_ref().is_some_and(Page::lost);
+        // Handle loss as a pair before reaping suspended workers. A caller
+        // must not be left waiting or replaced by an unrelated history entry.
+        if self
+            .history
+            .windows(2)
+            .any(|pair| pair[1].invocation.is_some() && (pair[0].lost() || pair[1].lost()))
+        {
+            self.leave_review();
+        }
         if self.page.invocation.is_some() && self.history.last().is_some_and(Page::lost) {
             self.overlay = None;
             self.resume(Err("Failed"));
@@ -656,10 +695,14 @@ impl Desktop {
             self.notice = "Caller lost. Invocation closed";
             return true;
         }
-        // Suspended workers can die without becoming the focused page.
-        // Drop their handles and reap them before another Back or approval.
+        // Reap other suspended workers. If either side of an invocation
+        // dies during this scan, handle the pair together on the next poll.
         let before = self.history.len();
-        self.history.retain(|page| !page.lost());
+        self.history.retain(|page| {
+            page.invocation.is_some()
+                || page.guest.as_ref().is_some_and(Sandbox::waiting)
+                || !page.lost()
+        });
         let page = self.page.lost();
         if nav {
             self.lost(true);
@@ -671,14 +714,20 @@ impl Desktop {
     }
 
     fn send(&mut self, nav: bool, input: Input) -> Option<Effect> {
+        self.send_checked(nav, input, || {})
+    }
+
+    fn send_checked(&mut self, nav: bool, input: Input, received: impl FnOnce()) -> Option<Effect> {
         let page = if nav {
             self.nav.as_mut()?
         } else {
             &mut self.page
         };
         let guest = page.guest.as_mut()?;
+        let draft = !nav && matches!(input, Input::Change(_));
         match guest.send(guest.generation(), input) {
             Ok(effect) => {
+                received();
                 let input = page.invocation.as_ref().and_then(|v| v.original.as_ref());
                 if let Some(work) = &self.library.work {
                     if !nav && work.save(&guest.pin, input, guest.state()).is_err() {
@@ -691,6 +740,16 @@ impl Desktop {
                         (page.context, guest.pin.clone(), input.cloned()),
                         guest.state().to_vec(),
                     );
+                }
+                if draft {
+                    self.library
+                        .local(&guest.pin, trust_network::activity::Operation::Draft);
+                }
+                if let Some(operation) = guest.refused_operation()
+                    && let Some(reason) = guest.refusal()
+                {
+                    self.library.refused(guest, operation);
+                    self.notice = reason;
                 }
                 page.refresh();
                 effect
@@ -731,10 +790,12 @@ impl Desktop {
                 Input::Activate(*id)
             }
             (Event::Change(id, text), _) => Input::Change((*id, text.clone())),
-            (Event::Text(_) | Event::Erase, Some(Control::TextField(f))) => {
+            (Event::Text(_) | Event::Erase | Event::Clear, Some(Control::TextField(f))) => {
                 let mut value = f.value.clone();
                 if let Event::Text(text) = event {
                     value.push_str(text);
+                } else if matches!(event, Event::Clear) {
+                    value.clear();
                 } else {
                     value.pop();
                 }
@@ -826,13 +887,19 @@ impl Desktop {
                 }
                 6 => self.back(),
                 7 if self.library.work.is_some() => {
+                    let trace = self
+                        .library
+                        .action(None, trust_network::activity::Operation::Reconcile);
                     self.notice = match self.library.work.as_mut().and_then(|w| w.notes.as_mut()) {
-                        Some(notes) if notes.pending() => match notes.recover() {
+                        Some(notes) if notes.pending() => match notes.recover(&trace) {
                             Ok(Some(_)) => "Save confirmed. Open Resources",
                             Ok(None) => "Competing revision retained. Review draft",
                             Err(_) => "Outcome unknown. No retry",
                         },
-                        _ => "No unresolved save here",
+                        _ => {
+                            trace.finish(trust_network::activity::Outcome::LocalFailure);
+                            "No unresolved save here"
+                        }
                     };
                 }
                 7 => {
@@ -872,6 +939,7 @@ impl Desktop {
         }
         if let Some(page) = self.history.pop() {
             self.page = page;
+            self.refresh_review();
             self.navigating = self.page.release == "Host" && !self.collapsed;
         } else {
             self.navigating = !self.collapsed;
@@ -885,6 +953,7 @@ impl Desktop {
             return false;
         }
         if matches!(event, Host) {
+            self.networks.focus = None;
             if matches!(self.overlay, Some(Overlay::Dialog(_))) {
                 self.refuse("Cancelled");
             }
@@ -896,7 +965,7 @@ impl Desktop {
             self.overlay = Some(Overlay::Menu(Menu::Host, 0));
             return true;
         }
-        if self.overlay.is_none() && self.guest_event(&event) {
+        if self.overlay.is_none() && (self.network_event(&event) || self.guest_event(&event)) {
             return true;
         }
         match self.overlay.take() {
@@ -939,6 +1008,7 @@ impl Desktop {
                 _ => self.overlay = Some(Overlay::Overview { instance }),
             },
             None => match event {
+                Organize if self.can_organize() => self.organize(),
                 Navigation => {
                     self.navigating = !self.navigating;
                     self.collapsed = !self.navigating;

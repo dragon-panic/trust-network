@@ -133,6 +133,8 @@ Use the [application policy example](signing-agent.md#specify-applications-and-t
 
 After the second bind, `active` is still `"nightingale"`. Removing the active persona or clearing the default yields `null`. Only an interactive program can then ask you to choose. Enter refuses. A switch or removal closes that program's earlier signing handles. It leaves the identities, your `tn` context, other applications, prior signatures and existing circuits intact. Service grants and withdrawals still follow each service's rules.
 
+Run `"$tn" app show publisher` to [check current signing access](signing-agent.md#check-current-signing-access). A remembered persona can appear alongside zero active handles. The agent needs a new connection and key selection before it can report what the application can request. Only managers with unrestricted key inventory access see this review.
+
 The publisher can correlate both pen names once you use them there. Two applications given the same identity see a common GUID. Even with separate identities, a shared payment source, recovery signer, network operator, transport metadata, repeated content or a public link can connect them. The agent, controlling terminal, management client and host account are trusted. Executable checks distinguish cooperating programs and cannot isolate hostile code running as you.
 
 Run the [persona scenarios](../../features/applications/personas.feature) with disposable identities.
@@ -191,6 +193,135 @@ Use `ls --limit 1` through `--limit 6` and continue with `--after KEY` when the 
 `get` previews JSON or UTF-8 when possible. Use `--export NEW_FILE` for the exact bytes, including [streamed items](#submit-and-export-an-item-stream). `describe item` includes the signed record, original directory lookup and acceptance evidence. Use `OWNER_GUID/COLLECTION_GUID/KEY` to read a shared item directly.
 
 A watch starts with one snapshot, then polls once a second and prints batches with changes. Use `--once` to exit after one snapshot or resumed batch. A notice-only grant returns a cursor without records. Use `--schema NAME` for a filtered collection or `--key KEY` for one item. Save the cursor after processing each JSON line and pass it to `--cursor` with the same context and target. Retrying a cursor can repeat notices. After expiry or a provider move, start without a cursor and reconcile the fresh snapshot. Access withdrawal stops the next unauthorized request.
+
+### Limit a read to one item
+
+Set `KEY` to the key of a plain inline note in your catalogued `notes` collection. Both commands use the same [service limits](../protocols/authorization.md#limit-a-local-read) on local and routed connections.
+
+```sh
+tn get --limited "notes/$KEY"
+tn get --confined "notes/$KEY" -o json
+```
+
+The directory resolves one collection. The IDS permits only reads of the selected key on this circuit, even when you own the whole collection. The [agent task](../decisions/0078-runtime-tasks.md) can sign only those two restricted introductions. Each command releases its signing handle after opening the IDS circuit. A different key requires a fresh invocation. The commands accept collection names or GUIDs and reject file export. They fail if either service cannot confirm the limit.
+
+`--limited` keeps the whole operation in the trusted CLI process. It could still contact the agent again. With `--confined`, the parent retains the channel and verifies the record. A [separate worker](../decisions/0076-confined-cli-read.md) receives a one-use reference, requests the read and renders the inline value. Presenting another reference ends the session before any IDS read. It receives no signing handle and cannot open a file or socket. It can send one result to the parent's stdout. Your shell controls where that output goes. A confinement failure ends the command.
+
+You can withhold any of the three required operations by setting its field to `false` in `$TN_HOME/limited-get.json`. If present, the file must specify all three. The following policy refuses output and stops both commands before they contact the directory or signing agent.
+
+```json
+{"resolve_collection":true,"read_item":true,"write_stdout":false}
+```
+
+Without the file, choosing either mode allows all three operations for that invocation. This policy applies only to those two modes. Ordinary `tn get` and other applications retain their existing authority.
+
+### Limit a listing, watch or save
+
+Use `--limited` to require a [restricted opening](../protocols/authorization.md#open-a-restricted-circuit) for the collection lookup and another for the assigned IDS. Either service can refuse. The command then stops. These operations run in the trusted CLI process.
+
+```sh
+tn ls notes --limited --limit 1 --all
+tn watch notes --limited --once -o json
+tn watch notes --limited --key "$KEY" --bodies --once -o json
+```
+
+The listing uses the same `List` circuit across all pages. The CLI prints summaries, but the IDS sends record bodies. Schema and link filters narrow results within collection-wide authority.
+
+The first watch requests only `CollectionChanged`. Expect a cursor and an empty `records` array even if the collection is full. With `--key`, the watch requests only `ItemChanged` for that key. Add `--bodies` to request `Read` for the item or `List` for the collection on a fresh snapshot. The CLI verifies the records and prints summaries.
+
+Each poll opens a fresh restricted circuit for notices alone. A running limited watch keeps the original target and provider credential. To resume the collection watch in a new invocation, set `CURSOR` to its last processed cursor and run `tn watch notes --limited --cursor "$CURSOR" --once -o json`. The new invocation looks up the current assignment. A changed assignment invalidates the cursor. To request bodies again, start a new snapshot without `--cursor`.
+
+To replace a plain note at revision 1, put the new bytes in `letter.txt` and run the following command.
+
+```sh
+tn put "notes/$KEY" letter.txt --limited --schema personal/note/1 --expected 1
+```
+
+The command requests only `Submit` for this key. That permission also covers a signed removal. Check the action, collection, key, revision, schema and content digest when the agent asks separately to sign this write.
+
+The CLI uses the fixed inline encoding for `personal/note/1` and rejects links, streams and other schemas. A catalog name must match the GUID derived from that name. The IDS still checks the collection definition and revision. A collection requiring a portable document can refuse this plain value.
+
+### Preview and withdraw an item grant
+
+Use a note you own. Set `KEY` to its item key and `JO` to the GUID of a separately enrolled reader. The preview asks the network about both identities and the collection assignment. It can require agent approval for that lookup. It sends nothing to the IDS.
+
+```sh
+through=$(( $(date +%s) + 86400 ))
+tn -o json access grant "notes/$KEY" "$JO" --through "$through" --preview
+```
+
+Check the network, owner, reader, provider and item. The right covers the current version at each read, including replacements through the deadline on the provider's clock. Jo can request the schema and any IDS parts of the item. He receives no collection list, further grant authority or decryption keys. Circuit admission and permission to look up the assignment remain separate operator decisions.
+
+Set `REVIEW` to the returned `review` digest. Keep the same deadline. This checks the terms and credentials again before contacting the IDS. Check the separate grant prompt at the agent. Omitting both options requests the grant directly.
+
+```sh
+tn -o json access grant "notes/$KEY" "$JO" --through "$through" --review "$REVIEW"
+tn access list
+```
+
+Keep the resulting `grant` digest as `GRANT`. A retry with identical terms reuses the signed grant. A different expiry can create another grant for that reader. To withdraw one grant, run the following commands.
+
+```sh
+tn access withdraw "$GRANT"
+tn access list
+```
+
+The list checks your local context with the agent and reads saved evidence without contacting the directory or IDS. A signed grant alone cannot tell you whether the provider accepted it or Jo read Friday. A missing receipt leaves `withdrawal_pending` true after a withdrawal attempt. Retry the same command when the provider returns. The list verifies the provider signature, profile and grant digest before reporting `withdrawn`. The [provider's decision](../decisions/0007-service-revocation.md) leaves other grants intact. Jo can still keep earlier copies.
+
+### Review one read or write
+
+Add `--activity` to a standalone `tn get`, `tn put`, `tn access grant` or `tn access withdraw`. The command prints the usual result on stdout. After argument parsing, a single [activity report](../../crates/trust-client/src/activity.rs) in JSON takes the place of diagnostic text on stderr, including on failure. Check the exit status. The CLI keeps up to 256 observations in memory for this invocation. Redirect the reports to a private directory if you want to compare them.
+
+A report from an item read grant includes the reader’s GUID and expiry. Treat it as private even if the item name is absent. To compare a grant and a later withdrawal offline, record each command with `--activity` and open both reports with [`--trace`](#review-saved-activity-offline). Match the same IDS and the full `link` in `ItemReadGrant` and `GrantWithdrawn`. The grant event follows the IDS acknowledgment. The withdrawal event follows verification of the signed receipt. A collection name, an item reference or the order of the commands alone cannot identify the withdrawn grant. A withdrawal report by itself has no reader name.
+
+For a disposable inline note at revision 1, use the actual key in `KEY` and put your revised text in `letter.txt`. The second command signs and submits revision 2.
+
+```sh
+umask 077
+reports=$(mktemp -d)
+tn get "notes/$KEY" --confined --activity 2>"$reports/read.json"
+tn put "notes/$KEY" letter.txt --schema personal/note/1 --expected 1 --activity 2>"$reports/save.json"
+python3 -m json.tool "$reports/save.json"
+```
+
+Compare `Resolve` for your credential with `ResolveCollection` for the item's placement. A restricted read opens two limited circuits. With `--confined`, the parent closes the directory channel before it launches the worker. Only the parent records activity. The worker requests a `Read` over the prepared channel. A successful read can still end in an output failure. A completed stdout write says nothing about who received a redirected copy.
+
+With `tn get --export`, look for `Exported` on the recipient’s installation. It identifies the verified revision and digest after the new file and directory have been synced. A failed export can follow a successful read. Neither report establishes that a person opened, kept or forwarded the file. The owner sees no delivery receipt for that export.
+
+For an ordinary write, look for `Describe`, `SignRecord`, then `Submit`. With `--limited`, the write skips `Describe` because that query requires `List`. An attempt can stop before dispatch. A sent request can lose its reply. An `Accepted` result identifies the confirmed revision and digest. The report cannot resume a write. Keep your original input and expected revision for retries.
+
+Check `gaps` and `truncated` before counting events. A missing report leaves the command's activity unknown. Recording failure does not reverse an accepted write. Reports include service and subject IDs and scope references. Keep them private. They omit note text, command lines, file paths, raw item keys, signing material and error text. Coverage focuses on inline items. It does not account for every streamed frame, Archive transfer, schema fetch or file export.
+
+### Review saved activity offline
+
+Keep the reports in a private directory. The files are plaintext and the reader relies on you to choose trusted local inputs. Each file must belong to you, with no group or other permissions. The combined limit is 16 MiB. You can also open one private JSON `ReviewCopy` from the [SDK synchronizer](../protocols/activity.md#build-an-offline-copy) on its own. The command never refreshes the copy or verifies the original provider receipts again.
+
+Use the network and persona GUIDs for this work. You can get them from the `network` and `identity` fields of `tn -o json whoami` while connected. With those GUIDs in `NETWORK` and `SUBJECT`, stop the agent and operator and try the reports above.
+
+```sh
+tn review "$NETWORK" "$SUBJECT" "$reports/read.json" "$reports/save.json" | python3 -m json.tool
+tn review "$NETWORK" "$SUBJECT" "$reports/save.json" --operation Submit --trace | python3 -m json.tool
+```
+
+After a successful edit the second view shows one accepted revision. A second copy of the same report adds no sends or acceptances. Open a finding in `--trace` by matching its source, session and sequence. The action number groups related steps in that session. Raw event GUIDs are 16-byte arrays. A CLI command can start before it identifies a persona. Its unassigned setup and action header stay outside this view, so an observed submission can appear with zero counted action starts.
+
+| Selection | Which observations enter the review |
+| --- | --- |
+| `--from` and `--until` | Unix observation seconds, inclusive start and exclusive end |
+| `--app Notes` or `--app Cli` | A host-reported guest or reporting program |
+| `--provider GUID` | An observed service identity |
+| `--resource DIGEST` or `--resource GUID` | An item scope digest in hex or a collection GUID |
+| `--operation Submit`, `--decision Exercised` | A typed [operation](../../crates/trust-client/src/activity.rs) or [observed decision](../../crates/trust-client/src/activity/authority.rs) |
+
+The filters must match the same row. The view includes the rest of that action within the chosen identity and time limits. Check the recipient on each step. A confirmed grant or withdrawal tells you what the service accepted. Only the reader's own activity can establish that they downloaded or opened a local copy.
+
+Read `coverage` first. Missing or incomplete files appear by one-based input position in `unavailable_reports`. Gaps and truncation limit the available evidence. Only a synchronized copy can report a confirmed cutoff and missing device IDs. `first_seen` means the earliest dispatch in the selected history. `disclosures` shows outgoing categories by caller and recipient. A flushed frame cannot establish whether someone read it.
+
+When [Panels](tn-app.md#inspect-this-session) queues a signed order, `terms` shows the price in simulated credits, the spending ceiling and the deadline. A queued purchase can stay in `unresolved` even if you see a price of 49 credits. A verified receipt for the same desk and order settles that request. `charges` counts the confirmed amount once per order.
+
+`continuing_subscriptions` lists [SDK subscriptions](../../crates/trust-client/src/launch/subscription.rs) last observed running locally in the selected interval. An observed start or successful poll records that state. A local stop or dropping the subscription ends it. The report cannot tell whether delivery continued after the last observation. A standalone poll or a saved Reader follow establishes no continuing subscription. If there are no observations for subscriptions or order terms, the corresponding coverage reads `Unobserved`.
+
+With `--from`, `changes` compares permission decisions, simulated desk terms and trust evidence with earlier matching observations. For example, the price for a purchase can change between two orders at the same desk. Older reports with only a general host decision can establish a switch between allowing and refusing, but cannot distinguish a one-time approval from remembered access. A missing period, different reporting programs or synchronized devices, known gap or truncation suppresses comparison. The [March replay](../../crates/trust-client/src/activity/offline/tests.rs) includes a lost reply, a retry and a new recipient.
 
 ## Define a collection
 

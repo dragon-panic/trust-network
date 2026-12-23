@@ -192,6 +192,37 @@ impl Proof {
         target: &Link,
         policy: Reliance,
     ) -> Result<Option<Exact>> {
+        ensure!(
+            !matches!(policy, Reliance::Historical) || matches!(target, Link::Revision(_)),
+            "historical read needs an exact pin"
+        );
+        self.verify_evidence(network, target, policy)
+    }
+
+    /// Verify the original result of an owner's conditional change. The signed
+    /// challenge and validity window belong to that decision, even on a retry.
+    pub fn verify_change(&self, network: Credential, change: &Change) -> Result<()> {
+        let observed = &self.observation.body;
+        ensure!(
+            self.route.body.assignment == change.route.body.assignment
+                && change.expected.checked_add(1) == Some(observed.sequence)
+                && observed.release == change.release,
+            "wrong public decision"
+        );
+        let target = Link::Address {
+            item: change.item,
+            schema: change.schema.clone(),
+        };
+        self.verify_evidence(network, &target, Reliance::Historical)?;
+        Ok(())
+    }
+
+    fn verify_evidence(
+        &self,
+        network: Credential,
+        target: &Link,
+        policy: Reliance,
+    ) -> Result<Option<Exact>> {
         let item = target.item();
         let c = item.collection;
         Recognition::verify(&self.route, network, c.subject, Some(c.collection), policy)?;
@@ -212,10 +243,6 @@ impl Proof {
             "wrong public observation"
         );
         o.validate_time(policy)?;
-        ensure!(
-            !matches!(policy, Reliance::Historical) || matches!(target, Link::Revision(_)),
-            "historical read needs an exact pin"
-        );
         match (&o.release, &self.accepted) {
             (None, None) if matches!(target, Link::Address { .. }) => Ok(None),
             (Some(release), Some(stored)) => {

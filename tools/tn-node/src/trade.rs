@@ -30,10 +30,7 @@ pub fn ledger(home: &Path, attachment: &Path, opening: &Path) -> Result<()> {
         let payment = Payment::at(&lab.providers, &host);
         payment.admit(initial.clearer)?;
         for (id, credits) in initial.credits {
-            match payment.participant(id)?.body.issued {
-                0 => payment.issue(id, credits)?,
-                n => ensure!(n == credits, "inconsistent opening credits"),
-            }
+            payment.issue_opening(id, credits)?;
         }
         Ok(move |lab: &Network, stream: Stream| {
             let (input, output) = stream.split();

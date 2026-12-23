@@ -1,6 +1,7 @@
 //! The host resolves one-use permissions against the current adapter.
-use super::{Context, policy::Pin};
+use super::{Context, policy::Pin, rules::Ticket};
 use std::collections::HashMap;
+use trust_network::activity::{Capture, Trace};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Revision {
@@ -20,15 +21,32 @@ pub struct Operation {
 }
 
 // A successful check moves this authorization into the single dispatch.
-pub struct Permit(Operation);
+pub struct Permit(Operation, Option<Ticket>);
 impl Operation {
     pub fn decide(self, yes: bool) -> Option<Permit> {
-        yes.then_some(Permit(self))
+        yes.then_some(Permit(self, None))
+    }
+    pub fn automatic(self, ticket: Ticket) -> Permit {
+        Permit(self, Some(ticket))
+    }
+}
+
+impl Permit {
+    fn ticket(self, library: &Library) -> anyhow::Result<Ticket> {
+        let key = library.key(&self.0)?;
+        if let Some(ticket) = self.1 {
+            ticket.validate(&key)?;
+            Ok(ticket)
+        } else {
+            library.rules.ticket(key)
+        }
     }
 }
 
 #[derive(Default)]
 pub struct Library {
+    pub(super) rules: super::rules::Rules,
+    pub(super) capture: Option<Capture>,
     pub work: Option<super::work::Work>,
     text: HashMap<Revision, String>,
     pub reads: u64,
@@ -41,14 +59,28 @@ pub struct Library {
 impl Library {
     pub fn open(work: Option<super::work::Work>) -> Self {
         Self {
+            rules: super::rules::Rules::open(work.as_ref()),
             work,
+            capture: Some(super::observe::session()),
             ..Self::default()
         }
     }
-    pub fn notes(&mut self, owner: Context) -> Option<Vec<Revision>> {
+    #[cfg(test)]
+    pub fn notes(&mut self, owner: Context, trace: &Trace) -> Option<Vec<Revision>> {
+        self.list_for(owner, trace, None)
+    }
+    pub fn list_for(
+        &mut self,
+        owner: Context,
+        trace: &Trace,
+        ticket: Option<&super::rules::Ticket>,
+    ) -> Option<Vec<Revision>> {
         self.lists += 1;
         if let Some(work) = &mut self.work {
-            return work.notes.as_mut().and_then(|notes| notes.list().ok());
+            return work
+                .notes
+                .as_mut()
+                .and_then(|notes| notes.list(trace, ticket).ok());
         }
         {
             for (id, value) in [(1, "Friday at six"), (2, "Sunday rehearsal")] {
@@ -77,6 +109,7 @@ impl Library {
         permit: Permit,
         current: &Operation,
         value: String,
+        trace: &Trace,
     ) -> Result<Revision, &'static str> {
         if &permit.0 != current
             || current.context != current.resource.owner
@@ -85,9 +118,10 @@ impl Library {
         {
             return Err("Denied");
         }
+        let ticket = permit.ticket(self).map_err(|_| "Denied")?;
         if let Some(work) = &mut self.work {
             let notes = work.notes.as_mut().ok_or("Unavailable")?;
-            let saved = notes.write(current, &value).map_err(|_| {
+            let saved = notes.write(current, &value, trace, &ticket).map_err(|_| {
                 if notes.pending() {
                     "Indeterminate"
                 } else {
@@ -138,6 +172,21 @@ impl Library {
         }
         self.unknown.take()
     }
+    pub fn revises(&self, old: &Revision, new: &Revision) -> bool {
+        if old.owner != new.owner || old.schema != new.schema || old.version >= new.version {
+            return false;
+        }
+        // The live journal indexes exact revisions, so saving a note
+        // allocates a second local reference to the same IDS item.
+        if old.schema == "text/plain"
+            && let Some(work) = &self.work
+        {
+            return work.notes.as_ref().is_some_and(|notes| {
+                matches!((notes.target(old),notes.target(new)),(Ok(a),Ok(b)) if a.item==b.item)
+            });
+        }
+        old.id == new.id
+    }
     pub fn contains(&self, r: &Revision) -> bool {
         if let Some(work) = &self.work {
             if r.schema == super::files::SCHEMA {
@@ -151,16 +200,21 @@ impl Library {
         self.text.contains_key(r)
     }
 
-    pub fn read(&mut self, permit: Permit, current: &Operation) -> Option<String> {
+    pub fn read(&mut self, permit: Permit, current: &Operation, trace: &Trace) -> Option<String> {
         if &permit.0 != current
             || current.context != current.resource.owner
             || current.verb != "read"
         {
             return None;
         }
+        let ticket = permit.ticket(self).ok()?;
         self.reads += 1;
         if let Some(work) = &self.work {
-            return work.notes.as_ref()?.read(&current.resource).ok();
+            return work
+                .notes
+                .as_ref()?
+                .read(&current.package, &current.resource, trace, &ticket)
+                .ok();
         }
         self.text.get(&current.resource).cloned()
     }

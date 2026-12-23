@@ -1,4 +1,7 @@
 //! A caller opens one provider circuit. Peering stays behind the provider.
+use crate::activity::{
+    Category, Claim, Direction, Evidence as Basis, Operation, Recipient, Scope as ObservedScope,
+};
 use crate::{Authority, RoutedChannel};
 use anyhow::{Result, ensure};
 use crypto::{Address, Credential, Signed, Signer};
@@ -17,6 +20,7 @@ pub struct DirectoryClient<'a> {
     authority: &'a Authority,
     actor: Credential,
     channel: RoutedChannel,
+    provider: Credential,
     tracker: Option<Credential>,
 }
 
@@ -35,6 +39,7 @@ impl Authority {
         let provider = self.locate(id, profile)?.credential;
         Ok(DirectoryClient {
             authority: self,
+            provider,
             actor: actor.credential(),
             channel: self.channel(actor, provider, profile)?,
             tracker: Some(provider),
@@ -47,6 +52,7 @@ impl Authority {
     ) -> Result<DirectoryClient<'_>> {
         Ok(DirectoryClient {
             authority: self,
+            provider,
             actor: actor.credential(),
             channel: self.channel(actor, provider, DIRECTORY)?,
             tracker: None,
@@ -213,29 +219,66 @@ impl DirectoryClient<'_> {
                 max_age,
             }
         };
-        let reply: MirrorReply = self.channel.call(Pattern::Query, &request)?;
-        let value = match reply {
-            MirrorReply::Inline(e) => e,
-            MirrorReply::Digest(hash) => {
-                let MirrorReply::Inline(e) = self
-                    .channel
-                    .call(Pattern::Query, &MirrorRequest::Bundle(hash))?
-                else {
-                    anyhow::bail!("missing mirror evidence bundle")
-                };
-                ensure!(e.digest()? == hash, "unrelated mirror bundle");
-                e
-            }
-            MirrorReply::Missing => anyhow::bail!("incomplete public lookup"),
+        let observed = match &scope {
+            Scope::Credential(_) => ObservedScope::Persona,
+            Scope::Edition(item, _) => ObservedScope::item(*item),
         };
-        history.accept(
-            self.authority.issuer,
-            &scope,
-            &value,
-            types::now()?,
-            max_age,
-        )?;
-        Ok(*value)
+        let recipient = Recipient::Directory(self.provider.id);
+        let attempt = self
+            .authority
+            .trace
+            .attempt(Operation::Discover, recipient, observed);
+        crate::checked(&attempt, || {
+            let reply: MirrorReply =
+                self.channel
+                    .call_with_dispatch(Pattern::Query, &request, || {
+                        attempt.sent(Direction::Out, Category::Identifier)
+                    })?;
+            let value = match reply {
+                MirrorReply::Inline(e) => e,
+                MirrorReply::Digest(hash) => {
+                    let bundle =
+                        self.authority
+                            .trace
+                            .attempt(Operation::Bundle, recipient, observed);
+                    crate::checked(&bundle, || {
+                        let MirrorReply::Inline(e) = self.channel.call_with_dispatch(
+                            Pattern::Query,
+                            &MirrorRequest::Bundle(hash),
+                            || bundle.sent(Direction::Out, Category::Identifier),
+                        )?
+                        else {
+                            anyhow::bail!("missing mirror evidence bundle")
+                        };
+                        ensure!(e.digest()? == hash, "unrelated mirror bundle");
+                        bundle.access(Direction::In, Category::Metadata);
+                        Ok(e)
+                    })?
+                }
+                MirrorReply::Missing => anyhow::bail!("incomplete public lookup"),
+            };
+            history.accept(
+                self.authority.issuer,
+                &scope,
+                &value,
+                types::now()?,
+                max_age,
+            )?;
+            attempt.access(Direction::In, Category::Metadata);
+            match &*value {
+                Evidence::Credential(_) => {
+                    attempt.trust(Claim::Credential, Basis::SignedObservation)
+                }
+                Evidence::Edition(proof) => {
+                    attempt.trust(Claim::PublicStatus, Basis::SignedObservation);
+                    if let Some(release) = &proof.observation.body.release {
+                        attempt.access(Direction::In, Category::Record);
+                        attempt.inspected(&release.pin);
+                    }
+                }
+            }
+            Ok(*value)
+        })
     }
 
     /// Relay the original signed evidence. No publisher credential is delegated.

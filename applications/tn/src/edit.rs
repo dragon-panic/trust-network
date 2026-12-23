@@ -4,11 +4,16 @@ use clap::Args;
 use serde_json::{Value, json};
 use std::{
     fs,
+    io::Read,
     path::{Path, PathBuf},
 };
 use trust_network::{
-    Signed, Signer,
-    resources::{Collection, Content, Definition, Metadata, Record, schema::Schema},
+    Id, Signed, Signer,
+    authorization::CircuitLimit,
+    resources::{
+        Collection, Content, Definition, Exact, MAX_VALUE_BYTES, Metadata, Record, Target,
+        schema::Schema,
+    },
 };
 
 #[derive(Args)]
@@ -27,8 +32,14 @@ pub struct Define {
 
 #[derive(Args)]
 pub struct Put {
+    /// Emit one redacted command activity report as JSON on stderr.
+    #[arg(long)]
+    pub activity: bool,
     pub address: String,
     pub file: PathBuf,
+    /// Submit one plain personal/note/1 value without listing the collection.
+    #[arg(long, conflicts_with_all = ["stream", "links"])]
+    pub limited: bool,
     /// Send the exact bytes as a stream. Use a schema without a document definition.
     #[arg(long, conflicts_with = "links")]
     pub stream: bool,
@@ -40,6 +51,10 @@ pub struct Put {
     /// Repeat NAME=REFERENCE for each outgoing relationship.
     #[arg(long = "link")]
     pub links: Vec<String>,
+}
+
+fn submitted(pin: Exact) -> Value {
+    json!({"key":pin.item.key.to_string(),"revision":pin.revision,"digest":pin.digest.to_string()})
 }
 
 impl Session {
@@ -104,6 +119,49 @@ impl Session {
         let doc = found.context("no portable definition, refresh tn collections or use --in")?;
         Ok(json!({"digest":doc.reference()?.to_string(),"document":doc}))
     }
+    pub fn put_note(&self, args: Put) -> Result<Value> {
+        const NOTE: &str = "personal/note/1";
+        ensure!(args.schema == NOTE, "limited put requires {NOTE}");
+        let item = self.item(&args.address)?;
+        let owner = self.signer.credential();
+        ensure!(
+            item.collection.subject == owner.id,
+            "owner signature required"
+        );
+        // A catalog label cannot redirect an owner signature to another GUID.
+        let (name, _) = args
+            .address
+            .rsplit_once('/')
+            .context("expected COLLECTION/KEY")?;
+        ensure!(
+            name.parse::<Id>().is_ok()
+                || name == format!("{}/{}", owner.id, item.collection.collection)
+                || item.collection == Collection::named(owner.id, name),
+            "collection name does not match its GUID"
+        );
+        let limit = CircuitLimit {
+            capabilities: vec![(Target::Item(item).submit(), item.scope()?)],
+        };
+        let mut route =
+            self.network
+                .open_limited_target(&self.signer, Target::Item(item), None, &limit)?;
+        let assignment = route.revision();
+        // The note encoding is fixed locally. The IDS still checks its own definition.
+        let mut value = Vec::new();
+        fs::File::open(args.file)?
+            .take(MAX_VALUE_BYTES as u64 + 1)
+            .read_to_end(&mut value)?;
+        let record = Record {
+            item,
+            schema: args.schema,
+            revision: args.expected.checked_add(1).context("revision overflow")?,
+            content: Content::Value(value),
+        };
+        record.validate(owner, item, NOTE)?;
+        let signed = self.signer.sign(record)?;
+        Ok(submitted(route.client().submit(assignment, signed)?))
+    }
+
     pub fn edit(
         &self,
         address: &str,
@@ -170,8 +228,6 @@ impl Session {
         } else {
             client.submit(assignment, signed)?
         };
-        Ok(
-            json!({"key":item.key.to_string(),"revision":pin.revision,"digest":pin.digest.to_string()}),
-        )
+        Ok(submitted(pin))
     }
 }

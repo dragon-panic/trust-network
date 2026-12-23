@@ -101,6 +101,29 @@ def missing_or_substituted(player, film, work):
     print("Missing and substituted helpers refused before delivery or execution")
 
 
+def replaced_desktop(text, work):
+    # A build may replace the host while someone is looking at Home. Linux
+    # then reports a deleted executable, so the sibling inventory check
+    # cannot identify a live installation, even with identical new bytes.
+    home = work / "replacement"
+    shutil.copytree(text, home)
+    host = home / "tn-app"
+    args = [host, "--profile", work / "draft", "--shortcut", "Notes"]
+    with Terminal(*args) as t:
+        t.frame(None, "> Notes")
+        replacement = home / "next"
+        shutil.copy(host, replacement)
+        replacement.replace(host)
+        assert os.readlink(f"/proc/{t.child.pid}/exe").endswith(" (deleted)")
+        t.frame(b"\r", "Package or restricted worker unavailable")
+        t.exit(b"\x04")
+    with Terminal(*args) as t:
+        t.frame(None, "> Notes")
+        t.frame(b"\r", "Text:")
+        t.exit(b"\x04")
+    print("Replaced desktop refused to launch a guest. Fresh installation opened Notes")
+
+
 def renewed_approval(player, film, work):
     home = work / "faults"
     args = [home / "tn-app", "--profile", work / "retry",
@@ -110,7 +133,7 @@ def renewed_approval(player, film, work):
         t.frame(b"\r", "Browse recordings")
         t.frame(b"\r", "Host approval")
         t.frame(b"y", "Local film 1")
-        t.frame(b"\t", "> Play selected")
+        t.frame(b"\t", "> [ Play selected")
         t.frame(b"\r", "Host approval")
         # Replacing the installed package cannot change the active component.
         path = home / "packages/player.tnapp"
@@ -120,7 +143,7 @@ def renewed_approval(player, film, work):
         presenter.rename(work / "missing")
         t.frame(b"y", "Failed")
         (work / "missing").rename(presenter)
-        t.frame(b"y", "> Play selected")
+        t.frame(b"y", "> [ Play selected")
         assert not read()
         t.frame(b"\r", "Host approval")
         t.frame(b"y", "Starting Local film 1")
@@ -144,7 +167,7 @@ def presenter_loss(player, film):
         worker, = children(host) - {home}
         t.frame(b"\r", "Host approval")
         t.frame(b"y", "Local film 1")
-        t.frame(b"\t", "> Play selected")
+        t.frame(b"\t", "> [ Play selected")
         t.frame(b"\r", "Host approval")
         t.frame(b"y", "Starting Local film 1")
         t.frame(None, "Playing Local film 1")
@@ -154,7 +177,7 @@ def presenter_loss(player, film):
         t.frame(None, "Playback unavailable")
         gone(presenter, decoder)
         assert children(host) == {worker, home}
-        t.frame(b"y", "> Play selected")
+        t.frame(b"y", "> [ Play selected")
         assert children(host) == {worker, home}
         t.frame(b"\r", "Host approval")
         t.exit(b"\x04")
@@ -171,6 +194,7 @@ def main(text, player):
         work = Path(tmp)
         subprocess.run(["sh", ROOT / "tests/media/short.sh", work / "film"], check=True)
         film = work / "film/film.webm"
+        replaced_desktop(text, work)
         no_delivery(text, film)
         missing_or_substituted(player, film, work)
         renewed_approval(player, film, work)

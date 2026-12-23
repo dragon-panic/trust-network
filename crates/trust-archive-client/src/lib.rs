@@ -1,8 +1,13 @@
 //! Direct purchasing by hash. The default buyer accepts only zero-price terms.
+mod free;
 mod graph_orders;
+pub use free::FreeOrders;
 pub mod paid;
 use anyhow::{Context, Result, ensure};
-use client::Authority;
+use client::{
+    Authority,
+    activity::{Category, Direction, Operation, Outcome, Recipient, Scope},
+};
 use crypto::{Address, Credential, Id, Signed, Signer};
 pub use inventory::graph;
 pub use inventory::market::*;
@@ -14,6 +19,7 @@ pub struct ArchiveClient<F> {
     actor: Id,
     provider: Credential,
     exchange: F,
+    orders: Option<FreeOrders>,
     clock: Box<dyn Fn() -> Result<u64> + Send + Sync>,
 }
 
@@ -23,10 +29,35 @@ pub fn open<S: Signer>(
     provider: Credential,
 ) -> Result<ArchiveClient<impl FnMut(Pattern, Request) -> Result<Reply> + use<S>>> {
     let mut channel = network.channel(actor, provider, ARCHIVE)?;
+    let trace = network.trace().clone();
     Ok(ArchiveClient::new(
         actor.id(),
         provider,
-        move |pattern, request| channel.call(pattern, &request),
+        move |pattern, request| {
+            // These are individual authenticated replies. Only the caller of
+            // buy sees a complete, hash-checked block after the last part.
+            let (operation, category) = match &request {
+                Request::DeliveryQuote(_) => (Operation::Quote, Category::Identifier),
+                Request::Fetch { .. } => (Operation::Fetch, Category::Statement),
+                _ => return channel.call(pattern, &request),
+            };
+            let attempt = trace.attempt(operation, Recipient::Archive(provider.id), Scope::Session);
+            let result = channel
+                .call_with_dispatch(pattern, &request, || attempt.sent(Direction::Out, category));
+            match (&result, operation) {
+                (Ok(Reply::DeliveryQuote(_)), Operation::Quote) => {
+                    attempt.access(Direction::In, Category::Statement);
+                    attempt.finish(Outcome::Acknowledged);
+                }
+                (Ok(Reply::Part { .. }), Operation::Fetch) => {
+                    attempt.access(Direction::In, Category::Block);
+                    attempt.finish(Outcome::Acknowledged);
+                }
+                (Err(e), _) if e.is::<transport::Refusal>() => attempt.finish(Outcome::Refused),
+                _ => attempt.finish(Outcome::Unknown),
+            }
+            result
+        },
     ))
 }
 
@@ -46,6 +77,7 @@ impl<F: FnMut(Pattern, Request) -> Result<Reply>> ArchiveClient<F> {
             actor,
             provider,
             exchange,
+            orders: None,
             clock: Box::new(now),
         }
     }
@@ -106,12 +138,7 @@ impl<F: FnMut(Pattern, Request) -> Result<Reply>> ArchiveClient<F> {
 
     pub fn manifest_quote(&mut self, hash: Address) -> Result<Signed<DeliveryQuote>> {
         let quote = self.delivery_quote(hash, Request::ManifestV1(hash))?;
-        ensure!(
-            quote.body.supply == Supply::Stock
-                && (8..=inventory::merkle::MAX_NODE_BYTES)
-                    .contains(&(quote.body.block.bytes as usize)),
-            "expected local manifest"
-        );
+        free::check_manifest(&quote.body)?;
         Ok(quote)
     }
 
@@ -178,11 +205,6 @@ impl<F: FnMut(Pattern, Request) -> Result<Reply>> ArchiveClient<F> {
             "unrelated or expired delivery quote"
         );
         Ok(quote)
-    }
-
-    pub fn buy(&mut self, hash: Address) -> Result<Vec<u8>> {
-        let quote = self.quote(hash)?;
-        Ok(self.fetch(Id::new()?, &quote)?.0)
     }
 
     /// Reuse the order and quote for a retry. Only release a fully verified block.
@@ -463,22 +485,13 @@ pub fn discover(
     Ok(result)
 }
 
+/// Start a fresh purchase. For a retryable read use [FreeOrders::buy_advertised].
 pub fn buy_advertised(
     network: &Authority,
     buyer: &impl Signer,
     ad: &Availability,
 ) -> Result<Vec<u8>> {
-    let provider = network.locate(ad.provider, ARCHIVE)?.credential;
-    let mut client = open(network, buyer, provider)?;
-    let block = client
-        .have(ad.hash)?
-        .context("advertised block unavailable")?;
-    let quote = client.stock_quote(ad.hash)?;
-    ensure!(
-        quote.body.block == block && quote.body.terms.offer == ad.offer,
-        "advertised terms changed"
-    );
-    Ok(client.fetch(Id::new()?, &quote)?.0)
+    FreeOrders::temporary()?.buy_advertised(network, buyer, ad)
 }
 
 #[cfg(test)]

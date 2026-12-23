@@ -10,10 +10,10 @@ For mixed posts, photographs, recordings and downloads, continue after the exerc
 
 ## Build on Linux
 
-Use Rust 1.89 or later with Cargo, a linker, the libsodium and zlib development libraries, Bash, GNU coreutils and Python 3.8 or later. On Debian or Ubuntu, install these alongside Rust.
+Use Rust 1.89 or later with Cargo, a C compiler, a linker, the libsodium, zlib and libseccomp development libraries, Bash, GNU coreutils and Python 3.8 or later. On Debian or Ubuntu, install these alongside Rust.
 
 ```sh
-sudo apt install build-essential libsodium-dev zlib1g-dev python3 coreutils
+sudo apt install build-essential libsodium-dev zlib1g-dev libseccomp-dev python3 coreutils
 ```
 
 Run from the unpacked source or checkout root, where you see `Cargo.toml`. Fetch the locked dependencies once with Internet access. The second command caches the separate example client.

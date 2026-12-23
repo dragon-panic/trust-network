@@ -210,6 +210,65 @@ fn restart(w: &mut World) -> Result<()> {
     w.personal.node = Some(launch(root, &"yes\n".repeat(32))?);
     Ok(())
 }
+#[then("after losing the offer reply she recovers its original expiry after restart")]
+fn lost_offer(w: &mut World) -> Result<()> {
+    use trust_network::{Signed, invitation::Offer};
+    let root = &w.temp.0;
+    tn(root, &["stop"])?;
+    ensure!(w.personal.node.take().unwrap().0.wait()?.success());
+    let (node, console) = super::personal_network::node_console(root, "", &[])?;
+    w.personal.node = Some(node);
+    let invite = ["network", "invite", "home", "--once"];
+    super::tn::approve_without_caller(
+        root,
+        &invite,
+        "operator-console",
+        "Publish enrollment offer ",
+        console,
+    )?;
+    restart(w)?;
+    let root = &w.temp.0;
+    let authority: Authority =
+        serde_json::from_slice(&fs::read(root.join("client/networks/home"))?)?;
+    let streams = root
+        .join("client/operator/network/providers")
+        .join(authority.issuer.id.to_string())
+        .join("offers");
+    let stream = fs::read_dir(&streams)?.next().unwrap()?.path();
+    let decisions = || -> Result<Vec<Signed<Offer>>> {
+        let mut events = Vec::new();
+        for entry in fs::read_dir(&stream)? {
+            let path = entry?.path();
+            if path.extension().is_some_and(|ext| ext == "json") {
+                events.push(store::load(&path)?);
+            }
+        }
+        Ok(events)
+    };
+    let original = decisions()?;
+    assert_eq!(original.len(), 1);
+    original[0].verify(authority.issuer)?;
+    let id = original[0].body.reference.id.to_string();
+    denied(
+        root,
+        &["network", "invite", "home", "--once", "--seconds", "30"],
+    )?;
+    let recovered = tn(root, &invite)?;
+    assert_eq!(recovered["enrollment"], json!(original[0].body.reference));
+    let retry = ["network", "invite", "home", "--once", "--operation", &id];
+    assert_eq!(tn(root, &retry)?, recovered);
+    assert_eq!(decisions()?.len(), 1);
+    assert_eq!(fs::read_dir(&streams)?.count(), 1);
+    assert!(
+        !fs::read_to_string(root.join("operator-console"))?.contains("Publish enrollment offer ")
+    );
+    tn(root, &["network", "withdraw", "home", &id])?;
+    denied(root, &retry)?;
+    assert_eq!(decisions()?.len(), 2);
+    assert_eq!(fs::read_dir(&streams)?.count(), 1);
+    Ok(())
+}
+
 #[when("two new participants race to redeem the same one-use enrollment offer")]
 fn race(w: &mut World) -> Result<()> {
     restart(w)?;
@@ -323,9 +382,10 @@ fn closed(w: &mut World) -> Result<()> {
     let closed = offer["offer"].as_str().unwrap();
     let args = ["network", "withdraw", "home", closed];
     assert_eq!(tn(root, &args)?, tn(root, &args)?);
+    // Allow the clock to cross a whole-second boundary during approval.
     let short = tn(
         root,
-        &["network", "invite", "home", "--once", "--seconds", "1"],
+        &["network", "invite", "home", "--once", "--seconds", "2"],
     )?;
     super::wait_until(short["enrollment"]["expires"].as_u64().unwrap())?;
     for (id, reason) in [

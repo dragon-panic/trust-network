@@ -135,6 +135,17 @@ impl Access<'_> {
             Edit::Work(w) => self.preview_work(w, rows)?,
             Edit::Submit(s) => {
                 let (document, draft) = self.prepare(s)?;
+                let home =
+                    draft.record.item == sdk::home(self.issuer().id, self.subject()).link.item();
+                rows.push(
+                    match (home, &document.form) {
+                        (true, Form::Feed) => "Your personal feed",
+                        (true, _) => "Your home publication",
+                        _ => "Your publication at the selected address",
+                    }
+                    .into(),
+                );
+                rows.push("Saving does not publish this edition.".into());
                 let pack = draft.stream.is_some() && self.supplier().is_some();
                 let action = if pack { "Prepare" } else { "Sign" };
                 rows.push(format!(
@@ -149,10 +160,7 @@ impl Access<'_> {
                         "inline"
                     }
                 ));
-                rows.push(
-                    "Audience: assigned IDS and permitted readers. Public release is separate."
-                        .into(),
-                );
+                rows.push("The provider and permitted readers can read it.".into());
                 rows.push(
                     "References disclose relationships. No keys or reader grants travel with them."
                         .into(),
@@ -205,9 +213,15 @@ impl Access<'_> {
                     r.text
                 ));
             }
+            Edit::Disclose(address) if address == "home-link" => {
+                rows.insert(0, "Show your permanent feed link in Publisher?".into());
+                rows.push(
+                    "The link identifies this persona. Nothing is sent to other people.".into(),
+                );
+            }
             Edit::Disclose(address) => {
                 rows.push(format!(
-                    "Look up the current placement of {address} (collection {}) for review?",
+                    "Check whether anyone can find the server for {address} (collection {})?",
                     self.placement_target(address)?.collection
                 ));
             }
@@ -218,19 +232,18 @@ impl Access<'_> {
                     "wrong publication collection"
                 );
                 rows.push(format!(
-                    "Inspect {} at the IDS for public release? For a streamed selection, look up the selected Archive {}. No upload.",
+                    "Inspect {} at the IDS and check the public assignment and decision? For a streamed selection, look up the selected Archive {}. No upload.",
                     decision.address, self.supplier().map(|id| id.to_string()).as_deref().unwrap_or("(none)")
                 ));
             }
             Edit::Suspend(decision) => {
                 let address = self.address(&decision.address)?;
                 ensure!(
-                    matches!(address, Link::Address { .. })
-                        && self.can_release(address.item().collection, address.schema()),
+                    self.can_release(address.item().collection, address.schema()),
                     "wrong publication collection"
                 );
                 rows.push(format!(
-                    "Suspend public access to {} at sequence {}? Existing copies remain.",
+                    "Inspect the public version of {} at sequence {}? Suspension requires separate approval.",
                     self.uri(address),
                     decision.expected
                 ));
@@ -274,6 +287,15 @@ impl Access<'_> {
         let client = &self.client;
         let signer = client.signer;
         let text = match request {
+            Edit::Work(w) if w.publish.is_some() => {
+                ensure!(
+                    self.space.load::<Pending>("work-submission")?.is_none(),
+                    "unresolved work"
+                );
+                let publication = self.address(&w.destination)?.item().collection;
+                let works = Collection::named(self.subject(), sdk::work::COLLECTION);
+                return self.discover(&[publication, works], discovery::Next::Post(w));
+            }
             Edit::Work(w) => return self.write_work(w),
             Edit::Submit(selection) => {
                 ensure!(
@@ -307,6 +329,14 @@ impl Access<'_> {
                 if stored.record == p.record {
                     if let Some(slot) = &p.work {
                         self.space.save("accepted-work", &(slot, &pin))?;
+                    } else {
+                        let draft = Draft {
+                            record: p.record.body,
+                            stream: None,
+                        };
+                        let approval = draft.approval(self.issuer())?;
+                        self.space
+                            .save("accepted-edition", &(approval, &pin, &p.assignment))?;
                     }
                     self.space.remove(journal)?;
                     if let Some(slot) = p.work {
@@ -327,12 +357,12 @@ impl Access<'_> {
                     "Competing revision retained. Saved the submitted record privately.".into()
                 }
             }
+            Edit::Disclose(address) if address == "home-link" => self.uri(self.home()),
             Edit::Disclose(address) => {
-                let (assignment, digest) = client.placement(self.placement_target(&address)?)?;
-                return Ok(Reply::Confirm(Request::Placement(
-                    Box::new(assignment),
-                    digest,
-                )));
+                return self.discover(
+                    &[self.placement_target(&address)?],
+                    discovery::Next::Settings,
+                );
             }
             Edit::Review(r) => {
                 let edition = self.exact(&r.address)?;
@@ -359,8 +389,7 @@ impl Access<'_> {
                 return self.inspect_release(d);
             }
             Edit::Suspend(d) => {
-                let sequence = self.decide(self.address(&d.address)?, d.expected, None)?;
-                format!("Suspended at sequence {sequence}")
+                return self.inspect_suspension(self.address(&d.address)?, d.expected);
             }
             Edit::Seed((address, directory)) => {
                 let target = self.address(&address)?;
@@ -390,7 +419,7 @@ impl Access<'_> {
     }
 
     pub(super) fn submit(&self, draft: Draft, stock: Option<streams::Stock>) -> Result<Reply> {
-        let accepted = self.submit_record(draft, stock, None)?;
+        let (accepted, _) = self.submit_record(draft, stock, None)?;
         Ok(Reply::Text(format!(
             "Signed edition accepted {}",
             self.uri(Link::Revision(accepted))
@@ -402,7 +431,7 @@ impl Access<'_> {
         draft: Draft,
         stock: Option<streams::Stock>,
         work: Option<works::Slot>,
-    ) -> Result<Exact> {
+    ) -> Result<(Exact, Assignment)> {
         let journal = if work.is_some() {
             "work-submission"
         } else {
@@ -416,7 +445,9 @@ impl Access<'_> {
         let signer = client.signer;
         let approved = draft.approval(self.issuer())?;
         let guest = self.page.guest.as_ref().context("worker lost")?;
+        let mut placement = None;
         let accepted = client.submit(draft, approved, |record, assignment| {
+            placement = Some(assignment.clone());
             ensure!(guest.live() && guest.waiting(), "worker lost");
             signer.check()?;
             if let Some(stock) = stock {
@@ -437,10 +468,14 @@ impl Access<'_> {
         if std::env::var_os("TN_INTERRUPT_EDITION").is_some() {
             std::process::exit(86);
         }
+        let placement = placement.context("missing assignment")?;
         if let Some(slot) = work {
             self.space.save("accepted-work", &(slot, &accepted))?;
+        } else {
+            self.space
+                .save("accepted-edition", &(approved, &accepted, &placement))?;
         }
         self.space.remove(journal)?;
-        Ok(accepted)
+        Ok((accepted, placement))
     }
 }

@@ -7,14 +7,29 @@ use std::{
 };
 use trust_tests::{lab::Lab, orders::Function, payment::Payment};
 
-fn provider_stream(w: &World, role: &str, domain: &str) -> Result<PathBuf> {
+pub(super) fn provider_stream(w: &World, role: &str, domain: &str) -> Result<PathBuf> {
     let lab = w.lab()?;
     Ok(lab
         .providers
         .join(lab.attachment.role(role)?.id.to_string())
         .join(domain))
 }
-fn revisions(path: &Path) -> Result<usize> {
+
+pub(super) fn concurrent_retries<T: Send>(
+    attempt: impl Fn() -> Result<T> + Sync,
+) -> Result<[T; 2]> {
+    let barrier = std::sync::Barrier::new(2);
+    let retry = || {
+        barrier.wait();
+        attempt()
+    };
+    std::thread::scope(|s| {
+        let other = s.spawn(retry);
+        Ok([retry()?, other.join().unwrap()?])
+    })
+}
+
+pub(super) fn revisions(path: &Path) -> Result<usize> {
     let entries = path.read_dir()?.collect::<std::io::Result<Vec<_>>>()?;
     Ok(entries
         .iter()

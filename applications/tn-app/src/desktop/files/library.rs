@@ -15,6 +15,16 @@ use trust_network::{
     resources::{private, *},
 };
 
+fn traffic(network: &Authority, pool: &archive::Pool<'_>) {
+    let trace = network.trace();
+    if trace.enabled() {
+        trace.cache_hits(pool.hits());
+        for (supplier, bytes) in pool.traffic() {
+            trace.delivery(supplier, bytes);
+        }
+    }
+}
+
 pub const LIBRARY: &str = "personal/library/1";
 pub const SHARES: &str = "personal/shares/1";
 pub const SHARE: &str = "personal/share/1";
@@ -354,7 +364,7 @@ impl Stream {
         let pool = archive::Pool::connect(network, buyer, source, suppliers, cache)?;
         let mut bytes = vec![];
         let length = self.payload()?.length;
-        cas::read_child_batched(
+        let result = cas::read_child_batched(
             &cas::Child {
                 share: root,
                 logical_bytes: length,
@@ -363,7 +373,9 @@ impl Stream {
             |h| pool.fetch(source, h),
             |hs| pool.prepare(source, hs),
             &mut bytes,
-        )?;
+        );
+        traffic(network, &pool);
+        result?;
         ensure!(
             Payload::of(&bytes) == self.payload()?,
             "incorrect stream digest"
@@ -432,7 +444,9 @@ impl Account {
                     &self.suppliers,
                     cache,
                 )?;
-                reader.copy(&pool, &mut bytes)?;
+                let result = reader.copy(&pool, &mut bytes);
+                traffic(&self.network, &pool);
+                result?;
             }
         }
         Ok(bytes)

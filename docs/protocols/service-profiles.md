@@ -8,6 +8,8 @@ The Trust Protocol gives profiles a common way to name permissions and scopes. E
 
 ## Identify the service and the agreement
 
+The [permission inventory](permission-inventory.md) identifies who enforces each registered profile. Two are local. `application-runtime/1` binds an admitted release and its live context to a view, selected resource, output or downstream request. `signing-agent/1` binds an authenticated local peer to typed custody requests. Neither can be opened through the network. See [runtime and signing tasks](../decisions/0078-runtime-tasks.md) and the [host interface](../architecture/host-interface.md).
+
 A service identity tells the caller **who** will decide. A versioned profile name tells it **which rules** to expect. Several providers can implement one profile. One identity can offer several profiles. In the lab, the collection identity also serves the key desk.
 
 1. Resolve the offering GUID through the pinned [IRS](../services/directory.md#look-up-a-key-or-a-route). Verify the current credential and registration for the exact profile. Check a separately pinned detailed descriptor at its assigned IDS.
@@ -117,6 +119,46 @@ Use these questions when writing a profile. Where a rule depends on an offer or 
 
 Consider the cost of evidence. An auditor who samples 100 blocks of 256 KiB spends 25 MiB of transfer even when the host performs perfectly. A successful sample establishes that those blocks arrived intact by the deadline. A timeout leaves the cause open. If a provider earns a fee for audience delivery, the profile needs a way to account for audit traffic separately. Otherwise a routine audit could generate royalties for a screening nobody held.
 
+## Recover a durable command
+
+Choose the [command identity](../decisions/0074-command-idempotency.md) before sending. Save it with the instruction if recovery must survive a restart. Keep the network, provider and assignment pins with the request. Authenticate each attempt separately. A connection, challenge or observation ID can change between attempts.
+
+The following providers check current authority on every attempt. They decide under the journal lock, retaining enough evidence in the same commit to return the original outcome. Reusing an identity with different terms conflicts. Refusals leave a new identity unused. A delayed success describes the earlier decision. Query again to learn what is in force now.
+
+| Profile and command | Identity within this provider | Required evidence and result |
+| --- | --- | --- |
+| [`ids/2` Submit](../services/identity.md) | Item address and next revision | Check assignment, current write authority, owner signature, expected predecessor and exact record. A new write must follow the head and satisfy collection rules. A matching retry returns the original exact reference without a second notice. |
+| `ids/2` Release or suspend | Item and previous public sequence at this placement | An owner with an active disclosed assignment recovers the original signed route, decision and any release record with their original deadlines. A current public query uses a fresh challenge and sees the latest decision. |
+| `ids/2` Import | Destination collection and signed checkpoint reference | The receiving operator verifies the package, including its backing sources. Return the same signed handoff under current lookup access at the source assignment or its exact switched successor. Only the source assignment permits a new import. |
+| [`ncs/1` Permit](../../services/circuit/src/lib.rs) | Operation UUID per network authority | The local authority decides actor, destination and admission. It returns a signed `ncs/permission/2` decision. Initial provisioning reuses one allow instruction per pair. |
+| [`identity-directory/1` Enroll](../services/directory.md) | Subject at the local authority | Check the original signed registration or household offer, recovery signer and optional public locator. Recover the signed records while the original key remains current at revision 1. |
+| Service registration or withdrawal | Subject and service counter | Require the exact signed change under the current credential and credential revision. Return the original digest without republishing a withdrawn route. |
+| Assign | Subject, collection and expected revision zero | The operator supplies the original locator. Return the signed first assignment even after a move. |
+| Switch | Subject, collection and source assignment revision | Verify the signed checkpoint and destination acceptance. Match the entire handoff to return the original signed successor. |
+| Scoped federation reliance or stop | Exact agreement digest and decision | The pinned authority can recover the signed decision after a stop. Check current reliance separately. The CLI refuses to replace its newer decision with an older receipt. |
+| `community/1` Set | Club, member and seat revision | The club authority can recover its accepted record after removal. Status returns the current seat. |
+| Unscoped peer recognition or withdrawal | Operation, issuer, subject, optional collection and source revision | The local operator pins the issuer. Match the signed import or withdraw the active revision. A retry acknowledges the old decision without changing current reliance. Scoped federation excludes both commands. |
+| [`identity-directory/1` PermitLookup](../../services/directory/src/lib.rs) | Operation UUID per authority and subject | The local authority decides collection, reader and visibility. A new decision needs a known assignment. The signed result uses `irs/lookup-permission/2`. |
+| [`ids-contributions/1` administration](../services/identity.md#contribute-an-ordered-batch) | Operation ID at the assigned provider for this collection | The owner signs route and change. Reuse must match the original instruction, including any policy revision or freeze index. The local journal retains successful decisions, including no-ops, across repacking without a time limit. The [handoff](contribution-transfer.md#verify-the-evidence) closes the old route. The new provider cannot replay the old administrative decisions. |
+| `ids-contributions/1` Append | Collection, stream generation and sequence | Recheck current delivery authority. During the retry window return the original signed receipt for the same owner-signed batch. Never reuse a retired sequence. |
+| [`collection/1` SetReadAccess](../../services/collection/src/lib.rs) | Operation UUID per collection | The owner chooses the read policy. The authenticated reply gives owner, collection, operation, policy and revision. It has no independent signature. |
+| `collection/1` PublishEdition and inspection attachment | Edition revision for publication, edition revision and signed completion reference for attachment | Require the caller's current command right. Check the owner's signed edition and preceding root, or the runner's signed completion for the current root. Exact retries return success even after a later edition. |
+| [`payment/1` Issue](../../services/payment/src/lib.rs) | Issuance UUID per demonstration ledger | The local operator fixes account and amount. Check supply overflow for a new credit. Return success once credited. Opening credit derives its ID from the account. Each deliberate top-up needs another ID. |
+| `payment/1` Hold | Hold UUID per ledger | Authenticate the payer or clearer and match the complete reservation terms. An open reservation may join its current dispute. Starting a dispute requires an unexpired claim. Recover the same dispute ID for the same actor even after resolution, expiry or posting. |
+| [`content-archive/3` Provision](../../services/archive/src/lib.rs) | Customer and expected capacity revision | The local operator sets the byte limit. Return the accepted revision. |
+| [`content-archive/3` Fetch](../services/archive.md#retry-a-zero-price-read) | Buyer and order UUID at the supplier | Match the exact signed zero-price quote. Check current admission, stock and terms before sending each fragment. Retry while the quote is live to recover the signed dispatch. Repeated transfers consume bandwidth. An on-demand order binds the quote before acquisition, even if the acquisition fails. |
+| [`discovery/1` Publish](../../services/discovery/src/lib.rs) | Issuer and expected listing revision | Verify the exact signed descriptor against the authenticated publisher. Return the accepted revision. Search uses the latest listing. |
+
+Admission, visibility and read policy revisions count changes for the affected pair or collection. Confirming the default records a successful decision at revision zero. Capacity and listing revisions count every accepted instruction, including a deliberately repeated value. Supply the previous revision, initially zero. Reject gaps.
+
+These journals keep the decision for their full lifetime with no time-based retirement. Recovery requires the relevant history and current access to the provider. An unavailable journal or changed assignment can leave the outcome unknown. Avoid issuing a replacement instruction on that evidence alone. When changing pre-release journal or signed formats, use [matching programs and fresh homes](../decisions/0006-pre-release-compatibility.md).
+
+### Recover local commands
+
+The [enrollment offer](../applications/invitations.md) uses the offer UUID at the pinned network. The inviting CLI saves the attachment fingerprint, requested lifetime and absolute expiry before dispatch. The operator confirms publication once. The operator stream retains the ID and expiry across reservation, enrollment and withdrawal. A retry must match the expiry. The client accepts the signed reference only while available and unexpired. Each enrollment requires separate approval.
+
+For [password rotation](../applications/passwords.md), the issuer, subject, vault and expected key version identify one transition at the local agent. Check vault management permission, unlocked keys and console confirmation on every attempt. The encrypted keyring retains both versions. If the successor already exists, return its number without replacing any key. Missing versions prevent recovery. A refusal advances no version.
+
 ## Test compatibility
 
 Give two implementations the same observable task. Compare outcomes at the client boundary. The [archive conformance scenarios](../../features/services/archive_interop.feature) run against Rust and Python/SQLite hosts.
@@ -133,7 +175,7 @@ The SDK exposes the [catalog](../../crates/trust-protocol/src/profiles.rs) as `p
 
 | Context | Canonical profiles |
 | --- | --- |
-| Network and lookup | [`identity-directory/1`](../services/directory.md), [`directory/1`](../services/record-directory.md), [`tracker/1`](../services/record-directory.md#local-tracking), [`ids/2`](../services/identity.md#read-signed-item-data) including [Merkle editions](merkle-archives.md), `ncs/1`, `discovery/1`, `relay/1` |
+| Network and lookup | [`identity-directory/1`](../services/directory.md), [`directory/1`](../services/record-directory.md), [`tracker/1`](../services/record-directory.md#local-tracking), [`ids/2`](../services/identity.md#read-signed-item-data) including [Merkle editions](merkle-archives.md), [`ids-contributions/1`](authorization.md#open-a-restricted-circuit), `ncs/1`, `discovery/1`, `relay/1` |
 | Publication and work | [`community/1`](authorization.md#authorize-a-community-program), `collection/1`, `file-inspection/1`, `standing/1`, `addition/1`, `photography/1` |
 | Storage and delivery | [`content-archive/3`](../services/archive.md#check-local-merkle-stock) including [root selection](../services/archive.md#discover-a-pinned-root) and [graph orders](../services/archive.md#buy-a-range-a-whole-graph-or-a-seed-term), `audit/1`, `custody/2`, `keydesk/1`, `metering/1` |
 | Accounts and evidence | `clearing/1`, `payment/1`, `arbitration/1`, `insurance/1`, `reputation/1` |

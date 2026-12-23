@@ -28,7 +28,10 @@ pub enum Operation {
     },
     Lock,
     Passwd,
-    Rotate,
+    /// Identify one transition in this vault, including retries after restart.
+    Rotate {
+        expected: u32,
+    },
     List,
     Store {
         item: Address,
@@ -42,20 +45,23 @@ pub enum Operation {
 pub enum Outcome {
     Backup(Box<Backup>),
     Status { locked: bool, version: u32 },
+    Rotated { version: u32 },
     Prepared(Box<Record>),
     Revealed,
 }
 
 impl Agent {
     pub fn secrets(&self, domain: Domain, op: Operation) -> Result<Outcome> {
-        let Reply::Secrets(out) = self.request(Request::Secrets {
-            domain,
-            op: Box::new(op),
-        })?
-        else {
-            anyhow::bail!("expected vault reply")
-        };
-        Ok(*out)
+        self.request(
+            Request::Secrets {
+                domain,
+                op: Box::new(op),
+            },
+            |reply| match reply {
+                Reply::Secrets(out) => Ok(*out),
+                _ => anyhow::bail!("expected vault reply"),
+            },
+        )
     }
 }
 

@@ -28,6 +28,8 @@ The [clearinghouse](../../services/clearing/src/lib.rs) records `FeeEarned` and 
 
 Keep journals private to their owners. Treat [snapshots and cached projections](../../crates/trust-store/src/projection.rs) as disposable. Preserve the meaning of committed events as schemas evolve. Record corrections as new events. Stateless calculations, ciphertext blocks and private keys do not need event streams of their own.
 
+[ADR 0073](0073-ids-contributions.md#retention-and-provider-recovery) permits the ordered IDS log to replace a prefix with a signed authoritative event. Its logical head and outstanding decisions survive physical repacking. Other aggregates keep complete journals.
+
 ## Consequences
 
 An earned fee can remain unpaid. Clients need to distinguish those states, retain the evidence needed to resume and reuse the original order reference on retry. Each provider can recover from its own journal without coordinating a global rollback.

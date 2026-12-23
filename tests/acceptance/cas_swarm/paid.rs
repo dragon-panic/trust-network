@@ -5,7 +5,27 @@ use super::{
 use anyhow::{Context, Result, ensure};
 use cucumber::{given, then, when};
 use std::{fs, path::Path, process::Output};
-use trust_tests::{cas::Child, crypto::Signed, reader::load, swarm};
+use trust_tests::{
+    cas::Child,
+    crypto::{Id, Signed},
+    reader::load,
+    swarm,
+};
+
+fn issue_reader(d: &Path, amount: &str, operation: Id) -> Result<()> {
+    ok(
+        d,
+        &[
+            "swarm",
+            "issue",
+            "network",
+            "reader",
+            amount,
+            &operation.to_string(),
+        ],
+    )?;
+    Ok(())
+}
 
 #[given("a household holds two separately funded one-block inventories for twelve credits each")]
 fn two_installments(w: &mut World) -> Result<()> {
@@ -204,7 +224,7 @@ fn swarm_read(d: &Path, role: &str, entry: &str, session: &str, cap: &str) -> Re
 #[when("the reader checks three competing offers")]
 fn compare_suppliers(w: &mut World) -> Result<()> {
     let d = &w.temp.0;
-    ok(d, &["swarm", "issue", "network", "reader", "100"])?;
+    issue_reader(d, "100", Id::new()?)?;
     let entries = swarm::suppliers(&d.join("suppliers"))?;
     assert_eq!(entries.len(), 3);
     Ok(())
@@ -367,7 +387,7 @@ fn index_offer(w: &mut World) -> Result<()> {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    ok(d, &["swarm", "issue", "network", "reader", "8"])?;
+    issue_reader(d, "8", Id::new()?)?;
     Ok(())
 }
 fn open_index(d: &Path, session: &str) -> Result<Output> {
@@ -495,7 +515,9 @@ fn batch_funding(w: &mut World) -> Result<()> {
             "observer",
         ],
     )?;
-    ok(d, &["swarm", "issue", "network", "reader", "12"])?;
+    let first = Id::new()?;
+    issue_reader(d, "12", first)?;
+    issue_reader(d, "12", first)?;
     fs::write(d.join("one-block"), &root)?;
     ok(
         d,
@@ -524,7 +546,7 @@ fn batch_funding(w: &mut World) -> Result<()> {
 #[when("the publisher tops up and the first audit cannot reach the provider")]
 fn inconclusive(w: &mut World) -> Result<()> {
     let d = &w.temp.0;
-    ok(d, &["swarm", "issue", "network", "reader", "12"])?;
+    issue_reader(d, "12", Id::new()?)?;
     let out = place(d, "home", "reader", "term")?;
     ensure!(
         out.status.success(),

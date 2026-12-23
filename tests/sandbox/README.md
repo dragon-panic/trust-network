@@ -10,7 +10,7 @@ The signing agent binds a Unix socket and checks the peer's UID, PID and executa
 python3 -B tests/sandbox/build_spec.py
 ```
 
-The builder prints an ID for the ten programs in `target/debug/acceptance/`. Each `spec` command prints the ID it verified. It uses those programs directly, without launching Cargo or mounting its registry. Choose a tier or pass repository-relative feature paths.
+The builder prints an ID for the ten programs in `target/debug/acceptance/`. Each `spec` command prints the ID it verified. It uses those programs directly, without launching Cargo or mounting its registry. The acceptance build of `tn` includes the `test-worker` feature for [confined read probes](../application-runtime/cli_isolation.py). Keep this build out of participant installations. Choose a tier or pass repository-relative feature paths.
 
 | Command after `tn-ipc-test` | What runs |
 | --- | --- |
@@ -40,6 +40,10 @@ The [media steps](../acceptance/media.rs) encode each film once per process, on 
 The builder uses a development profile with debug assertions, disables incremental compilation and debug symbols, and sets optimization level 2 for `curve25519-dalek`, `ed25519-dalek`, `sha2`, `digest` and `block-buffer`. The source verification command `workspace` applies the two dependency optimizations and disables incremental output in its private Cargo home. It still builds from source and runs unit, integration, acceptance and documentation tests. Use `workspace --standard` for the unmodified Cargo test profile. Neither option changes the host profiles or registry.
 
 The [device feature](../../features/network/devices.feature) runs the [signed note case](../netlab/workloads/note_fifo.py) with separate local homes. The extra executable, `note-reader`, keeps the same storage circuit open while the operator withdraws access. The focused run prints a `tn-note` record after both roles succeed. To compare it with QUIC, follow the [four-path trial](../netlab/README.md#read-a-note). Neither offline tier selection nor changing the virtual device requires rebuilding.
+
+## Exercise a full filesystem
+
+From the repository root run `tests/sandbox/retention-full.sh`. This socket-free Rust test uses Bubblewrap as the Cargo runner. It mounts a separate 256 KiB tmpfs for the IDS and fills only that volume. It inherits the caller's socket restrictions. The first failure interrupts summary staging. The second interrupts journal replacement after retirement. Both cases reopen the same state before freeing space. The ordinary library suite skips this test because it needs the small mount.
 
 ## Check local applications
 

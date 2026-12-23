@@ -39,11 +39,11 @@ fn support(w: &mut World) -> Result<()> {
         )?;
     }
     for w in [&clear, payer] {
-        ncs.permit(&network, w.id(), bank.id(), true)?;
+        ncs.permit(&network, trust_network::Id::new()?, w.id(), bank.id(), true)?;
     }
     let ledger = Payment::at(&home, &bank);
     ledger.admit(clear.credential())?;
-    ledger.issue(payer.id(), 8)?;
+    ledger.issue_opening(payer.id(), 8)?;
     let purpose = Address::of(format!("personal-support/{}", mira.id()).as_bytes());
     let limit = Limit {
         payer: payer.id(),

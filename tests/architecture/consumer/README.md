@@ -15,6 +15,8 @@ cargo run --locked --manifest-path tests/architecture/consumer/Cargo.toml -- \
 
 For agent use, replace the wallet argument with `--agent SOCKET`. The client calls `agent.persona(None, false)` for the selected initial credential. Select Mira for this fixture. Configure the executable and [connect rule](../../../docs/applications/signing-agent.md#specify-applications-and-targets) first. For an operator attachment, use `agent.persona(Some(&authority), false)` to resolve the network's current credential. The [process test](../agent.py) supplies that policy and verifies refusal for an unrelated target. In calculator mode the rest form the command that opens the provider stream. Only the calculator needs the home directory argument. Run `"$HOME/.local/bin/tn-ipc-test" architecture` to check both Mira’s result and the observer’s refusal.
 
+The [signing trial](../agent.py) uses `--observed-circuit SOCKET` to discard one introduction and issue two calculator queries on the next. Its `--lock-circuit SOCKET` variant needs agent lock permission. It locks between queries, checks that a new signature fails and completes the second query on the original circuit.
+
 In player mode, insert `--watchlist EDITION_KEY` before the provider command. The client reads one verified entry over a circuit to the IDS and checks its edition key, schema and note. [Run the complete example](../../../docs/applications/first-application.md#open-one-film-in-another-application), including the refusal after withdrawal.
 
 The [agent walkthrough](../../../docs/applications/signing-agent.md#specify-applications-and-targets) installs separate calendar and publisher copies. Use `ATTACHMENT --persona SOCKET` for a local signing probe, `--different` to request another choice or `--network` with an operator attachment to check recognition. The program prints the selected GUID. Each input line names a service role from the attachment, and the client prints `signed` or `denied` for a circuit introduction. Type `close` to release the handle. The probe sends no introduction to a provider. The `--check-denials` test mode verifies that ordinary clients cannot use management or named-key APIs.
@@ -22,6 +24,8 @@ The [agent walkthrough](../../../docs/applications/signing-agent.md#specify-appl
 The [personal network trial](../../../experiments/network/local.py) uses `ATTACHMENT --personal SUBJECT_GUID` to check the public placement, service profile and IDS route against a trusted attachment without a participant key.
 
 Run `outside-client --private` to check that a standalone application can sign and authenticate a private record with only the SDK.
+
+The [background trial](src/read_task.rs) uses `ATTACHMENT --read-task SOCKET` with a disposable local IRS and IDS, the initial owner credential and two test personas. Its built-in declaration selects the Friday note and a task reply. The native host keeps the agent handles and restricted routes. It pins the [delegated read](../../../docs/decisions/0080-delegated-reads.md) to a fresh task instance for up to 60 seconds and permits no onward handoff. It checks a swapped reference, a broader opening, cancellation and a change of persona. Only the valid task returns the signed record digest and text. The [Notes driver](../../application-runtime/read_task.py) runs this same code through the test service fixture on the CLI and desktop installation.
 
 The [password terminal check](../passwords.py) invokes the standalone client with signing permissions and verifies that an unlocked vault still refuses its metadata request.
 

@@ -1,4 +1,6 @@
 //! Synthetic-only host. Runs in-process and has no dependency on the Linux runner.
+mod limits;
+use limits::{Limits, Permissions};
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -12,6 +14,7 @@ wasmtime::component::bindgen!({path:"../../../applications/guest-kit/wit-host",w
 use exports::tn::host_trial::application::*;
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Declaration {
     app: String,
     interface: String,
@@ -19,6 +22,9 @@ struct Declaration {
     state: String,
     features: Vec<String>,
     optional: Vec<String>,
+    permissions: Permissions,
+    release: String,
+    offers: Vec<(String, Option<String>, Option<String>)>,
     publisher: [u8; 32],
     length: usize,
     sha256: [u8; 32],
@@ -27,21 +33,35 @@ struct Declaration {
 struct Installed {
     component: Component,
     features: Vec<Feature>,
+    limits: Limits,
 }
 
 fn inspect(
     engine: &Engine,
     root: &Path,
-    name: &str,
+    stem: &str,
     core: bool,
 ) -> Result<Installed, &'static str> {
-    let expected = match name {
-        "Notes" => include_str!("../../../../applications/guest-kit/fixtures/notes.json"),
-        "Caller" => include_str!("../../../../applications/guest-kit/fixtures/caller.json"),
+    let (name, expected) = match stem {
+        "notes" => (
+            "Notes",
+            include_str!("../../../../applications/guest-kit/fixtures/notes.json"),
+        ),
+        "notes-readonly" => (
+            "Notes",
+            include_str!("../../../../applications/guest-kit/fixtures/notes-readonly.json"),
+        ),
+        "resources-nolist" => (
+            "Resources",
+            include_str!("../../../../applications/guest-kit/fixtures/resources-nolist.json"),
+        ),
+        "caller" => (
+            "Caller",
+            include_str!("../../../../applications/guest-kit/fixtures/caller.json"),
+        ),
         _ => return Err("unknown package"),
     };
-    let data =
-        fs::read(root.join(format!("{}.tnapp", name.to_lowercase()))).map_err(|_| "missing")?;
+    let data = fs::read(root.join(format!("{stem}.tnapp"))).map_err(|_| "missing")?;
     if data.len() < 68 {
         return Err("short");
     }
@@ -55,6 +75,8 @@ fn inspect(
     if d.interface != "tn:host-trial@0.9.0"
         || d.world != "sandbox"
         || d.app != name
+        || d.release != "1.0.0"
+        || d.offers.len() > 16
         || d.state != "private-1"
         || bytes.len() != d.length
         || d.sha256 != <[u8; 32]>::from(Sha256::digest(bytes))
@@ -68,14 +90,20 @@ fn inspect(
     )
     .map_err(|_| "signature")?;
     let mut features = vec![];
+    let mut seen = HashSet::new();
     for f in d.features.iter().chain(&d.optional) {
+        if !seen.insert(f) {
+            return Err("feature");
+        }
         match (core, f.as_str()) {
+            (false, "library") => features.push(Feature::Library),
             (false, "text") => features.push(Feature::Text),
             (false, "intents") => features.push(Feature::Intents),
             _ if d.features.contains(f) => return Err("incompatible"),
             _ => (),
         }
     }
+    let limits = Limits::inspect(&d, &features)?;
     let component = Component::new(engine, bytes).map_err(|_| "compile")?;
     let ty = component.component_type();
     if ty.imports(engine).len() != 0
@@ -85,6 +113,7 @@ fn inspect(
         return Err("interface");
     }
     Ok(Installed {
+        limits,
         component,
         features,
     })
@@ -210,7 +239,52 @@ fn matches_item(reference: &Item, expected: u64) -> bool {
 struct Bundle {
     text: String,
     cases: Vec<Case>,
+    subscription: SubscriptionCase,
 }
+
+#[derive(Deserialize)]
+struct SubscriptionCase {
+    sessions: Vec<Vec<String>>,
+    expect: serde_json::Value,
+}
+
+// One synthetic stream. A local stop invalidates the receiving session,
+// including any reply still in the queue when a new session starts.
+fn subscription(case: SubscriptionCase) {
+    let (mut polls, mut deliveries, mut stops) = (vec![], vec![], vec![]);
+    let mut cursor = 1;
+    let mut queued = None;
+    for (session, events) in case.sessions.into_iter().enumerate() {
+        let mut live = true;
+        for event in events {
+            match event.as_str() {
+                "poll" if live => {
+                    polls.push(cursor);
+                    assert!(queued.replace((session, cursor + 1)).is_none());
+                }
+                "poll" => (),
+                "deliver" => {
+                    let (origin, revision) = queued.take().unwrap();
+                    if live && origin == session {
+                        cursor = revision;
+                        deliveries.push(Some(revision));
+                    } else {
+                        deliveries.push(None);
+                    }
+                }
+                "stop" => {
+                    live = false;
+                    stops.push(cursor);
+                }
+                _ => panic!("unknown subscription event {event}"),
+            }
+        }
+    }
+    let actual = json!({"polls":polls, "deliveries":deliveries, "stops":stops});
+    assert_eq!(actual, case.expect);
+    println!("{}", json!({"name":"subscription","observed":actual}));
+}
+
 #[derive(Deserialize)]
 struct Case {
     name: String,
@@ -220,14 +294,30 @@ struct Case {
 
 fn main() {
     let root = std::env::args_os().nth(1).expect("fixture directory");
-    let root = Path::new(&root);
-    let bundle: Bundle = serde_json::from_reader(std::io::stdin()).unwrap();
+    let bundle = serde_json::from_reader(std::io::stdin()).unwrap();
+    exercise(Path::new(&root), bundle);
+}
+
+#[test]
+fn exercise_pinned_releases() {
+    let kit = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../applications/guest-kit");
+    let bundle = serde_json::from_str(include_str!(
+        "../../../../applications/guest-kit/compat/cases.json"
+    ))
+    .unwrap();
+    exercise(&kit.join("fixtures"), bundle);
+}
+
+fn exercise(root: &Path, bundle: Bundle) {
+    subscription(bundle.subscription);
     let mut config = Config::new();
     config.consume_fuel(true).wasm_component_model(true);
     let engine = Engine::new(&config).unwrap();
-    let notes = inspect(&engine, root, "Notes", false).unwrap();
-    let basic = inspect(&engine, root, "Notes", true).unwrap();
-    let caller = inspect(&engine, root, "Caller", false).unwrap();
+    let notes = inspect(&engine, root, "notes", false).unwrap();
+    let readonly = inspect(&engine, root, "notes-readonly", false).unwrap();
+    let resources = inspect(&engine, root, "resources-nolist", false).unwrap();
+    let basic = inspect(&engine, root, "notes", true).unwrap();
+    let caller = inspect(&engine, root, "caller", false).unwrap();
     for case in bundle.cases {
         let mut editor = View::default();
         let mut composer = View::default();
@@ -242,16 +332,19 @@ fn main() {
             match event.as_str() {
                 "core-caller" => {
                     assert!(matches!(
-                        inspect(&engine, root, "Caller", true),
+                        inspect(&engine, root, "caller", true),
                         Err("incompatible")
                     ));
                     result = "incompatible";
                 }
                 "caller" => composer = View::open(&caller, None),
-                "editor" | "core-editor" => {
-                    if event == "core-editor" {
-                        active = &basic;
-                    }
+                "editor" | "core-editor" | "readonly-editor" | "resources" => {
+                    active = match event.as_str() {
+                        "core-editor" => &basic,
+                        "readonly-editor" => &readonly,
+                        "resources" => &resources,
+                        _ => &notes,
+                    };
                     editor = View::open(active, None);
                 }
                 "create" => {
@@ -278,20 +371,33 @@ fn main() {
                     result = "cancelled";
                 }
                 "redraw" => (),
-                "save" | "deny-save" | "lose" => {
+                "attempt-list" => {
+                    let proposal = editor.send(active, Event::Activate(1)).unwrap();
+                    assert!(matches!(proposal, Effect::ListItems));
+                    assert_eq!(active.limits.check(&proposal, None), Err(Refusal::Denied));
+                    editor.send(active, Event::Reply(Outcome::Refused(Refusal::Denied)));
+                    result = "denied";
+                }
+                "save" | "deny-save" | "attempt-save" | "lose" => {
                     save_generation = editor.generation;
-                    let Some(Effect::SaveText(write)) = editor.send(active, Event::Activate(9))
-                    else {
+                    let proposal = editor.send(active, Event::Activate(9)).unwrap();
+                    let allowed = active.limits.check(&proposal, None);
+                    let Effect::SaveText(write) = proposal else {
                         panic!("write")
                     };
                     assert!(write.previous.is_none() && write.value == bundle.text);
-                    let reply = if !active.features.contains(&Feature::Text) {
-                        result = "unavailable";
-                        Outcome::Refused(Refusal::Unavailable)
+                    let reply = if let Err(reason) = allowed {
+                        result = if reason == Refusal::Denied {
+                            "denied"
+                        } else {
+                            "unavailable"
+                        };
+                        Outcome::Refused(reason)
                     } else if event == "deny-save" {
                         result = "denied";
                         Outcome::Refused(Refusal::Denied)
                     } else {
+                        assert_ne!(event, "attempt-save", "unexpected prompt");
                         assert!(stored.is_none() && !unresolved);
                         stored = Some((1, write.value));
                         if event == "lose" {
@@ -322,9 +428,12 @@ fn main() {
                     );
                 }
                 "return" => {
-                    let Some(Effect::Finish(Some(reference))) =
-                        editor.send(active, Event::Activate(10))
-                    else {
+                    let proposal = editor.send(active, Event::Activate(10)).unwrap();
+                    active
+                        .limits
+                        .check(&proposal, stored.is_some().then_some(91))
+                        .unwrap();
+                    let Effect::Finish(Some(reference)) = proposal else {
                         panic!("finish")
                     };
                     assert!(composer.waiting && matches_item(&reference, 91) && stored.is_some());
@@ -334,9 +443,12 @@ fn main() {
                     returned = true;
                 }
                 "read" | "deny-read" => {
-                    let Some(Effect::ReadText(reference)) =
-                        composer.send(&caller, Event::Activate(5))
-                    else {
+                    let proposal = composer.send(&caller, Event::Activate(5)).unwrap();
+                    caller
+                        .limits
+                        .check(&proposal, returned.then_some(114))
+                        .unwrap();
+                    let Effect::ReadText(reference) = proposal else {
                         panic!("read")
                     };
                     assert!(

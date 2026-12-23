@@ -26,14 +26,15 @@ pub(in crate::desktop) struct Prepared {
 }
 
 pub(in crate::desktop) struct Post {
-    expected: u64,
+    change: decisions::Change,
     accepted: AcceptedWork,
     text: String,
 }
 
 impl Post {
-    pub(super) fn show(&self, rows: &mut Vec<String>) {
-        rows.push(format!("Work accepted {}. Release this post to everyone after sequence {}? Copies can survive withdrawal.", self.accepted.address, self.expected));
+    pub(super) fn show(&self, a: &Access<'_>, rows: &mut Vec<String>) {
+        rows.push("Work accepted.".into());
+        self.change.show(a, rows);
         rows.push(self.text.clone());
     }
 
@@ -128,7 +129,15 @@ impl Access<'_> {
             "wrong context"
         );
         match revision.schema.as_str() {
-            "text/plain" => self.work.notes.as_ref().context("notes")?.target(revision),
+            "text/plain" => {
+                ensure!(
+                    self.page.guest.as_ref().is_some_and(
+                        |guest| guest.permits(app_runtime::admission::Operation::ReadText)
+                    ),
+                    "undeclared text read"
+                );
+                self.work.notes.as_ref().context("notes")?.target(revision)
+            }
             super::super::files::SCHEMA => self
                 .work
                 .files
@@ -145,9 +154,25 @@ impl Access<'_> {
         match &w.source {
             WorkSource::Text(text) => {
                 let draft = work::prepare(item, w.expected, work::POST, text.as_bytes().to_vec())?;
-                rows.push(format!("Sign post {} r{} for the assigned IDS? The provider can read this text. Public release requires separate approval.",
-                    self.uri(Link::Address {item,schema:work::POST.into()}), draft.record.revision));
+                rows.push("Save this post? The provider can read it.".into());
+                if w.publish.is_some() {
+                    rows.push("Check feed and work server locations before saving.".into());
+                    rows.push("You approve publishing separately.".into());
+                } else {
+                    rows.push("This save does not publish the post.".into());
+                }
+                rows.push(format!(
+                    "Sign post {} r{} for the assigned IDS?",
+                    self.uri(Link::Address {
+                        item,
+                        schema: work::POST.into()
+                    }),
+                    draft.record.revision
+                ));
                 rows.push(text.clone());
+                if w.publish.is_some_and(|expected| expected > 0) {
+                    rows.push("After acceptance, check the current release with the public authorities for review.".into());
+                }
                 rows.push(format!(
                     "Proposed record {}",
                     draft.approval(self.issuer())?
@@ -188,12 +213,24 @@ impl Access<'_> {
         match w.source {
             WorkSource::Text(text) => {
                 let draft = work::prepare(item, w.expected, work::POST, text.as_bytes().to_vec())?;
-                let pin = self.submit_record(draft, None, Some(slot.clone()))?;
-                let accepted = self.accepted(slot, pin, "Work accepted. Release is separate");
+                let (pin, assignment) = self.submit_record(draft, None, Some(slot.clone()))?;
+                let mut accepted =
+                    self.accepted(slot, pin.clone(), "Work accepted. Release is separate");
                 if let Some(expected) = w.publish {
+                    let Ok(change) = self.publication(
+                        assignment,
+                        expected,
+                        Release {
+                            pin,
+                            material: None,
+                        },
+                    ) else {
+                        accepted.status = "Work accepted. Public decision could not be verified. No release requested.".into();
+                        return Ok(Reply::Work(accepted));
+                    };
                     return Ok(Reply::Confirm(Request::Post(Box::new(Post {
                         accepted,
-                        expected,
+                        change,
                         text,
                     }))));
                 }
@@ -203,7 +240,24 @@ impl Access<'_> {
                 let pin = self.source(&token)?;
                 let (label, schema, bytes) = if token.schema == "text/plain" {
                     let revision = self.page.resolve(&token).context("expired selection")?;
-                    let text = self.work.notes.as_ref().context("notes")?.read(revision)?;
+                    let package = &self.page.guest.as_ref().context("expired publisher")?.pin;
+                    let op = crate::desktop::Operation {
+                        package: package.clone(),
+                        context: self.page.context,
+                        instance: self.page.instance,
+                        resource: revision.clone(),
+                        verb: "read",
+                    };
+                    let ticket = self.library.rules.ticket(self.library.key(&op)?)?;
+                    let trace = self
+                        .library
+                        .action(Some(package), trust_network::activity::Operation::Read);
+                    let text = self
+                        .work
+                        .notes
+                        .as_ref()
+                        .context("notes")?
+                        .read(package, revision, &trace, &ticket)?;
                     ("Note".to_owned(), work::POST, text.into_bytes())
                 } else {
                     let (name, bytes) = self
@@ -245,7 +299,7 @@ impl Access<'_> {
     }
 
     pub(super) fn sign_work(&self, prepared: Prepared) -> Result<Reply> {
-        let pin =
+        let (pin, _) =
             self.submit_record(prepared.draft, prepared.stock, Some(prepared.slot.clone()))?;
         Ok(Reply::Work(self.accepted(
             prepared.slot,
@@ -265,20 +319,14 @@ impl Access<'_> {
     }
 
     pub(super) fn publish_post(&self, mut post: Post) -> Result<Reply> {
-        let pin = self.exact(&post.accepted.address)?;
-        let target = Link::Address {
-            item: pin.item,
-            schema: pin.schema.clone(),
+        post.accepted.status = match self.decide(post.change) {
+            Ok(sequence) => format!("Post public at sequence {sequence}"),
+            Err(e) if e.is::<decisions::PlacementUnavailable>() => {
+                post.accepted.status = "Post saved. No release sent. Use Release or restore exact edition with the saved address.".into();
+                return Ok(Reply::Unreleased(post.accepted));
+            }
+            Err(e) => return Err(e),
         };
-        let sequence = self.decide(
-            target,
-            post.expected,
-            Some(Release {
-                pin,
-                material: None,
-            }),
-        )?;
-        post.accepted.status = format!("Post public at sequence {sequence}");
         Ok(Reply::Work(post.accepted))
     }
 }

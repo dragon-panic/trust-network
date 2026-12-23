@@ -60,6 +60,8 @@ pub enum Operation {
     },
     /// Control disclosure of one named collection's locator to a reader.
     PermitLookup {
+        #[arg(long)]
+        operation: crypto::Id,
         home: PathBuf,
         subject: PathBuf,
         name: String,
@@ -95,6 +97,8 @@ pub enum Operation {
         home: PathBuf,
         authority: PathBuf,
         subject: PathBuf,
+        #[arg(long)]
+        revision: u64,
         #[arg(long)]
         collection: Option<PathBuf>,
     },
@@ -177,7 +181,7 @@ impl Operation {
                 let wallet = lab.wallet("payment")?;
                 let payment = payment::Payment::at(&lab.providers, &wallet);
                 payment.admit(lab.attachment.role("clearer")?)?;
-                payment.issue(load::<Credential>(&account)?.id, credits)?;
+                payment.issue_opening(load::<Credential>(&account)?.id, credits)?;
             }
             Self::List {
                 home,
@@ -253,6 +257,7 @@ impl Operation {
                 println!("{}", serde_json::to_string(&record)?);
             }
             Self::PermitLookup {
+                operation,
                 home,
                 subject,
                 name,
@@ -264,6 +269,7 @@ impl Operation {
                     protocol::resources::Collection::named(load::<Credential>(&subject)?.id, &name);
                 let decision = lab.directory()?.permit_lookup(
                     &lab.wallet("network")?,
+                    operation,
                     list,
                     load::<Credential>(&reader)?.id,
                     !withdraw,
@@ -341,14 +347,16 @@ impl Operation {
                 home,
                 authority,
                 subject,
+                revision,
                 collection,
             } => {
                 let lab = Network::open(&home)?;
                 lab.directory()?.withdraw(
                     &lab.wallet("network")?,
-                    load::<Credential>(&authority)?.id,
+                    load::<Credential>(&authority)?,
                     load::<Credential>(&subject)?.id,
                     collection.as_deref().map(load).transpose()?,
+                    revision,
                 )?;
             }
             Self::Serve {

@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-21.
 
+[ADR 0078](0078-runtime-tasks.md) separates signed text permissions from interface support.
+
 A participant can replace [Home](0057-desktop-intents.md) yet still depend on a particular runner. If every editor understands our terminal commands, local paths and worker pipes, a phone developer must reproduce our Linux installation or persuade every editor author to port their software.
 
 ## Decisions

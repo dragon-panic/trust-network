@@ -8,6 +8,13 @@ Feature: A separate trusted console controls each password vault
     And a stale edit and a reveal to a supervisor pipe are refused
     And the agent confirms editing and removal before locking the vault
 
+  Scenario: Losing the reply to a confirmed rotation leaves one new key version
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she creates a separately locked local password vault
+    Then after losing the rotation reply she confirms the same version after restart
+    And a delayed rotation retry leaves the newer version in use
+
   Scenario: Password access expires separately from signing
     Given Mira initializes home without an external operator
     When she starts the node before unlocking the agent and enrolls personal

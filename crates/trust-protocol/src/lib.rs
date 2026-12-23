@@ -1,6 +1,7 @@
 //! Signed introductions, service descriptors and encrypted request frames.
 pub mod authorization;
 pub mod community;
+pub mod contributions;
 pub mod directory;
 pub mod federation;
 pub mod profiles;
@@ -21,7 +22,10 @@ impl Statement for Descriptor {
 }
 
 pub const PROFILE: &str = "trust-internet/circuit-json-secretbox/1";
+/// The signed introduction requires the encrypted limit exchange on this circuit.
+pub const RESTRICTED_PROFILE: &str = "trust-internet/circuit-json-secretbox-restricted/1";
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Connect {
     pub profile: String,
     pub service_profile: String,
@@ -31,6 +35,22 @@ pub struct Connect {
 }
 impl Statement for Connect {
     const SCHEMA: &'static str = "ncs/connect/1";
+}
+impl Connect {
+    pub fn supported(&self) -> bool {
+        match self.profile.as_str() {
+            PROFILE => {
+                !matches!(
+                    self.service_profile.as_str(),
+                    profiles::RUNTIME | profiles::AGENT | profiles::CONTRIBUTIONS
+                ) && resources::versioned(&self.service_profile)
+            }
+            RESTRICTED_PROFILE => {
+                authorization::CircuitLimit::supports_profile(&self.service_profile)
+            }
+            _ => false,
+        }
+    }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Welcome {
@@ -47,13 +67,14 @@ impl Statement for Welcome {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConnectPermission {
+    pub operation: Id,
     pub actor: Id,
     pub service: Id,
     pub allowed: bool,
     pub revision: u64,
 }
 impl Statement for ConnectPermission {
-    const SCHEMA: &'static str = "ncs/permission/1";
+    const SCHEMA: &'static str = "ncs/permission/2";
 }
 
 pub struct Opening {
@@ -67,19 +88,38 @@ impl Opening {
         service: Credential,
         service_profile: &str,
     ) -> Result<Self> {
-        ensure!(
-            resources::versioned(service_profile),
-            "invalid service profile"
-        );
+        Self::start(PROFILE, network, actor, service, service_profile)
+    }
+
+    /// Sign the requirement for an encrypted limit. Only the service receives
+    /// the selected operations and resources after the welcome verifies.
+    pub fn restricted(
+        network: Id,
+        actor: &impl Signer,
+        service: Credential,
+        service_profile: &str,
+    ) -> Result<Self> {
+        Self::start(RESTRICTED_PROFILE, network, actor, service, service_profile)
+    }
+
+    fn start(
+        profile: &str,
+        network: Id,
+        actor: &impl Signer,
+        service: Credential,
+        service_profile: &str,
+    ) -> Result<Self> {
         cost::count("circuit", "opening", 1);
         let ephemeral = EphemeralKey::generate()?;
-        let request = actor.sign(Connect {
-            profile: PROFILE.to_owned(),
+        let connect = Connect {
+            profile: profile.into(),
             service_profile: service_profile.into(),
             network,
             service,
             recipient: ephemeral.public,
-        })?;
+        };
+        ensure!(connect.supported(), "invalid service profile");
+        let request = actor.sign(connect)?;
         Ok(Self { request, ephemeral })
     }
     pub fn finish(self, welcome: &Signed<Welcome>) -> Result<Session> {

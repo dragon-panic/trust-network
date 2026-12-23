@@ -1,7 +1,7 @@
 //! Keep the script format complete. Text previews summarize large binary fields.
 use super::{Output, Response, preferences::ServicePin};
 use serde_json::Value;
-use std::fmt::Display;
+use std::fmt::{Display, Write};
 use trust_network::{Address, Authority, Credential};
 
 /// Build text from typed fields. A byte array in user data could have the
@@ -31,6 +31,63 @@ impl Summary {
     pub fn finish(self, json: Value) -> Response {
         Response::Summary(json, self.0)
     }
+}
+
+pub(super) fn application(app: &trust_network::agent::Application) -> Response {
+    use trust_network::agent::review::Reason;
+    let mut summary = Summary::default();
+    summary.field("Application", &app.name);
+    summary.field("Program", format!("{:?}", app.program));
+    summary.field("Manager", app.manager);
+    summary.field("Interactive", app.interactive);
+    summary.field("Confirm connect", app.confirm_connect);
+    summary.field("Bound personas", format!("{:?}", app.personas));
+    summary.field("Default", app.active.as_deref().unwrap_or("none"));
+    for (i, rule) in app.allow.as_array().into_iter().flatten().enumerate() {
+        summary.field(&format!("Rule {}", i + 1), rule);
+    }
+    summary.field("Effective", &app.effective);
+    if let Some(review) = &app.review {
+        summary.field("Agent checks", "before target checks and approval");
+        for (index, control) in review.controls.iter().enumerate() {
+            summary.field(&format!("Control {}", index + 1), control);
+        }
+        if app.manager {
+            summary.field("Uses", "named keys while unlocked");
+        } else {
+            summary.field("Active handles", review.activated);
+            summary.field(
+                "Lifetime",
+                "until the connection closes, selection changes or agent locks",
+            );
+        }
+        for status in &review.requests {
+            let reason = match status.reason {
+                Reason::RuleMatches => "rule matches",
+                Reason::ManagerOnly => "manager only",
+                Reason::NoRule => "no matching rule",
+                Reason::NoSession => "no active persona connection",
+                Reason::NoMatchingKey => "no eligible key",
+                Reason::ExternalSigner => "external signer unchecked",
+                Reason::TargetControls => "depends on target controls",
+            };
+            let confirm = if status.supported && status.confirmation {
+                ", requires approval"
+            } else {
+                ""
+            };
+            summary.field(
+                &format!("{:?} ", status.request),
+                format!(
+                    "{:?} ({reason}{confirm}), rules {:?}",
+                    status.availability, status.rules
+                ),
+            );
+        }
+    } else {
+        summary.field("Agent checks", "unavailable");
+    }
+    summary.finish(serde_json::json!(app))
 }
 
 pub(super) fn key(identity: &str, name: &str, credential: Credential) -> Response {
@@ -76,14 +133,16 @@ fn records(rows: &[Value]) {
     }
 }
 
-fn fields(document: &Value) {
+fn fields(document: &Value) -> String {
+    let mut out = String::new();
     let shape = &document["body"]["encoding"]["Json"];
     if let Some(properties) = shape["properties"].as_object() {
         for (name, field) in properties {
             let required = shape["required"]
                 .as_array()
                 .is_some_and(|names| names.iter().any(|n| n == name));
-            println!(
+            writeln!(
+                out,
                 "  {:24} {:10} {:9} {}",
                 format!("{name:?}"),
                 text(&field["type"]),
@@ -92,18 +151,62 @@ fn fields(document: &Value) {
                     .as_str()
                     .map(|d| format!("{d:?}"))
                     .unwrap_or_default()
-            );
+            )
+            .unwrap();
         }
     } else {
-        println!("{}", document["body"]["encoding"]);
+        writeln!(out, "{}", document["body"]["encoding"]).unwrap();
+    }
+    out
+}
+
+fn links(v: &Value) -> String {
+    let mut out = String::new();
+    if let Some(links) = v.as_object() {
+        for (rel, address) in links {
+            writeln!(out, "  {rel}  {}", text(address)).unwrap();
+        }
+    }
+    out
+}
+
+fn item_header(value: &Value) -> String {
+    format!(
+        "{}  rev {}  {}\n{}/{}/{}\n",
+        text(&value["schema"]),
+        value["revision"],
+        text(&value["digest"]),
+        text(&value["owner"]),
+        text(&value["collection"]),
+        text(&value["key"])
+    )
+}
+
+fn item_preview(value: &Value) -> String {
+    if let Some(hash) = value["value_digest"].as_str() {
+        format!("value digest {hash}\n")
+    } else if value["size"].as_u64().is_some_and(|n| n > 1024) {
+        format!(
+            "{} bytes  (use -o json or --export FILE for the full value)\n",
+            value["size"]
+        )
+    } else {
+        format!("{}\n", value["value"])
     }
 }
 
-fn links(v: &Value) {
-    if let Some(links) = v.as_object() {
-        for (rel, address) in links {
-            println!("  {rel}  {}", text(address));
+pub(super) fn inline(output: Output, value: &Value) -> String {
+    match output {
+        Output::Text => {
+            let mut result = item_header(value);
+            if value["schema_document"].is_object() {
+                result.push_str(&fields(&value["schema_document"]));
+            }
+            result.push_str(&item_preview(value));
+            result.push_str(&links(&value["links"]));
+            result
         }
+        Output::Json => format!("{value}\n"),
     }
 }
 
@@ -171,7 +274,7 @@ pub fn print_result(output: Output, value: &Value) {
             text(&value["document"]["body"]["name"]),
             text(&value["digest"])
         );
-        fields(&value["document"]);
+        print!("{}", fields(&value["document"]));
         println!("relations {}", value["document"]["body"]["relations"]);
     } else if value["operation"].is_object() {
         let op = &value["operation"];
@@ -192,32 +295,7 @@ pub fn print_result(output: Output, value: &Value) {
         && value["accepted_by"].is_string()
         && value["evidence"].is_null()
     {
-        println!(
-            "{}  rev {}  {}",
-            text(&value["schema"]),
-            value["revision"],
-            text(&value["digest"])
-        );
-        println!(
-            "{}/{}/{}",
-            text(&value["owner"]),
-            text(&value["collection"]),
-            text(&value["key"])
-        );
-        if value["schema_document"].is_object() {
-            fields(&value["schema_document"]);
-        }
-        if let Some(hash) = value["value_digest"].as_str() {
-            println!("value digest {hash}");
-        } else if value["size"].as_u64().is_some_and(|n| n > 1024) {
-            println!(
-                "{} bytes  (use -o json or --export FILE for the full value)",
-                value["size"]
-            );
-        } else {
-            println!("{}", value["value"]);
-        }
-        links(&value["links"]);
+        print!("{}", inline(output, value));
     } else if let Some(s) = value.as_str() {
         println!("{s}");
     } else if value.as_object().is_some_and(|map| {
@@ -226,7 +304,7 @@ pub fn print_result(output: Output, value: &Value) {
                 .values()
                 .all(|v| v.as_str().is_some_and(|s| s.starts_with("ids:")))
     }) {
-        links(value);
+        print!("{}", links(value));
     } else {
         println!("{value}");
     }

@@ -43,6 +43,27 @@ python3 -B tests/sandbox/build_spec.py --apps
 
 [installed.py](installed.py) passes a spare pipe into each restricted process and checks for EOF while the child is alive. It withholds and substitutes each helper in a scratch copy, watches the selected file for reads and kills a running presenter. The desktop traces stall and replace a guest, switch persona and check session ownership. The IPC run links [probe.c](probe.c) against both policies, checks the extra filter in the real processes and tests stalled and malformed decoder output in a separate fault build.
 
+The [background reader](read_task.py) runs the [standalone SDK trial](../architecture/consumer/src/read_task.rs) through the installed test fixture during `apps notes`. Its own agent policy allows introductions only at the selected IRS and IDS. The test compares the one successful reply with the confined CLI's Friday digest and text before Notes opens that record. The jobs run in a trusted native process. Their individual references and reply channels enforce local selection. This trial has no untrusted worker code.
+
+The [Notes check](notes.py) compares a reloaded pending proposal with the signed record at the provider and an independent watch cursor. The interrupt build can exit before submission or after a verified acceptance. It also exercises a real quota refusal. In all three cases the new desktop checks the record without signing or submitting a second edit. The [SDK exercise](../acceptance/tn/notes/retry.rs) discards an encrypted reply and retries after a provider restart.
+
+## Compare the session review with independent evidence
+
+After rebuilding the application programs, run the [IPC launcher](../sandbox/README.md) from the checkout.
+
+~~~sh
+"$HOME/.local/bin/tn-ipc-test" apps roundtrip notes isolation activity
+"$HOME/.local/bin/tn-ipc-test" apps orders-full publications files
+~~~
+
+The [Notes driver](notes.py) checks the agent's decision count, a separate watch cursor and signed reads. It tests host refusal, signature refusal, journal failure, quota refusal and the two interrupt points. The [CLI control](cli_isolation.py) compares signed reads with and without observation. [Files](files.py) compares reported supplier bytes with the independent market journal for a cold, cached and second-installation playback. [Panels](orders.py) compares simulated credits with desk records. [Sessions](activity_check.py) distinguishes local playback from the last job report. These checks use disposable principals. Test-only stderr capture is absent from ordinary desktop builds.
+
+The [letter exercise](letter.py) in `apps notes` loses the submission reply, retries the same revision through the CLI and checks the result from a restarted desktop. Mira grants Jo and Lee the same item at the same IDS through the same deadline. Only Jo’s grant gets a signed withdrawal receipt. After shutdown both review tools must agree on the matching grant, the single accepted edit and the limits of the owner’s evidence. Jo’s separate reports distinguish a successful export, an existing destination and a read refused after withdrawal. The test checks the earlier file separately.
+
+The [same suite](notes.py) opens reviews during an edit from Resources. It checks that inspection preserves the editor, adds no prompt, read or agent operation, and handles loss of either process while the review covers the editor.
+
+The [monthly comparison](monthly_review.py) in `apps notes` repeats four reads and two revisions on three fresh installations. Approving each request once takes ten host questions. Remembering reads and revisions takes six. Blocking reads and remembering revisions also takes six. The block keeps text out of the editor. The host still reads the current revision before each write. All three runs check two independent record confirmations in the agent audit, both digests at the IDS and a refused save by the signed read-only editor. After shutdown, the CLI and desktop review copies of the local reports dated March 1, 15 and 31. Only those copies use simulated dates.
+
 ## Test a restricted worker
 
 Use the [offline launcher](../sandbox/README.md) with a C compiler and libseccomp headers. Exercise the OS policy and runtime limits separately.
@@ -52,7 +73,11 @@ Use the [offline launcher](../sandbox/README.md) with a C compiler and libseccom
 cargo test --manifest-path applications/tn-app/linux/worker/Cargo.toml --locked --offline --release -p tn-worker -- --nocapture
 ```
 
-The [driver](isolation.py) runs the [probe](probe.c) under both policies and checks the running Wasmtime worker. The worker requires Linux, anonymous pipes and a working seccomp filter. It exits if setup fails. The [engine tests](../../applications/tn-app/linux/worker/src/component.rs) measure fuel, force a trap and test memory limits independently. See [worker limits](../../docs/experiments/local-applications.md#worker-limits).
+The [driver](isolation.py) runs the [probe](probe.c) under the application and media policies and checks the running Wasmtime worker. The worker requires Linux, anonymous pipes and a working seccomp filter. It exits if setup fails. The [engine tests](../../applications/tn-app/linux/worker/src/component.rs) measure fuel, force a trap and test memory limits independently. See [worker limits](../../docs/experiments/local-applications.md#worker-limits).
+
+The [CLI check](cli_isolation.py) runs the actual `tn get --confined` worker with a private node and signing agent. It checks local refusals, an out-of-scope IDS read, the agent's introduction count, output to a terminal and pipes, loss of either process and timeout. It also compares the same signed note across three read modes and prints median launch and command times.
+
+The same trial compares [command activity](../../docs/applications/tn.md#review-one-read-or-write) against the agent audit and the accepted revision. It checks that a local refusal sends nothing, a successful read survives a failed stdout write in the report, and a full recorder leaves a visible gap without changing the result.
 
 ## Check the offline screening
 
@@ -96,7 +121,9 @@ The [trial](files.py) creates two participant installations, independent Files a
 "$HOME/.local/bin/tn-ipc-test" apps publications story
 ```
 
-[Publication recovery](reader_services.py) drops the host after IDS acceptance, inspects the exact revision independently and exercises direct and mirrored reads, signed reviews, private follows, saved copies and offline extraction. With Archive enabled it also checks a nine-entry Merkle selection, interrupts release and suspension, and counts orders across a reader change and a reorder. [The invitation](combined.py) uses two installations with separate vaults and the same network attachment. The short story uses Sidebar, Notes and a one-second clip. Use `apps matrix` to run all four Home and editor combinations against local services with four-second playback. The faster `apps roundtrip` checks all four with scripted service replies. The operator and agent receive finite test answers. Run these only through the IPC launcher.
+[Publication recovery](reader_services.py) drops the host after IDS acceptance, inspects the exact revision independently and exercises direct and mirrored reads, signed reviews, private follows, saved copies and offline extraction. With Archive enabled it also checks a nine-entry Merkle selection, interrupts release and suspension, and compares the Reader and Gazette session reports with the Archive’s dispatched orders and bytes. It checks the two approvals separately, refuses stale Directory evidence and compares a refresh with a historical read. [The invitation](combined.py) uses two installations with separate vaults and the same network attachment. The short story uses Sidebar, Notes and a one-second clip. Use `apps matrix` to run all four Home and editor combinations against local services with four-second playback. The faster `apps roundtrip` checks all four with scripted service replies. The operator and agent receive finite test answers. Run these only through the IPC launcher.
+
+`apps publications` also holds **Unpublish Version** open while another profile replaces the selection. It checks that a stale approval leaves the replacement public. `apps mixed` uses [two installations](mixed.py) to verify a picture download, stop a limited watch, resume for a queued notice and withdraw a subscription grant. The [processor fixture](disclosures.py) uses a disposable credential to sign a separate agreement and response. It deliberately keeps Jo's original download while the processor removes a working copy. No real recipient deletion service is contacted.
 
 ## Check Panels and the simulated parts desk
 
@@ -107,3 +134,5 @@ The [guest build](../../applications/guest-kit/rebuild-desktop.sh) also checks t
 ```
 
 The economics driver compares signed supplier quotes with local calculations and exercises the full order journal. For the shorter `apps orders` check, the desktop refuses a changed price, reserves one unit, loses the purchase reply and reconciles the signed receipt. The [full desktop trial](orders.py) uses the installed desktop and scoped agent to approve each instruction, lose replies, reject altered receipts and recover the results after restart. The corresponding features on their own skip the quote benchmark and use the host's checked arithmetic to exercise the catalog, agent and order paths without installing Wasmtime. The [simulated supplier](../fixtures/parts.py) uses Python, SQLite and the independent [signature implementation](../../interop/wire.py). [Try a local calculation](../../docs/applications/tn-app.md#estimate-with-a-downloaded-price-catalog).
+
+Both desktop checks repeat a private calculation with recording off and on. They compare Panels activity with the signed outbox, link status checks by a digest of the operation ID and compare the verified charges with the supplier's SQLite journal. An outbox file shows what the host released. The test process separately observes the supplier reading it.

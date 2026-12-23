@@ -4,17 +4,17 @@ pub mod market;
 pub use inventory::{Inventory, market::*};
 pub use market::Market;
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use crypto::{Id, Wallet};
 use std::{collections::BTreeMap, path::Path};
 use store::{Aggregate, Stream};
 
 #[derive(Default)]
-struct Limits(BTreeMap<Id, u64>);
+struct Limits(BTreeMap<Id, Vec<u64>>);
 impl Aggregate for Limits {
     type Event = (Id, u64);
     fn apply(&mut self, &(id, bytes): &Self::Event) {
-        self.0.insert(id, bytes);
+        self.0.entry(id).or_default().push(bytes);
     }
 }
 
@@ -33,8 +33,19 @@ impl<'a> Archive<'a> {
             host,
         }
     }
-    pub fn provision(&self, customer: Id, bytes: u64) -> Result<()> {
-        self.limits.decide(|_, _| Ok((Some((customer, bytes)), ())))
+    /// Supply the customer's previous capacity revision, initially zero.
+    /// Keep that revision and byte count together for a retry.
+    pub fn provision(&self, customer: Id, expected: u64, bytes: u64) -> Result<u64> {
+        self.limits.decide(|limits, _| {
+            let history = limits.0.get(&customer).map_or(&[][..], Vec::as_slice);
+            let index = usize::try_from(expected).context("capacity revision conflict")?;
+            if let Some(limit) = history.get(index) {
+                ensure!(*limit == bytes, "capacity revision conflict");
+                return Ok((None, expected + 1));
+            }
+            ensure!(index == history.len(), "capacity revision conflict");
+            Ok((Some((customer, bytes)), expected + 1))
+        })
     }
     pub fn market(&self) -> Market<'_> {
         Market::at(self.root, self.host, u64::MAX)
@@ -52,6 +63,7 @@ impl<'a> Archive<'a> {
                     .state()?
                     .0
                     .get(&r.customer)
+                    .and_then(|history| history.last())
                     .copied()
                     .unwrap_or(0);
                 ensure!(limit > 0, "no retention capacity");

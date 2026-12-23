@@ -176,15 +176,14 @@ impl Lab {
                 |q| directory.answer(&admin, q),
             )?;
             for bootstrap in [admin.id(), ids_admin.id()] {
-                ncs.permit(&ncs_admin, credential.id, bootstrap, true)?;
+                ncs.bootstrap(&ncs_admin, credential.id, bootstrap)?;
             }
         }
         let connect = |actor: &str, service: &str| -> Result<()> {
-            ncs.permit(
+            ncs.bootstrap(
                 &ncs_admin,
                 self.attachment.role(actor)?.id,
                 self.attachment.role(service)?.id,
-                true,
             )?;
             Ok(())
         };
@@ -228,12 +227,13 @@ impl Lab {
             let archive = self.wallet("archive")?;
             Archive::at(&self.providers, &archive).provision(
                 self.attachment.role("mira")?.id,
+                0,
                 (MAX_FILE + BLOCK) as u64 * 8,
             )?;
             let cashier = self.wallet("payment")?;
             let payment = Payment::at(&self.providers, &cashier);
             payment.admit(self.attachment.role("clearer")?)?;
-            payment.issue(self.attachment.role("mira")?.id, 1_000_000)?;
+            payment.issue_opening(self.attachment.role("mira")?.id, 1_000_000)?;
         }
         Ok(())
     }
@@ -253,7 +253,7 @@ pub fn enroll(lab: &Network, provider: &Signed<Provider>, callers: &[Id]) -> Res
     let ncs = lab.ncs()?;
     let controller = lab.wallet("ncs")?;
     for actor in callers {
-        ncs.permit(&controller, *actor, provider.issuer.id, true)?;
+        ncs.bootstrap(&controller, *actor, provider.issuer.id)?;
     }
     Ok(())
 }

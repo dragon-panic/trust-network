@@ -8,6 +8,9 @@ Feature: Participants can procure application capabilities independently
     When the runner publishes that descriptor to a discovery provider
     Then a search for its function profile returns the original signed descriptor
     And finding the listing grants the observer no circuit
+    When the runner replaces the listing and the discovery provider restarts
+    Then concurrent retries of the first listing leave the replacement visible
+    And the runner can deliberately restore the original listing
 
   Scenario: A reputation reference has an issuer and a limited observation
     Given a reader's signed acknowledgment of a particular file

@@ -1,12 +1,13 @@
 //! One authorized view for a page, a snapshot or an ordered batch of notices.
-use super::{Event, State};
+use super::{Collections, Event, State};
 use anyhow::{Context, Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement, Wallet};
 use protocol::{
-    authorization::{Grant, Permission, Revoke},
+    authorization::{CircuitLimit, Grant, Permission, Revoke, Scope},
     profiles,
     resources::{
-        Change, Changes, Content, Cursor, MAX_PAGE, Notice, Reply, Snapshot, Stored, Target,
+        Change, Changes, Content, Cursor, MAX_PAGE, Notice, Reply, Request, Snapshot, Stored,
+        Target,
     },
 };
 use serde::Serialize;
@@ -14,6 +15,63 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// A cursor can resume across at most this many changes to the selected target.
 const WINDOW: usize = 64;
+
+#[derive(Clone, Copy)]
+pub(super) struct Session<'a> {
+    pub caller: Credential,
+    pub owner: Credential,
+    pub limit: Option<&'a CircuitLimit>,
+}
+
+// A filter narrows the result within an authorized collection.
+fn scope(target: Target) -> Result<Scope> {
+    match target {
+        Target::Filter { collection, .. } => collection.scope(),
+        _ => target.scope(),
+    }
+}
+
+impl Collections<'_> {
+    /// Reject requests outside this circuit before lookup or public admission.
+    /// The collection still checks current authority for each part of the reply.
+    pub fn check_limit(limit: &CircuitLimit, request: &Request) -> Result<()> {
+        let includes = |target, permission| -> Result<bool> {
+            Ok(limit.capabilities.contains(&(permission, scope(target)?)))
+        };
+        let read = |target: Target| includes(target, target.read());
+        let subscribe = |target: Target| includes(target, target.subscribe());
+        let submit = |target: Target| includes(target, target.submit());
+        let allowed = match request {
+            Request::Read(item) | Request::Schema(item) => read(Target::Item(*item))?,
+            Request::Part(pin, _) => read(Target::Item(pin.item))?,
+            Request::List(_) | Request::Describe(_) => {
+                read(Target::Collection(request.collection()))?
+            }
+            Request::Stage(s, ..) | Request::Submit(s) => {
+                let item = s.record.body.item;
+                // The reserved collection publishes service descriptors.
+                item.collection.subject != item.collection.collection
+                    && (submit(Target::Item(item))? || submit(Target::Collection(item.collection))?)
+            }
+            // A snapshot without read access still supplies a cursor.
+            Request::Snapshot(target) | Request::Poll(target, _) => subscribe(*target)?,
+            Request::Continue(target, ..) => subscribe(*target)? && read(*target)?,
+            Request::Public(_)
+            | Request::Release(_)
+            | Request::Checkpoint(..)
+            | Request::History(..)
+            | Request::ExportData(..)
+            | Request::Define(_)
+            | Request::Grant(..)
+            | Request::Withdraw(..) => false,
+        };
+        ensure!(
+            allowed && limit.supported(profiles::IDS),
+            "outside circuit limit"
+        );
+        Ok(())
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Access {
@@ -68,27 +126,30 @@ impl Access {
 
     fn permits(
         &self,
-        caller: Credential,
-        owner: Credential,
+        session: Session<'_>,
         target: Target,
-        permission: &Permission,
+        permission: Permission,
         now: u64,
     ) -> Result<bool> {
-        if caller == owner {
+        let required = (permission, scope(target)?);
+        if session
+            .limit
+            .is_some_and(|limit| !limit.capabilities.contains(&required))
+        {
+            return Ok(false);
+        }
+        if session.caller == session.owner {
             return Ok(true);
         }
-        let scope = match target {
-            Target::Filter { collection, .. } => collection.scope()?,
-            _ => target.scope()?,
-        };
+        let (permission, scope) = required;
         Ok(self.live.values().any(|grant| {
-            grant.body.scope == scope && grant.body.covers(caller.id, permission, now)
+            grant.body.scope == scope && grant.body.covers(session.caller.id, &permission, now)
         }))
     }
 
-    pub(super) fn read(&self, caller: Credential, owner: Credential, target: Target) -> Result<()> {
+    pub(super) fn read(&self, session: Session<'_>, target: Target) -> Result<()> {
         ensure!(
-            self.permits(caller, owner, target, &target.read(), types::now()?)?,
+            self.permits(session, target, target.read(), types::now()?)?,
             "resource permission denied"
         );
         Ok(())
@@ -96,13 +157,13 @@ impl Access {
 
     pub(super) fn submit(
         &self,
-        caller: Credential,
-        owner: Credential,
+        session: Session<'_>,
         item: protocol::resources::Item,
     ) -> Result<()> {
         let now = types::now()?;
+        // Both the limit and the live grant must cover the same operation.
         for target in [Target::Item(item), Target::Collection(item.collection)] {
-            if self.permits(caller, owner, target, &target.submit(), now)? {
+            if self.permits(session, target, target.submit(), now)? {
                 return Ok(());
             }
         }
@@ -135,24 +196,19 @@ impl<'a> Feed<'a> {
         network: Id,
         provider: &Wallet,
         assignment_revision: u64,
-        caller: Credential,
-        owner: Credential,
+        session: Session<'_>,
         target: Target,
     ) -> Result<Self> {
         let now = types::now()?;
         state.active()?;
-        let allowed = |permission| {
-            state
-                .access
-                .permits(caller, owner, target, &permission, now)
-        };
+        let allowed = |permission| state.access.permits(session, target, permission, now);
         ensure!(allowed(target.subscribe())?, "resource permission denied");
         let readable = allowed(target.read())?;
         let seed = provider
             .sign(Seed {
                 network,
                 assignment_revision,
-                subject: caller.id,
+                subject: session.caller.id,
                 target,
             })?
             .reference()?;

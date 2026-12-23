@@ -58,11 +58,17 @@ fn a_new_reader_after_seven_years_needs_a_live_verified_seed() -> Result<()> {
         (&ids, &replacement),
         (&reader, &replacement),
     ] {
-        ncs.permit(&authority, actor.id(), target.id(), true)?;
+        ncs.permit(
+            &authority,
+            trust_network::Id::new()?,
+            actor.id(),
+            target.id(),
+            true,
+        )?;
     }
     let ledger = Payment::at(&home, &bank);
     ledger.admit(clearer.credential())?;
-    ledger.issue(ids.id(), 16)?;
+    ledger.issue_opening(ids.id(), 16)?;
     let pins = Accounts {
         custodian: bank.credential(),
         clearer: clearer.credential(),
@@ -175,7 +181,13 @@ fn a_new_reader_after_seven_years_needs_a_live_verified_seed() -> Result<()> {
             7
         );
         if year == 4 {
-            ncs.permit(&authority, ids.id(), seed.id(), false)?;
+            ncs.permit(
+                &authority,
+                trust_network::Id::new()?,
+                ids.id(),
+                seed.id(),
+                false,
+            )?;
             open(&seed).reclaim(now + 301)?;
             assert!(
                 open(&seed)

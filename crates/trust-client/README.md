@@ -6,6 +6,8 @@ Decode either lab or operator role pins with `Attachment::from_json` using a tru
 
 Use `Authority::assignments` to [rediscover your collection IDs](../../docs/services/directory.md#rediscover-your-collections) from a wallet and attachment. For [private collections](../../docs/services/identity.md#choose-a-destination-and-combine-results), use `routing::Catalog` for local choices and `Authority::open_collection` to connect to the selected provider. `Authority::snapshots` preserves errors and cursors for each source.
 
+For queued IDS change notices, start a [local subscription](src/launch/subscription.rs) with the approved client, target and snapshot cursor. Keep the reply in the host until `deliver` can run the final handoff. Serialize that handoff with `stop` and stop on context loss. A stop refuses queued replies and returns the last successfully handled cursor. It leaves the service grant intact. The [resource access scenarios](../../features/services/resource_access.feature) exercise both local stop and service withdrawal.
+
 Run `cargo check -p trust-client --all-targets` from the workspace root.
 
 [Source](src/lib.rs) · [Scenarios](../../features/services/media_operators.feature) · [Run tests](../../tests) · [Workspace guide](../../docs/architecture/workspace.md)

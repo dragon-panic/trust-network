@@ -176,8 +176,13 @@ fn trial(root: &Path, providers: usize, round: usize) -> Result<Trial> {
         Ok(())
     };
     let player = measure(&ops, || {
-        ops.directory
-            .permit_lookup(&ops.network, watch, ops.jo.id(), true)?;
+        ops.directory.permit_lookup(
+            &ops.network,
+            trust_network::Id::new()?,
+            watch,
+            ops.jo.id(),
+            true,
+        )?;
         authorize(FIRST)
     })?;
     let mut handoff = measure(&ops, || {

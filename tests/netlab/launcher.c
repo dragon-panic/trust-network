@@ -77,16 +77,35 @@ int main(int argc, char **argv) {
                                 && strcmp(argv[1], "screen-a") && strcmp(argv[1], "screen-b")
                                 && strcmp(argv[1], "screen-exit")
                                 && strcmp(argv[1], "capacity") && strcmp(argv[1], "race")
+                                && strcmp(argv[1], "desktops") && strcmp(argv[1], "desktops-check")
                                 && strcmp(argv[1], "console"))
         || (argc == 3 && strlen(argv[2]) > 32))
-        errx(2, "usage: tn-net-test probe|lab|direct|quic|note|relay|console|screen-a|screen-b|screen-exit|capacity|race [veth|tun|tap|mixed|mediumA,mediumB,mediumC]");
+        errx(2, "usage: tn-net-test probe|lab|direct|quic|note|relay|console|screen-a|screen-b|screen-exit|capacity|race|desktops|desktops-check [veth|tun|tap|mixed|mediumA,mediumB,mediumC]");
     if (!getuid() || getuid() != geteuid() || getgid() != getegid())
         errx(1, "run as an ordinary user");
     if (chdir("/") || close_range(3, ~0U, 0))
         err(1, "isolating launcher");
     umask(0077);
     filter();
-    if (!strcmp(argv[1], "quic")) {
+    if (!strcmp(argv[1], "desktops") || !strcmp(argv[1], "desktops-check")) {
+        workload(4, ROOT "/target/release/tn", S_IXUSR);
+        workload(5, ROOT "/target/release/tn-node", S_IXUSR);
+        workload(6, ROOT "/target/release/tn-agent", S_IXUSR);
+        workload(7, ROOT "/target/release/tn-app", S_IXUSR);
+        workload(8, ROOT "/target/release/tn-worker", S_IXUSR);
+        workload(9, ROOT "/target/release/admissions.json", S_IRUSR);
+        workload(10, ROOT "/target/debug/examples/desktop-link", S_IXUSR);
+        workload(11, ROOT "/tests/netlab/workloads/desktops.py", S_IRUSR);
+#define PACKAGE(n, name) workload(n, ROOT "/applications/guest-kit/fixtures/" name ".tnapp", S_IRUSR)
+        PACKAGE(12, "sidebar");
+        PACKAGE(13, "shortcuts");
+        PACKAGE(14, "notes");
+        PACKAGE(15, "resources");
+        PACKAGE(16, "publisher");
+        PACKAGE(17, "reader");
+        PACKAGE(18, "gazette");
+#undef PACKAGE
+    } else if (!strcmp(argv[1], "quic")) {
         workload(4, ROOT "/target/debug/examples/direct-link", S_IXUSR);
     } else if (!strcmp(argv[1], "screen-a") || !strcmp(argv[1], "screen-b")
                || !strcmp(argv[1], "screen-exit") || !strcmp(argv[1], "capacity") || !strcmp(argv[1], "race")) {

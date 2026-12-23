@@ -136,8 +136,10 @@ fn public(w: &mut World) -> Result<()> {
         ],
     )?;
     denied(root, &read)?;
-    assert_eq!(tn(root, &release)?["sequence"], 1);
-    assert_eq!(tn(root, &release)?["sequence"], 1);
+    let first = tn(root, &release)?;
+    assert_eq!(first["sequence"], 1);
+    assert_eq!(first["decision"], "release");
+    assert_eq!(tn(root, &release)?, first);
     assert_eq!(tn(root, &read)?["exact"], exact);
     tn(
         root,
@@ -209,10 +211,10 @@ fn public(w: &mut World) -> Result<()> {
             "1",
         ],
     )?;
-    tn(
-        root,
-        &["publication", "suspend", address, "--expected", "1"],
-    )?;
+    let suspend = ["publication", "suspend", address, "--expected", "1"];
+    let second = tn(root, &suspend)?;
+    assert_eq!(second["sequence"], 2);
+    assert_eq!(second["decision"], "suspension");
     assert_eq!(tn(root, &read)?["withdrawn"], true);
     assert_eq!(tn(root, &refresh)?["withdrawn"], true);
     tn(
@@ -229,8 +231,10 @@ fn public(w: &mut World) -> Result<()> {
     )?;
     let saved: serde_json::Value = serde_json::from_slice(&fs::read(root.join("saved.json"))?)?;
     assert_eq!(saved, preview["document"]);
-    denied(root, &release)?;
+    assert_eq!(tn(root, &release)?, first);
+    assert_eq!(tn(root, &read)?["withdrawn"], true);
     tn(root, &["publication", "release", exact, "--expected", "2"])?;
+    assert_eq!(tn(root, &suspend)?, second);
     assert_eq!(tn(root, &read)?["exact"], exact);
     let restored = tn(root, &refresh)?;
     assert_eq!(restored["withdrawn"], false);
@@ -257,7 +261,13 @@ fn mirrored(w: &mut World) -> Result<()> {
     for actor in [&reader, &publisher] {
         operator::enroll(&network, actor)?;
         for provider in [mirror, supplier] {
-            operator::permit(&network, actor.id(), provider.id, true)?;
+            operator::permit(
+                &network,
+                trust_network::Id::new()?,
+                actor.id(),
+                provider.id,
+                true,
+            )?;
         }
     }
     let start = home(network.issuer.id, publisher.id());
@@ -267,7 +277,13 @@ fn mirrored(w: &mut World) -> Result<()> {
         .open_collection(&publisher, c)
         .context("network.open_collection")?;
     let assignment = route.resolution().body.assignment.clone().unwrap();
-    operator::permit(&network, mirror.id, assignment.locator.ids.id, true)?;
+    operator::permit(
+        &network,
+        trust_network::Id::new()?,
+        mirror.id,
+        assignment.locator.ids.id,
+        true,
+    )?;
     let video = c.item(Address::of(b"water"));
     let media = "garden/video/1";
     let link = Link::Address {
@@ -502,8 +518,20 @@ fn mirrored(w: &mut World) -> Result<()> {
     // Change one supplier at a time. A new Directory has no knowledge of
     // the reader's checkpoint. A different Archive serves the same root.
     let (other, second) = service(root, "alternative", "directory", &[])?;
-    operator::permit(&network, reader.id(), second.id, true)?;
-    operator::permit(&network, second.id, assignment.locator.ids.id, true)?;
+    operator::permit(
+        &network,
+        trust_network::Id::new()?,
+        reader.id(),
+        second.id,
+        true,
+    )?;
+    operator::permit(
+        &network,
+        trust_network::Id::new()?,
+        second.id,
+        assignment.locator.ids.id,
+        true,
+    )?;
     let mut alternate = network.directory(&reader, second)?;
     let Evidence::Edition(other_journal) = alternate.discover(journal_scope, 180, &mut history)?
     else {
@@ -529,7 +557,13 @@ fn mirrored(w: &mut World) -> Result<()> {
     assert_eq!(recognition.body.credential, publisher.credential());
     let (new_stock, new_supplier) = service(root, "second-stock", "archive", &[])?;
     for actor in [&reader, &publisher] {
-        operator::permit(&network, actor.id(), new_supplier.id, true)?;
+        operator::permit(
+            &network,
+            trust_network::Id::new()?,
+            actor.id(),
+            new_supplier.id,
+            true,
+        )?;
     }
     archive::open(&network, &publisher, new_supplier)?.deposit(Id::new()?, &objects, u64::MAX)?;
     drop(stock);
@@ -581,9 +615,15 @@ fn mirrored(w: &mut World) -> Result<()> {
     // The relay has no circuit permission for the origin IDS.
     let (relay, third) = service(root, "relay", "directory", &[mirror.id, second.id])?;
     for id in [mirror.id, second.id] {
-        operator::permit(&network, third.id, id, true)?;
+        operator::permit(&network, trust_network::Id::new()?, third.id, id, true)?;
     }
-    operator::permit(&network, reader.id(), third.id, true)?;
+    operator::permit(
+        &network,
+        trust_network::Id::new()?,
+        reader.id(),
+        third.id,
+        true,
+    )?;
     let mut relay_client = network.directory(&reader, third)?;
     assert_eq!(
         relay_client.discover(scope.clone(), 180, &mut History::default())?,
@@ -727,7 +767,13 @@ fn move_publication(w: &mut World) -> Result<()> {
         )?;
         let ncs = circuit::Ncs::at(&ops.root.join("network/providers"), net.issuer);
         for destination in [network, ops.locator(FIRST).ids.id] {
-            ncs.permit(&ops.network, curator.id(), destination, true)?;
+            ncs.permit(
+                &ops.network,
+                trust_network::Id::new()?,
+                curator.id(),
+                destination,
+                true,
+            )?;
         }
         let page = home(network, curator.id());
         let collection = page.link.item().collection;

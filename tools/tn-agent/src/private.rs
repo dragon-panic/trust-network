@@ -84,7 +84,7 @@ impl Session<'_> {
                 record.item,
                 private::SCHEMA,
             )?;
-            self.console.approve(
+            let confirmed = self.console.approve(
                 &format!(
                     "Re-encrypt item {} from collection {} into {} for {} on network {}?",
                     record.item.key,
@@ -94,7 +94,9 @@ impl Session<'_> {
                     domain.issuer.id
                 ),
                 self.until,
-            )?;
+            );
+            *self.confirmation = Some(confirmed.is_ok());
+            confirmed?;
             let keys = |collection| {
                 self.vault
                     .collections
@@ -152,13 +154,15 @@ impl Session<'_> {
                 stored.record.body.item.key, stored.record.body.revision
             ),
         };
-        self.console.approve(
+        let confirmed = self.console.approve(
             &format!(
                 "{:?} requests: {details}\nnetwork {} subject {} collection {}",
                 self.app.program, domain.issuer.id, collection.subject, collection.collection
             ),
             self.until,
-        )?;
+        );
+        *self.confirmation = Some(confirmed.is_ok());
+        confirmed?;
         let output = match access {
             Access::Copy { .. } => unreachable!(),
             Access::Initialize => {

@@ -71,6 +71,15 @@ pub(super) fn serve_session<S, I: DeserializeOwned, O: Serialize>(
     });
     send(&mut output, &serde_json::to_vec(&hello)?)?;
     let (service, mut circuit, _) = session?;
+    if circuit.awaiting_limit() {
+        let frame = packet_bounded(&mut input, protocol::authorization::LimitRequest::MAX_FRAME)?
+            .context("missing circuit limit")?;
+        let reply = circuit.bind_limit(&frame)?;
+        send(&mut output, &reply)?;
+        if circuit.awaiting_limit() {
+            return Ok(());
+        }
+    }
     while let Some(frame) = packet(&mut input)? {
         let reply = circuit.dispatch(&frame, |caller, request| {
             Ok(handle(&service, caller, request).map_err(|e| format!("{e:#}")))
@@ -106,18 +115,22 @@ pub(super) fn limited_resources(
     limit: usize,
     placement: Option<&identity::collections::Placement<'_>>,
 ) -> Result<protocol::resources::Reply> {
-    ensure!(
-        caller.profile() == protocol::profiles::IDS,
-        "wrong IDS profile"
-    );
-    let actor = caller.for_service(provider.credential(), request.pattern())?;
+    let (actor, ceiling) = caller.for_ids(provider.credential(), request.pattern())?;
     let network = lab.attachment.role("network")?;
     let mut ids = identity::collections::Collections::new(&lab.providers, provider, network)
         .with_revision_limit(limit);
+    if let Some(limit) = ceiling {
+        ids = ids.with_limit(limit);
+    }
     if let Some(retain) = placement {
         ids = ids.with_placement(retain);
     }
     let _permit = if matches!(request, protocol::resources::Request::Public(_)) {
+        if let Some(limit) = ceiling {
+            // Refuse even a public request before allocating a public slot or
+            // returning a signed busy response.
+            identity::collections::Collections::check_limit(limit, &request)?;
+        }
         cost::count("ids_calls", "observation", 1);
         let Some(permit) = public::Permit::acquire(&public::IDS) else {
             return Ok(protocol::resources::Reply::PublicBusy(public::busy(

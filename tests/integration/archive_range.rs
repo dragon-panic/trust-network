@@ -1,3 +1,5 @@
+#[path = "archive_range/retries.rs"]
+mod retries;
 #[path = "archive_range/seed.rs"]
 mod seed;
 use anyhow::Result;

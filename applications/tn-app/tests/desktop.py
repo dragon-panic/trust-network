@@ -16,7 +16,7 @@ for home in ("none", "failed"):
         t.exit(b"\r")
 
 with Terminal(sys.argv[1], "--demo") as t:
-    t.frame(None, "Sidebar", "> Personal", "Workshop")
+    assert "Sidebar" not in t.frame(None, "> Personal", "Workshop")
     t.frame(down, "> Networks")
     t.frame(b"\t", "> Jazz Club")
     t.frame(b"\r", "Jazz Club / Dragon", "> Resources", "Membership")
@@ -33,8 +33,8 @@ with Terminal(sys.argv[1], "--demo") as t:
     t.frame(b"y", "Read-only preview")
     t.frame(b"\x1b", "> Trio recording")
     t.resize(9, 40)
-    assert "Sidebar" not in t.frame(None, "> Trio recording")
-    assert "Trio recording" not in t.frame(nav, "Sidebar", "> Resources")
+    assert "Workshop" not in t.frame(None, "> Trio recording")
+    assert "Trio recording" not in t.frame(nav, "> Resources")
     t.frame(nav, "> Trio recording")
     t.frame(host, "Host settings")
     t.frame(b"\r", "Choose persona")

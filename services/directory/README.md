@@ -6,7 +6,7 @@ Attach with `Directory::attach` using the network credential. `register` accepts
 
 Use `answer_for` with the authenticated caller for private queries. [Two calendars](../../docs/services/directory.md#route-two-private-calendars) illustrate the separate effects of lookup access, placement conflict and key rotation.
 
-Use `assign` only for the first placement. Use `switch` with [both providers’ signed evidence](../../docs/services/identity.md#move-a-collection-and-reopen-it) for a later move.
+Use `assign` only for the first placement. Use `switch` with [both providers’ signed evidence](../../docs/services/identity.md#move-a-collection-and-reopen-it) for a later move of an ordinary collection. Use [`switch_contributions`](../../docs/protocols/contribution-transfer.md) for a frozen contribution log.
 
 Run `cargo check -p trust-directory --all-targets` from the workspace root.
 

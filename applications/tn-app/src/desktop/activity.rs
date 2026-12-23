@@ -33,6 +33,8 @@ pub struct Activity {
     pub screening: Option<crate::media::screening::Service>,
     pub playback: Option<Playback>,
     pub provider: Option<Provider>,
+    last_job: HashMap<Context, (Instant, &'static str)>,
+    last_stop: Option<(Context, Instant)>,
 }
 
 #[derive(Default)]
@@ -149,6 +151,43 @@ impl Activity {
         true
     }
 
+    pub(super) fn remember_job(&mut self, owner: Context, status: &'static str) {
+        self.last_job.insert(owner, (Instant::now(), status));
+    }
+
+    /// This view reads only the host's last observations, including when
+    /// the remote job is still alive after leaving its initiating view.
+    pub(super) fn current(&self, owner: Context) -> Vec<String> {
+        let mut rows = Vec::new();
+        if let Some(p) = self.playback.as_ref().filter(|p| p.owner == owner) {
+            let state = if p.paused {
+                "Paused"
+            } else if p.player.started {
+                "Playing"
+            } else {
+                "Starting"
+            };
+            rows.push(format!("Local player  {state}  observed now"));
+        } else if let Some((subject, at)) = self.last_stop
+            && subject == owner
+        {
+            rows.push(format!(
+                "Stopped here  local player  {}s ago",
+                at.elapsed().as_secs()
+            ));
+        } else {
+            rows.push("No local player observed".into());
+        }
+        if let Some((at, status)) = self.last_job.get(&owner) {
+            rows.push(format!(
+                "Simulated job provider  {status}  {}s ago",
+                at.elapsed().as_secs()
+            ));
+            rows.push("Last observation only. Refresh separately in Activity.".into());
+        }
+        rows
+    }
+
     pub fn controls(&self, subject: &str) -> Option<String> {
         let p = self.playback.as_ref()?;
         if p.photo.is_some() {
@@ -198,7 +237,9 @@ impl Desktop {
     fn transport(&mut self, command: Transport, approved: bool) {
         use Transport::*;
         if matches!(command, Stop) {
-            self.activity.playback = None;
+            if self.activity.playback.take().is_some() {
+                self.activity.last_stop = Some((self.context, Instant::now()));
+            }
             self.notice = "Playback stopped";
             return;
         }
@@ -324,6 +365,21 @@ impl Desktop {
             return;
         };
         let answer = provider.query(self.context, cancel);
+        self.activity.remember_job(self.context, answer);
+        use trust_network::activity::{Operation, Outcome};
+        let trace = self.library.action(
+            None,
+            if cancel {
+                Operation::CancelJob
+            } else {
+                Operation::JobStatus
+            },
+        );
+        trace.finish(if answer.contains("unknown") {
+            Outcome::Unknown
+        } else {
+            Outcome::Simulated
+        });
         let rows = ["Refresh job", "Cancel job", answer];
         if refresh {
             self.page.rows = rows.into_iter().map(str::to_owned).collect();
@@ -335,7 +391,14 @@ impl Desktop {
     pub fn provider_event(&mut self, event: &str) {
         if let Some(provider) = &mut self.activity.provider {
             match event {
-                "disconnect" => provider.disconnected = true,
+                "disconnect" => {
+                    provider.disconnected = true;
+                    for (_, status) in self.activity.last_job.values_mut() {
+                        if matches!(*status, "Provider accepted job" | "Provider: running") {
+                            *status = "Provider offline. Status unknown";
+                        }
+                    }
+                }
                 "reconnect" => provider.disconnected = false,
                 "expire" => {
                     if let Some(job) = provider.jobs.get_mut(&self.context) {

@@ -11,7 +11,7 @@ use std::{
 };
 use trust_network::{
     Authority, Credential, Id, Signed, Signer, Wallet,
-    agent::reader::Reader,
+    agent::reader::{Access as ReaderAccess, Reader},
     authorization::{Grant, Revoke},
     community::{self, Issue, Key, Policy},
     local_operator::{self, Request},
@@ -409,7 +409,7 @@ impl Account {
                     }
                     let details = Reader {
                         collection: c,
-                        item: Some(item.key),
+                        access: ReaderAccess::Item(item.key),
                         provider,
                         reader,
                         through: doc.through,
@@ -487,6 +487,7 @@ impl Account {
         let pin = client.submit(revision, job.record.clone())?;
         for signed in &job.grant {
             let reader = signed.body.subject;
+            let reference = signed.reference()?;
             for service in [self.network.issuer.id, job.provider.id]
                 .into_iter()
                 // The desk reads the encrypted description at the IDS.
@@ -498,11 +499,15 @@ impl Account {
                         .filter(|_| job.community_assignment.is_none()),
                 )
             {
-                local_operator::permit(&self.network, reader, service, true)?;
+                let operation = Id::for_obligation(crypto::Address::of(
+                    format!("files/admit/1/{reference}/{service}").as_bytes(),
+                ));
+                local_operator::permit(&self.network, operation, reader, service, true)?;
             }
             local_operator::apply(
                 &self.network,
                 Request::Lookup {
+                    operation: Id::for_obligation(reference),
                     collection: c,
                     reader,
                     allowed: true,

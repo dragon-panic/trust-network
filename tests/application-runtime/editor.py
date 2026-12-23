@@ -9,6 +9,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "applications/guest-kit"))
+from desktop_packages import EDITOR
 from sign import package
 
 
@@ -26,7 +27,7 @@ def build():
                        env={**os.environ, "CARGO_TARGET_DIR": str(kit / "target")})
         return package((kit / "target/notes.wasm").read_bytes(), "Letter",
                        interface="tn:host-trial@0.9.0", world="sandbox", state="private-1",
-                       release="1.0.0", features=[], optional=["text"],
+                       release="1.0.0", features=[], optional=["text"], permissions=EDITOR,
                        offers=[["create", None, "text/plain"], ["edit", "text/plain", "text/plain"]])
 
 

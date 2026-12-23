@@ -33,7 +33,7 @@ pub(super) fn fixture(w: &World, hosts: &[(&str, &str)]) -> Result<(String, Vec<
     ok(d, &["init", "network"])?;
     let lab = trust_tests::lab::Lab::open(&d.join("network"))?;
     trust_tests::payment::Payment::at(&lab.providers, &lab.wallet("payment")?)
-        .issue(lab.attachment.role("jo")?.id, 500)?;
+        .issue_opening(lab.attachment.role("jo")?.id, 500)?;
     fs::write(d.join("film"), vec![7u8; 10_000])?;
     ok(
         d,

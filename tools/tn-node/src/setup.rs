@@ -1,7 +1,8 @@
 use anyhow::{Context, Result, ensure};
 use client::Authority;
-use crypto::{Credential, Wallet};
-use directory::{Locator, Registration};
+use crypto::{Credential, Id, Signed, Wallet};
+use directory::{Locator, Registration, Resolution, ServiceRegistration};
+use protocol::resolution::ServiceMethod;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use service_host::{
@@ -13,6 +14,45 @@ use std::{
     os::unix::fs::{DirBuilderExt, MetadataExt},
     path::{Path, PathBuf},
 };
+
+/// Each node service has its own key. Automatic startup can publish its
+/// first route only. A missing route after that needs an explicit change.
+pub fn initial_route(
+    network: Id,
+    wallet: &Wallet,
+    current: &Resolution,
+    profile: &str,
+    method: client::ConnectionMethod,
+) -> Result<Option<Signed<ServiceRegistration>>> {
+    ensure!(
+        current.credential == wallet.credential(),
+        "service key mismatch"
+    );
+    if let Some(old) = current.services.iter().find(|s| s.body.profile == profile) {
+        ensure!(
+            old.body.methods.len() == 1
+                && old.body.methods[0].method == method.method
+                && old.body.methods[0].endpoint == method.endpoint,
+            "conflicting service endpoint"
+        );
+        return Ok(None);
+    }
+    ensure!(
+        current.service_revision == 0,
+        "missing service route requires explicit registration"
+    );
+    Ok(Some(wallet.sign(ServiceRegistration {
+        network,
+        subject: wallet.id(),
+        credential_revision: current.credential_revision,
+        profile: profile.into(),
+        methods: vec![ServiceMethod {
+            method: method.method,
+            endpoint: method.endpoint,
+        }],
+        revision: 1,
+    })?))
+}
 
 /// Restrict the installation to this effective user, including after a restore.
 pub fn private(path: &Path, directory: bool) -> Result<()> {
@@ -258,4 +298,41 @@ pub fn absolute(path: PathBuf) -> Result<PathBuf> {
         .context("expected a path under the participant home")?
         .canonicalize()?;
     Ok(parent.join(path.file_name().context("missing operator home")?))
+}
+
+#[test]
+fn automatic_registration_reuses_revision_one_and_respects_withdrawal() -> Result<()> {
+    let admin = Wallet::new()?;
+    let host = Wallet::new()?;
+    let root = std::env::temp_dir().join(format!("tn-route-{}", Id::new()?));
+    let dir = directory::Directory::attach(&root, admin.credential());
+    dir.register(
+        &admin,
+        host.sign(Registration {
+            network: admin.id(),
+            recovery: admin.credential(),
+        })?,
+        None,
+    )?;
+    let prepare = || {
+        let current = dir.answer(&admin, &directory::Lookup::new(host.id(), None)?)?;
+        initial_route(
+            admin.id(),
+            &host,
+            &current.body,
+            protocol::profiles::IDS,
+            client::ConnectionMethod::from_path(&root.join("data"))?,
+        )
+    };
+    let signed = prepare()?.unwrap();
+    assert_eq!(prepare()?, Some(signed.clone()));
+    dir.register_service(&admin, signed.clone())?;
+    assert!(prepare()?.is_none());
+    let mut change = signed.body;
+    change.revision = 2;
+    change.methods.clear();
+    dir.register_service(&admin, host.sign(change)?)?;
+    assert!(prepare().is_err());
+    fs::remove_dir_all(root)?;
+    Ok(())
 }

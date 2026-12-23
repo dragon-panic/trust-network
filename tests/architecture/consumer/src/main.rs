@@ -10,6 +10,8 @@ use trust_network::{
 
 mod document;
 mod merkle;
+mod observations;
+mod read_task;
 
 fn main() -> Result<()> {
     if env::args_os().nth(1).is_some_and(|s| s == "--publications") {
@@ -116,6 +118,9 @@ fn main() -> Result<()> {
     let attachment = fs::read(args.next().expect("public attachment"))?;
     let pins = Attachment::from_json(&attachment)?;
     let source = args.next().expect("client wallet or --agent");
+    if source == "--read-task" {
+        return read_task::trial(&attachment, Agent::new(args.next().expect("socket")));
+    }
     if source == "--merkle" {
         return merkle::trial(
             &Authority::from_attachment(&attachment)?,
@@ -385,6 +390,13 @@ fn main() -> Result<()> {
             println!("{}", if result.is_ok() { "signed" } else { "denied" });
         }
         return actor.close();
+    }
+    if source == "--editors" {
+        return observations::editors(Agent::new(args.next().expect("agent socket")));
+    }
+    if source == "--observed-circuit" || source == "--lock-circuit" {
+        let agent = Agent::new(args.next().expect("agent socket"));
+        return observations::circuit(pins, agent, args.collect(), source == "--lock-circuit");
     }
     if source == "--agent" {
         let agent = Agent::new(args.next().expect("agent socket"));

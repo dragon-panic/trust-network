@@ -17,15 +17,30 @@ Feature: A participant controls which identity each application sees
     When each asks the participant to select a persona
     Then each signs only as its selection within its policy
 
+  Scenario: Two editors share an executable and persona
+    Given separate calendar and publisher executables
+    When the calendar requests two concurrent signatures for different editors
+    Then the host can attribute each result and the agent records only the program
+
+  Scenario: A viewer and an editor share one trusted host
+    Given separate calendar and publisher executables
+    When one host starts concurrent read and edit tasks and switches persona
+    Then the agent enforces each task and records the edit confirmations
+
   Scenario: First use without a default
     Given separate calendar and publisher executables
     When the participant creates, declines, times out and remembers choices
     Then only remembered access survives restart
 
+  Scenario: The agent limits introductions independently of persona selection
+    Given separate calendar and publisher executables
+    When the agent blocks one provider and asks about the other
+    Then one use and an unlocked session expire while signature confirmation remains
+
   Scenario: Switching two pen names
     Given separate calendar and publisher executables
     When the manager switches and unbinds the publisher's pen names
-    Then old handles fail without fallback and the calendar keeps its access
+    Then Notes and Quill lose their handles and the calendar keeps its access
 
   Scenario: A caller cannot select by guessing
     Given separate calendar and publisher executables

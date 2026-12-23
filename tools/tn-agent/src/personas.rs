@@ -14,6 +14,8 @@ pub struct Approval {
     pub application: String,
     pub subject: Id,
     pub signer: Option<(Id, Key)>,
+    pub pending: Option<(Id, agent::task::Task)>,
+    pub task: Option<crate::task::Bound>,
 }
 
 impl Session<'_> {
@@ -42,15 +44,32 @@ impl Session<'_> {
             effective: app.effective(&keys, binding.active)?,
             personas,
             active,
+            review: None,
         })
     }
 
     pub fn applications(&self) -> Result<Reply> {
+        let local = self.app.can_review().then(|| self.vault.keys());
         Ok(Reply::Applications(
             self.policy
                 .applications
                 .iter()
-                .map(|a| self.describe(a))
+                .map(|a| {
+                    let mut application = self.describe(a)?;
+                    let Some(local) = &local else {
+                        return Ok(application);
+                    };
+                    let activated = self
+                        .clients
+                        .iter()
+                        .filter(|(_, approval)| {
+                            approval.application == a.name && approval.task.is_none()
+                        })
+                        .filter_map(|(_, approval)| approval.signer.as_ref().map(|(_, key)| key))
+                        .collect::<Vec<_>>();
+                    application.review = Some(a.review(&activated, local, &self.policy.external));
+                    Ok(application)
+                })
                 .collect::<Result<_>>()?,
         ))
     }
@@ -213,6 +232,8 @@ impl Session<'_> {
             application: self.app.name.clone(),
             subject,
             signer: None,
+            pending: None,
+            task: None,
         });
         Ok(Reply::Selected(subject))
     }

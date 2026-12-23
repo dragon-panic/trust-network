@@ -111,7 +111,7 @@ The browser can combine several kinds of information.
 - A provider supplies evidence about acceptance, placement or delivery. An unreachable provider leaves a gap in a search. Show the gap and the last successful check.
 - The host matches a type and an intended action to candidate applications. [Discovering a handler](decisions/0012-action-execution.md) spends no allowance and executes no code.
 
-A context menu is a small vocabulary we can teach once. **Open with** chooses a handler. **Add to** saves a reference in a collection. **Publish** makes a selection visible to an audience. **Share** asks what the recipient should get. **Inspect** explains origin, history, access and cost. Some types have much better verbs. A recording deserves **Play**.
+A context menu is a small vocabulary we can teach once. **Open with** chooses a handler. **Add to** saves a reference in a collection. **Publish Version** releases a particular edition. **Send Link**, **Grant Read Access** and **Send Copy** tell me what the recipient will get. **Inspect** explains origin, history, access and cost. Some types have much better verbs. A recording deserves **Play**.
 
 ### Teach the system a verb
 
@@ -122,7 +122,7 @@ Borrow three habits from mobile software. Match [actions and types](https://deve
 | Choice | What I expect the host to remember |
 | --- | --- |
 | Home | Start with the sidebar on this installation. Let me change it from the host. |
-| Default applications | In Personal as Dragon, edit plain text with Notes. Ask each time I share it. Leave Nightingale's choices alone. |
+| Default applications | In Personal as Dragon, edit plain text with Notes. Ask each time I send a copy. Leave Nightingale's choices alone. |
 | Permissions | Show what each application may do, for which items, under which identity and for how long. Let me withdraw a local grant without losing my choice of editor. |
 
 **Just once** chooses a handler for this request. **Remember** saves the choice for this action, type, persona and network. **Open with** lets me override it. **Always ask** clears the preference. If the selected release disappears, changes or no longer handles that type, show me the alternatives. Choosing Notes to edit a letter gives it no right to read the next one.
@@ -133,19 +133,21 @@ Borrow three habits from mobile software. Match [actions and types](https://deve
 2. Notes keeps the draft privately. Choosing **Save** asks to write a particular revision to Nightingale's library. The service can be running on the same machine. If it declines, the draft stays in Notes.
 3. On acceptance the host can offer the saved revision back to Publisher. Publisher needs its own authorization to read it. It receives no access to Notes' drafts or storage. A second editor could open the same saved revision under the same rules.
 4. Nightingale chooses the trio's recording and a picture of the hall. Show the exact references, what the audience will learn and whose name will appear. A photograph in Dragon's private library needs its own disclosure decision. Linking the two personas may itself be a cost. Let me choose a different picture.
-5. **Publish** asks to sign and submit a specific edition. Nightingale can publish an invitation under her own name. Putting it on the club's official program takes the curator's authority. Jo may still need permission to open the recording.
+5. Nightingale signs and submits a specific edition. **Publish Version** asks to release that edition publicly under her own name. Putting it on the club's official program takes the curator's authority. Jo may still need permission to open the recording.
 
 The return from an editor is a result for one waiting caller. A late response after a persona switch has nowhere to go. A save the service already accepted still exists. That distinction lets me recover my work without accidentally giving it to the next person who sits down.
 
 ### One photograph, three different decisions
 
-[Try the bridge photograph](../site/desktop/index.html?try=sharing). Choose Share. I know who should get the picture. The host still needs to ask what should travel.
+[Try the bridge photograph](../site/desktop/index.html?try=sharing). The prototype calls the menu **Share**. I know who should get the picture. The host still needs to ask what should travel.
 
 1. A link gives Jo an address. Even the title and the fact that I sent it can disclose something.
 2. A read grant can allow Jo to ask the provider for this one item. He may still need permission to reach the service and find the collection. Encrypted material may also require a separate key.
 3. A delivered copy is Jo's to keep. If I expose a private original to an editor and ask for a crop, review the exported rendition and its metadata before sending it. Sending an editing recipe with the original could reveal everything outside the crop.
 
 Withdrawing permission stops a future checked read once the provider has accepted the withdrawal. Copies already delivered survive. A pending withdrawal deserves a different display from a confirmed one. A useful test of the interface is whether I can explain what Jo still has after pressing the button.
+
+The [permissions proposal](trust-network-permissions.md) follows the picture through delivery, later updates and withdrawal. It also asks which applications could send it and which services actually received it.
 
 Now [publish the screening note](../site/desktop/index.html?try=publication). The announcement can disclose that the note exists. Jo may still find himself standing at the wrong end of the bridge. A link to directions is a poor invitation if the guest lacks permission to read them.
 

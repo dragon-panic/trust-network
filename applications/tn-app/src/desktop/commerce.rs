@@ -17,7 +17,11 @@ use tn_app::{
     kit::PublicLink,
 };
 use trust_network::{
-    Address, Credential, Signer,
+    Address, Credential, Id, Signer,
+    activity::{
+        Attempt, Category, Claim, Direction, Evidence, Operation, Outcome as Observed, Recipient,
+        Rule, Scope, Trace,
+    },
     resources::{Content, Record},
 };
 
@@ -56,9 +60,52 @@ pub(super) struct Order {
 }
 
 pub(super) enum Review {
-    Load(u32),
-    Apply(Address, UnitPrice, bool),
-    Order(Box<Order>),
+    Load(Trace, u32),
+    Apply(Trace, Address, UnitPrice, bool),
+    Order(Trace, Box<Order>),
+}
+
+fn instruction(action: Action) -> Operation {
+    match action {
+        Action::Stock => Operation::Stock,
+        Action::Reserve => Operation::Reserve,
+        Action::Buy => Operation::Purchase,
+        Action::Cancel => Operation::CancelOrder,
+    }
+}
+
+fn desk(trace: &Trace, action: Action, provider: Id, id: Id) -> Attempt {
+    trace.attempt(
+        instruction(action),
+        Recipient::SimulatedDesk(provider),
+        Scope::order(id),
+    )
+}
+
+impl Review {
+    pub(super) fn purchase(&self) -> bool {
+        matches!(self,Self::Order(_,o) if !o.status && o.request.action==Action::Buy)
+    }
+    fn decision(&self, allowed: bool) {
+        let (trace, step, scope) = match self {
+            Self::Load(trace, _) | Self::Apply(trace, ..) => {
+                (trace, Operation::Catalog, Scope::Session)
+            }
+            Self::Order(trace, order) => (
+                trace,
+                if order.status {
+                    Operation::OrderStatus
+                } else {
+                    instruction(order.request.action)
+                },
+                Scope::order(order.request.operation),
+            ),
+        };
+        trace.permission(step, scope, Rule::Confirmation, allowed);
+        if !allowed {
+            trace.finish(Observed::Refused);
+        }
+    }
 }
 
 fn now() -> Result<u64> {
@@ -77,7 +124,12 @@ fn current(space: &Space) -> Result<Journal> {
 }
 
 impl Desktop {
-    fn customer(&self) -> Result<&super::files::Settings> {
+    fn commerce_trace(&self, step: Operation) -> Trace {
+        self.library
+            .action(self.page.guest.as_ref().map(|g| &g.pin), step)
+    }
+
+    fn customer(&self, trace: &Trace) -> Result<&super::files::Settings> {
         let files = self
             .library
             .work
@@ -85,11 +137,15 @@ impl Desktop {
             .and_then(|w| w.files.as_ref())
             .context("network required")?;
         ensure!(!files.options.offline, "offline");
-        files.signer.as_ref().context("no visitor")?.check()?;
+        files
+            .signer
+            .as_ref()
+            .context("no visitor")?
+            .check_observed(trace)?;
         Ok(files)
     }
-    fn order_space(&self) -> Result<Space> {
-        let account = self.customer()?;
+    fn order_space(&self, trace: &Trace) -> Result<Space> {
+        let account = self.customer(trace)?;
         self.library.work.as_ref().unwrap().store.scope(
             account.network.issuer,
             account.signer.as_ref().unwrap().id(),
@@ -107,11 +163,13 @@ impl Desktop {
     }
 
     pub(super) fn ask_price(&mut self, part: u32) {
+        let trace = self.commerce_trace(Operation::Catalog);
         let (Some(path), Ok(app)) = (&self.import, self.active_buyer()) else {
+            trace.finish(Observed::LocalFailure);
             return self.refuse("Unavailable");
         };
         self.review_commerce(
-            Review::Load(part),
+            Review::Load(trace, part),
             vec![
                 app,
                 format!(
@@ -121,7 +179,7 @@ impl Desktop {
         );
     }
 
-    fn price(&self, part: u32) -> Result<(Review, Vec<String>)> {
+    fn price(&self, part: u32, trace: &Trace) -> Result<(Review, Vec<String>)> {
         let path = self.import.as_ref().context("no input")?;
         let bytes = crate::release::read_limit(path, 8 << 20)?;
         let Prices {
@@ -130,9 +188,17 @@ impl Desktop {
             objects,
         } = serde_json::from_slice(&bytes)?;
         let objects = BTreeMap::from_iter(objects);
+        let verified = trace.attempt(
+            Operation::Catalog,
+            Recipient::Local,
+            Scope::item(link.record.body.item),
+        );
         let catalog = Catalog::open(supplier, link.record.body.item, &link, |h| {
             objects.get(&h).cloned().context("missing block")
-        })?;
+        })
+        .inspect_err(|_| verified.finish(Observed::LocalFailure))?;
+        verified.trust(Claim::Catalog, Evidence::SupplierSignature);
+        verified.finish(Observed::Acknowledged);
         let at = now()?;
         let estimate = catalog.edit(String::new(), part, 1, at)?;
         let pin = estimate.catalog.clone();
@@ -159,6 +225,7 @@ impl Desktop {
         }
         Ok((
             Review::Apply(
+                trace.clone(),
                 Address::of(&bytes),
                 UnitPrice {
                     part,
@@ -174,12 +241,15 @@ impl Desktop {
         ))
     }
 
-    fn offer(&self, requested: OrderRequest) -> Result<(Order, Vec<String>)> {
-        let account = self.customer()?;
+    fn offer(&self, requested: OrderRequest, trace: &Trace) -> Result<(Order, Vec<String>)> {
+        if matches!(requested, OrderRequest::Purchase) {
+            self.purchase_ticket()?.check(None)?;
+        }
+        let account = self.customer(trace)?;
         let payer = account.signer.as_ref().unwrap().credential();
         let profile = self.profile.directory().context("no profile")?;
         let terms = terms(profile)?;
-        let space = self.order_space()?;
+        let space = self.order_space(trace)?;
         let journal = current(&space)?;
         let key = Address::of(&serde_json::to_vec(&(
             account.network.issuer,
@@ -253,13 +323,25 @@ impl Desktop {
     }
 
     pub(super) fn ask_order(&mut self, request: OrderRequest) {
-        match self.offer(request) {
-            Ok((review, rows)) => self.review_commerce(Review::Order(Box::new(review)), rows),
-            Err(_) => self.refuse("Unavailable"),
+        let trace = self.commerce_trace(match request {
+            OrderRequest::Stock(_) => Operation::Stock,
+            OrderRequest::Reserve(_) => Operation::Reserve,
+            OrderRequest::Purchase => Operation::Purchase,
+            OrderRequest::Cancel => Operation::CancelOrder,
+            OrderRequest::Reconcile => Operation::OrderStatus,
+        });
+        match self.offer(request, &trace) {
+            Ok((review, rows)) => {
+                self.review_commerce(Review::Order(trace, Box::new(review)), rows)
+            }
+            Err(_) => {
+                trace.finish(Observed::LocalFailure);
+                self.refuse("Unavailable");
+            }
         }
     }
 
-    fn process_order(&self, review: Order) -> Result<Outcome> {
+    fn process_order(&self, review: Order, trace: &Trace) -> Result<(Outcome, Observed)> {
         let Order {
             host,
             terms: accepted,
@@ -268,7 +350,10 @@ impl Desktop {
             status,
             path,
         } = review;
-        let space = self.order_space()?;
+        let ticket = (!status && request.action == Action::Buy)
+            .then(|| self.purchase_ticket())
+            .transpose()?;
+        let space = self.order_space(trace)?;
         let _lock = space.lock()?;
         ensure!(
             current(&space)? == state
@@ -278,14 +363,17 @@ impl Desktop {
         let id = request.operation;
         self.active_buyer()?;
         if !status {
-            let signer = self.customer()?.signer.as_deref().unwrap();
+            let signer = self.customer(trace)?.signer.as_deref().unwrap();
             let approval = host.approve(
                 &request,
                 now()?,
                 true,
                 |_| true,
                 |file| {
-                    signer.sign(Record {
+                    if let Some(t) = &ticket {
+                        t.check(None)?;
+                    }
+                    signer.observed(trace).sign(Record {
                         item: request.item()?,
                         revision: 1,
                         schema: orders::SCHEMA.into(),
@@ -295,20 +383,26 @@ impl Desktop {
             )?;
             ensure!(approval == orders::Outcome::Pending, "unsigned");
             self.active_buyer()?;
-            signer.check()?;
+            signer.check_observed(trace)?;
             ensure!(
                 terms(self.profile.directory().context("no profile")?)? == accepted,
                 "terms changed during signing"
             );
             let mut queued = false;
             host.dispatch(id, now()?, |claim| {
+                if let Some(t) = &ticket {
+                    t.check(None)?;
+                }
                 state.pending = Some(request.clone());
                 space.save("current", &state)?;
-                atomic(
-                    &path.join(format!("{id}.outgoing")),
-                    &serde_json::to_vec(claim)?,
-                    false,
-                )?;
+                let bytes = serde_json::to_vec(claim)?;
+                let outbox = desk(trace, request.action, request.provider.id, id);
+                atomic(&path.join(format!("{id}.outgoing")), &bytes, false)
+                    .inspect_err(|_| outbox.finish(Observed::Unknown))?;
+                // Only the local write was observed. The broker runs separately.
+                outbox.access(Direction::Out, Category::OrderFields);
+                outbox.order_terms(request.price, request.ceiling, request.through);
+                outbox.finish(Observed::Pending);
                 queued = true;
                 Ok(None)
             })?;
@@ -316,23 +410,27 @@ impl Desktop {
                 // A durable queue write may have failed after rename. Never
                 // retry an ambiguous operation under a new ID.
                 ensure!(current(&space)? == state, "failed to journal order");
-                return Ok(Outcome::Refused("Indeterminate".into()));
+                return Ok((Outcome::Refused("Indeterminate".into()), Observed::Unknown));
             }
-            return Ok(Outcome::Content(format!(
-                "Pending {id}. Check order status."
-            )));
+            return Ok((
+                Outcome::Content(format!("Pending {id}. Check order status.")),
+                Observed::Pending,
+            ));
         }
-        let outcome = host.reconcile(id, |_| {
-            let file = path.join(format!("{id}.incoming"));
-            if file.try_exists()? {
-                Ok(Some(serde_json::from_slice(&crate::release::read_limit(
-                    &file, 65536,
-                )?)?))
-            } else {
-                Ok(None)
-            }
-        })?;
-        let reply = match outcome {
+        let check = desk(trace, request.action, request.provider.id, id);
+        let outcome = host
+            .reconcile(id, |_| {
+                let file = path.join(format!("{id}.incoming"));
+                if file.try_exists()? {
+                    Ok(Some(serde_json::from_slice(&crate::release::read_limit(
+                        &file, 65536,
+                    )?)?))
+                } else {
+                    Ok(None)
+                }
+            })
+            .inspect_err(|_| check.finish(Observed::Unknown))?;
+        let (reply, charged) = match outcome {
             orders::Outcome::Completed(signed) => {
                 let part = request.part;
                 let receipt = signed.body;
@@ -341,60 +439,142 @@ impl Desktop {
                     ResultCode::Purchased | ResultCode::Cancelled => state.hold = None,
                     _ => (),
                 }
-                if let Some(count) = receipt.available {
+                let reply = if let Some(count) = receipt.available {
                     Outcome::Stock((part, count))
                 } else {
                     Outcome::Content(format!(
                         "{:?} charged {} credits. Receipt {id}",
                         receipt.result, receipt.charged
                     ))
-                }
+                };
+                (reply, receipt.charged)
             }
             orders::Outcome::Failed(result) => {
                 if result == ResultCode::Expired && request.hold.is_some() {
                     state.hold = None;
                 }
-                Outcome::Content(format!("{result:?}. No charge. Receipt {id}"))
+                (
+                    Outcome::Content(format!("{result:?}. No charge. Receipt {id}")),
+                    0,
+                )
             }
-            _ => return Ok(Outcome::Refused("Indeterminate".into())),
+            _ => {
+                check.finish(Observed::Unknown);
+                return Ok((Outcome::Refused("Indeterminate".into()), Observed::Unknown));
+            }
         };
+        // Fresh and cached receipts both passed the signature, request digest,
+        // result and amount checks. Record that evidence even if cleanup fails.
+        check.access(Direction::In, Category::Receipt);
+        check.trust(Claim::Receipt, Evidence::SupplierSignature);
+        check.charge(charged);
+        check.finish(Observed::Simulated);
         state.pending = None;
         space.save("current", &state)?;
-        Ok(reply)
+        Ok((reply, Observed::Recovered))
     }
 
-    pub(super) fn accept_commerce(&mut self, review: Review) {
-        if self.active_buyer().is_err() {
+    pub(super) fn decide_commerce(&mut self, review: Review, allowed: bool) {
+        let allowed = allowed && self.active_buyer().is_ok();
+        review.decision(allowed);
+        if !allowed {
             return self.refuse("Denied");
         }
-        let reply = match review {
-            Review::Load(part) => {
-                return match self.price(part) {
-                    Ok((review, rows)) => self.review_commerce(review, rows),
-                    Err(_) => self.refuse("Failed"),
-                };
-            }
-            Review::Apply(digest, quote, historical) => {
+        match review {
+            Review::Load(trace, part) => match self.price(part, &trace) {
+                Ok((review, rows)) => self.review_commerce(review, rows),
+                Err(_) => {
+                    trace.finish(Observed::LocalFailure);
+                    self.refuse("Failed");
+                }
+            },
+            Review::Apply(trace, digest, quote, historical) => {
                 if !historical
                     && !now().is_ok_and(|at| (quote.valid_from..quote.valid_until).contains(&at))
                 {
+                    trace.finish(Observed::Conflict);
                     return self.refuse("Conflict");
                 }
                 if !self.import.as_ref().is_some_and(|path| {
                     crate::release::read_limit(path, 8 << 20)
                         .is_ok_and(|data| Address::of(&data) == digest)
                 }) {
+                    trace.finish(Observed::Conflict);
                     return self.refuse("Conflict");
                 }
-                Ok(Outcome::Price(quote))
+                let guest = self.page.guest.as_ref().unwrap();
+                let before = guest.generation();
+                let delivery = trace.attempt(
+                    Operation::Catalog,
+                    Recipient::Guest(super::observe::guest(&guest.pin)),
+                    Scope::Session,
+                );
+                self.send(false, Input::Reply(Outcome::Price(quote)));
+                if self
+                    .page
+                    .guest
+                    .as_ref()
+                    .is_some_and(|guest| guest.generation() > before)
+                {
+                    delivery.access(Direction::Out, Category::UnitPrice);
+                    delivery.finish(Observed::Acknowledged);
+                    trace.finish(Observed::Acknowledged);
+                } else {
+                    delivery.finish(Observed::Unknown);
+                    trace.finish(Observed::Unknown);
+                }
             }
-            Review::Order(order) => self.process_order(*order),
-        };
-        match reply {
-            Ok(outcome) => {
-                self.send(false, Input::Reply(outcome));
-            }
-            Err(_) => self.refuse("Failed"),
+            Review::Order(trace, order) => match self.process_order(*order, &trace) {
+                Ok((reply, observed)) => {
+                    trace.finish(observed);
+                    self.send(false, Input::Reply(reply));
+                }
+                Err(_) => {
+                    trace.finish(Observed::LocalFailure);
+                    self.refuse("Failed");
+                }
+            },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use trust_network::activity::{Capture, Guest, Review as History, Snapshot, Source};
+
+    #[test]
+    fn repeated_receipt_after_restart_counts_one_simulated_purchase() -> Result<()> {
+        let (network, payer, supplier, order) = (Id::new()?, Id::new()?, Id::new()?, Id::new()?);
+        let mut history = History::default();
+        let mut observe = |id, result, expected| -> Result<()> {
+            let capture = Capture::new(Source::Desktop, 32);
+            let trace = capture.action(
+                Some(Guest::Panels),
+                Operation::OrderStatus,
+                Some(network),
+                Some(payer),
+            );
+            let check = desk(&trace, Action::Buy, supplier, id);
+            if result == Observed::Simulated {
+                check.charge(49);
+            }
+            check.finish(result);
+            let bytes = capture.snapshot().encode()?;
+            let snapshot = Snapshot::decode(&bytes)?;
+            history.import(&snapshot)?;
+            history.import(&snapshot)?;
+            let totals = history.totals(|_| true);
+            assert_eq!(totals.simulated_orders, expected);
+            assert_eq!(totals.simulated_credits, expected as u128 * 49);
+            assert_eq!((totals.sent, totals.recipients), (0, 0));
+            Ok(())
+        };
+        observe(order, Observed::Unknown, 0)?;
+        observe(order, Observed::Simulated, 1)?;
+        observe(order, Observed::Simulated, 1)?;
+        observe(Id::new()?, Observed::Simulated, 2)?;
+        assert_eq!(history.totals(|_| true).attempts, 4);
+        Ok(())
     }
 }

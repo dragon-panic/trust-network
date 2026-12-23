@@ -156,7 +156,13 @@ fn host() -> Result<()> {
         })?,
     )?;
     let ncs = lab.ncs()?;
-    ncs.permit(&network, actor.id, service.id(), true)?;
+    ncs.permit(
+        &network,
+        trust_network::Id::new()?,
+        actor.id,
+        service.id(),
+        true,
+    )?;
     let port = bind(&hop, applicants.certificate, true)?;
     publish("listening")?;
     let link = port.accept()?;
@@ -182,7 +188,13 @@ fn host() -> Result<()> {
                     "unexpected execution"
                 );
                 // A local operator withdraws the permission before the next request.
-                ncs.permit(&network, actor.id, service.id(), false)?;
+                ncs.permit(
+                    &network,
+                    trust_network::Id::new()?,
+                    actor.id,
+                    service.id(),
+                    false,
+                )?;
                 Ok(a + b)
             },
         )

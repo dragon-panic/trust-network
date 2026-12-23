@@ -22,7 +22,7 @@ pub struct Case {
     cursor: Option<Cursor>,
     old: Option<Wallet>,
     denied: Option<String>,
-    peer: Option<trust_network::Id>,
+    peer: Option<trust_network::Credential>,
 }
 fn calendars(ops: &Operators) -> [Collection; 2] {
     ["household", "studio"].map(|name| Collection::named(ops.mira.id(), name))
@@ -123,8 +123,13 @@ fn selected(w: &mut World) -> Result<()> {
     assert!(ops.authority.lookup(&request).is_err());
     let denied = ops.authority.private_lookup(&ops.jo, &request).unwrap_err();
     assert_eq!(denied.to_string(), "private assignment");
-    ops.directory
-        .permit_lookup(&ops.network, studio, ops.jo.id(), true)?;
+    ops.directory.permit_lookup(
+        &ops.network,
+        trust_network::Id::new()?,
+        studio,
+        ops.jo.id(),
+        true,
+    )?;
     let answer = ops.authority.private_lookup(&ops.jo, &request)?;
     assert_eq!(answer.body.assignment.unwrap().locator, ops.locator(SECOND));
     let mut jo = ops.authority.open_collection(&ops.jo, studio)?;
@@ -137,15 +142,17 @@ fn selected(w: &mut World) -> Result<()> {
             )
             .is_err()
     );
+    let operation = trust_network::Id::new()?;
     let withdraw = || {
         ops.directory
-            .permit_lookup(&ops.network, studio, ops.jo.id(), false)
+            .permit_lookup(&ops.network, operation, studio, ops.jo.id(), false)
     };
     let receipt = withdraw()?;
     receipt.verify(ops.network.credential())?;
     assert_eq!(
         receipt.body,
         directory::LookupPermission {
+            operation,
             collection: studio,
             reader: ops.jo.id(),
             allowed: false,
@@ -185,7 +192,7 @@ fn disputed(w: &mut World) -> Result<()> {
     })?;
     ops.directory
         .recognize(&ops.network, peer.credential(), conflict)?;
-    w.calendars.peer = Some(peer.id());
+    w.calendars.peer = Some(peer.credential());
     Ok(())
 }
 #[when("Mira queries both calendars")]
@@ -271,6 +278,7 @@ fn refused(w: &mut World) -> Result<()> {
         w.calendars.peer.unwrap(),
         ops.mira.id(),
         Some(studio.collection),
+        1,
     )?;
     assert_eq!(count(ops, studio)?, 0);
     assert_eq!(

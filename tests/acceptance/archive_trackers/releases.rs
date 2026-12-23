@@ -325,8 +325,13 @@ fn release_trial(w: &mut World) -> Result<()> {
     // Jo elects to follow only after anonymous delivery. This separate
     // subscription uses a personal grant for the stable item.
     ops.start(FIRST)?;
-    ops.directory
-        .permit_lookup(&ops.network, collection, ops.jo.id(), true)?;
+    ops.directory.permit_lookup(
+        &ops.network,
+        trust_network::Id::new()?,
+        collection,
+        ops.jo.id(),
+        true,
+    )?;
     let target = Target::Item(item);
     let grant = ops.mira.sign(Grant {
         issuance: Id::new()?,

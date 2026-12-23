@@ -16,14 +16,14 @@ The [WebAssembly Interface Types definition](../../applications/guest-kit/wit-ho
 
 | Shared contract | Host choice |
 | --- | --- |
-| Identity of the admitted release, exact interface version, required and optional features, state format | Installation, publisher policy, runtime and update mechanism |
+| Identity of the admitted release, exact interface version, required and optional features, requested operations, state format | Installation, publisher policy, runtime and update mechanism |
 | Ordered controls, semantic events, one turn at a time, one pending request per instance | Terminal commands, native widgets, touch, focus and visual layout |
 | Action, input revision, requested access, expected result and refusal | Handler ranking, available applications, grant duration and stricter local policy |
 | Private state boundaries, cancellation, recovery and the meaning of a successful save | Where to store state, process boundaries, scheduling and local resource ceilings |
 
 ### Before opening a document
 
-Distribute the exact component and an inspected declaration together. The declaration identifies the publisher, application, release, component digest, WIT package and world, state format, required and optional features, and offered action/schema pairs. Bind those declarations to the release during inspection. Packaging and signing formats remain experimental. A matching name is insufficient to select a release.
+Distribute the exact component and an inspected declaration together. The declaration identifies the publisher, application, release, component digest, WIT package and world, state format, required and optional features, requested operations and offered action/schema pairs. Bind those declarations to the release during inspection. Packaging and signing formats remain experimental. A matching name is insufficient to select a release.
 
 1. Apply installation policy. Verify the release and actual component interface before supplying document data. Require the exact `tn:host-trial@0.9.0` package and `sandbox` world. Reject extra imports, incompatible state or unknown required features. Explicitly review a change of release or expansion of access.
 2. Every implementation supports the core turn and controls. Define `available` as the intersection of declared features and supported features. `intents` enables requests to choose or invoke another handler. `text` enables reading or saving a plain-text service resource. An editor may offer an action without itself calling another app. Missing optional features leave the core usable. Hosts need no network, credentials or filesystem access for a calculation.
@@ -33,13 +33,58 @@ Keep the core interface usable when adding features. A new variant in an existin
 
 ### Release declarations and navigation
 
-The [Notes declaration](../../applications/guest-kit/fixtures/notes.json) names the release and state version. The arrays `features` and `optional` list required and optional capabilities. Each `offers` tuple gives a lower-case verb, input schema and result schema. A null position means no item. The [test package](../../applications/guest-kit/desktop_packages.py) contains a 64-byte Ed25519 signature, a little-endian 32-bit declaration length, the exact JSON bytes without a trailing newline, then the component. The signature covers `tn-local-fixture-v1`, a zero byte and the declaration. Check the component length and SHA-256 against the signed values and the entire declaration against local inspection policy.
+The [Notes declaration](../../applications/guest-kit/fixtures/notes.json) names the release and state version. The arrays `features` and `optional` list required and optional interface features. Each `offers` tuple gives a lower-case verb, input schema and result schema. A null position means no item. The [test package](../../applications/guest-kit/desktop_packages.py) contains a 64-byte Ed25519 signature, a little-endian 32-bit declaration length, the exact JSON bytes without a trailing newline, then the component. The signature covers `tn-local-fixture-v1`, a zero byte and the declaration. Check the component length and SHA-256 against the signed values and the entire declaration against local inspection policy.
 
 The [Linux inventory](../../applications/tn-app/linux/#release-admission) binds the entire signed package to an installation role. Discovery and selection read the declarations locally. The worker independently checks the exact bytes before compilation. Changing an offer or the state format changes the approved package even if the component stays identical. See the [editor replacement](../applications/portable-guest.md#install-another-editor).
 
 For `navigation`, open with participant-selected shortcuts, each a distinct ID and a single-line label. Use an empty list for other applications. The trial supplies places first and the selected place's sections next. On a place change focus the first section when present. A button can propose `navigate(id)` for a supplied shortcut. The shortcut ID belongs to this instance and context. The button ID belongs to this frame. Acknowledgement carries no destination data. An optional `overview` request requires its own decision. The terminal host can display a simulated count itself. No library rows go to Home. Navigation and active page receive separate state, focus and events. See [ADR 0059](../decisions/0059-desktop-navigation.md).
 
 The terminal trial limits an accepted frame to 16 KiB of state and 64 controls, each with at most 4096 bytes of display text. The host bounds an edit to 4000 bytes. Worker limits apply independently. A worker loss leaves the last validated private state available within this process.
+
+### Signed text permissions
+
+A release declaring `text` or `library`, even as an optional feature, must include `permissions`. The [read-only editor](../../applications/guest-kit/fixtures/notes-readonly.json) has the same code and offers as Notes. Its signed request is smaller.
+
+```json
+{
+  "permissions": {
+    "profile": "application-runtime/1",
+    "required": [],
+    "optional": [["read-text", "selected"]]
+  }
+}
+```
+
+Each pair names one operation and its only supported scope. The [profile registry](../../crates/trust-protocol/src/profiles.rs) calls the selected revision a `Selection`. Only the host can supply the concrete binding. The [Linux notes adapter](../../applications/tn-app/src/desktop/work.rs) uses the current persona's `notes` collection and inline `personal/note/1` records.
+
+| Signed pair | Runtime operation and proposal | Host binding and result | Live adapter dependencies |
+| --- | --- | --- | --- |
+| `read-snapshot`, `snapshot` | Query `ReadSnapshot` from `read-text` on a local snapshot | Supply only the authorized text projection. | None. The offline fixture uses one host-issued token. |
+| `read-text`, `selected` | Query `ReadText` from `read-text` | One live text token. Verify its exact revision before delivering UTF-8. | IDS `Read` on that item. |
+| `create-text`, `collection` | Command `CreateText` from `save-text` without a predecessor | Host chooses a fresh item in the authorized collection. Return its accepted revision. | Validate the new inline record, sign it and request IDS `Submit` on that item. |
+| `revise-text`, `selected` | Command `ReviseText` from `save-text` with a predecessor | Match the invocation's original or last accepted revision. Return the next accepted revision. | Use IDS `Read` to verify the predecessor. Sign the next record and request IDS `Submit`. This internal read confers no right to deliver the original to the editor. |
+| `list-items`, `collection` | Query `ListItems` from `list-items` | One approved collection. Deliver labels and fresh references. | IDS `List`, possibly in pages. The host verifies the records before constructing the list. |
+| `return-reference`, `result` | Command `ReturnReference` from `finish` with a text item | One accepted result matching the waiting invocation. Issue a fresh token for its caller. | Local check and handoff. No introduction or record signature. |
+
+Use the `library` feature for `list-items` and `text` for the other five operations. A release can declare only one of `read-text` and `read-snapshot` because both use the same WIT binding. Reject a missing feature declaration, repeated feature or operation across either list, unsupported profile version, unknown field, unknown operation or mismatched scope at inspection. An unrecognized operation is invalid even in `optional`. Empty operation lists request no text authority. Releases using neither feature can omit the object.
+
+Before opening the guest, check that the host implements every required operation and its feature. Required support still leaves the participant free to refuse a particular save. A known optional operation that the installation lacks gives `unavailable` on use. The WIT `available` field still reports features. A well-formed proposal outside the signed request gives `denied` before a prompt, signature or service call. Deliver the refusal once so the editor can keep its draft. The [runtime](../../crates/trust-app-runtime/src/lib.rs) checks the validated proposal against the admitted package and the live token table. The trusted host must still resolve the resource and check current policy, context and intended recipient.
+
+For a live operation involving the IDS, account for the [agent task](../../src/agent/task.rs) and the [lookup and introductions](../../crates/trust-client/src/routing.rs). The host requests `StartReadTask` for a read or list, or `StartEditTask` bound to the proposed record for a save. It activates the task with `ActivateTask` and uses `CheckPersona` to check that the context still holds. Each `OpenCircuit` needs `SignIntroduction`. Resolve just the selected collection at the identity resolution service (IRS) with `ResolveCollection`, verify its assignment, then open the assigned IDS with the operations in the table. These [adapter limits](../../applications/tn-app/src/desktop/permissions.rs) keep the addresses, channels and credentials in the host.
+
+Only a write needs `SignRecord`. Journal the signed instruction before submission. The host's separate recovery action repeats discovery, checks the original destination and reads the target to verify acceptance. Ordinary reads and writes follow the current verified assignment. The synthetic adapters use local test data.
+
+The [Linux host rules](../decisions/0079-participant-rules.md) can answer a routine read or revision request for a specific item and provider. Record the decision separately from the verified service result. A block takes precedence over asking and allowing. Recheck the live decision before delivery. Clearing a local rule, closing a guest and withdrawing a service grant have different effects. A response that the host withheld might still have disclosed a target to the service.
+
+These declarations cover direct text proposals. Other features, including handler invocation, remain coarse. For example, a host picker can list notes while choosing one result. The caller receives only its selection. Check the picker and any invoked editor independently. A guest cannot use the declaration above to open a connection or sign an arbitrary record.
+
+### Offline snapshot fixture
+
+The [Observe package](../../applications/guest-kit/fixtures/observe.json) reuses the Notes component and requires only `read-snapshot`. After separate approval, `tn-app releases preview-snapshot FILE NETWORK SUBJECT REPORT` reads a [private local report](../applications/tn-app.md#review-a-saved-desktop-session). The [preview adapter](../../applications/tn-app/src/desktop/sandbox/snapshot.rs) selects desktop Notes save outcomes for that network and subject. Omitting all three report arguments uses synthetic activity.
+
+The guest receives one local text reference. The host answers its first read with lines such as `Notes Save Acknowledged`, expires the token and checks the rendered field. An empty selection or more than 1,024 bytes of outcome text stops the preview. A repeated read and a save both receive `denied`. No log, inventory, query interface, signing handle, service channel, persistent output or application call is available to the guest. Ordinary text adapters and the independent comparison host lack snapshot support.
+
+The [installation exercise](../../tests/application-runtime/releases.py) uses the synthetic input. The [Notes exercise](../../tests/application-runtime/notes.py) stops the operator and agent and reads a saved session. Both approve the package only in a disposable installation. Run `apps releases notes` through the [IPC launcher](../../tests/sandbox/README.md#check-local-applications).
 
 ## One turn
 
@@ -52,7 +97,7 @@ The world exports `application.step(state, event)`. The component has no ambient
 | `activate(id)` | Deliver one deliberate activation of a current button. | Updated frame and at most one proposed effect. |
 | `reply` | Complete the one outstanding request once, for the initiating instance. | Updated frame, no effect. |
 
-Render an ordered sequence of labels, text fields and buttons. The guest supplies distinct control IDs within each frame. The host binds the displayed controls to a private instance and frame generation. Reject input for old generations, unknown IDs and mismatched control kinds. Changing terminal size or rotating a phone lays out the last frame again without activating anything. Only the focused guest receives editing events. The host owns confirmation input, identity selection, emergency exit and recovery.
+Render an ordered sequence of labels, text fields and buttons. The [Linux terminal](../../applications/tn-app/src/desktop/console/style/form.rs) uses the control kind to draw fields and buttons. Layout rows, padding and the insertion marker have no control IDs. The guest supplies distinct control IDs within each frame. The host binds the displayed controls to a private instance and frame generation. Reject input for old generations, unknown IDs and mismatched control kinds. Changing terminal size or rotating a phone lays out the last frame again without activating anything. Only the focused guest receives editing events. The host owns confirmation input, identity selection, emergency exit and recovery.
 
 Bound execution and validate the entire frame before accepting its state or considering an effect. Treat labels and errors as text. Reject malformed frames, duplicate IDs, excessive output and effects on the wrong event. Preserve the last accepted state on a trap, invalid frame or guest error. End that invocation and expire its tokens and approvals. An accepted frame can update private state. It says nothing about the outcome of a service write.
 
@@ -89,7 +134,9 @@ For example, Publisher sends `invoke(create, no input, text/plain, read)`. Notes
 | `failed` | The operation is known to have failed. |
 | `indeterminate` | A dispatched operation may have succeeded. Reconcile before offering another attempt. |
 
-Suspend input to the waiting caller. On Back or handler loss, end the local invocation and deliver one cancellation or failure if the caller is still live. On caller loss, persona change or context replacement, discard late replies. Record unresolved writes separately before ending a session. Never replay an effect just because the host restarted. Previously accepted writes survive cancellation.
+The Linux host can display Applications, Permissions or Observer over a live handler. These host views receive no guest input token and cannot return a result. Back from a review restores the same instance. [Opening a different guest or losing a worker](../../tests/application-runtime/notes.py) still ends the invocation.
+
+Suspend input to the waiting caller. On Back from the handler or handler loss, end the local invocation and deliver one cancellation or failure if the caller is still live. On caller loss, persona change or context replacement, discard late replies. Record unresolved writes separately before ending a session. Never replay an effect just because the host restarted. Previously accepted writes survive cancellation.
 
 ### Optional library and publication operations
 
@@ -102,6 +149,8 @@ Placement lookup and disclosure are distinct decisions. Bind disclosure to the v
 The `reading` feature separates direct access, public lookup, private subscriptions and reading marks, saved copies and extraction. Before refresh, authorize opening the private follow, then show the resolved source and provider or Directory, freshness limit and proposed private update. Preserve checkpoints on a move even if withdrawal leaves no current document. Group open references locally. Opening a selection neither fetches its targets nor launches code. Verify historical evidence locally and require fresh approval to export plaintext to a host-selected destination.
 
 For an individual [work](../decisions/0068-individual-works.md), accept inline text, a selected note or file token, or a request to flatten a selected photograph. The destination, entry ID and reference name identify the work. Check its own expected revision. The optional prior public sequence on inline text requests a second decision after acceptance. Return a `work` reply with the exact address and outcome even when the author declines this second decision. The Linux host accepts `tn-works` on the placement disclosure request to select the participant's work collection.
+
+The [Linux composer](../decisions/0081-personal-feed.md) uses a new-entry convention within the existing `editions` feature. A text work with destination `home`, empty entry ID, reference name `post`, expected revision zero and requested public sequence zero proposes a fresh post on the personal feed. The host allocates the entry ID and verifies the current home publication. The post and its listing require separate public decisions. The listing approval covers the exact proposed record, previous public sequence and provider. Only the matching accepted revision can be released. Return a `work` reply on completion. A stop can return `content` describing the remaining step so the composer keeps the text. The special `disclose` target `home-link` requests approval to return the stable address to the guest as `content`. It performs no public disclosure.
 
 Reading an edition can return `edition` with text and up to eight named choices. Resolve `open-reference` only against the verified parent and the current page's choice IDs. Replace the IDs when paging. Check the target independently and review the action before delivery. `return-to-list` shows the most recently opened document without refreshing it. Saved work playback checks the historical proof and local blocks. A known public work can also be opened by address. Treat Markdown as passive text, keep media decoding in the restricted worker and allow plaintext export only to a new host-selected file.
 
@@ -139,9 +188,11 @@ Start with the same inspected editor component, empty state, a test service and 
 4. Repeat without optional `text`. The editor can keep a private draft. An attempted save receives `unavailable`. Mark the feature required instead and verify rejection before any state reaches the guest.
 5. Invoke the editor from a composer. Cancel once, then save and finish. Refuse the composer's read. The saved item exists and the composer has no contents. Repeat with a persona change before return. The new persona receives no result.
 6. Lose the reply after a service accepts a write. Restart. Reconcile the first write before retrying. Feed an invalid frame and a stale token in separate trials. Neither can cause an additional write.
+7. Open the same editor component under its read-only declaration with all features available. Type a draft and activate Save. Expect `denied`, the intact draft, zero prompts and zero writes.
+8. Open Resources with the `library` feature and empty permission lists. Activate List. Verify that a visible refusal precedes any prompt or query.
 
 Report the exact interface version and features that passed. A host claiming only the core must pass core turns and unsupported-feature cases. A host claiming an extension must exercise its successful and refused operations. Compare the [synthetic cases](../../applications/guest-kit/compat/cases.json) on independent hosts. Report the process boundary and engine separately from agreement on results.
 
 ### Reproduce the comparison
 
-Use the [two-host commands](../../tests/architecture/compat/README.md#compare-two-hosts) and [bundle guide](../../applications/guest-kit/compat/README.md). The terminal and headless implementations exercise creation, return and read with the same two releases. Both give the caller a new reference after an accepted write. Refusing a subsequent read leaves the service with one accepted write and zero content reads. The terminal helper also exercises denial before dispatch, worker loss, expired controls and conditional edits. The headless host is a synthetic policy harness for the caller and editor only. Both use Wasmtime. Only the Linux worker installs a separate OS filter. Neither test claims a browser or phone execution boundary.
+Use the [two-host commands](../../tests/architecture/compat/README.md#compare-two-hosts) and [bundle guide](../../applications/guest-kit/compat/README.md). The terminal and headless implementations exercise creation, return and read with the same Notes and Caller packages. They also exercise a read-only declaration over Notes and [Resources without listing authority](../../applications/guest-kit/fixtures/resources-nolist.json). Both give the caller a new reference after an accepted write. Refusing a subsequent read leaves the service with one accepted write and zero content reads. The terminal helper also exercises denial before dispatch, worker loss, expired controls and conditional edits. The headless host uses synthetic policy and service replies. It supports text creation, reference return and reading. It can refuse listing or revision without implementing those service operations. Both use Wasmtime. Only the Linux worker installs a separate OS filter. Neither test claims a browser or phone execution boundary.

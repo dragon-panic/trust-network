@@ -232,6 +232,7 @@ fn worker_route(w: &World, allowed: bool) -> Result<()> {
     let lab = trust_tests::lab::Lab::open(&w.temp.0.join("village"))?;
     lab.ncs()?.permit(
         &lab.wallet("ncs")?,
+        trust_network::Id::new()?,
         lab.attachment.role("runner")?.id,
         lab.attachment.role("archive")?.id,
         allowed,

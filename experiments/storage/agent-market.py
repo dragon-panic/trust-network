@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import os
 import subprocess
+import uuid
 import sys
 import tempfile
 
@@ -22,7 +23,7 @@ def trial(work):
         return run("swarm", *args)
 
     run("init", "network")
-    swarm("issue", "network", "jo", "1024")
+    swarm("issue", "network", "jo", "1024", str(uuid.uuid4()))
     offer = "supplier/offer.json"
     swarm("init", "supplier", "--capacity", "1048576", "--period-seconds", "3600",
           "--installment", "12", "--credits-per-kib", "1")

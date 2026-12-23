@@ -39,8 +39,13 @@ fn merkle_seek(w: &mut World) -> Result<()> {
         .client()
         .submit_data(assignment, record, &sealed[..])?;
     drop(route);
-    ops.directory
-        .permit_lookup(&ops.network, collection, ops.jo.id(), true)?;
+    ops.directory.permit_lookup(
+        &ops.network,
+        trust_network::Id::new()?,
+        collection,
+        ops.jo.id(),
+        true,
+    )?;
     grant(ops, FIRST)?;
     let address = ResourceAddress {
         network: Some(ops.network.id()),
@@ -168,8 +173,13 @@ fn merkle_move(w: &mut World) -> Result<()> {
             ops.switch(&handoff)?;
             ops.stop(FIRST)?;
         }
-        ops.directory
-            .permit_lookup(&ops.network, collection, ops.jo.id(), true)?;
+        ops.directory.permit_lookup(
+            &ops.network,
+            trust_network::Id::new()?,
+            collection,
+            ops.jo.id(),
+            true,
+        )?;
         let mut reader_route = ops.authority.open_collection(&ops.jo, collection)?;
         assert!(reader_route.client().open_item(item, SCHEMA).is_err());
         grant(ops, host)?;
@@ -294,8 +304,25 @@ fn merkle_stock(w: &mut World) -> Result<()> {
             .join("market/orders")
             .exists()
     );
-    drop((pool, x_node));
+    let read = Id::new()?;
+    let resume = || {
+        let folder = ops.root.clone();
+        archive::FreeOrders::new(read, move |order, quote| {
+            store::prepared(&folder.join(order.to_string()), quote)
+        })
+    };
+    // Lose the result and all client state except the instruction and quote.
+    pool.with_orders(resume()).manifest(root)?;
+    drop(x_node);
     let (_restart, _) = start_named(ops, "x", None)?;
+    let retry = Pool::connect(&ops.authority, z, xc.id, &[xc.id], &())?.with_orders(resume());
+    assert_eq!(retry.manifest(root)?, objects[&root]);
+    assert_eq!(retry.hits(), 0);
+    assert_eq!(
+        ::archive::Market::at(&ops.root.join("x/archive/providers"), &x, 1 << 30)
+            .dispatched_bytes()?,
+        objects[&root].len() as u64
+    );
     let host = local_storage::Installation::open(&ops.root.join("z-cache"))?;
     let saved = host.cache(1 << 20)?;
     let tail_hash = {

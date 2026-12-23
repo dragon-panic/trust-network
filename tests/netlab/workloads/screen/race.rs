@@ -208,8 +208,13 @@ pub fn run(role: &str) -> Result<()> {
         )?;
         registration.verify(actor)?;
         lab.directory()?.register(&network, registration, None)?;
-        lab.ncs()?
-            .permit(&network, actor.id, treasurer.id(), true)?;
+        lab.ncs()?.permit(
+            &network,
+            trust_network::Id::new()?,
+            actor.id,
+            treasurer.id(),
+            true,
+        )?;
         inputs.push((stream, actor));
     }
     let serve = |(stream, actor): (endpoint::Stream, Credential)| -> Result<()> {

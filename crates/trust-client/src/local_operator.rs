@@ -19,6 +19,7 @@ pub enum Request {
         stop: bool,
     },
     Permit {
+        operation: Id,
         actor: Id,
         service: Id,
         allowed: bool,
@@ -33,10 +34,12 @@ pub enum Request {
         endpoint: std::path::PathBuf,
     },
     Admit {
+        operation: Id,
         actor: Id,
         provider: Credential,
     },
     Lookup {
+        operation: Id,
         collection: Collection,
         reader: Id,
         allowed: bool,
@@ -49,7 +52,21 @@ pub enum Request {
 }
 
 pub fn apply(network: &Authority, operation: Request) -> Result<()> {
-    request(network, operation)
+    match operation {
+        Request::Permit {
+            operation,
+            actor,
+            service,
+            allowed,
+        } => permit(network, operation, actor, service, allowed).map(drop),
+        Request::Lookup {
+            operation,
+            collection,
+            reader,
+            allowed,
+        } => permit_lookup(network, operation, collection, reader, allowed).map(drop),
+        other => request(network, other),
+    }
 }
 pub(crate) fn request<R: serde::de::DeserializeOwned>(
     network: &Authority,
@@ -101,6 +118,7 @@ pub fn assign(network: &Authority, actor: &impl Signer, collection: Collection) 
 
 pub fn permit(
     network: &Authority,
+    operation: Id,
     actor: Id,
     service: Id,
     allowed: bool,
@@ -108,6 +126,7 @@ pub fn permit(
     let receipt: Signed<protocol::ConnectPermission> = request(
         network,
         Request::Permit {
+            operation,
             actor,
             service,
             allowed,
@@ -115,10 +134,38 @@ pub fn permit(
     )?;
     receipt.verify(network.issuer)?;
     ensure!(
-        receipt.body.actor == actor
+        receipt.body.operation == operation
+            && receipt.body.actor == actor
             && receipt.body.service == service
             && receipt.body.allowed == allowed,
         "wrong admission decision"
+    );
+    Ok(receipt)
+}
+
+pub fn permit_lookup(
+    network: &Authority,
+    operation: Id,
+    collection: Collection,
+    reader: Id,
+    allowed: bool,
+) -> Result<Signed<protocol::resolution::LookupPermission>> {
+    let receipt: Signed<protocol::resolution::LookupPermission> = request(
+        network,
+        Request::Lookup {
+            operation,
+            collection,
+            reader,
+            allowed,
+        },
+    )?;
+    receipt.verify(network.issuer)?;
+    ensure!(
+        receipt.body.operation == operation
+            && receipt.body.collection == collection
+            && receipt.body.reader == reader
+            && receipt.body.allowed == allowed,
+        "wrong lookup decision"
     );
     Ok(receipt)
 }

@@ -19,6 +19,11 @@ Feature: Access to other networks uses independently verified attachments
     And a conflicting pin or unavailable endpoint cannot displace an attachment
     And the reader must resolve a network key conflict before using the attachment
 
+  Scenario: An interrupted invitation recovers one approved offer
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    Then after losing the offer reply she recovers its original expiry after restart
+
   Scenario: The operator can approve one credential for an offer
     Given Mira initializes home without an external operator
     When she starts the node before unlocking the agent and enrolls personal

@@ -167,7 +167,13 @@ fn advertisements(w: &mut World) -> Result<()> {
         })?),
     )?;
     for dest in [one, two, a, b] {
-        local_operator::permit(&network, buyer.id(), dest.id, true)?;
+        local_operator::permit(
+            &network,
+            trust_network::Id::new()?,
+            buyer.id(),
+            dest.id,
+            true,
+        )?;
     }
     let block = vec![123; 4096];
     let hash = Address::of(&block);
@@ -227,10 +233,16 @@ fn advertisements(w: &mut World) -> Result<()> {
                 .unwrap(),
         )?)
     };
-    local_operator::permit(&network, a.id, b.id, true)?;
+    local_operator::permit(&network, trust_network::Id::new()?, a.id, b.id, true)?;
     for (supplier, home) in [(b, "supplier-b"), (a, "supplier-a")] {
         for dest in [one, two] {
-            local_operator::permit(&network, supplier.id, dest.id, true)?;
+            local_operator::permit(
+                &network,
+                trust_network::Id::new()?,
+                supplier.id,
+                dest.id,
+                true,
+            )?;
         }
         if supplier == b {
             archive::open(&network, &buyer, supplier)?.deposit(
@@ -250,11 +262,14 @@ fn advertisements(w: &mut World) -> Result<()> {
         advertise(home, false)?;
     }
     let lookup = |dir| archive::discover(&mut network.directory(&buyer, dir)?, hash, 1);
+    let orders = archive::FreeOrders::temporary()?;
     for dir in [one, two] {
         let candidates = lookup(dir)?;
         assert!(candidates.complete && candidates.offers.len() == 2);
-        for offer in candidates.offers {
-            assert_eq!(archive::buy_advertised(&network, &buyer, &offer)?, block);
+        for mut offer in candidates.offers {
+            assert_eq!(orders.buy_advertised(&network, &buyer, &offer)?, block);
+            offer.offer = Address::of(b"changed");
+            assert!(orders.buy_advertised(&network, &buyer, &offer).is_err());
         }
     }
     assert_eq!(cached("--evict")?["still_available"], false);
@@ -295,7 +310,7 @@ fn advertisements(w: &mut World) -> Result<()> {
     let owner: Wallet = store::load(&root.join("supplier-b/archive/wallet.json"))?;
     network.register_service(&network.service_change(&owner, profiles::ARCHIVE, vec![])?)?;
     let stale = lookup(one)?.offers.remove(0);
-    assert!(archive::buy_advertised(&network, &buyer, &stale).is_err());
+    assert!(orders.buy_advertised(&network, &buyer, &stale).is_err());
     drop((first, second));
     assert_eq!(archive::open(&network, &buyer, a)?.buy(hash)?, block);
     Ok(())
@@ -458,8 +473,13 @@ fn layouts(w: &mut World) -> Result<()> {
     fs::write(ops.root.join("exact"), exact.to_string())?;
     fs::write(ops.root.join("sealed"), &bytes)?;
     store::save(&ops.root.join("reader"), &ops.jo)?;
-    ops.directory
-        .permit_lookup(&ops.network, c, ops.jo.id(), true)?;
+    ops.directory.permit_lookup(
+        &ops.network,
+        trust_network::Id::new()?,
+        c,
+        ops.jo.id(),
+        true,
+    )?;
     let mut reader = ops.authority.open_collection(&ops.jo, c)?;
     assert!(reader.client().open_item(item, SCHEMA).is_err());
     grant(ops, FIRST)?;
@@ -554,8 +574,13 @@ fn relocate(w: &mut World) -> Result<()> {
     let handoff = ops.stage("recordings", SECOND, &package)?;
     ops.switch(&handoff)?;
     let item = c.item(Address::of(b"file"));
-    ops.directory
-        .permit_lookup(&ops.network, c, ops.jo.id(), true)?;
+    ops.directory.permit_lookup(
+        &ops.network,
+        trust_network::Id::new()?,
+        c,
+        ops.jo.id(),
+        true,
+    )?;
     let mut reader = ops.authority.open_collection(&ops.jo, c)?;
     assert!(reader.client().open_item(item, SCHEMA).is_err());
     grant(ops, SECOND)?;
@@ -582,7 +607,8 @@ fn personal(w: &mut World) -> Result<()> {
         content: Content::Data(Payload::of(&bytes)),
     })?;
     let mut previous = None;
-    for run in 0..2 {
+    let mut retained = None;
+    for run in 0..3 {
         let node = launch_with(root, &"yes\n".repeat(10), &["--archive", "--records"])?;
         if run == 0 {
             local_operator::enroll(&network, &owner)?;
@@ -605,7 +631,40 @@ fn personal(w: &mut World) -> Result<()> {
             schemas: vec![SCHEMA.into(), "sample/note/1".into()],
             metadata: Default::default(),
         })?;
+        let supplier =
+            service_host::Network::open(&root.join("client/operator/local-archive/archive"))?;
+        let provider = supplier.attachment.role("archive")?;
+        let events = supplier
+            .providers
+            .join(provider.id.to_string())
+            .join("market/events");
+        let receipts = root
+            .join("client/operator/ids/deposits")
+            .join(record.reference()?.to_string())
+            .join(provider.id.to_string())
+            .join("large/receipts");
+        if run == 0 {
+            // The Archive finishes retention, but the IDS cannot install its
+            // copy of the receipt. Restart with no acceptance to replay.
+            fs::create_dir_all(&receipts)?;
+            assert!(client.submit_data(rev, record.clone(), &bytes[..]).is_err());
+            fs::remove_dir(&receipts)?;
+            assert_eq!(super::history::revisions(&events)?, 2);
+            let event: serde_json::Value = store::load(&events.join(format!("{:020}.json", 2)))?;
+            let receipt: trust_network::Signed<archive::Receipt> =
+                serde_json::from_value(event["Retained"].clone())?;
+            receipt.verify(provider)?;
+            retained = Some(receipt);
+            let mut fresh = network.open_collection(&owner, collection)?;
+            assert!(fresh.client().list(query(collection))?.records.is_empty());
+            tn(root, &["stop"])?;
+            drop(node);
+            continue;
+        }
         let pin = client.submit_data(rev, record.clone(), &bytes[..])?;
+        let recovered: Vec<trust_network::Signed<archive::Receipt>> = store::load(&receipts)?;
+        assert_eq!(recovered, retained.as_slice());
+        assert_eq!(super::history::revisions(&events)?, 2);
         let mut reader = client.open_item(item, SCHEMA)?;
         let Data::ArchiveLink {
             service,
@@ -708,7 +767,13 @@ fn partial_suppliers(w: &mut World) -> Result<()> {
     let mut ids = vec![];
     for (k, name) in ["north", "east", "west"].iter().enumerate() {
         let (node, service) = service(root, name, "archive", &[])?;
-        local_operator::permit(&network, buyer.id(), service.id, true)?;
+        local_operator::permit(
+            &network,
+            trust_network::Id::new()?,
+            buyer.id(),
+            service.id,
+            true,
+        )?;
         let inventory = blocks
             .iter()
             .enumerate()
@@ -1048,7 +1113,7 @@ fn discovered_opening(w: &mut World) -> Result<()> {
         (next.id(), z.id),
         (next.id(), directory.id),
     ] {
-        local_operator::permit(&network, actor, service, true)?;
+        local_operator::permit(&network, trust_network::Id::new()?, actor, service, true)?;
     }
     // One minute of unsigned 8-bit mono samples at 1,000 samples a second.
     let samples = (0..60000).map(|i| (i % 251) as u8).collect::<Vec<_>>();

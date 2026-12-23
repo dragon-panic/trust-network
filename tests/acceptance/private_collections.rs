@@ -331,10 +331,11 @@ fn stage(w: &mut World) -> Result<()> {
 #[then("the replacement and directory verify the same signed cutoff before switching")]
 fn handoff(w: &mut World) -> Result<()> {
     let root = &w.temp.0;
-    let command = std::process::Command::new(super::binary("tn-node"))
+    let mut import = std::process::Command::new(super::binary("tn-node"));
+    import
         .current_dir(root)
-        .args(["--home", "second", "import", "package"])
-        .output()?;
+        .args(["--home", "second", "import", "package"]);
+    let command = import.output()?;
     ensure!(
         command.status.success(),
         "import failed: {}",
@@ -343,12 +344,21 @@ fn handoff(w: &mut World) -> Result<()> {
     let handoff: trust_network::resources::transfer::Handoff =
         serde_json::from_slice(&command.stdout)?;
     assert_eq!(handoff.import.body.verified_revision, 1);
-    fs::write(root.join("handoff"), command.stdout)?;
-    let switched = tn(
-        root,
-        &["private", "move", "harvest", "barn", "--handoff", "handoff"],
-    )?;
+    let delayed = import.output()?;
+    assert!(!delayed.status.success());
+    assert!(String::from_utf8_lossy(&delayed.stderr).contains("lookup closed"));
+    fs::write(root.join("handoff"), &command.stdout)?;
+    let apply = ["private", "move", "harvest", "barn", "--handoff", "handoff"];
+    let switched = tn(root, &apply)?;
     assert_eq!(switched["provider"], handoff.import.issuer.id.to_string());
+    let recovered = import.output()?;
+    ensure!(
+        recovered.status.success(),
+        "handoff recovery failed: {}",
+        String::from_utf8_lossy(&recovered.stderr)
+    );
+    assert_eq!(recovered.stdout, command.stdout);
+    assert_eq!(tn(root, &apply)?, switched);
     Ok(())
 }
 
@@ -441,13 +451,24 @@ fn grant(w: &mut World) -> Result<()> {
     let reader = &w.private.grantee;
     denied(
         root,
-        &["private", "grant", "harvest", reader, "--through", "1"],
+        &[
+            "private",
+            "grant",
+            "harvest",
+            reader,
+            "--access",
+            "both",
+            "--through",
+            "1",
+        ],
     )?;
     let grant = tn(
         root,
         &[
             "private",
             "grant",
+            "--access",
+            "both",
             "harvest",
             reader,
             "--through",
@@ -926,4 +947,57 @@ fn lost(w: &mut World) -> Result<()> {
     assert_eq!(tn(root, &["key", "backups"])?.as_array().unwrap().len(), 1);
     tn(root, &["whoami"])?;
     Ok(())
+}
+
+#[then("Mira can withdraw listing while the reader keeps notices")]
+fn split_reader(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    let phone = root.join("phone");
+    let grant = |choice: &str| {
+        tn(
+            root,
+            &[
+                "private",
+                "grant",
+                "harvest",
+                &w.private.grantee,
+                "--access",
+                choice,
+                "--through",
+                "2100000000",
+            ],
+        )
+    };
+    let list = ["ls", &w.private.source];
+    let watch = ["watch", &w.private.source, "--once"];
+    let start = fs::read_to_string(root.join("console"))?.len();
+    let pages = grant("list")?;
+    assert_eq!(pages, grant("list")?);
+    let first = fs::read_to_string(root.join("console"))?;
+    ensure!(first[start..].contains("List") && !first[start..].contains("Subscribe"));
+    assert_eq!(tn(&phone, &list)?["records"][0]["schema"], "tn/private/1");
+    denied(&phone, &watch)?;
+    let notices = grant("subscribe")?;
+    let second = fs::read_to_string(root.join("console"))?;
+    ensure!(second[first.len()..].contains("Subscribe") && !second[first.len()..].contains("List"));
+    assert_ne!(pages["grant"], notices["grant"]);
+    assert_eq!(tn(&phone, &watch)?["notice_only"], false);
+    let withdraw = |grant: &serde_json::Value| {
+        tn(
+            root,
+            &[
+                "private",
+                "withdraw",
+                "harvest",
+                grant["grant"].as_str().unwrap(),
+            ],
+        )
+    };
+    withdraw(&pages)?;
+    denied(&phone, &list)?;
+    let snapshot = tn(&phone, &watch)?;
+    assert_eq!(snapshot["notice_only"], true);
+    assert_eq!(snapshot["records"], serde_json::json!([]));
+    withdraw(&notices)?;
+    denied(&phone, &watch)
 }

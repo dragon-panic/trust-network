@@ -10,9 +10,9 @@ use std::{
     process::{Command, Stdio},
 };
 use trust_network::{
-    Address,
+    Address, Id,
     direct::{Addresses, Installation},
-    invitation::{Invitation, MAX_INPUT},
+    invitation::{Invitation, MAX_INPUT, Reference, offer},
 };
 
 #[derive(Args)]
@@ -55,6 +55,9 @@ pub struct Invite {
     /// Ask the operator for a single enrollment opportunity.
     #[arg(long)]
     once: bool,
+    /// Choose an offer ID or recover its original expiry after a lost reply.
+    #[arg(long, requires = "once")]
+    operation: Option<Id>,
     #[arg(long,requires="once",value_parser=clap::value_parser!(u64).range(1..=86400))]
     seconds: Option<u64>,
     network: String,
@@ -111,9 +114,48 @@ fn create(path: &Path, bytes: &[u8]) -> Result<()> {
     file.sync_all()?;
     Ok(())
 }
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SavedOffer {
+    attachment: Address,
+    seconds: u64,
+    reference: Reference,
+}
+
+fn prepare_offer(
+    dir: &Path,
+    id: Id,
+    attachment: Address,
+    seconds: u64,
+    now: u64,
+) -> Result<Reference> {
+    let path = dir.join(id.to_string());
+    if path.try_exists()? {
+        let saved: SavedOffer = load(&path)?;
+        ensure!(
+            saved.reference.id == id && saved.attachment == attachment && saved.seconds == seconds,
+            "different terms for offer {id}"
+        );
+        return Ok(saved.reference);
+    }
+    let reference = Reference {
+        id,
+        expires: now.checked_add(seconds).context("expiry overflow")?,
+    };
+    save(
+        &path,
+        &SavedOffer {
+            attachment,
+            seconds,
+            reference: reference.clone(),
+        },
+        false,
+    )?;
+    Ok(reference)
+}
+
 pub fn invite(home: &Home, args: Invite) -> Result<Value> {
     let net = home.authority(&args.network)?;
-    let mut invitation = if let Some(path) = args.contact {
+    let mut invitation = if let Some(path) = &args.contact {
         let mut bytes = Vec::new();
         fs::File::open(path)?
             .take(MAX_INPUT as u64 + 1)
@@ -123,24 +165,79 @@ pub fn invite(home: &Home, args: Invite) -> Result<Value> {
     } else {
         Invitation::new(&net)?
     };
-    if args.once {
-        use trust_network::{
-            Id,
-            invitation::{Reference, offer},
-        };
-        let expires = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)?
-            .as_secs()
-            + args.seconds.unwrap_or(600);
-        let receipt = offer(
-            &net,
-            Reference {
-                id: Id::new()?,
-                expires,
-            },
-        )?;
-        invitation.enrollment = Some(receipt.body.reference);
+    if !args.once {
+        return render(invitation, args);
     }
+    // Serialize selection through output installation. A failed output must
+    // leave the same offer available for a retry with a different file name.
+    let dir = home.path("offers");
+    private_dir(&dir)?;
+    let lock = fs::File::open(&dir)?;
+    if args.operation.is_some() {
+        lock.lock()?;
+    } else {
+        lock.try_lock()
+            .context("another invitation is in progress")?;
+    }
+    let pending = dir.join(format!(".pending-{}", net.issuer.id));
+    let previous = pending
+        .try_exists()?
+        .then(|| load::<Id>(&pending))
+        .transpose()?;
+    let id = match args.operation.or(previous) {
+        Some(id) => id,
+        None => Id::new()?,
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs();
+    let fresh = !dir.join(id.to_string()).try_exists()?;
+    ensure!(
+        previous != Some(id) || !fresh,
+        "missing saved terms for offer {id}"
+    );
+    let reference = prepare_offer(
+        &dir,
+        id,
+        invitation.fingerprint()?,
+        args.seconds.unwrap_or(600),
+        now,
+    )?;
+    ensure!(
+        now < reference.expires,
+        "offer {id} expired. Choose a fresh --operation UUID for a new offer"
+    );
+    if fresh {
+        save(&pending, &id, true)?;
+    }
+    let result = (|| {
+        invitation.enrollment = Some(offer(&net, reference)?.body.reference);
+        render(invitation, args)
+    })()
+    .with_context(|| format!("retry this invitation with --operation {id}"))?;
+    if fresh || previous == Some(id) {
+        fs::remove_file(&pending)?;
+        lock.sync_all()?;
+    }
+    Ok(result)
+}
+
+#[test]
+fn retry_preserves_expiry_and_binds_attachment_and_lifetime() -> Result<()> {
+    let id = Id::new()?;
+    let dir = std::env::temp_dir().join(format!("tn-offer-{id}"));
+    let pin = Address::of(b"home");
+    let first = prepare_offer(&dir, id, pin, 600, 100)?;
+    let retry = prepare_offer(&dir, id, pin, 600, 350)?;
+    assert_eq!(retry.expires, 700);
+    assert!(retry == first);
+    assert!(prepare_offer(&dir, id, Address::of(b"other"), 600, 350).is_err());
+    assert!(prepare_offer(&dir, id, pin, 1200, 350).is_err());
+    fs::remove_dir_all(dir)?;
+    Ok(())
+}
+
+fn render(invitation: Invitation, args: Invite) -> Result<Value> {
     let link = invitation.link()?;
     let mut result = preview(&invitation)?;
     result["link"] = json!(link);

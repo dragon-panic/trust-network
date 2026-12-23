@@ -58,7 +58,7 @@ fn trial(w: &mut World, width: Option<u8>) -> Result<()> {
             recovery: network.issuer,
         })?),
     )?;
-    let permit = |a, b| local_operator::permit(&network, a, b, true);
+    let permit = |a, b| local_operator::permit(&network, trust_network::Id::new()?, a, b, true);
     permit(buyer.id(), y.id)?;
     permit(buyer.id(), directory.id)?;
     let launch_archive = |name: &str, discover: bool| {

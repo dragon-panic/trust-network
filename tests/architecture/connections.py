@@ -9,6 +9,7 @@ REVIEWED = {
     "tools/tn-agent/src/main.rs": "UnixStream UnixListener bind",
     "tools/tn-agent/src/policy.rs": "UnixStream",
     "tools/tn-agent/src/sign.rs": "UnixStream pair",
+    "tools/tn-agent/src/task.rs": "UnixStream",
     "tools/tn-agent/src/recovery/restore.rs": "local_path",
     "tools/tn-node/src/main.rs": "UnixStream UnixListener bind connect pipe listen local_path local_path",
     "tools/tn-node/src/requests.rs": "UnixStream local_path local_path",
@@ -26,7 +27,10 @@ REVIEWED = {
     "crates/trust-backup/src/tests.rs": "local_path",
     "tests/acceptance/key_recognition.rs": "pipe listen local_path",
     "tests/acceptance/service_registration.rs": "pipe listen",
+    "tests/acceptance/authorization/restricted.rs": "pipe listen dial",
     "tests/acceptance/collection_exit.rs": "pipe dial",
+    # Three fixed operator pipes and a setup socket closed after enrollment.
+    "tests/netlab/workloads/desktop_link.rs": "UnixListener UnixStream pipe connect connect bind dial listen",
     "tests/netlab/workloads/screen/workshop.rs": "pipe listen dial",
 }
 

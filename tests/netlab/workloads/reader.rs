@@ -78,9 +78,9 @@ fn main() -> Result<()> {
         "granted" | "range" => (),
         _ => anyhow::bail!("unexpected reader stage"),
     }
-    let mut route = net.open_collection(&reader, collection)?;
     if mode == "range" {
         let sample: ResourceAddress = fs::read_to_string("sample")?.parse()?;
+        let mut route = net.open_item_read(&reader, sample.link.item())?;
         let mut client = route.client();
         let mut data = client.open_item(sample.link.item(), sample.link.schema())?;
         ensure!(matches!(&sample.link, Link::Revision(pin) if pin == data.pin()));
@@ -96,6 +96,7 @@ fn main() -> Result<()> {
         );
         return Ok(());
     }
+    let mut route = net.open_collection(&reader, collection)?;
     let assignment = route
         .resolution()
         .body
@@ -109,8 +110,14 @@ fn main() -> Result<()> {
             net.ask(Decision::Admit(Box::new(opening.request))),
             "operation unavailable on the reader link",
         )?;
-        let error =
-            client::local_operator::permit(&net, reader.id(), storage.id, true).unwrap_err();
+        let error = client::local_operator::permit(
+            &net,
+            trust_network::Id::new()?,
+            reader.id(),
+            storage.id,
+            true,
+        )
+        .unwrap_err();
         ensure!(
             error.to_string().contains("unsupported connection method"),
             "{error:#}"
@@ -145,6 +152,15 @@ fn main() -> Result<()> {
         "wrong Friday revision"
     );
     ensure!(stored.record.body.content.inline() == Some(&b"Meet at the orchard"[..]));
+    drop(route);
+    // Re-open through the same route under a confirmed item limit. Keep
+    // this session through withdrawal so both gates must pass each time.
+    let mut route = net.open_item_read(&reader, item)?;
+    refused(route.client().describe(collection), "outside circuit limit")?;
+    ensure!(
+        route.client().read(item, schema)? == stored,
+        "different limited result"
+    );
     println!(
         "{}",
         serde_json::json!({"revision": exact.revision, "direct":direct})

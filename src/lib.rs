@@ -112,6 +112,7 @@
 pub mod agent;
 pub use anyhow::{Error, Result};
 pub use client::data;
+pub use client::{activity, launch};
 /// Private-LAN installation and signed public attachment records.
 pub mod direct {
     pub use client::direct::{Addresses, Attached, Installation, Peer, Published};
@@ -135,5 +136,8 @@ pub use protocol::{
     profiles, resolution, resources,
 };
 pub use transport::{Channel, Refusal, with_channel};
+pub mod activity_sync;
 pub mod community;
+pub mod contribution_signer;
+pub use protocol::contributions;
 pub mod publications;

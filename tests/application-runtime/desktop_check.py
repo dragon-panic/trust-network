@@ -63,21 +63,122 @@ with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / "sidebar.tnapp").write_bytes(damaged)
         assert "Home failed" in run("", tmp)
 
+with tempfile.TemporaryDirectory() as profile:
+    with Terminal(app, "--profile", profile, "--packages", packages, "--shortcut", "Notes",
+                  "--shortcut", "Publisher", "--shortcut", "Quill") as t:
+        t.frame(None, "Networks", "* Personal", "> Notes")
+        t.frame(b"\r", "* Notes", "Text:")
+        t.frame(b"\x0e", "> * Personal", "* Notes")
+        t.frame(b"\t", "> * Notes")
+        assert "Publisher" not in t.frame(b"\t", "* Notes", "> Quill")
+        t.exit(b"\x04")
+
+with tempfile.TemporaryDirectory() as profile:
+    with Terminal(app, "--profile", profile, "--packages", packages,
+                  "--home", "shortcuts", "--shortcut", "Notes") as t:
+        t.frame(None, "> Go to Notes", "Review", "Go to Permissions", "Go to Observer")
+        t.frame(b"\t", "> Go to Applications")
+        t.frame(b"\t", "> Go to Permissions")
+        t.frame(b"\t", "> Go to Observer")
+        t.frame(b"\r", "* Go to Observer", "All observed work")
+        t.exit(b"\x04")
+
+# Offer the same starting shortcuts on every launch. The participant's
+# arrangement should win, and removing a shortcut must leave the app usable.
+with tempfile.TemporaryDirectory() as tmp:
+    for package in ("sidebar.tnapp", "notes.tnapp"):
+        shutil.copy(packages / package, tmp)
+    args = [app, "--packages", tmp, "--profile", Path(tmp) / "profile",
+            "--shortcut", "Permissions", "--shortcut", "Notes"]
+    with Terminal(*args) as t:
+        t.frame(None, "> Permissions", "Observer")
+        home = t.frame(b"\r", "* Permissions", "On this device", "> [ Manage local rules ]",
+                       "Review this session", "[ By application ]", "[ By service ]", "[ By item ]",
+                       "[ Inspect Trust ]", "Playback and jobs")
+        assert "[ Publisher ]" not in home and "[ Directory ]" not in home
+        assert "Last text request" not in home
+        t.frame(b"\r", "Local rules", "No active rules")
+        t.frame(b"\x1b", "> [ Manage local rules ]")
+        t.frame(b"\t", "> [ Active now ]")
+        t.frame(b"\r", "Activity - Active now")
+        t.frame(b"\x1b", "> [ Active now ]")
+        t.frame(b"\t", "> [ By application ]")
+        apps = t.frame(b"\r", "* Permissions", "Permissions / By application", "[ Notes ]",
+                       "[ Publisher ]", "[ Reader and Gazette ]")
+        assert "[ Directory ]" not in apps
+        t.frame(b"\t", "> [ Notes ]")
+        t.frame(b"\r", "Activity - Notes")
+        t.frame(b"\x1b", "> [ Notes ]")
+        t.frame(b"\x1b", "> [ By application ]")
+        t.frame(b"\t", "> [ By service ]")
+        services = t.frame(b"\r", "Permissions / By service", "[ Archive suppliers ]",
+                           "[ Identity data services ]", "[ Identity resolution ]", "[ Signing agent ]")
+        assert "[ Notes ]" not in services
+        t.frame(b"\t", "> [ Directory ]")
+        t.frame(b"\r", "Activity - Directory")
+        t.frame(b"\x1b", "> [ Directory ]")
+        t.frame(b"\x1b", "> [ By service ]")
+        t.frame(b"\t", "> [ By item ]")
+        t.frame(b"\r", "No item observations available")
+        t.frame(b"\x1b", "> [ By item ]")
+        t.frame(b"\t", "> [ Inspect Trust ]")
+        t.frame(b"\r", "Down for session checks")
+        t.frame(b"\x1b", "> [ Inspect Trust ]")
+        t.frame(b"\x1b", "> Permissions")
+        t.frame(b"\x05", "Organize sidebar", "> 1. Permissions", "2. Notes", "4. Observer")
+        t.frame(b"\r", "Move down")
+        t.frame(b"\t", "> Move down")
+        t.frame(b"\r", "1. Notes", "> 2. Permissions")
+        t.exit(b"\x04")
+
+    with Terminal(*args) as t:
+        t.frame(None, "> Notes", "Permissions")
+        t.frame(b"\x05", "> 1. Notes")
+        t.frame(b"\t", "> 2. Permissions")
+        t.frame(b"\r", "Remove from sidebar")
+        t.frame(b"\t", "> Move down")
+        t.frame(b"\t", "> Remove from sidebar")
+        t.frame(b"\r", "2. Applications", "3. Observer", "> + Permissions")
+        t.frame(b"\r", "> Add to sidebar")
+        t.frame(b"\x1b", "> + Permissions")
+        t.exit(b"\x04")
+
+    with Terminal(*args) as t:
+        assert "Permissions" not in t.frame(None, "> Notes", "Observer")
+        t.frame(b"\x0f", "Host settings", "Permissions")
+        t.frame(b"\x1b", "> Notes")
+        t.frame(b"\t", "> Applications")
+        t.frame(b"\r", "> Notes", "Permissions", "Observer", "Organize sidebar")
+        t.frame(b"\t", "> Permissions")
+        t.frame(b"\r", "> [ Manage local rules ]")
+        t.frame(b"\x1b", "> Permissions")
+        t.frame(b"\t", "> Observer")
+        t.frame(b"\r", "All observed work")
+        t.frame(b"\x1b", "> Observer")
+        t.frame(b"\t", "> Organize sidebar")
+        t.frame(b"\r", "> 1. Notes")
+        t.frame(b"\t", "> 2. Applications")
+        t.frame(b"\t", "> 3. Observer")
+        t.frame(b"\t", "> + Permissions")
+        t.frame(b"\r", "> Add to sidebar")
+        t.frame(b"\r", "> 4. Permissions")
+        t.exit(b"\x04")
+
 with Terminal(app, "--demo", "--packages", packages) as t:
     def children():
         pid = t.child.pid
         return set(map(int, Path(f"/proc/{pid}/task/{pid}/children").read_text().split()))
 
-    t.frame(None, "Sidebar")
+    assert "Sidebar" not in t.frame(None, "> Personal")
     t.frame(b"\r", "> Resources")
     home, = children()
     t.frame(b"\t", "> Applications")
     t.frame(b"\r", "> Notes")
-    t.frame(b"\r", "> Text:")
+    t.frame(b"\r", "> Text:", "| _", "[ Save ]", "Ctrl-U", "Clear")
     editor, = children() - {home}
     for key in b"Friday at six":
         t.frame(bytes([key]), "Text:")
-    t.frame(b"\t", "Friday at six", "> Save")
+    t.frame(b"\t", "Friday at six", "> [ Save ]")
     t.frame(b"\r", "Unavailable. Draft retained")
     os.kill(editor, signal.SIGSTOP)
     t.frame(b"\r", "Worker lost")
@@ -86,6 +187,8 @@ with Terminal(app, "--demo", "--packages", packages) as t:
     assert replacement != editor
     os.kill(home, signal.SIGKILL)
     t.frame(None, "Home failed", "Friday at six")
+    t.frame(b"\x0f", "Host settings")
+    t.frame(b"\x1b", "Friday at six")
     t.frame(b"\x1b[21~", "Host settings")
     t.exit(b"\x04")
 print("Restricted Home replacement, editor input, expired controls and stalled worker recovery passed")

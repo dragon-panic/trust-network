@@ -1,4 +1,10 @@
 //! Profile and claim semantics exercised through the public SDK.
+#[path = "authorization/inventory.rs"]
+mod inventory;
+#[path = "authorization/opening.rs"]
+mod opening;
+#[path = "authorization/permits.rs"]
+mod permits;
 use trust_network::{
     Address, Descriptor, Id, Result, Signed, Statement, Wallet,
     authorization::{
@@ -7,6 +13,54 @@ use trust_network::{
     },
     profiles,
 };
+
+#[test]
+fn local_read_limits_match_only_the_selected_profile_query() -> Result<()> {
+    use trust_network::{authorization::CircuitLimit, resources::Collection};
+
+    let notes = Collection::named(Id::new()?, "notes");
+    let friday = notes.item(Address::of(b"Friday"));
+    let lookup = CircuitLimit::lookup(notes)?;
+    let read = CircuitLimit::item(friday)?;
+    assert_eq!(
+        lookup.capabilities,
+        [(
+            Permission::Query("ResolveCollection".into()),
+            notes.scope()?
+        )]
+    );
+    assert_eq!(
+        read.capabilities,
+        [(Permission::Query("Read".into()), friday.scope()?)]
+    );
+    for (profile, limit) in [(profiles::IRS, lookup), (profiles::IDS, read)] {
+        let (permission, Scope::Reference(kind, _)) = &limit.capabilities[0] else {
+            panic!("expected a reference scope")
+        };
+        assert!(
+            profiles::find(profile)
+                .unwrap()
+                .operations
+                .iter()
+                .any(|op| &op.permission == permission
+                    && op.resource == Resource::Reference(kind.clone()))
+        );
+        for service in profiles::PROFILES.iter() {
+            assert_eq!(limit.supported(&service.name), profile == service.name);
+        }
+        let mut duplicate = limit.clone();
+        duplicate.capabilities.extend(limit.capabilities);
+        assert!(!duplicate.supported(profile));
+    }
+    for malformed in [
+        r#"{}"#,
+        r#"{"capabilities":null}"#,
+        r#"{"capabilities":[],"owner":true}"#,
+    ] {
+        assert!(serde_json::from_str::<CircuitLimit>(malformed).is_err());
+    }
+    Ok(())
+}
 
 #[test]
 fn profiles_declare_unambiguous_permissions_and_public_events() -> Result<()> {
@@ -179,6 +233,23 @@ fn role_is_pinned_and_the_target_comes_from_the_relying_service() -> Result<()> 
     let signed = owner.sign(grant.clone())?;
     let copy: Signed<Grant> = serde_json::from_slice(&serde_json::to_vec(&signed)?)?;
     profile.verify_grant(&copy, owner.credential(), service, &scope)?;
+    // Expand the verified role before opening. Only concrete requests
+    // and the approved resource appear on this circuit.
+    let requested = trust_network::authorization::CircuitLimit {
+        capabilities: copy
+            .body
+            .rights
+            .permissions()
+            .iter()
+            .map(|permission| (permission.clone(), scope.clone()))
+            .collect(),
+    };
+    let request = trust_network::authorization::LimitRequest::new(&profile.name, &requested)?;
+    assert_eq!(
+        request.validate(&profile.name)?.capabilities,
+        [(query.clone(), scope.clone())]
+    );
+    assert!(!serde_json::to_string(&request)?.contains("Reader"));
     assert_eq!(signed.reference()?, copy.reference()?);
     assert!(copy.body.covers(jo.id(), &query, 20));
     assert!(!copy.body.covers(jo.id(), &query, 21));
@@ -343,6 +414,45 @@ fn directory_and_irs_withdrawals_have_distinct_authority() -> Result<()> {
             from.verify_grant(&grant, owner.credential(), Id::new()?, &scope)
                 .is_err()
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn ids_limits_accept_only_implemented_permission_and_scope_pairs() -> Result<()> {
+    use trust_network::{
+        authorization::CircuitLimit,
+        resources::{Collection, Target},
+    };
+    let notes = Collection::named(Id::new()?, "notes");
+    let item = notes.item(Address::of(b"Friday"));
+    let mut limit = CircuitLimit {
+        capabilities: Vec::new(),
+    };
+    assert!(limit.supported(profiles::IDS));
+    for target in [Target::Item(item), Target::Collection(notes)] {
+        for permission in [target.read(), target.submit(), target.subscribe()] {
+            limit.capabilities.push((permission, target.scope()?));
+        }
+    }
+    assert!(limit.supported(profiles::IDS));
+    assert!(!limit.supported(profiles::IRS));
+    for invalid in [
+        (Permission::Query("Submit".into()), item.scope()?),
+        (Permission::Command("Submit".into()), notes.scope()?),
+        (Permission::Query("Public".into()), item.scope()?),
+        (Permission::Subscribe("ItemChanged".into()), notes.scope()?),
+        limit.capabilities[0].clone(),
+    ] {
+        limit.capabilities.push(invalid);
+        assert!(!limit.supported(profiles::IDS));
+        limit.capabilities.pop();
+    }
+    for key in 0..11 {
+        limit
+            .capabilities
+            .extend(CircuitLimit::item(notes.item(Address::of(&[key])))?.capabilities);
+        assert_eq!(limit.supported(profiles::IDS), key < 10);
     }
     Ok(())
 }

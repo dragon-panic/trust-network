@@ -1,0 +1,253 @@
+//! Each presentation of the desktop accepts at most one response. This
+//! includes host prompts that advance without a new guest generation.
+use super::{Desktop, Event, Overlay};
+
+pub(in crate::desktop) enum ThemeAction {
+    Toggle,
+    Save,
+    Cancel,
+    Reset,
+}
+
+impl Desktop {
+    fn change_theme(&mut self, action: ThemeAction) {
+        use super::super::theme::Theme;
+        let result = match action {
+            ThemeAction::Toggle => {
+                let next = if self.themes.active().compact {
+                    Theme::journal()
+                } else {
+                    Theme::compact()
+                };
+                self.themes.preview(next);
+                Ok(())
+            }
+            ThemeAction::Cancel => {
+                self.themes.cancel();
+                Ok(())
+            }
+            ThemeAction::Save if self.themes.previewing() => self.themes.apply(),
+            ThemeAction::Save => return,
+            ThemeAction::Reset => self.themes.reset(),
+        };
+        if result.is_err() {
+            self.notice = "Could not save appearance";
+        }
+    }
+
+    // Only the host may turn a displayed menu index into a selection.
+    fn select_row(&mut self, index: usize) -> bool {
+        if self.prompt() {
+            return false;
+        }
+        let count = match &self.overlay {
+            Some(Overlay::Dialog(d)) => d.rows.len(),
+            Some(Overlay::Menu(menu, _)) => menu.entries(self).len(),
+            Some(Overlay::Overview { .. }) => return false,
+            None => {
+                let page = if self.navigating {
+                    self.nav.as_ref()
+                } else {
+                    Some(&self.page)
+                };
+                let Some(p) = page.filter(|p| p.guest.is_none()) else {
+                    return false;
+                };
+                p.rows.len()
+            }
+        };
+        if index >= count {
+            return false;
+        }
+        match &mut self.overlay {
+            Some(Overlay::Dialog(d)) => d.focus = index,
+            Some(Overlay::Menu(_, focus)) => *focus = index,
+            None if self.navigating => self.nav.as_mut().unwrap().focus = index,
+            None => self.page.focus = index,
+            _ => return false,
+        }
+        true
+    }
+}
+
+#[derive(PartialEq)]
+struct Target {
+    context: super::super::Context,
+    instance: u64,
+    generation: Option<u64>,
+    navigating: bool,
+    prompt: bool,
+}
+
+impl Target {
+    fn current(desk: &Desktop) -> Self {
+        let page = if desk.navigating {
+            desk.nav.as_ref().unwrap_or(&desk.page)
+        } else {
+            &desk.page
+        };
+        Self {
+            context: desk.context,
+            instance: page.instance,
+            generation: page.guest.as_ref().map(|g| g.generation()),
+            navigating: desk.navigating,
+            prompt: desk.prompt(),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Interaction {
+    serial: u64,
+    shown: Option<(Target, (usize, usize))>,
+    copied: Option<String>,
+}
+
+pub(super) enum Response {
+    Refresh,
+    Wait,
+    Copied(String),
+    Continue,
+    Quit,
+}
+
+impl Interaction {
+    pub fn show(&mut self, desk: &Desktop, size: (usize, usize)) -> u64 {
+        self.serial = self
+            .serial
+            .checked_add(1)
+            .expect("display counter exhausted");
+        self.shown = Some((Target::current(desk), size));
+        self.serial
+    }
+
+    pub fn dispatch(&mut self, desk: &mut Desktop, ticket: u64, mut event: Event) -> Response {
+        if ticket != self.serial {
+            return Response::Refresh;
+        }
+        let Some((target, (width, height))) = self.shown.take() else {
+            return Response::Refresh;
+        };
+        if (desk.poll() || Target::current(desk) != target)
+            && !matches!(event, Event::Quit | Event::Host)
+        {
+            return Response::Refresh;
+        }
+        if let Event::Theme(action) = event {
+            desk.change_theme(action);
+            return Response::Refresh;
+        }
+        if let Event::SelectRow(index) = event {
+            if !desk.select_row(index) {
+                return Response::Refresh;
+            }
+            event = Event::Enter;
+        }
+        if let Event::Scroll(down) = event
+            && desk.active_controls().is_some()
+        {
+            let step = height.saturating_sub(6).max(1) as isize;
+            desk.scroll = (desk.scroll + if down { step } else { -step }).clamp(-32768, 32768);
+            return Response::Refresh;
+        }
+        // Restoring the focus marker cannot also run a hidden action.
+        if desk.scroll != 0 {
+            desk.scroll = 0;
+            if !matches!(event, Event::Quit | Event::Back | Event::Host) {
+                return Response::Refresh;
+            }
+        }
+        if let Event::Copy(id) = event {
+            if let Some(value) = desk.address(id).map(str::to_owned) {
+                self.copied = Some(value.clone());
+                desk.notice = if desk.graphical {
+                    "Address copied. Open Reader to paste it."
+                } else {
+                    "Address copied here. Ctrl-V to paste in an empty field"
+                };
+                return Response::Copied(value);
+            }
+            desk.notice = "No address to copy";
+            return Response::Refresh;
+        }
+        if matches!(event, Event::PasteAddress) {
+            let field = desk.active_controls().and_then(|controls| {
+                if desk.graphical {
+                    controls.iter().find_map(app_runtime::Control::editable)
+                } else {
+                    controls.get(desk.page.focus)?.editable()
+                }
+            });
+            if let (Some(field), Some(value)) = (field, &self.copied)
+                && field.value.is_empty()
+            {
+                event = Event::Change(field.id, value.clone());
+            } else {
+                desk.notice = "Copy an address and select an empty field";
+                return Response::Refresh;
+            }
+        }
+        if let Some(Overlay::Dialog(d)) = &desk.overlay
+            && d.approval()
+            && matches!(event, Event::Answer(true) | Event::Rule(_))
+            && !d.reviewed(height)
+        {
+            return Response::Refresh;
+        }
+        if matches!(event, Event::Wait) {
+            return Response::Wait;
+        }
+        if matches!(event, Event::Enter)
+            && desk
+                .networks
+                .selection()
+                .is_some_and(|name| name.len() + 3 > width)
+        {
+            return Response::Refresh;
+        }
+        if desk.handle(event) {
+            Response::Continue
+        } else {
+            Response::Quit
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Home;
+    use super::*;
+
+    #[test]
+    fn queued_answer_cannot_cross_a_redraw_or_answer_the_next_review() {
+        let mut desk = Desktop::new(Home::None);
+        let mut interaction = Interaction::default();
+        let instance = desk.page.instance;
+        desk.overlay = Some(Overlay::Overview { instance });
+        let old = interaction.show(&desk, (100, 30));
+        let new = interaction.show(&desk, (65, 15));
+        assert!(matches!(
+            interaction.dispatch(&mut desk, old, Event::Answer(true)),
+            Response::Refresh
+        ));
+        assert!(desk.prompt());
+        assert!(matches!(
+            interaction.dispatch(&mut desk, new, Event::Answer(false)),
+            Response::Continue
+        ));
+        assert!(!desk.prompt());
+        desk.overlay = Some(Overlay::Overview { instance });
+        assert!(matches!(
+            interaction.dispatch(&mut desk, new, Event::Answer(true)),
+            Response::Refresh
+        ));
+        assert!(desk.prompt());
+        let next = interaction.show(&desk, (65, 15));
+        desk.context.persona ^= 1;
+        assert!(matches!(
+            interaction.dispatch(&mut desk, next, Event::Answer(true)),
+            Response::Refresh
+        ));
+        assert!(desk.prompt());
+    }
+}

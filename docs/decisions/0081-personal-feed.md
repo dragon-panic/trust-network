@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-22. Extends [home publications](0046-publications.md), [individual works](0068-individual-works.md) and [release recovery](0067-publication-release-recovery.md).
 
+[ADR 0083](0083-feed-setup.md) amends the confirmation flow for an explicit post in a configured public feed.
+
 Mira wants to send Jo one link and keep posting. Her home can also be a concert program, a private draft or a list of other publications. Signing whatever happens to be there as a new public feed could expose unfinished work.
 
 ## Decision

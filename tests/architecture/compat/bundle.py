@@ -6,7 +6,7 @@ import tarfile
 
 kit = Path(__file__).resolve().parents[3] / "applications/guest-kit"
 paths = ["wit-host/host.wit", "compat/cases.json", "compat/README.md"]
-paths.extend(f"fixtures/{guest}.{suffix}" for guest in ("notes", "caller")
+paths.extend(f"fixtures/{guest}.{suffix}" for guest in ("notes", "caller", "publisher", "reader")
              for suffix in ("tnapp", "wasm", "json"))
 paths.append("fixtures/resources.wasm")
 paths.extend(f"fixtures/{guest}.{suffix}" for guest in ("notes-readonly", "resources-nolist")

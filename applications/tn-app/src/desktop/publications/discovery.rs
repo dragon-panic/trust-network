@@ -9,7 +9,8 @@ use trust_network::{
 
 pub(super) enum Next {
     Post(WriteWork),
-    Personal(Box<feed::Post>, Box<feed::List>),
+    Setup(String, Box<composer::Terms>),
+    Personal(Box<feed::Post>, Box<feed::List>, Box<composer::Terms>),
     Release(Box<streams::Inspected>),
     Settings,
 }
@@ -105,6 +106,8 @@ impl Access<'_> {
 
     pub(super) fn make_discoverable(&self, plan: Discovery) -> Result<Reply> {
         for location in plan.locations {
+            let guest = self.page.guest.as_ref().context("worker lost")?;
+            ensure!(guest.live() && guest.waiting(), "worker lost");
             if self
                 .client
                 .disclose(location.collection, location.digest)
@@ -119,7 +122,8 @@ impl Access<'_> {
     fn after_discovery(&self, next: Next) -> Result<Reply> {
         match next {
             Next::Post(work) => self.write_work(work),
-            Next::Personal(post, list) => self.save_personal(*post, *list),
+            Next::Setup(destination, terms) => self.finish_setup(&destination, &terms),
+            Next::Personal(post, list, terms) => self.save_personal(*post, *list, &terms),
             Next::Release(inspection) => self.finish_inspection(*inspection),
             Next::Settings => Ok(Reply::Text("Server location is public.".into())),
         }

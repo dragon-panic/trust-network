@@ -85,8 +85,14 @@ pub type Sandbox = app_runtime::Instance<super::policy::Pin, super::Revision>;
 
 pub fn display(control: &Control) -> String {
     match control {
-        Control::Label(text) | Control::Button((_, text)) => text.clone(),
-        Control::TextField(field) => format!("{}: {}", field.label, field.value),
+        Control::Label(text)
+        | Control::Heading(text)
+        | Control::Status(text)
+        | Control::Button((_, text)) => text.clone(),
+        Control::Group(group) => group.label.clone(),
+        Control::Address(field) | Control::Multiline(field) | Control::TextField(field) => {
+            format!("{}: {}", field.label, field.value)
+        }
     }
 }
 

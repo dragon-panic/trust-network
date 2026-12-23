@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-21.
 
+[ADR 0083](0083-feed-setup.md) amends the confirmation flow for an explicit post in a configured public feed.
+
 Jo can follow a publisher without ever writing an edition. He may replace his reader after a withdrawal. A replacement that knows only the last document he read could mistake an older mirror response for a current release. Conversely, permission to sign an edition gives an editor no reason to read Jo's subscriptions.
 
 ## Decision

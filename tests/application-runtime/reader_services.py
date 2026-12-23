@@ -1,13 +1,20 @@
 """Publish, recover and replace a reader through a real agent and local services."""
 from pathlib import Path
 from hashlib import sha256
+from unittest.mock import patch
+import base64
 import json
+import os
 import re
 import subprocess
+import sys
 import tempfile
 
-from desktop_lab import BIN, PACKAGES, Installation, require_offline
+from desktop_lab import BIN, PACKAGES, ROOT, Installation, require_offline
 from media.host import until
+
+sys.path.insert(0, str(ROOT / "applications/tn-app/tests"))
+from terminal import Terminal
 
 
 REVIEW = ["host", "next", "next", "enter", *(["next"] * 8), "enter"]
@@ -34,6 +41,105 @@ def key(output, label):
     return match[1]
 
 
+def transfer_link(app, desktop, home):
+    # These separate launches also select Mira for Publisher and Lee for Reader.
+    def terminal(name):
+        return Terminal(BIN / "tn-app", "--network", "home", "--packages", PACKAGES,
+                        "--profile", app.root / "keyboard", "--shortcut", name)
+
+    # Home already contains a publication with an ordinary note. Open an
+    # independent named feed and keep the original publication intact.
+    saved = app.tn("publication", "open", home)["exact"]
+    feed = home.replace(sha256(b"home").hexdigest(), sha256(b"tn/feed/1:Plum").hexdigest())
+    assert feed != home
+    setup = desktop("Publisher", "change 118 Plum", "activate 26", "yes", "yes", profile="keyboard")
+    assert "Set up Plum for public posts?" in setup and "Post publicly to Plum" in setup, setup[-2400:]
+    assert setup.count("Make your publications discoverable?") == 1
+    assert not app.tn("ls", "tn-works")["records"]
+    refused = desktop("Publisher", "activate 21", "no", "copy 24", profile="keyboard")
+    assert "Copied " not in refused and feed not in refused
+    shown = desktop("Publisher", "activate 21", "yes", "copy 24", profile="keyboard")
+    assert [s for s in shown.splitlines() if s.startswith("Copied ")] == ["Copied " + feed]
+
+    local = desktop("Publisher", "activate 21", "yes", "copy 24", "nav", "next", "enter",
+                    "paste-address", "paste-address", profile="keyboard", flags=["--shortcut", "Reader"])
+    frames = local.split("Copied " + feed + "\n")[-1]
+    assert "Host approval" not in frames and "Copy an address and select an empty field" in frames
+    values = "".join(row.partition("|")[2].strip() for row in frames.splitlines())
+    assert "Address: " + feed in values and feed + feed not in values
+
+    # The second named choice has the same visual index as the public
+    # action on the next page. Enter must move focus to the draft.
+    pear = desktop("Publisher", "activate 27", "change 118 Pear", "activate 26", "yes",
+                   "change 116 Keep these pears private", "activate 27", profile="keyboard")
+    assert "Set up Pear for public posts?" in pear and "Make your publications discoverable?" not in pear
+    with patch.dict(os.environ, app.env, clear=True), terminal("Publisher") as t:
+        t.frame(None, "> Publisher")
+        t.frame(b"\r", "> [ Personal feed ]")
+        t.frame(b"\t", "> [ Plum ]")
+        t.frame(b"\t", "> [ Pear ]")
+        t.frame(b"\r", "> Post:", "| Keep these pears private_", "Post publicly to Pear")
+        t.exit(b"\x04")
+    switched = desktop("Publisher", "activate 27", "activate 30", profile="keyboard")
+    last = switched.rsplit("Frame ", 1)[-1]
+    assert "Post publicly to Plum" in last and "Keep these pears private" not in last
+    assert "Host approval" not in switched and not app.tn("ls", "tn-works")["records"]
+
+    with patch.dict(os.environ, app.env, clear=True), terminal("Publisher") as t:
+        t.frame(None, "> Publisher")
+        t.resize(32, 64)
+        t.frame(None, "> Publisher")
+        t.frame(b"\r", "> Post:", "Anyone can read and keep these posts.", "Post publicly to Plum")
+        t.frame("É".encode(), "| É_")
+        t.frame(b"\x14", "Compact", "| É_")
+        t.frame(b"\x12", "| É_")
+        t.frame(b"\r", "| É ", "| _")
+        t.frame("\x1b[200~Mañana\r\n🌹\x1b[201~".encode(), "| É ", "| Mañana ", r"| \u{1f339}_")
+        # One backspace removes the original scalar, not part of its display escape.
+        erased = t.frame(b"\x7f", "| Mañana ", "| _")
+        assert r"\u{" not in erased
+        t.frame(b"\x15", "> Post:", "| _")
+        t.frame(b"\x1b[200~Plums ready tomorrow.\x1b[201~", "| Plums ready tomorrow._")
+        t.frame(b"\t", "> [ Post publicly to Plum ]")
+        done = t.frame(b"\r", "Posted to your feed.", "> Post:", "| _")
+        assert "Host approval" not in done
+        t.frame(b"\t", "> [ Post publicly to Plum ]")
+        t.frame(b"\t", "> [ Show my feed link ]")
+        # A queued approval must be flushed before showing the new prompt.
+        t.frame(b"\ry", "Host approval", "Show your permanent feed link")
+        t.resize(30, 62)
+        t.frame(None, "Host approval", "Show your permanent feed link")
+        t.frame(b"\x14", "Host approval", "Show your permanent feed link")
+        t.frame(b"\x13", "Host approval", "Show your permanent feed link")
+        t.frame(b"\x1b[200~y\r\nremember\x1b[201~", "Host approval")
+        revealed = t.frame(b"y", "Feed link")
+        assert "\x1b]52;" not in revealed and feed not in revealed
+        # Inspect the clipboard write, never the lab shortcut or rejoined rows.
+        copied = t.frame(b"\x19")
+        encoded, = re.findall(r"\x1b\]52;c;([A-Za-z0-9+/=]+)\x07", copied)
+        address = base64.b64decode(encoded, validate=True)
+        assert address == feed.encode()
+        t.exit(b"\x04")
+
+    assert app.tn("publication", "open", home)["exact"] == saved
+    public = app.tn("publication", "public", feed)["document"]
+    assert public["title"] == "Plum" and len(public["entries"]) == 1
+    desktop("Reader", profile="link")
+    with patch.dict(os.environ, app.env, clear=True), terminal("Reader") as t:
+        t.frame(None, "> Reader")
+        t.resize(32, 64)
+        t.frame(None, "> Reader")
+        t.frame(b"\r", "Address")
+        t.frame(b"\x1b[200~bad\naddress\x1b[201~", "Use a single line", "| _")
+        edited = t.frame(b"\x1b[200~" + address + b"\x1b[201~", "ation/1")
+        assert "Host approval" not in edited and "Public sequence" not in edited
+        t.frame(b"\t", "> [ Read public edition or work ]")
+        t.frame(b"\r", "Host approval")
+        t.frame(b"y", "Public sequence 1", "Plum", "Open post 1")
+        t.exit(b"\x04")
+    print("Mira copied a wrapped address at 64 columns. Lee pasted it intact and read the edition.", flush=True)
+
+
 def trial(root, archive):
     app = Installation(root, BIN)
     app.tn("init", "--network", "home", "--console-stdin", data=app.password * 2)
@@ -48,6 +154,7 @@ def trial(root, archive):
                 app.tn("network", "enroll", name, "--network", "home")
             app.tn("persona", "use", "mira", "--network", "home")
             app.tn("collection", "create", "tn-publications", "--schema", "tn/publication/1")
+            app.tn("collection", "create", "tn-works", "--schema", "tn/work/post/1")
             app.tn("collection", "create", "notes", "--schema", "personal/note/1")
             app.tn("collections")
             home = app.tn("publication", "home")
@@ -92,9 +199,10 @@ def trial(root, archive):
                               "--shortcut", "Resources", "--shortcut", "Resources"])
             last = sidebar.rsplit("TN Network", 1)[-1]
             assert last.count("Resources") == 1 and "Sidebar" not in last, last
-            for cue in ("Networks", "* Home", "In Home", "* Publisher", "> Reader", "Your personal feed",
-                        "Everyone can read posts you publish here.", "Post to my feed", "Advanced publishing"):
+            for cue in ("Networks", "* Home", "In Home", "* Publisher", "> Reader", "Personal feed",
+                        "New feed name", "Create public feed", "Advanced publishing"):
                 assert cue in last, (cue, last)
+            assert "Post publicly" not in last
             assert "Public decision address" not in last and "Expected work revision" not in last, last
             invalid = desktop("Publisher", "activate 22", "activate 12", "change 105 bad id", "change 116 example",
                               "activate 14", profile="validation")
@@ -132,6 +240,8 @@ def trial(root, archive):
             seed = ["change 112 " + home, "change 114 " + directory, "activate 11"]
             out = desktop("Publisher", *seed, "no", "activate 11", "yes")
             assert "Seeded" in out and "Denied" in out, out[-3200:]
+            if not archive:
+                transfer_link(app, desktop, home)
             read = ["change 100 " + home, "change 104 " + reading, "change 102 240"]
             observed = []
             out = desktop("Reader", *read, "change 101 " + directory, "activate 2", "no", "activate 2", "yes",

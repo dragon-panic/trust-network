@@ -22,6 +22,7 @@ pub struct Permissions {
     optional: Vec<(Operation, String)>,
 }
 
+#[derive(Default)]
 pub struct Limits {
     declared: HashSet<Operation>,
     supported: HashSet<Operation>,
@@ -29,7 +30,16 @@ pub struct Limits {
 
 impl Limits {
     pub fn inspect(d: &Declaration, features: &[Feature]) -> Result<Self, &'static str> {
-        let permissions = &d.permissions;
+        let Some(permissions) = &d.permissions else {
+            if d.features
+                .iter()
+                .chain(&d.optional)
+                .any(|feature| matches!(feature.as_str(), "text" | "library"))
+            {
+                return Err("profile");
+            }
+            return Ok(Self::default());
+        };
         if permissions.profile != "application-runtime/1" {
             return Err("profile");
         }
@@ -106,6 +116,24 @@ impl Limits {
 mod tests {
     use super::*;
     use crate::item;
+
+    #[test]
+    fn missing_text_policy_cannot_grant_a_read() {
+        let mut declaration: Declaration = serde_json::from_str(include_str!(
+            "../../../../applications/guest-kit/fixtures/reader.json"
+        ))
+        .unwrap();
+        let limits = Limits::inspect(&declaration, &[Feature::Reading]).unwrap();
+        assert_eq!(
+            limits.check(&Effect::ReadText(item(3)), Some(3)),
+            Err(Refusal::Denied)
+        );
+        declaration.optional.push("text".into());
+        assert!(matches!(
+            Limits::inspect(&declaration, &[Feature::Reading]),
+            Err("profile")
+        ));
+    }
 
     #[test]
     fn unknown_optional_is_invalid_but_known_optional_can_be_unavailable() {

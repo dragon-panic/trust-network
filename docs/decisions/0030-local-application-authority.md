@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-13.
 
+[ADR 0083](0083-feed-setup.md) amends the confirmation flow for an explicit post in a configured public feed.
+
 [ADR 0060](0060-application-sandbox.md) defines the worker and decoder roles in the Linux application sandbox.
 
 A list can propose playing an item. Starting playback can disclose a selection, read private material or eventually incur a charge. A publisher signature says who signed the release. It gives the signed program no authority to decide those effects. Running the program inside a renderer or passing it a service client would put both the application and its parser in the path to that authority.

@@ -1,5 +1,7 @@
 //! One instance proposes a publication operation. Resolve its selections
 //! locally and bind the answer to the exact preview still on screen.
+mod composer;
+pub(super) use composer::Gesture;
 mod decisions;
 mod discovery;
 mod editor;
@@ -63,7 +65,8 @@ impl Request {
             Self::OpenWork(work) if work.max_age.is_none() => Operation::Historical,
             Self::OpenWork(_) => Operation::ReadPublic,
             Self::Personal(post) => post.operation(),
-            Self::Edit(Edit::Disclose(address)) if address == "home-link" => {
+            Self::Edit(Edit::SetupFeed(_)) => Operation::CheckPublication,
+            Self::Edit(Edit::Disclose(address)) if composer::reveal(address).is_some() => {
                 Operation::CheckPublication
             }
             Self::Edit(Edit::Work(_)) | Self::SignWork(_) => Operation::SaveWork,
@@ -136,11 +139,13 @@ struct Access<'a> {
 
 enum Reply {
     DiscoveryFailed,
+    Configured,
     Named(files::Named),
     Present(super::activity::Selection, String),
     Work(app_runtime::publications::AcceptedWork),
     Unreleased(app_runtime::publications::AcceptedWork),
     Article(String),
+    Address(String),
     Text(String),
     Confirm(Request),
     Review(Signed<Record>),
@@ -169,6 +174,43 @@ impl Desktop {
             library: &self.library,
             export: self.export.as_deref(),
         })
+    }
+
+    pub(super) fn propose_edition(&mut self, edit: Edit, gesture: Option<Gesture>) {
+        let Edit::Work(w) = edit else {
+            return self.propose_publication(Request::Edit(edit));
+        };
+        if !w.entry_id.is_empty() {
+            return self.propose_publication(Request::Edit(Edit::Work(w)));
+        }
+        let build = || -> Result<_> {
+            let a = self.publications()?;
+            let post = a.composer(w, gesture.context("missing public action")?)?;
+            let direct = post.direct(&a)?;
+            let request = Request::Personal(Box::new(post));
+            let rows = a.preview(&request)?;
+            Ok((request, rows, direct))
+        };
+        let Ok((request, rows, direct)) = build() else {
+            self.refuse("Denied");
+            self.notice = "Post unavailable. Check the selected feed and draft.";
+            return;
+        };
+        // The participant has already chosen the host's explicit public
+        // action. Recovery or a changed destination gets a new review.
+        if !direct {
+            return self.propose_publication(request);
+        }
+        let trace = self.library.action(
+            self.page.guest.as_ref().map(|g| &g.pin),
+            Operation::SaveWork,
+        );
+        self.accept_publication(Prompt {
+            trace,
+            instance: self.page.instance,
+            request,
+            rows,
+        });
     }
 
     pub(super) fn propose_publication(&mut self, request: Request) {
@@ -210,7 +252,9 @@ impl Desktop {
         let build = || -> Result<_> {
             let a = self.publications()?;
             let request = match request {
-                Request::Edit(Edit::Work(w)) if w.entry_id.is_empty() => a.composer(w)?,
+                Request::Edit(Edit::Work(w)) if w.entry_id.is_empty() => {
+                    anyhow::bail!("missing public action")
+                }
                 Request::Edit(Edit::Submit(s)) if a.foreign(&s)? => {
                     Request::Linked(Edit::Submit(s))
                 }
@@ -363,6 +407,12 @@ impl Desktop {
         let mut choice_pages = 0;
         let article = matches!(result, Ok(Reply::Article(_)));
         let text = match result {
+            Ok(Reply::Configured) => {
+                trace.finish(Observed::Acknowledged);
+                self.page.focus = 0;
+                self.send(false, Input::Reply(Outcome::Completed(None)));
+                return;
+            }
             Ok(Reply::DiscoveryFailed) => {
                 trace.finish(Observed::Unknown);
                 self.refuse("Failed");
@@ -375,7 +425,13 @@ impl Desktop {
                 self.send(false, Input::Reply(Outcome::Work(accepted)));
                 return;
             }
+            Ok(Reply::Address(value)) => {
+                trace.finish(Observed::Acknowledged);
+                self.send(false, Input::Reply(Outcome::Address(value)));
+                return;
+            }
             Ok(Reply::Work(accepted)) => {
+                self.page.focus = 0;
                 trace.finish(Observed::Acknowledged);
                 self.send(false, Input::Reply(Outcome::Work(accepted)));
                 return;
@@ -436,7 +492,7 @@ impl Desktop {
                 let pending = self.publications().is_ok_and(|a| a.pending());
                 if pending {
                     self.refuse("Indeterminate");
-                    self.notice = "Unconfirmed. Choose Reconcile submission before retrying";
+                    self.notice = "Unconfirmed. Check the last submission before retrying";
                 } else {
                     self.refuse("Failed");
                 }

@@ -37,7 +37,7 @@ trace = run(open_notes + "change 7 Friday at six\nchange 7 second\n"
             f"button {instance} {generation} 9\n")
 assert "Expired or invalid control" in trace and "Draft retained" not in trace
 trace = run(open_notes + "change 7 hi\x1b[2J\nnav\nchange 7 secret\nnav\n")
-assert "hi?[2J" in trace and "secret" not in trace
+assert r"hi\u{1b}[2J" in trace and "secret" not in trace
 assert "Go to Personal" in run(switch)
 assert "Text: Shortcuts works" in run(switch + open_notes + "change 7 Shortcuts works\n")
 with tempfile.TemporaryDirectory() as tmp:

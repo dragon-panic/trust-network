@@ -1,6 +1,6 @@
 # Implementing a compatible application host
 
-**Portable host specification · tn:host-trial@0.9.0 · pre-release**
+**Portable host specification · tn:host-trial@0.10.0 · pre-release**
 
 [Desktop design](../trust-network-desktop.md) · [Host decision](../decisions/0058-portable-host-interface.md) · [WIT source](../../applications/guest-kit/wit-host/host.wit) · [Guest tutorial](../applications/portable-guest.md) · [Compatibility cases](../../applications/guest-kit/compat/cases.json)
 
@@ -25,7 +25,7 @@ The [WebAssembly Interface Types definition](../../applications/guest-kit/wit-ho
 
 Distribute the exact component and an inspected declaration together. The declaration identifies the publisher, application, release, component digest, WIT package and world, state format, required and optional features, requested operations and offered action/schema pairs. Bind those declarations to the release during inspection. Packaging and signing formats remain experimental. A matching name is insufficient to select a release.
 
-1. Apply installation policy. Verify the release and actual component interface before supplying document data. Require the exact `tn:host-trial@0.9.0` package and `sandbox` world. Reject extra imports, incompatible state or unknown required features. Explicitly review a change of release or expansion of access.
+1. Apply installation policy. Verify the release and actual component interface before supplying document data. Require the exact `tn:host-trial@0.10.0` package and `sandbox` world. Reject extra imports, incompatible state or unknown required features. Explicitly review a change of release or expansion of access.
 2. Every implementation supports the core turn and controls. Define `available` as the intersection of declared features and supported features. `intents` enables requests to choose or invoke another handler. `text` enables reading or saving a plain-text service resource. An editor may offer an action without itself calling another app. Missing optional features leave the core usable. Hosts need no network, credentials or filesystem access for a calculation.
 3. Decide authority again at use. Feature support answers “Can this host perform the operation?” Permission answers “May this instance perform it on this item now?” A compatible host can decline. A host unable to enforce a required restriction refuses to launch the component.
 
@@ -38,8 +38,6 @@ The [Notes declaration](../../applications/guest-kit/fixtures/notes.json) names 
 The [Linux inventory](../../applications/tn-app/linux/#release-admission) binds the entire signed package to an installation role. Discovery and selection read the declarations locally. The worker independently checks the exact bytes before compilation. Changing an offer or the state format changes the approved package even if the component stays identical. See the [editor replacement](../applications/portable-guest.md#install-another-editor).
 
 For `navigation`, open with participant-selected shortcuts, each a distinct ID and a single-line label. Use an empty list for other applications. The trial supplies places first and the selected place's sections next. On a place change focus the first section when present. A button can propose `navigate(id)` for a supplied shortcut. The shortcut ID belongs to this instance and context. The button ID belongs to this frame. Acknowledgement carries no destination data. An optional `overview` request requires its own decision. The terminal host can display a simulated count itself. No library rows go to Home. Navigation and active page receive separate state, focus and events. See [ADR 0059](../decisions/0059-desktop-navigation.md).
-
-The terminal trial limits an accepted frame to 16 KiB of state and 64 controls, each with at most 4096 bytes of display text. The host bounds an edit to 4000 bytes. Worker limits apply independently. A worker loss leaves the last validated private state available within this process.
 
 ### Signed text permissions
 
@@ -93,13 +91,31 @@ The world exports `application.step(state, event)`. The component has no ambient
 | Event | Host obligation | Allowed response |
 | --- | --- | --- |
 | `open` | Start a fresh instance with empty or compatible private state, available features and an optional authorized invocation. | Initial frame, no effect. |
-| `change(id, value)` | Deliver the whole committed text of a current field. | Updated frame, no effect. |
+| `change(id, value)` | Deliver the whole committed value of a current `text-field` or `multiline` control. | Updated frame, no effect. |
 | `activate(id)` | Deliver one deliberate activation of a current button. | Updated frame and at most one proposed effect. |
 | `reply` | Complete the one outstanding request once, for the initiating instance. | Updated frame, no effect. |
 
-Render an ordered sequence of labels, text fields and buttons. The [Linux terminal](../../applications/tn-app/src/desktop/console/style/form.rs) uses the control kind to draw fields and buttons. Layout rows, padding and the insertion marker have no control IDs. The guest supplies distinct control IDs within each frame. The host binds the displayed controls to a private instance and frame generation. Reject input for old generations, unknown IDs and mismatched control kinds. Changing terminal size or rotating a phone lays out the last frame again without activating anything. Only the focused guest receives editing events. The host owns confirmation input, identity selection, emergency exit and recovery.
+Bind the displayed controls to a private instance and frame generation. Reject input for old generations, unknown IDs and mismatched control kinds. While a proposal is pending, deliver only its reply. Changing terminal size, theme or orientation lays out the last frame again without activating anything. Only the focused guest receives editing events. The host owns confirmation input, identity selection, emergency exit and recovery.
 
 Bound execution and validate the entire frame before accepting its state or considering an effect. Treat labels and errors as text. Reject malformed frames, duplicate IDs, excessive output and effects on the wrong event. Preserve the last accepted state on a trap, invalid frame or guest error. End that invocation and expire its tokens and approvals. An accepted frame can update private state. It says nothing about the outcome of a service write.
+
+### Views and limits
+
+The guest supplies a flat list in reading order. The host chooses the layout, widgets, styling and accessible presentation. Keep the guest's text separate from the host's verified facts and protected review controls. See [ADR 0082](../decisions/0082-application-views.md).
+
+| Control | Meaning and input |
+| --- | --- |
+| `label`, `heading`, `status` | Explanatory text, a title or an application message. No control ID. |
+| `group` | A labeled section, list, set of details or public feed composer. No control ID. |
+| `text-field`, `multiline` | An editable field with an ID, label and value. Preserve line breaks in multiline content. |
+| `button` | An action with an ID and caption. Only this kind accepts `activate`. |
+| `address` | A read-only field with an ID, label and one intact value. Its value must contain one or more ASCII bytes from 0x21 through 0x7e. Neither `activate` nor `change` is valid for this ID. |
+
+A group covers the next `count` records, including nested group headers and their contents. Require a positive count and at most eight levels of groups. Each range must fit in its parent and the frame. For example, [Publisher](../../applications/guest-kit/desktop/src/editions.rs) groups its audience label, draft and publish button with count 3. The button to show the feed link follows that group. Layout rows and wrapping never count as controls.
+
+Both reference hosts allow at most 16 KiB of state, 64 control records and 32 KiB of display text per frame. Count UTF-8 bytes, up to 4,096 per control. For each field, including an address, count label and value plus two bytes. For a group count its label. Require distinct IDs across all fields and buttons. A `change` value can contain at most 4,000 bytes. The [runtime validator](../../crates/trust-app-runtime/src/view.rs) and [independent host](../../tests/architecture/compat/src/presentation.rs) check the whole view. The Linux worker also bounds [result lifting](../../applications/tn-app/linux/worker/src/component.rs) and [encoded messages](../../applications/tn-app/linux/worker/src/main.rs) independently.
+
+The host may wrap an address for display. An explicit copy takes the original value from the current view. It sends no event to the guest. Pasting into an editable field is a separate change. Neither step should open a connection or authorize a lookup. A guest-supplied address establishes no identity or permission.
 
 ## What can leave the sandbox
 
@@ -146,11 +162,17 @@ The `editions` feature accepts a typed selection of entries, each with named ref
 
 Placement lookup and disclosure are distinct decisions. Bind disclosure to the verified assignment. Release or restoration names an exact edition and the prior public sequence. Suspension names the stable address and prior sequence. Seeding sends verified evidence to one chosen Directory. Reviewing signs a statement about one verified target. None of these operations grants access to referenced files. A curator signs a separate selection.
 
-The `reading` feature separates direct access, public lookup, private subscriptions and reading marks, saved copies and extraction. Before refresh, authorize opening the private follow, then show the resolved source and provider or Directory, freshness limit and proposed private update. Preserve checkpoints on a move even if withdrawal leaves no current document. Group open references locally. Opening a selection neither fetches its targets nor launches code. Verify historical evidence locally and require fresh approval to export plaintext to a host-selected destination.
+The `reading` feature separates direct access, public lookup, private follows and reading marks, saved copies and extraction. A saved follow requires manual refresh. Before refresh, authorize opening the private follow, then show the resolved source and provider or Directory, freshness limit and proposed private update. Preserve checkpoints on a move even if withdrawal leaves no current document. Group open references locally. Opening a selection neither fetches its targets nor launches code. Verify historical evidence locally and require fresh approval to export plaintext to a host-selected destination.
 
 For an individual [work](../decisions/0068-individual-works.md), accept inline text, a selected note or file token, or a request to flatten a selected photograph. The destination, entry ID and reference name identify the work. Check its own expected revision. The optional prior public sequence on inline text requests a second decision after acceptance. Return a `work` reply with the exact address and outcome even when the author declines this second decision. The Linux host accepts `tn-works` on the placement disclosure request to select the participant's work collection.
 
-The [Linux composer](../decisions/0081-personal-feed.md) uses a new-entry convention within the existing `editions` feature. A text work with destination `home`, empty entry ID, reference name `post`, expected revision zero and requested public sequence zero proposes a fresh post on the personal feed. The host allocates the entry ID and verifies the current home publication. The post and its listing require separate public decisions. The listing approval covers the exact proposed record, previous public sequence and provider. Only the matching accepted revision can be released. Return a `work` reply on completion. A stop can return `content` describing the remaining step so the composer keeps the text. The special `disclose` target `home-link` requests approval to return the stable address to the guest as `content`. It performs no public disclosure.
+The [Linux composer](../decisions/0083-feed-setup.md) begins with `editions.setup-feed`. Use `home` for **Personal feed** or `feed:NAME` for a named public feed. Trim a new name and allow 1–40 ASCII letters, digits, spaces, periods, hyphens and underscores, starting with a letter or digit. Reserve Personal feed in any case. The other names are case-sensitive. A matching `completed(none)` after host setup opens the draft. A refusal leaves the chooser. Switching locally needs no proposal.
+
+A `public-feed` group must start the view and contain exactly a label, multiline field and button. The [host](../../applications/tn-app/src/desktop/publications/composer.rs) checks the feed name, audience, field 116 and button 20 against the [supported form](../../tests/application-runtime/publisher-composer.json). It binds that activation to the exact displayed text and destination. A matching `editions.work` uses an empty entry ID, reference name `post`, expected revision zero and requested public sequence zero. The host chooses the entry ID. Reject an unsupported public action before dispatch.
+
+Recheck the selected feed and providers. One explicit post covers saving and releasing that work and adding its exact reference to the front of the agreed public feed. Only the matching accepted revision can be released. Changed terms require a fresh review. A `work` reply completes the post. A stop can return `content` describing the remaining step so the composer keeps the text. Use `disclose("home-link")` or `disclose("feed-link:NAME")` for a separate request to show the stable address in the application.
+
+For `editions.disclose("home-link")`, ask whether Publisher may learn the permanent address identifying this persona. On approval deliver the stable address in an `address` reply. The guest can then render an `address` control. Returning the link performs no public disclosure and grants no reader access.
 
 Reading an edition can return `edition` with text and up to eight named choices. Resolve `open-reference` only against the verified parent and the current page's choice IDs. Replace the IDs when paging. Check the target independently and review the action before delivery. `return-to-list` shows the most recently opened document without refreshing it. Saved work playback checks the historical proof and local blocks. A known public work can also be opened by address. Treat Markdown as passive text, keep media decoding in the restricted worker and allow plaintext export only to a new host-selected file.
 
@@ -194,5 +216,7 @@ Start with the same inspected editor component, empty state, a test service and 
 Report the exact interface version and features that passed. A host claiming only the core must pass core turns and unsupported-feature cases. A host claiming an extension must exercise its successful and refused operations. Compare the [synthetic cases](../../applications/guest-kit/compat/cases.json) on independent hosts. Report the process boundary and engine separately from agreement on results.
 
 ### Reproduce the comparison
+
+The [feed address exercise](../../applications/guest-kit/compat/README.md#transfer-a-feed-address) runs in the headless host with signed Publisher and Reader packages. It checks that cancelling disclosure keeps the draft, that a later approval returns a copyable value and that an explicit lookup uses the exact pasted bytes. It stops at the proposal. The [desktop lab](../../tests/netlab/README.md#send-your-first-post) exercises publication and lookup against services.
 
 Use the [two-host commands](../../tests/architecture/compat/README.md#compare-two-hosts) and [bundle guide](../../applications/guest-kit/compat/README.md). The terminal and headless implementations exercise creation, return and read with the same Notes and Caller packages. They also exercise a read-only declaration over Notes and [Resources without listing authority](../../applications/guest-kit/fixtures/resources-nolist.json). Both give the caller a new reference after an accepted write. Refusing a subsequent read leaves the service with one accepted write and zero content reads. The terminal helper also exercises denial before dispatch, worker loss, expired controls and conditional edits. The headless host uses synthetic policy and service replies. It supports text creation, reference return and reading. It can refuse listing or revision without implementing those service operations. Both use Wasmtime. Only the Linux worker installs a separate OS filter. Neither test claims a browser or phone execution boundary.

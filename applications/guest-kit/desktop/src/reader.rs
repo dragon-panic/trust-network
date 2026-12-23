@@ -100,7 +100,16 @@ impl Guest for App {
                 references = choices;
             }
             Event::Reply(Outcome::Content(text)) => message = text,
-            Event::Reply(Outcome::Refused(reason)) => message = format!("{reason:?}"),
+            Event::Reply(Outcome::Refused(reason)) => {
+                message = match reason {
+                    Refusal::Cancelled => "Cancelled. Your address is still here.",
+                    Refusal::Denied => "Denied. You can change the address or try again.",
+                    Refusal::Indeterminate => "No reply. Check the current version before retrying.",
+                    Refusal::Conflict => "The reading record changed. Refresh to see it.",
+                    _ => "That request is unavailable. Check the address and network.",
+                }
+                .into();
+            }
             _ => return Err("invalid reply".into()),
         }
         let saved = match save(&fields) {
@@ -142,13 +151,18 @@ impl Guest for App {
             vec![]
         };
         controls.extend(actions);
+        if !references.is_empty() {
+            controls.push(Control::Group(Group {
+                label: "Entries".into(),
+                kind: GroupKind::List,
+                count: references.len() as u32,
+            }));
+        }
         for entry in references {
             controls.push(button(1000 + entry.id, &format!("Open {}", entry.label)));
         }
         if !message.is_empty() {
-            for line in message.lines() {
-                result(&mut controls, if line.is_empty() { " " } else { line });
-            }
+            controls.push(Control::Status(message));
             controls.push(button(15, "Previous page"));
             controls.push(button(16, "Next page"));
             controls.push(button(99, "Back to form"));
@@ -156,9 +170,11 @@ impl Guest for App {
         // Keep the address, public read and its results together.
         #[cfg(feature = "reader")]
         if !more.is_empty() {
-            if controls.len() + more.len() < 64 {
-                controls.push(Control::Label("More reading options".into()));
-            }
+            controls.push(Control::Group(Group {
+                label: "More reading options".into(),
+                kind: GroupKind::Details,
+                count: more.len() as u32,
+            }));
             controls.extend(more);
         }
         Ok(Frame {

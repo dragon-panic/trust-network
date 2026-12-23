@@ -1,3 +1,10 @@
+use super::console::window::{file_input, file_log as output};
+macro_rules! report {
+    ($($arg:tt)*) => {
+        $crate::desktop::console::window::file_log(format_args!("{}\n",format_args!($($arg)*)))
+    };
+}
+
 mod actions;
 mod library;
 mod named;
@@ -64,6 +71,9 @@ impl Signer for FileSigner {
 }
 
 fn input(message: &str) -> Result<String> {
+    if let Some(result) = file_input(message, false) {
+        return Ok(result?);
+    }
     print!("{message} > ");
     io::stdout().flush()?;
     let mut line = String::new();
@@ -86,7 +96,12 @@ fn input(message: &str) -> Result<String> {
     Ok(value.into())
 }
 fn confirm(message: &str) -> Result<()> {
-    ensure!(input(&format!("{message} [yes/no]"))? == "yes", "declined");
+    let reply = if let Some(result) = file_input(message, true) {
+        result?
+    } else {
+        input(&format!("{message} [yes/no]"))?
+    };
+    ensure!(reply == "yes", "declined");
     Ok(())
 }
 #[derive(Serialize, Deserialize, Clone)]
@@ -449,9 +464,12 @@ impl Settings {
                 .context("named link requires its reader persona")?;
             if !offline {
                 let (pin, doc) = ticket.read(&network, &buyer)?;
-                println!(
+                report!(
                     "Publisher {} · {} r{} · expires {}",
-                    pin.item.collection.subject, doc.title, pin.revision, doc.through
+                    pin.item.collection.subject,
+                    doc.title,
+                    pin.revision,
+                    doc.through
                 );
                 received = Some((AccessLink::Personal(ticket), pin, doc));
             }
@@ -800,7 +818,7 @@ impl super::Desktop {
             }
             Err(error) => {
                 trace.finish(Observed::Unknown);
-                println!("Unavailable · {error:#}");
+                report!("Unavailable · {error:#}");
                 review = true;
                 self.page.files = None;
                 self.refuse("Unavailable");
@@ -882,7 +900,7 @@ impl super::Desktop {
                 desk.account.network = desk.account.network.observed(trace);
                 if let Err(e) = desk.request(action, target.as_ref()) {
                     status = Observed::Unknown;
-                    println!("Unavailable · {e:#}");
+                    report!("Unavailable · {e:#}");
                     self.notice = "File request failed or declined";
                 }
             }

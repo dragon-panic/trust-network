@@ -39,7 +39,7 @@ impl Runtime {
         if ty.imports(&engine).len() != 0 {
             return Err("unsupported component imports".into());
         }
-        if exports.as_slice() != ["tn:host-trial/application@0.9.0"] {
+        if exports.as_slice() != ["tn:host-trial/application@0.10.0"] {
             return Err("unsupported component world".into());
         }
         let linker = Linker::new(&engine);

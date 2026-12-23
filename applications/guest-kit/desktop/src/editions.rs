@@ -237,132 +237,45 @@ fn propose(id: u32, f: &mut Vec<String>) -> Result<Option<Effect>, String> {
     Ok(Some(Effect::Editions(request)))
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Page {
-    Feed,
-    Posting,
-    Advanced,
-}
+mod feeds;
+use feeds::{Feeds, Page};
 
-// Each advanced reference occupies nine fields. A two-field trailer keeps
-// the personal draft separate without changing any existing reference.
-fn drafts(state: &[u8]) -> Result<(Vec<String>, Page, String), String> {
-    let mut f = load(state)?;
-    let mut page = if f.is_empty() {
-        Page::Feed
-    } else {
-        Page::Advanced
-    };
-    let mut post = String::new();
-    if f.is_empty() {
-        f = vec![String::new(); LABELS.len()];
-        for (index, value) in [
-            (0, "home"),
-            (1, "0"),
-            (2, "feed"),
-            (5, "entry-1"),
-            (8, "item"),
-            (10, "as given"),
-            (11, "no"),
-            (13, "0"),
-            (17, "0"),
-        ] {
-            f[index] = value.into();
-        }
+fn blank() -> Vec<String> {
+    let mut f = vec![String::new(); LABELS.len()];
+    for (index, value) in [
+        (0, "home"),
+        (1, "0"),
+        (2, "feed"),
+        (5, "entry-1"),
+        (8, "item"),
+        (10, "as given"),
+        (11, "no"),
+        (13, "0"),
+        (17, "0"),
+    ] {
+        f[index] = value.into();
     }
-    let extra = f.len().checked_sub(LABELS.len()).ok_or("bad draft")?;
-    match extra % WIDTH {
-        0 => (),
-        2 => {
-            page = match f.pop().as_deref() {
-                Some("feed") => Page::Feed,
-                Some("post") => Page::Posting,
-                Some("edit") => Page::Advanced,
-                _ => return Err("bad page".into()),
-            };
-            post = f.pop().ok_or("bad post")?;
-        }
-        _ => return Err("bad draft".into()),
-    }
-    Ok((f, page, post))
-}
-
-fn store(f: &mut Vec<String>, page: Page, post: &str) -> Result<Vec<u8>, String> {
-    if page == Page::Advanced && post.is_empty() {
-        return save(f);
-    }
-    let n = f.len();
-    let marker = match page {
-        Page::Feed => "feed",
-        Page::Posting => "post",
-        Page::Advanced => "edit",
-    };
-    f.extend([post.into(), marker.into()]);
-    let state = save(f);
-    f.truncate(n);
-    state
-}
-
-fn feed(post: String, message: &str) -> Vec<Control> {
-    let mut controls = vec![
-        Control::Label("Destination    Your personal feed".into()),
-        Control::Label("Everyone can read posts you publish here.".into()),
-        Control::TextField(Field {
-            id: 116,
-            label: "Post".into(),
-            value: post,
-        }),
-        button(20, "Post to my feed"),
-        button(21, "Show my feed link"),
-    ];
-    if message.starts_with("ids://") {
-        controls.push(Control::Label("Share this link to your feed".into()));
-    }
-    result(&mut controls, message);
-    controls.extend([
-        button(7, "Check last submission"),
-        button(22, "Advanced publishing"),
-    ]);
-    controls
+    f
 }
 
 pub fn step(state: Vec<u8>, input: Event) -> Result<Frame, String> {
-    let (mut f, mut page, mut post) = drafts(&state)?;
-    // Only a work reply to the post action can clear the composer. Checking
-    // an older submission may also return a work, unrelated to this draft.
-    let posting = page == Page::Posting;
-    if posting {
-        page = Page::Feed;
-    }
+    let (mut feeds, mut f) = Feeds::load(&state)?;
     let mut message = String::new();
+    let mut address = None;
     let mut proposal = None;
+    if matches!(input, Event::Open(_)) {
+        for row in f[LABELS.len()..].chunks_exact_mut(WIDTH) {
+            row[8].clear();
+        }
+    }
     match input {
-        Event::Open(_) => {
-            for row in f[LABELS.len()..].chunks_exact_mut(WIDTH) {
-                row[8].clear();
-            }
+        Event::Activate(22) => feeds.page = Page::Advanced,
+        Event::Activate(23) => feeds.resume(),
+        input if feeds.page != Page::Advanced => {
+            proposal = feeds.event(input, &mut message, &mut address)?;
         }
-        Event::Activate(22) => page = Page::Advanced,
-        Event::Activate(23) => page = Page::Feed,
-        Event::Change((116, value)) if page == Page::Feed => post = value,
-        Event::Activate(20) if post.trim().is_empty() => message = "Write a post first.".into(),
-        Event::Activate(20) => {
-            page = Page::Posting;
-            proposal = Some(Effect::Editions(EditionRequest::Work(WriteWork {
-                destination: "home".into(),
-                entry_id: String::new(),
-                name: "post".into(),
-                expected: 0,
-                source: WorkSource::Text(post.clone()),
-                publish: Some(0),
-            })));
-        }
-        Event::Activate(21) => {
-            proposal = Some(Effect::Editions(EditionRequest::Disclose(
-                "home-link".into(),
-            )));
-        }
-        Event::Change((id, value)) => {
+        Event::Open(_) => (),
+        Event::Change((id @ 100..=117, value)) => {
             if matches!(id, 100 | 105 | 108) && f[id as usize - 100] != value {
                 f[17] = "0".into();
             }
@@ -390,23 +303,8 @@ pub fn step(state: Vec<u8>, input: Event) -> Result<Frame, String> {
             Ok(()) => message = "Reference received".into(),
             Err(e) => message = e,
         },
-        Event::Reply(Outcome::Work(saved)) if page == Page::Feed => {
-            if posting {
-                post.clear();
-            }
-            message = saved.status;
-        }
         Event::Reply(Outcome::Work(saved)) => message = attach(&mut f, saved),
         Event::Reply(Outcome::Content(text)) => message = text,
-        Event::Reply(Outcome::Refused(reason)) if page == Page::Feed => {
-            message = match reason {
-                Refusal::Cancelled | Refusal::Denied => "Cancelled. Your draft is still here.",
-                Refusal::Indeterminate => "No reply. Check last submission before trying again.",
-                Refusal::Conflict => "Your feed changed. Check last submission.",
-                _ => "Could not complete that action. Your draft is still here.",
-            }
-            .into();
-        }
         Event::Reply(Outcome::Refused(reason)) => message = format!("{reason:?}"),
         _ => return Err("invalid reply".into()),
     }
@@ -414,8 +312,8 @@ pub fn step(state: Vec<u8>, input: Event) -> Result<Frame, String> {
         // No input is accepted until the host answers. Do not rebuild the
         // entire editing surface while lowering a large streamed selection.
         return Ok(Frame {
-            state: if page == Page::Posting {
-                store(&mut f, page, &post)?
+            state: if feeds.page != Page::Advanced {
+                feeds.save(&f)?
             } else {
                 state
             },
@@ -423,18 +321,18 @@ pub fn step(state: Vec<u8>, input: Event) -> Result<Frame, String> {
             proposal,
         });
     }
-    let saved = match store(&mut f, page, &post) {
+    let saved = match feeds.save(&f) {
         Ok(s) => s,
         Err(_) => {
-            (f, page, post) = drafts(&state)?;
+            (feeds, f) = Feeds::load(&state)?;
             message = "Draft full. Previous version retained".into();
             state
         }
     };
-    if page == Page::Feed {
+    if feeds.page != Page::Advanced {
         return Ok(Frame {
             state: saved,
-            controls: feed(post, &message),
+            controls: feeds.controls(message, address)?,
             proposal,
         });
     }
@@ -473,11 +371,10 @@ pub fn step(state: Vec<u8>, input: Event) -> Result<Frame, String> {
         ));
     }
     if !message.is_empty() {
-        result(&mut controls, &message);
+        controls.push(Control::Status(message));
         controls.push(button(99, "Back to form"));
     }
     // Keep the destination editable and preserve field IDs and saved drafts.
-    // A full list with a long reply can consume all 64 control slots.
     if controls.len() <= 62 {
         let destination = match (f[0].as_str(), f[2].as_str()) {
             ("home", "feed") => "Your personal feed",

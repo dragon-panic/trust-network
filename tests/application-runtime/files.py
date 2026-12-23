@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 
 from desktop_lab import BIN, PACKAGES, ROOT, Installation, require_offline
+from presentation import Window
 
 
 # Button numbers are fixture-specific. Host answers never enter the guest.
@@ -41,7 +42,7 @@ def desktop(app, supplier, persona, release, *options):
             "--shortcut", release.title(), "--supplier", supplier, *options]
 
 
-def trial(root):
+def trial(root, graphical=None):
     home = Installation(root, BIN)
     home.tn("init", "--network", "home", "--console-stdin", data=home.password * 2)
     operator = home.operator(160, "--archive", "--records")
@@ -96,6 +97,29 @@ def trial(root):
         publication = f"share\nOrchard\nA letter\nfruit\n{people['jo']}\n\nyes\nyes\n"
         output = run(home, "mira", f"local\nsave\nyes\n{publication}link\nfollowing\n{link}\nyes\n")
         assert "Private link saved" in output, output
+        for sidebar in ("Sidebar", "Shortcuts"):
+            with (graphical or Window)(home, "mira", "Files", "--supplier", supplier, "--home", sidebar) as files:
+                files.button("Open library")
+                assert files.view["kind"] == "file" and files.view["confirm"]
+                files.send("answer", value="yes")
+                files.button("Private IDS")
+                files.contains("letter.txt")
+                files.send("activate", id=100)
+                files.save_theme()
+                files.button("Details")
+                assert files.view["kind"] == "file" and not files.view["confirm"]
+                files.contains("letter.txt")
+                files.send("answer", value="")
+                files.button("Open with")
+                assert files.view["kind"] == "list", files.view
+                files.send("back")
+                assert files.view["title"] == "Files", files.view
+                files.contains("Cancelled")
+                files.button("Refresh")
+                files.contains("letter.txt")
+        print("Window protocol: Files selection, details and cancelled handoff under both Homes", flush=True)
+        if graphical:
+            return
         exact = root / "exact.link"
         run(home, "mira", f"link\nexact\n{exact}\nyes\n")
         assert exact.stat().st_mode & 0o777 == 0o600

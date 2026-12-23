@@ -31,6 +31,8 @@ CHECKS = {
     "orders": (RUNTIME / "orders.py", "--smoke"),
     "orders-full": (RUNTIME / "orders.py",),
     "publications": (RUNTIME / "reader_services.py",),
+    "presentation": (RUNTIME / "presentation.py",),
+    "graphical": (RUNTIME / "graphical.py",),
     "text-playlist": (RUNTIME / "playlist.py", "--text"),
     "playlist": (RUNTIME / "playlist.py",),
     "mixed": (RUNTIME / "mixed.py",),

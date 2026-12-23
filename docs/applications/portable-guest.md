@@ -18,7 +18,7 @@ cp -R applications/guest-kit "$kit"
 )
 ```
 
-Skip the installation and fetch when the toolchain and dependencies are already available. The build itself runs offline. The [packer](../../applications/guest-kit/pack/src/main.rs) checks imports and prints the export, size and digest of each component. Expect `tn:host-trial/application@0.9.0`, zero imports, `target/notes.wasm` (54,667 bytes) and `target/caller.wasm` (56,685 bytes).
+Skip the installation and fetch when the toolchain and dependencies are already available. The build itself runs offline. The [packer](../../applications/guest-kit/pack/src/main.rs) checks imports and prints the export, size and digest of each component. Expect `tn:host-trial/application@0.10.0`, zero imports, `target/notes.wasm` (55,945 bytes) and `target/caller.wasm` (57,969 bytes).
 
 ## Follow one turn
 
@@ -29,6 +29,22 @@ Open [the editor](../../applications/guest-kit/desktop/src/lib.rs) at the `notes
 3. Activate 10 inside a Create invocation. The host checks that the revision belongs to this request. [Caller](../../applications/guest-kit/desktop/src/publisher.rs) receives a fresh token and can ask to read using button 5. Refuse that read. The service still holds the revision.
 
 Inspect the [turn rules](../architecture/host-interface.md#one-turn) before adding a control. As a first change, give Save a different label and rebuild with `./build.sh notes`. Keep the ID unique within the frame. The changed bytes need a separate admission decision. The compatibility exercise below uses the reviewed components and a second, read-only declaration over the same Notes bytes.
+
+### Keep a feed link intact
+
+In [Publisher](../../applications/guest-kit/desktop/src/editions.rs), look at `feed`. Its first group has `count: 3`. The next three records describe the audience, a multiline draft and the publish button. The host can wrap the audience text over several rows without changing that count. Button 21, **Show my feed link**, sits outside the group.
+
+Activating 21 asks the host to disclose the address to Publisher. If the participant agrees, the host replies with `Outcome::Address(value)`. Publisher adds one control to the view.
+
+```rust
+controls.push(Control::Address(Field {
+    id: 24,
+    label: "Feed link".into(),
+    value,
+}));
+```
+
+Keep the whole value in that field. The host handles focus, wrapping and copying. Copying sends no event to Publisher. Pasting the value into [Reader](../../applications/guest-kit/desktop/src/reader.rs) changes field 100. Only activating **Read public edition or work** proposes a public lookup. See [views and limits](../architecture/host-interface.md#views-and-limits) for the byte budgets and group rules.
 
 ## Try the same components on both hosts
 
@@ -43,6 +59,8 @@ python3 -B "$compat/compare.py" target/tn-desktop/release --rebuilt "$kit/target
 ```
 
 The driver compares the rebuilt editor and caller against the entire reviewed payload, attaches the [signed declaration](../architecture/host-interface.md#signed-text-permissions) for each case and supplies the resulting package to both hosts. Each host checks admission independently. The [cases](../../applications/guest-kit/compat/cases.json) report outcome, accepted writes, content reads and whether Caller received a reference. Look for `withhold denied 1 0 True` and `roundtrip content 1 1 True`. Two additional cases use the read-only Notes package and the kit’s Resources component without a list request. Both should report `denied 0 0 False` without a prompt.
+
+The headless host also runs the [feed address exercise](../../applications/guest-kit/compat/README.md#transfer-a-feed-address) with the supplied signed Publisher and Reader packages. Look for `headless feed address 205 bytes`. This checks the exact link in Reader’s proposal without contacting a service.
 
 Both implementations use Wasmtime with synthetic service data. The terminal host starts a separate restricted process. The comparison host runs in process. See the [Linux sandbox decision](../decisions/0060-application-sandbox.md) for the isolation requirements of a participant installation.
 
@@ -66,13 +84,13 @@ Save a report before updating the host as well. Changes in recipients, helper ca
 
 Use a disposable [text installation](../../applications/tn-app/linux/) and keep its directory under the installer’s control. [Letter](../../tests/application-runtime/editor.py) builds in a temporary copy of the kit with a line count beside its draft. It has the same Create and Edit offers as Notes, a different component and a separate private state. Its test signing key is public. Only the installer can approve a package.
 
-With Rust 1.89.0 selected, reproduce the 59,371-byte component and the supplied signed package. The test compares every byte. The digest below identifies this exact reviewed example. Never use a digest supplied by an unknown attachment as an approval.
+With Rust 1.89.0 selected, reproduce the 60,833-byte component and the supplied signed package. The test compares every byte. The digest below identifies this exact reviewed example. Never use a digest supplied by an unknown attachment as an approval.
 
 ```sh
 python3 -B tests/application-runtime/editor.py
 bin="$PWD/target/tn-installed"
 letter=tests/application-runtime/letter.tnapp
-digest=12e72ccb3dc35f7f311a8525c5f2af96513408c7d53875dbce361ad3123a9315
+digest=93872fbeec88ff8b6766657a59dbab4a5103f4c72757402e9d1b5b771f10c44c
 inbox=$(mktemp -d)
 "$bin/tn-app" releases inspect "$letter"
 "$bin/tn-app" releases receive "$letter" "$digest" "$inbox/letter.tnapp"

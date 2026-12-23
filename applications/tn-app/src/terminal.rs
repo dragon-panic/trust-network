@@ -14,7 +14,7 @@ impl Terminal {
         tcsetattr(io::stdin(), OptionalActions::Now, &raw)?;
         let guard = Self(saved);
         let mut out = io::stdout().lock();
-        out.write_all(b"\x1b[?1049h\x1b[?25l\x1b[2J")?;
+        out.write_all(b"\x1b[?1049h\x1b[?2004h\x1b[?25l\x1b[2J")?;
         out.flush()?;
         Ok(guard)
     }
@@ -24,7 +24,7 @@ impl Drop for Terminal {
     fn drop(&mut self) {
         let _ = tcsetattr(io::stdin(), OptionalActions::Flush, &self.0);
         let mut out = io::stdout().lock();
-        let _ = out.write_all(b"\x1b[0m\x1b[?25h\x1b[?1049l");
+        let _ = out.write_all(b"\x1b[0m\x1b[?2004l\x1b[?25h\x1b[?1049l");
         let _ = out.flush();
     }
 }

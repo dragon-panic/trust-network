@@ -20,6 +20,8 @@ HERE = Path(__file__).resolve()
 ROOT = HERE.parents[3]
 HOME = json.loads((ROOT / "interop/publications.json").read_text())["home"]
 SUBJECT = HOME.split("/")[3]
+# Distinguish the value returned by the terminal from any lab shortcut.
+COPIED = HOME.replace(SUBJECT, "2" + SUBJECT[1:]).encode()
 PEOPLE = {
     "Mira": {"home": HOME, "reading": "Mira-reading", "directory": "Mira-directory"},
     "Jo": {"home": HOME.replace(SUBJECT, "1" + SUBJECT[1:]),
@@ -37,6 +39,9 @@ def backend():
             verb, name, *args = json.loads(line)
             if verb == "resize":
                 text = f"{name} ready".encode()
+            elif name == "Mira":
+                assert verb == "input" and base64.b64decode(args[0], validate=True) == b"\x19"
+                text = b"\033]52;c;" + base64.b64encode(COPIED) + b"\007 Copied!"
             else:
                 assert (verb, name) == ("input", "Jo")
                 log.write(base64.b64decode(args[0], validate=True))
@@ -52,6 +57,7 @@ def expect(fd, marker):
         if not select.select([fd], [], [], max(0, deadline - time.monotonic()))[0]:
             raise TimeoutError(f"waiting for {marker!r} with screen ending in {screen[-400:]!r}")
         screen += os.read(fd, 8192)
+    assert b"\033]52;" not in screen, "lab copy reached the outer terminal"
 
 
 def check(work):
@@ -66,17 +72,23 @@ def check(work):
         os.execl(ROOT / "tests/netlab/desktops", "desktops", "--installed")
     try:
         expect(fd, b"Mira ready")
+        os.write(fd, b"\x19")
+        expect(fd, b"Copied!")
         os.write(fd, b"\x024")
         expect(fd, b"same link to see both posts")
         os.write(fd, b"\x022")
         expect(fd, b"Jo ready")
+        os.write(fd, b"\x02]")
+        expected = b"\033[200~" + COPIED + b"\033[201~"
+        expect(fd, f"received-{len(expected)}!".encode())
+        assert (work / "keys").read_bytes() == expected
         pastes = {"M": PEOPLE["Mira"]["home"], "J": PEOPLE["Jo"]["home"],
                   "L": PEOPLE["Lee"]["home"], "R": PEOPLE["Jo"]["reading"],
                   "D": PEOPLE["Jo"]["directory"]}
         # Copy Jo from the first line using vi copy mode. A tmux paste must
         # arrive as one text edit, never as approval keys.
         os.write(fd, b"\x02[0 l\r\x02]")
-        expected = b"\033[200~Jo\033[201~"
+        expected += b"\033[200~Jo\033[201~"
         expect(fd, f"received-{len(expected)}!".encode())
         assert (work / "keys").read_bytes() == expected
         for key in "MJLRDEH":
@@ -97,7 +109,7 @@ def check(work):
         status = os.waitpid(pid, 0)[1]
         os.close(fd)
     assert status == 0, status
-    print("Verified Help, five pastes to Jo, the edition shortcut, Host settings and copy/paste")
+    print("Verified private Ctrl-Y transfer to Jo, Help, shortcuts and copy mode")
 
 
 if __name__ == "__main__":

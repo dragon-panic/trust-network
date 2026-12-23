@@ -23,6 +23,8 @@ A **circuit** is the authorized context for communication between an actor and a
 
 Changing routes may interrupt delivery or require a fresh session. The existing authorization stays useful for as long as its terms allow. A claim permitting access to the video says nothing about who has agreed to pay the carrier.
 
+Consider a [phone](trust-network-os.md) that goes to sleep on the workshop Wi-Fi and wakes on a metered cellular connection. The phone handles the radio. The workshop still decides whether its allowance covers that carrier. If the old route failed just after a provider accepted a paid request, recover the outcome under the original instruction before buying again. If nobody can yet establish the outcome, keep the commitment against the allowance and tell the viewer why playback is waiting.
+
 ## Six infrastructure concepts
 
 The Trust Protocol keeps its four objects — identity, claim, circuit and message. The Trust Network (TN) runtime uses six additional concepts to manage delivery.

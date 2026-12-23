@@ -51,11 +51,11 @@ def mixed(root):
         edition = author.tn("publication", "open", home)
         if sequence == 1:
             # The owner has saved a correction without releasing the list.
-            # Posting must not silently make that private draft public.
+            # Opening the personal feed must not expose that private draft.
             before = author.tn("ls", "tn-works")["records"]
-            out = publish("activate 23", "change 116 Keep the correction private",
-                          "activate 20", "yes", "activate 22")
+            out = publish("activate 23", "activate 25", "yes", "activate 22")
             assert "Your home has unpublished changes" in content(out), out[-2400:]
+            assert "Post publicly to Personal feed" not in out
             assert author.tn("ls", "tn-works")["records"] == before
             assert author.tn("publication", "open", home)["exact"] == edition["exact"]
             assert author.tn("publication", "public", home)["exact"] != edition["exact"]
@@ -184,9 +184,9 @@ def mixed(root):
         venue, friday = announce(2)
         assert venue == entry and friday["id"] == "friday"
         before_posts = author.tn("ls", "tn-works")["records"]
-        out = publish("activate 23", "change 116 Keep my concert program", "activate 20", "yes",
-                      "activate 22")
+        out = publish("activate 23", "activate 25", "yes", "activate 22")
         assert "Your home lists other content" in content(out), out[-2400:]
+        assert "Post publicly to Personal feed" not in out
         assert author.tn("ls", "tn-works")["records"] == before_posts
         assert author.tn("publication", "public", home)["document"]["entries"] == [venue, friday]
         refs = {r["name"]: r["address"] for r in friday["references"]}

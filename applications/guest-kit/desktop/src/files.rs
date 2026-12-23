@@ -139,15 +139,21 @@ impl Guest for App {
                 } else {
                     "Viewer"
                 };
-                controls.push(Control::Label(format!(
+                controls.push(Control::Heading(format!(
                     "{role} / {title}    {} entries",
                     page.count
                 )));
                 if !page.status.is_empty() {
-                    controls.push(Control::Label(page.status));
+                    controls.push(Control::Status(page.status));
                 }
                 if page.entries.is_empty() {
                     controls.push(Control::Label("No entries".into()));
+                } else {
+                    controls.push(Control::Group(Group {
+                        label: "Entries".into(),
+                        kind: GroupKind::List,
+                        count: page.entries.len() as u32,
+                    }));
                 }
                 for (i, entry) in page.entries.into_iter().enumerate() {
                     let mark = if entry.target.token == token(&state, 0)?.token {
@@ -161,6 +167,7 @@ impl Guest for App {
                         format!("{mark} {}  {}", i + 1, entry.label),
                     )));
                 }
+                let start = controls.len();
                 let mut actions = Vec::new();
                 if mode == 1 {
                     if cfg!(feature = "wave") {
@@ -252,9 +259,26 @@ impl Guest for App {
                         .filter(|a| has_row || !selected(*a))
                         .map(button),
                 );
+                if controls.len() > start {
+                    controls.insert(
+                        start,
+                        Control::Group(Group {
+                            label: "Actions".into(),
+                            kind: GroupKind::Section,
+                            count: (controls.len() - start) as u32,
+                        }),
+                    );
+                }
             }
             Event::Reply(Outcome::Refused(reason)) => {
-                controls.push(Control::Label(format!("{reason:?}")));
+                let message = match reason {
+                    Refusal::Cancelled => "Cancelled. Refresh to return to your files.",
+                    Refusal::Denied => "Denied. You can return to your files.",
+                    Refusal::Indeterminate => "No reply. Check the last request before retrying.",
+                    Refusal::Conflict => "The selection changed. Refresh to see the current version.",
+                    _ => "Files unavailable. Check the network and open the library again.",
+                };
+                controls.push(Control::Status(message.into()));
                 controls.push(button(if state.len() > 10 { Refresh } else { Unlock }));
             }
             Event::Reply(_) => controls.push(button(Refresh)),

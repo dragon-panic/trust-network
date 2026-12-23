@@ -9,8 +9,12 @@ use std::{
 };
 
 mod style;
+mod turn;
+pub(super) mod window;
+pub(super) use turn::ThemeAction;
+use turn::{Interaction, Response};
 
-pub const USAGE: &str = "tn-app [--network NAME [--different | --guest LINK] [--private-link LINK | --community DESK] [--offline] [--supplier ID] [--quota BYTES] | --demo] [--import FILE] [--export NEW_FILE] [--shortcut APP] [--packages DIR] [--profile DIR] [--film PATH SECONDS ...] [--library [--test-provider] [--lose-reply]] [--home NAME|none|failed] [--no-activity | --activity-report NEW_FILE] [--line|--tui]";
+pub const USAGE: &str = "tn-app [--network NAME [--different | --guest LINK] [--private-link LINK | --community DESK] [--offline] [--supplier ID] [--quota BYTES] | --demo] [--import FILE] [--export NEW_FILE] [--shortcut APP] [--packages DIR] [--profile DIR] [--film PATH SECONDS ...] [--library [--test-provider] [--lose-reply]] [--home NAME|none|failed] [--no-activity | --activity-report NEW_FILE] [--theme journal|compact|reset|FILE] [--line|--tui|--gui]";
 const SPLIT: usize = 72;
 const NAV: usize = 22;
 const LINE_WIDTH: usize = 120;
@@ -35,6 +39,8 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
     let mut activity_report = None;
     let mut home = None;
     let mut keyboard = tty;
+    let mut graphical = None;
+    let mut theme = None;
     let mut args = args;
     while let Some(arg) = args.next() {
         match arg.to_str() {
@@ -128,8 +134,14 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
             Some("--packages") => {
                 packages = Some(args.next().ok_or_else(|| io::Error::other(USAGE))?.into())
             }
-            Some("--line") => keyboard = false,
-            Some("--tui") if tty => keyboard = true,
+            Some("--line") if graphical.is_none() => keyboard = false,
+            Some("--tui") if tty && graphical.is_none() => keyboard = true,
+            Some("--gui") if graphical.is_none() => graphical = Some(true),
+            #[cfg(feature = "test-interrupt")]
+            Some("--view-stream") if graphical.is_none() => graphical = Some(false),
+            Some("--theme") if theme.is_none() => {
+                theme = Some(args.next().ok_or_else(|| io::Error::other(USAGE))?)
+            }
             Some("--home") => {
                 home = Some(
                     args.next()
@@ -237,6 +249,7 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
         network_home = base;
         (profile, Some(work))
     };
+    keyboard &= graphical.is_none();
     let mut terminal = keyboard.then(Terminal::enter).transpose()?;
     let home = if home.is_none()
         && let Some(saved) = profile.home()
@@ -259,15 +272,35 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
     desk.configure_session(observe);
     desk.export = export;
     desk.import = import;
+    desk.themes = super::theme::Preferences::open(profile.directory());
+    if let Some(choice) = theme {
+        use super::theme::Theme;
+        match choice.to_str() {
+            Some("journal") => desk.themes.preview(Theme::journal()),
+            Some("compact") => desk.themes.preview(Theme::compact()),
+            Some("reset") => desk.themes.reset()?,
+            _ => desk
+                .themes
+                .preview(Theme::load(std::path::Path::new(&choice))?),
+        }
+    }
     desk.profile = profile;
     desk.library.lose_reply = lose_reply;
     desk.text |= library && desk.packages.is_some();
+    if let Some(launch) = graphical {
+        desk.graphical = true;
+        window::run(&mut desk, launch)?;
+        finish(&desk, activity_report.as_deref());
+        return Ok(());
+    }
     let stdin = std::fs::File::from(rustix::io::dup(io::stdin())?);
     let mut input = io::BufReader::with_capacity(1, stdin);
     let palette = style::Palette::detect();
     let mut drawn = None;
     let mut dirty = true;
     let mut wait = false;
+    let mut interaction = Interaction::default();
+    let mut ticket = 0;
     loop {
         dirty |= desk.poll();
         dirty |= desk.poll_playback();
@@ -287,7 +320,10 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
 
             if keyboard {
                 let frame = desk.render(size, palette);
-                if prompt {
+                let publishing = desk.active_controls().is_some_and(|controls| {
+                    desk.page.focus == 3 && super::publications::Gesture::shown(controls)
+                });
+                if prompt || publishing {
                     tcflush(io::stdin(), QueueSelector::IFlush)?;
                 }
                 let mut out = io::stdout().lock();
@@ -305,13 +341,14 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
                 {
                     writeln!(out, "Frame {} {}", page.instance, g.generation())?;
                 }
-                for line in desk.layout(size).plain() {
+                for line in desk.layout(size, true).plain() {
                     if !line.is_empty() && line.trim() != "|" {
                         writeln!(out, "{line}")?;
                     }
                 }
                 out.flush()?;
             }
+            ticket = interaction.show(&desk, size);
             drawn = Some(size);
             dirty = false;
         }
@@ -322,7 +359,12 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
         wait = false;
         let event = if keyboard {
             let Some(key) = byte(80)? else { continue };
-            let event = decode(key, prompt)?;
+            let event = match key {
+                20 => Event::Theme(ThemeAction::Toggle),
+                19 => Event::Theme(ThemeAction::Save),
+                18 => Event::Theme(ThemeAction::Cancel),
+                _ => decode(key, prompt)?,
+            };
             if !matches!(
                 event,
                 Event::Quit | Event::Back | Event::Host | Event::Answer(false)
@@ -347,52 +389,39 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
             }
             read(&mut input)?
         };
-        if desk.poll() && !matches!(event, Event::Quit | Event::Host) {
-            dirty = true;
-            continue;
-        }
-        if let Some(Overlay::Dialog(d)) = &desk.overlay
-            && d.approval()
-            && matches!(event, Event::Answer(true) | Event::Rule(_))
-            && !d.reviewed(size.1)
-        {
-            continue;
-        }
-        if matches!(event, Event::Wait) {
-            wait = true;
-            continue;
-        }
-        if keyboard
-            && matches!(event, Event::Enter)
-            && desk
-                .networks
-                .selection()
-                .is_some_and(|name| name.len() + 3 > size.0)
-        {
-            continue;
-        }
-        if !desk.handle(event) {
-            if let (Some(path), Some(capture)) = (&activity_report, &desk.library.capture)
-                && capture
-                    .snapshot()
-                    .encode()
-                    .and_then(|bytes| crate::storage::atomic(path, &bytes, false))
-                    .is_err()
-            {
-                eprintln!("Activity report unavailable. Coverage is incomplete.");
+        dirty = true;
+        match interaction.dispatch(&mut desk, ticket, event) {
+            Response::Refresh => continue,
+            Response::Wait => {
+                wait = true;
+                continue;
             }
-            #[cfg(feature = "test-interrupt")]
-            super::observe::trial(&desk.library.capture);
-            if desk.text && !keyboard && desk.library.work.is_none() {
-                println!(
-                    "Simulation calls  list={} read={} write={} pending={}",
-                    desk.library.lists,
-                    desk.library.reads,
-                    desk.library.writes,
-                    desk.library.unknown.is_some()
-                );
+            Response::Copied(value) => {
+                if keyboard {
+                    // OSC 52 writes only. No clipboard query or guest escape sequence.
+                    let encoded = data_encoding::BASE64.encode(value.as_bytes());
+                    let mut out = io::stdout().lock();
+                    write!(out, "\x1b]52;c;{encoded}\x07")?;
+                    out.flush()?;
+                } else {
+                    println!("Copied {value}");
+                }
+                continue;
             }
-            return Ok(());
+            Response::Continue => (),
+            Response::Quit => {
+                finish(&desk, activity_report.as_deref());
+                if desk.text && !keyboard && desk.library.work.is_none() {
+                    println!(
+                        "Simulation calls  list={} read={} write={} pending={}",
+                        desk.library.lists,
+                        desk.library.reads,
+                        desk.library.writes,
+                        desk.library.unknown.is_some()
+                    );
+                }
+                return Ok(());
+            }
         }
         if let Some((instance, request)) = desk.file_request.take() {
             // Host-only selection and consent run in normal terminal mode.
@@ -403,8 +432,21 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
                 drawn = None;
             }
         }
-        dirty = true;
     }
+}
+
+fn finish(desk: &Desktop, activity_report: Option<&std::path::Path>) {
+    if let (Some(path), Some(capture)) = (activity_report, &desk.library.capture)
+        && capture
+            .snapshot()
+            .encode()
+            .and_then(|bytes| crate::storage::atomic(path, &bytes, false))
+            .is_err()
+    {
+        eprintln!("Activity report unavailable. Coverage is incomplete.");
+    }
+    #[cfg(feature = "test-interrupt")]
+    super::observe::trial(&desk.library.capture);
 }
 
 fn dimensions() -> io::Result<(usize, usize)> {
@@ -441,6 +483,14 @@ fn read(input: &mut impl BufRead) -> io::Result<Event> {
                 .and_then(|(id, text)| id.parse().ok().map(|id| Change(id, text.to_owned())))
                 .unwrap_or(Invalid),
             value if value.starts_with("activate ") => value[9..].parse().map_or(Invalid, Activate),
+            value if value.starts_with("copy ") => {
+                value[5..].parse().map_or(Invalid, |id| Copy(Some(id)))
+            }
+            "paste-address" => PasteAddress,
+            "theme" => Theme(ThemeAction::Toggle),
+            "theme-save" => Theme(ThemeAction::Save),
+            "theme-cancel" => Theme(ThemeAction::Cancel),
+            "theme-reset" => Theme(ThemeAction::Reset),
             value if value.starts_with("button ") => {
                 match value.split_whitespace().collect::<Vec<_>>().as_slice() {
                     ["button", instance, gen_id, id] => {
@@ -495,10 +545,38 @@ fn paste(prompt: bool, mut next: impl FnMut() -> io::Result<Option<u8>>) -> io::
         input.push(next()?.ok_or_else(|| io::Error::other("incomplete paste"))?);
     }
     input.truncate(input.len() - END.len());
-    if prompt || !input.iter().all(|b| (32..=126).contains(b)) {
+    let Ok(text) = String::from_utf8(input) else {
+        return Ok(Event::Invalid);
+    };
+    if prompt
+        || text
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\r'))
+    {
         return Ok(Event::Invalid);
     }
-    Ok(Event::Text(String::from_utf8(input).unwrap()))
+    // Terminals send CR, LF or CRLF. Only multiline fields accept newlines.
+    Ok(Event::Text(text.replace("\r\n", "\n").replace('\r', "\n")))
+}
+
+fn typed(first: u8, mut next: impl FnMut() -> io::Result<Option<u8>>) -> io::Result<Event> {
+    let len = match first {
+        0xc2..=0xdf => 2,
+        0xe0..=0xef => 3,
+        0xf0..=0xf4 => 4,
+        _ => return Ok(Event::Invalid),
+    };
+    let mut bytes = [first; 4];
+    for rest in &mut bytes[1..len] {
+        let Some(b @ 0x80..=0xbf) = next()? else {
+            return Ok(Event::Invalid);
+        };
+        *rest = b;
+    }
+    Ok(match std::str::from_utf8(&bytes[..len]) {
+        Ok(s) if !s.contains(char::is_control) => Event::Text(s.to_owned()),
+        _ => Event::Invalid,
+    })
 }
 
 fn decode(key: u8, prompt: bool) -> io::Result<Event> {
@@ -519,9 +597,14 @@ fn decode(key: u8, prompt: bool) -> io::Result<Event> {
         b'n' if prompt => Answer(false),
         8 | 127 => Erase,
         21 if !prompt => Clear,
+        25 if !prompt => Copy(None),
+        22 if !prompt => PasteAddress,
         32..=126 => Text(char::from(key).to_string()),
+        128.. if !prompt => typed(key, || byte(500))?,
         27 => match sequence()?.as_slice() {
             b"200~" => paste(prompt, || byte(500))?,
+            b"5~" if !prompt => Scroll(false),
+            b"6~" if !prompt => Scroll(true),
             [] => Back,
             b"A" | b"Z" => Previous,
             b"B" => Next,
@@ -570,17 +653,46 @@ struct Layout {
     status: Option<String>,
 }
 
+fn single_cell(c: char) -> bool {
+    // Even Latin-1 includes ambiguous widths (e.g. é). Admit only letters
+    // with neutral East Asian Width so a CJK terminal cannot wrap the row.
+    c.is_ascii_graphic() || c == ' ' || "ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝâãäåçëîïñôõöûýÿ".contains(c)
+}
+
 fn printable(text: &str, width: usize) -> String {
     text.chars()
         .take(width)
-        .map(|c| {
-            if c.is_ascii_graphic() || c == ' ' {
-                c
-            } else {
-                '?'
-            }
-        })
+        .map(|c| if single_cell(c) { c } else { '?' })
         .collect()
+}
+
+// Keep editing the original UTF-8. Show a visible escape for guest data
+// whose width or direction we cannot predict, including terminal controls.
+fn guest_text(line: &str) -> String {
+    let mut out = String::new();
+    for c in line.chars() {
+        if single_cell(c) {
+            out.push(c);
+        } else {
+            out.extend(c.escape_unicode());
+        }
+    }
+    out
+}
+
+pub(super) fn guest_rows(text: &str, width: usize) -> Vec<String> {
+    let mut rows = Vec::new();
+    for line in text.split('\n') {
+        let mut row = String::new();
+        for (i, c) in guest_text(line).chars().enumerate() {
+            if i > 0 && i % width == 0 {
+                rows.push(std::mem::take(&mut row));
+            }
+            row.push(c);
+        }
+        rows.push(row);
+    }
+    rows
 }
 
 impl Layout {
@@ -607,6 +719,25 @@ impl Layout {
 }
 
 impl Desktop {
+    fn active_controls(&self) -> Option<&[app_runtime::Control]> {
+        if self.overlay.is_some() || self.navigating || self.networks.focus.is_some() {
+            return None;
+        }
+        Some(self.page.guest.as_ref()?.controls())
+    }
+
+    fn address(&self, id: Option<u32>) -> Option<&str> {
+        let controls = self.active_controls()?;
+        let control = match id {
+            Some(id) => controls.iter().find(|c| c.id() == Some(id))?,
+            None => controls.get(self.page.focus)?,
+        };
+        match control {
+            app_runtime::Control::Address(f) => Some(&f.value),
+            _ => None,
+        }
+    }
+
     fn permission_list(
         &self,
         section: super::review::Section,
@@ -646,7 +777,7 @@ impl Desktop {
             || matches!(&self.overlay,Some(Overlay::Dialog(d)) if d.approval())
     }
 
-    fn layout(&self, (width, height): (usize, usize)) -> Layout {
+    fn layout(&self, (width, height): (usize, usize), transcript: bool) -> Layout {
         let h = height - 2;
         let (place, subject) = self.labels();
         let mode = if let Some(work) = &self.library.work {
@@ -755,6 +886,23 @@ impl Desktop {
                 if navigation.is_empty() || width >= SPLIT {
                     if let Some(section) = self.page.permissions {
                         lines = self.permission_list(section, width, h);
+                    } else if let Some(guest) = &self.page.guest
+                        && transcript
+                    {
+                        lines.push(self.page.release.clone());
+                        let room = width - if navigation.is_empty() { 2 } else { NAV + 5 };
+                        for (i, control) in guest.controls().iter().enumerate() {
+                            let row = super::sandbox::display(control);
+                            let mut marker = if i == self.page.focus && !self.navigating {
+                                ">"
+                            } else {
+                                " "
+                            };
+                            for line in guest_rows(&row, room) {
+                                lines.push(format!("{marker} {line}"));
+                                marker = " ";
+                            }
+                        }
                     } else {
                         lines = list(
                             Some(&self.page.release),
@@ -801,6 +949,42 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typed_utf8_is_one_edit_and_paste_cannot_inject_keys() {
+        for c in ['é', '月', '🌹'] {
+            let encoded = c.to_string();
+            let mut bytes = encoded.bytes().chain(std::iter::once(b'y'));
+            let edit = typed(bytes.next().unwrap(), || Ok(bytes.next())).unwrap();
+            assert!(matches!(edit, Event::Text(s) if s == encoded));
+            assert_eq!(bytes.next(), Some(b'y'));
+        }
+        for invalid in [&b"\xc2\x9b"[..], b"\xe0\x80\x80", b"\xf4\xbf", b"\xff"] {
+            let mut bytes = invalid.iter().copied();
+            let edit = typed(bytes.next().unwrap(), || Ok(bytes.next())).unwrap();
+            assert!(matches!(edit, Event::Invalid));
+        }
+        let mut keys = "Café\r\n月\r🌹\x1b[201~".bytes();
+        let pasted = paste(false, || Ok(keys.next())).unwrap();
+        assert!(matches!(pasted, Event::Text(s) if s == "Café\n月\n🌹"));
+        for input in [&b"\xff"[..], b"\xc2\x9b", b"\x1b[2Jy", b"\x04", b"\t"] {
+            let mut keys = input.iter().copied().chain(b"\x1b[201~n".iter().copied());
+            let edit = paste(false, || Ok(keys.next())).unwrap();
+            assert!(matches!(edit, Event::Invalid));
+            assert_eq!(keys.next(), Some(b'n'));
+        }
+    }
+
+    #[test]
+    fn guest_rows_wrap_after_escaping_unsafe_scalars() {
+        let rows = guest_rows("ÉÉÉÉñ\n\né🌹\u{301}\u{2066}\x1b]52;", 4);
+        assert_eq!(rows[..3], ["ÉÉÉÉ", "ñ", ""]);
+        assert_eq!(
+            rows[3..].concat(),
+            r"\u{e9}\u{1f339}\u{301}\u{2066}\u{1b}]52;"
+        );
+        assert!(rows.iter().all(|s| s.chars().count() <= 4));
+    }
 
     #[test]
     fn a_pasted_address_cannot_answer_an_approval() {

@@ -43,9 +43,11 @@ enum Ink {
     Status,
 }
 
+use super::super::theme::Theme;
 use Ink::*;
 
 struct Canvas {
+    theme: Option<Theme>,
     palette: Palette,
     output: String,
 }
@@ -78,12 +80,40 @@ impl Canvas {
         } else {
             "1;"
         };
-        match self.palette {
-            Palette::TrueColor => {
+        let custom = self.theme.as_ref().and_then(|theme| {
+            let (fg, bg) = match ink {
+                Body => (&theme.ink, &theme.paper),
+                Heading | Action => (&theme.accent, &theme.paper),
+                Caption => (&theme.muted, &theme.paper),
+                Input => (&theme.ink, &theme.soft),
+                // Protected identity, focus, prompts and warnings keep their own colors.
+                _ => return None,
+            };
+            Some((Theme::rgb(fg), Theme::rgb(bg), theme.compact))
+        });
+        match (self.palette, custom) {
+            (Palette::TrueColor, Some(([r, g, b], [x, y, z], _))) => {
+                write!(
+                    self.output,
+                    "\x1b[0;{weight}38;2;{r};{g};{b};48;2;{x};{y};{z}m"
+                )
+            }
+            (Palette::Indexed, Some((_, _, false))) => {
+                let fg = match ink {
+                    Heading | Action => 23,
+                    Caption => 240,
+                    _ => 235,
+                };
+                let bg = if matches!(ink, Input) { 254 } else { 230 };
+                write!(self.output, "\x1b[0;{weight}38;5;{fg};48;5;{bg}m")
+            }
+            (Palette::TrueColor, _) => {
                 write!(self.output, "\x1b[0;{weight}38;2;{};48;2;{}m", fg.0, bg.0)
             }
-            Palette::Indexed => write!(self.output, "\x1b[0;{weight}38;5;{};48;5;{}m", fg.1, bg.1),
-            Palette::Mono => write!(self.output, "\x1b[0;{mono}m"),
+            (Palette::Indexed, _) => {
+                write!(self.output, "\x1b[0;{weight}38;5;{};48;5;{}m", fg.1, bg.1)
+            }
+            (Palette::Mono, _) => write!(self.output, "\x1b[0;{mono}m"),
         }
         .unwrap();
         let text = printable(text, width);
@@ -227,11 +257,12 @@ impl<'a> Panel<'a> {
 }
 
 impl Desktop {
-    pub(super) fn render(&self, size: (usize, usize), palette: Palette) -> String {
+    pub(super) fn render(&mut self, size: (usize, usize), palette: Palette) -> String {
         let (columns, height) = size;
         // Leave the last cell to erase-in-line so the cursor never wraps.
         let width = columns.saturating_sub(1);
         let mut canvas = Canvas {
+            theme: self.active_controls().map(|_| self.themes.active().clone()),
             palette,
             output: String::new(),
         };
@@ -250,7 +281,7 @@ impl Desktop {
             canvas.output.push_str("\x1b[0m");
             return canvas.output;
         }
-        let mut view = self.layout(size);
+        let mut view = self.layout(size, false);
         let h = height - 2;
         let nav = if view.navigation.is_empty() {
             0
@@ -289,7 +320,7 @@ impl Desktop {
             }
             view.hints = if self.can_organize() && self.navigating && self.networks.focus.is_none()
             {
-                "Enter Open  Ctrl-E Organize sidebar  Tab Move  F2 Navigation  Esc Back"
+                "Enter Open  Ctrl-T Theme  Ctrl-E Organize sidebar  Tab Move  F2 Navigation  Esc Back"
             } else if self.page.release == "Organize sidebar" {
                 "Enter Edit shortcut  Tab Move  Esc Back"
             } else if self.page.permissions.is_some() {
@@ -321,14 +352,27 @@ impl Desktop {
                 let controls = guest.controls();
                 if !self.navigating {
                     view.hints = match controls.get(self.page.focus) {
+                        Some(app_runtime::Control::Address(_)) => "Ctrl-Y Copy address  PgUp/PgDn Scroll  Tab Next  Esc Back",
+                        Some(app_runtime::Control::Multiline(_)) => "Enter New line  Tab Next  Ctrl-U Clear  PgUp/PgDn Scroll  Ctrl-T Theme",
                         Some(app_runtime::Control::TextField(_)) => "Type to edit  Ctrl-U Clear  Tab Next  Shift-Tab Previous  Esc Back  F2 Navigation",
                         Some(app_runtime::Control::Button(_)) => "Enter Run  Tab Next  Shift-Tab Previous  Esc Back  F2 Navigation",
                         _ => view.hints,
                     };
                 }
-                form::Form::new(&self.page.release, controls, self.page.focus, !self.navigating,
-                    width - nav - usize::from(divider), h)
+                form::Form::styled(&self.page.release, controls, self.page.focus, !self.navigating,
+                    width - nav - usize::from(divider), h, self.themes.active().spacing).scroll(&mut self.scroll, h)
             });
+        if !prompt && self.themes.previewing() {
+            view.status = Some(format!(
+                "{}  Ctrl-S Save  Ctrl-R Undo  Ctrl-T Switch",
+                self.themes.active().name()
+            ));
+        } else if !prompt && self.themes.invalid() {
+            view.status = Some("Invalid theme. Ctrl-T to preview a replacement".into());
+        }
+        if self.scroll != 0 {
+            view.status = Some("PgUp/PgDn Scroll  Any other key returns to focus".into());
+        }
         let page = (nav < width && form.is_none()).then(|| {
             let mut panel = Panel::new(
                 &view.page,

@@ -1,4 +1,4 @@
-package tn:host-trial@0.9.0;
+package tn:host-trial@0.10.0;
 
 // See docs/architecture/host-interface.md for the rules for a turn.
 // The component exports one interface and imports no system services.
@@ -81,6 +81,9 @@ interface application {
         release(decision),
         suspend(decision),
         seed(tuple<string, string>),
+        // Select the personal feed ("home") or a named public feed ("feed:NAME").
+        // A successful setup returns completed(none). It publishes no post.
+        setup-feed(string),
     }
     record lookup { address: string, directory: string, max-age: u64 }
     record subscription {
@@ -142,10 +145,24 @@ interface application {
         label: string,
         value: string,
     }
+    // A group covers the next count records in reading order, including
+    // nested headers. Its span must fit entirely inside the enclosing span.
+    enum group-kind { section, %list, details, public-feed }
+    record group {
+        label: string,
+        kind: group-kind,
+        count: u32,
+    }
     variant control {
         label(string),
         text-field(field),
         button(tuple<u32, string>),
+        group(group),
+        heading(string),
+        status(string),
+        multiline(field),
+        // Read-only. Copy is a host gesture, never a guest activation.
+        address(field),
     }
 
     record write {
@@ -213,6 +230,7 @@ interface application {
         files(file-page),
         completed(option<item>),
         content(string),
+        address(string),
         refused(refusal),
     }
     variant event {

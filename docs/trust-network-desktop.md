@@ -25,7 +25,7 @@ Extend the desk across a valley. I own the laptop. The film society owns the pro
 
 There is no one to whom all five of us have handed the job of allocating our property. We can still give an application a familiar way to ask for storage, offer terms and say how much it may spend. [Agreements and markets](trust-network-communities.md) do some of the work a scheduler does inside one computer. Anyone we hire to coordinate a particular job has authority only under that arrangement.
 
-“Distributed operating environment” describes the experience we want. Linux can go on scheduling local processes. An independent provider can use entirely different machinery. The [protocol](trust-network-design.md#2-protocol-architecture) concerns what the parties can ask of each other, decide and verify. A provider may refuse. A receipt may arrive tomorrow. Both facts belong in the interface.
+“Distributed operating environment” describes the experience we want from a [Trust Network OS](trust-network-os.md). Linux can go on scheduling local processes. An independent provider can use entirely different machinery. The [protocol](trust-network-design.md#2-protocol-architecture) concerns what the parties can ask of each other, decide and verify. A provider may refuse. A receipt may arrive tomorrow. Both facts belong in the interface.
 
 A traditional file manager might report “Saved” the instant a local write succeeds. At this desk the editor might show **Draft on this device**, **Waiting for Hill Storage** or **Revision 8 accepted**. If the connection breaks after submission, recovering a receipt for the same write beats asking the musician to guess whether she should publish it twice.
 
@@ -65,7 +65,9 @@ Take **Save**. In a command-line interface I might type the number beside it. In
 
 The choice of host matters. I trust it with the words I type and the decisions I make. I can ask which functions it supports, which applications it admits and how it keeps them apart. A host can offer text editing while lacking playback. A host that supports playback still needs my permission to open a private recording. A new installation can request my saved work through a service. It inherits no authority from the old one.
 
-The current [line interface and terminal UI](applications/tn-app.md) share a Linux runner. The [portable interface](decisions/0058-portable-host-interface.md) gives another host author an editor package and a set of expected results. An [independent headless host](experiments/local-applications.md#portable-desktop-trial) ran the same editor and caller. The [Linux sandbox](decisions/0060-application-sandbox.md) also isolates guest code and media decoding in separate processes.
+On the phone, a survey application might ask for one photograph. The host could offer the camera or let me choose a picture I already have. The camera driver, the system picker and the way the phone isolates programs belong to that installation. The application needs to know what it received and how long it can use it. If the survey requires a fresh photograph, the host must say when it cannot supply one. Sending it to the surveyor takes another decision.
+
+The current [line interface, terminal UI and GTK window](applications/tn-app.md#open-a-window) share a Linux runner. The [portable interface](decisions/0058-portable-host-interface.md) gives another host author an editor package and a set of expected results. An [independent headless host](experiments/local-applications.md#portable-desktop-trial) ran the same editor and caller. The [Linux sandbox](decisions/0060-application-sandbox.md) also isolates guest code and media decoding in separate processes. A second operating system would have to demonstrate its own confinement and trusted input path.
 
 ## Places I keep and places I visit
 

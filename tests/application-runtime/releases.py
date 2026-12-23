@@ -15,7 +15,7 @@ from sign import FIXTURES, package
 sys.path.insert(0, str(HERE.parents[1] / "applications/tn-app/tests"))
 from terminal import Terminal
 
-LETTER = "12e72ccb3dc35f7f311a8525c5f2af96513408c7d53875dbce361ad3123a9315"
+LETTER = "93872fbeec88ff8b6766657a59dbab4a5103f4c72757402e9d1b5b771f10c44c"
 
 
 def test(home):
@@ -130,7 +130,7 @@ def test(home):
         admits(altered, False)
     # The same public test key can sign a different declaration over the very
     # same reviewed code. Neither host nor worker may inherit that approval.
-    version = package(raw, "Letter", interface="tn:host-trial@0.9.0", world="sandbox",
+    version = package(raw, "Letter", interface="tn:host-trial@0.10.0", world="sandbox",
                       state="private-2", release="1.0.1", features=[], optional=["text"], permissions=EDITOR,
                       offers=[["create", None, "text/plain"], ["edit", "text/plain", "text/plain"]])
     inputs.write_bytes(version)
@@ -211,7 +211,7 @@ def test(home):
     assert row["required"] and "network_adapter" not in row
     release("preview-snapshot", observe, ok=False)
     release("preview-snapshot", packages / "notes.tnapp", ok=False)
-    pin = "3f7a48eacb326400dad881611f6d2afe92ea396fd7e356996daf57eb97f9c7c8"
+    pin = "5b18d906e85a82f438495a09ea4f919be871dae6bc689e55cbd2aeb90514d9da"
     release("approve", observe, pin, "application")
     release("preview", observe, ok=False)
     assert json.loads(release("preview-snapshot", observe)) == {

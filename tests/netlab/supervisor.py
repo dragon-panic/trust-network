@@ -662,10 +662,11 @@ def desktops(links, mira, jo, lee):
         before = snapshot(links)
         for name, seat in seats.items():
             deliver(seat, "publish")
-            require(output(seat) == "ok", "publication failed")
+            copied = output(seat)
+            require(copied == people[name]["home"], "wrong feed address")
             for reader, remote in seats.items():
                 if remote is not seat:
-                    deliver(remote, [name, people[name]["home"]])
+                    deliver(remote, [name, copied])
                     require(output(remote) == "ok", "reading failed")
                     event("read", author=name, reader=reader)
         for key, end, old in before:
@@ -678,28 +679,47 @@ def desktops(links, mira, jo, lee):
     for seat in seats.values():
         deliver(seat, "terminal")
     if mode == "desktops-check":
-        def screen_contains(seat, text):
-            frame = b""
-            while text not in frame:
-                frame += base64.b64decode(output(seat), validate=True)
-                require(len(frame) < 131072 and b"unavailable" not in frame, "missing control")
+        def frame(seat, text, keys=None, rows=32):
+            if keys:
+                deliver(seat, ["input", base64.b64encode(keys).decode()])
+            data = b""
+            end = f"\033[{rows};1H".encode()
+            while b"\033[K\033[0m" not in data.partition(end)[2]:
+                data += base64.b64decode(output(seat), validate=True)
+                require(len(data) < 131072, "oversize desktop frame")
+            require(text in data and b"unavailable" not in data, f"missing {text!r}: {data[:2300]!r}")
+            return data
 
+        copied_links = {}
         for name, seat in seats.items():
-            screen_contains(seat, b"Publisher")
-            # Wait for the redraw. The TUI discards input during a resize.
-            deliver(seat, ["resize", 32, 104])
-            screen_contains(seat, b"Publisher")
-            deliver(seat, ["input", base64.b64encode(b"\r").decode()])
-            screen_contains(seat, b"Destination")
-            # Clear the focused field and insert this installation's exact
-            # edition. An individual keystroke must not stand for a paste.
-            deliver(seat, ["input", base64.b64encode(b"\x15\x07").decode()])
-            # Editing scrolls to the insertion point. Tab returns the field
-            # to its beginning without altering the pasted address.
-            screen_contains(seat, b"| ...")
-            deliver(seat, ["input", base64.b64encode(b"\t").decode()])
-            screen_contains(seat, people[name]["home"][:16].encode())
-            event("terminal", name=name, opened="Publisher", paste=True)
+            frame(seat, b"Publisher", rows=30)
+            deliver(seat, ["resize", 32, 64])
+            frame(seat, b"Publisher")
+            frame(seat, b"Post publicly to Personal feed", b"\r")
+            frame(seat, b"> [ Post publicly to Personal feed ]", b"\t")
+            frame(seat, b"> [ Show my feed link ]", b"\t")
+            frame(seat, b"Show your permanent feed link", b"\r")
+            shown = frame(seat, b"Feed link", b"y")
+            prefix = b"\033]52;c;"
+            require(prefix not in shown, "display copied a link without a request")
+            copied = frame(seat, prefix, b"\x19")
+            copied_links[name] = base64.b64decode(copied.split(prefix)[1].split(b"\x07")[0], validate=True)
+            require(copied_links[name] == people[name]["home"].encode(), "wrong clipboard bytes")
+
+        for (name, seat), author in zip(seats.items(), ("Lee", "Mira", "Jo")):
+            frame(seat, b"Publisher", b"\033OQ")
+            frame(seat, b"> Reader", b"\t")
+            frame(seat, b"Address", b"\r")
+            frame(seat, b"Address", b"\x15")
+            # Retain coverage of the lab's exact edition shortcut.
+            frame(seat, b"| ...", b"\x07")
+            frame(seat, b"Address", b"\x15")
+            edited = frame(seat, b"| ...", b"\033[200~" + copied_links[author] + b"\033[201~")
+            require(b"Host approval" not in edited, "paste activated a request")
+            frame(seat, copied_links[author][:10], b"\t")
+            frame(seat, b"Host approval", b"\r")
+            frame(seat, b"Public sequence", b"y")
+            event("terminal", name=name, opened="Reader", copied_from=author, paste=True)
         event("ready", publications=3, reads=6, desktops=3)
         return
 

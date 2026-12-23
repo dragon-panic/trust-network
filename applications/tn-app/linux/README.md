@@ -20,6 +20,12 @@ work=$(mktemp -d)
 
 Try `enter`, `enter`, `change 7 Friday at six` and `quit`. Run the last command again and open Notes to see your private draft. For [personal network access](../../../docs/applications/tn-app.md#save-a-note-on-a-network), add `--participant` at installation. This builds and installs the sibling CLI, node and agent. For keyboard controls use [the desktop guide](../../../docs/applications/tn-app.md#install-the-restricted-desktop-fixtures). To use real devices add `--playback` to the installation command in a fresh directory. This includes the presenter and restricted decoder for [verified recordings](../../../docs/applications/files.md#share-a-private-playlist). Without those programs Play refuses delivery. Keep the supplied test packages and recordings separate from private work.
 
+## Optional GTK window
+
+The [graphical desktop](../../../docs/applications/tn-app.md#open-a-window) needs GTK 4 and PyGObject in the system Python. The Rust build embeds [the renderer](../src/desktop/console/window.py). With `--gui` the host runs it with `/usr/bin/python3 -I -B` on private pipes. The system interpreter, GTK stack, local display and renderer are trusted. The guest remains in its restricted worker. No browser, JavaScript dependency or network listener is required.
+
+The [window channel](../src/desktop/console/window.rs) carries the visible controls or host review with a one-use response number. The renderer receives no guest state, resource handles or service credentials. File choices and private questions use their own numbered responses. The `test-interrupt` build exposes the same messages to a trusted test driver with `--view-stream`. As with line mode that driver can answer reviews. The normal build rejects that option.
+
 ## What has to match
 
 [install.py](install.py) builds the restricted worker first. With playback it also builds the decoder and binds the presenter to that image. Finally it builds the host with each role's SHA-256 digest. Replace the whole installation when updating helpers. Changing a runtime environment variable cannot select a different image.

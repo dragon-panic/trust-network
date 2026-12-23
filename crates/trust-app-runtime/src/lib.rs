@@ -6,13 +6,12 @@ pub mod files;
 pub mod helper;
 pub mod publications;
 pub mod selections;
+mod view;
 pub mod worker;
 use admission::{Declaration, Operation, Package};
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::{HashMap, HashSet},
-    io,
-};
+use std::{collections::HashMap, io};
+pub use view::{Control, Field, Group, GroupKind, validate_controls};
 use worker::Worker;
 
 #[derive(Serialize)]
@@ -66,38 +65,9 @@ pub enum Outcome {
     Entries(Vec<Entry>),
     Files(files::FilePage),
     Content(String),
+    Address(String),
     Completed(Option<Item>),
     Refused(String),
-}
-
-#[derive(Deserialize)]
-pub struct Field {
-    pub id: u32,
-    pub label: String,
-    pub value: String,
-}
-
-#[derive(Deserialize)]
-pub enum Control {
-    Label(String),
-    TextField(Field),
-    Button((u32, String)),
-}
-
-impl Control {
-    pub fn id(&self) -> Option<u32> {
-        match self {
-            Self::Label(_) => None,
-            Self::TextField(field) => Some(field.id),
-            Self::Button((id, _)) => Some(*id),
-        }
-    }
-    fn text_len(&self) -> usize {
-        match self {
-            Self::Label(text) | Self::Button((_, text)) => text.len(),
-            Self::TextField(field) => field.label.len() + 2 + field.value.len(),
-        }
-    }
 }
 
 #[derive(Deserialize)]
@@ -132,14 +102,9 @@ struct Frame {
 
 impl Frame {
     fn valid(&self, input: &Input) -> bool {
-        let mut ids = HashSet::new();
         self.state.len() <= 16384
-            && self.controls.len() <= 64
             && (self.proposal.is_none() || matches!(input, Input::Activate(_)))
-            && self
-                .controls
-                .iter()
-                .all(|c| c.id().is_none_or(|id| ids.insert(id)) && c.text_len() <= 4096)
+            && validate_controls(&self.controls)
             && match &self.proposal {
                 Some(Effect::SaveText { previous, value }) => {
                     previous.as_ref().is_none_or(|p| p.schema == "text/plain")
@@ -426,9 +391,13 @@ impl<P, R> Instance<P, R> {
     }
 
     pub fn send(&mut self, generation: u64, input: Input) -> io::Result<Option<Effect>> {
-        if generation != self.generation
-            || !accepts(&self.frame.controls, generation, self.pending, &input)
-        {
+        if !accepts(
+            &self.frame.controls,
+            self.generation,
+            generation,
+            self.pending,
+            &input,
+        ) {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         self.refusal = None;
@@ -465,7 +434,16 @@ impl<P, R> Instance<P, R> {
     }
 }
 
-fn accepts(controls: &[Control], generation: u64, pending: bool, input: &Input) -> bool {
+fn accepts(
+    controls: &[Control],
+    current: u64,
+    generation: u64,
+    pending: bool,
+    input: &Input,
+) -> bool {
+    if generation != current {
+        return false;
+    }
     if generation == 0 {
         return matches!(input, Input::Open(_));
     }
@@ -477,11 +455,12 @@ fn accepts(controls: &[Control], generation: u64, pending: bool, input: &Input) 
             text.len() <= 4000
                 && controls
                     .iter()
-                    .any(|c| matches!(c,Control::TextField(f) if f.id==*id))
+                    .filter_map(Control::editable)
+                    .any(|field| field.id == *id)
         }
         Input::Activate(id) => controls
             .iter()
-            .any(|c| matches!(c,Control::Button((b,_)) if b==id)),
+            .any(|c| matches!(c, Control::Button((button, _)) if button == id)),
         _ => false,
     }
 }
@@ -599,6 +578,32 @@ mod tests {
     }
 
     #[test]
+    fn reject_other_worlds_and_missing_bindings_before_starting_a_worker() {
+        let open = |declaration: &serde_json::Value| {
+            Instance::<(), ()>::open(
+                (),
+                admission::tests::envelope(declaration),
+                Support {
+                    features: &[],
+                    operations: &[],
+                },
+                b"private draft".to_vec(),
+                Vec::new(),
+                None,
+            )
+            .err()
+            .expect("incompatible guest")
+            .kind()
+        };
+        let mut declaration = admission::tests::fixture();
+        declaration["interface"] = serde_json::json!("tn:host-trial@0.9.0");
+        assert_eq!(open(&declaration), io::ErrorKind::InvalidData);
+        let mut declaration = admission::tests::fixture();
+        declaration["features"] = serde_json::json!(["editions"]);
+        assert_eq!(open(&declaration), io::ErrorKind::Unsupported);
+    }
+
+    #[test]
     fn selection_does_not_confer_write_or_spending_authority() {
         use selections::{ImageRequest, OrderRequest};
         let supported = ["images", "recipes", "prices", "orders"];
@@ -683,18 +688,36 @@ mod tests {
     }
 
     #[test]
-    fn only_one_reply_and_only_matching_control_kinds() {
-        let controls = [Control::Button((9, "Save".into()))];
-        let reply = Input::Reply(Outcome::Refused("Denied".into()));
-        assert!(accepts(&controls, 2, true, &reply));
-        assert!(!accepts(&controls, 2, false, &reply));
-        assert!(!accepts(
-            &controls,
-            1,
-            false,
-            &Input::Change((9, "Friday".into()))
-        ));
-        assert!(!accepts(&controls, 2, true, &Input::Activate(9)));
-        assert!(!accepts(&controls, 1, false, &Input::Activate(7)));
+    fn inputs_belong_to_the_current_generation_and_control_kind() {
+        let field = |id| Field {
+            id,
+            label: String::new(),
+            value: String::new(),
+        };
+        let controls = [
+            Control::Button((9, "Save".into())),
+            Control::Multiline(field(10)),
+            Control::Address(Field {
+                value: "ids:sample".into(),
+                ..field(11)
+            }),
+        ];
+        let change = |id| Input::Change((id, "Friday\n🌹".into()));
+        let reply = Input::Reply(Outcome::Address("ids:sample".into()));
+        let accept =
+            |generation, pending, input: &Input| accepts(&controls, 2, generation, pending, input);
+        assert!(accept(2, true, &reply));
+        assert!(!accept(1, true, &reply));
+        assert!(!accept(2, false, &reply));
+        assert!(accept(2, false, &change(10)));
+        assert!(accept(2, false, &Input::Activate(9)));
+        assert!(!accept(1, false, &change(10)));
+        assert!(!accept(1, false, &Input::Activate(9)));
+        assert!(!accept(2, true, &Input::Activate(9)));
+        assert!(!accept(2, false, &change(9)));
+        assert!(!accept(2, false, &Input::Activate(10)));
+        assert!(!accept(2, false, &Input::Activate(7)));
+        assert!(!accept(2, false, &change(11)));
+        assert!(!accept(2, false, &Input::Activate(11)));
     }
 }

@@ -1,0 +1,227 @@
+"""Map the GTK renderer with scripted frames. No services or clipboard writes."""
+import copy
+import json
+import os
+from pathlib import Path
+import runpy
+import time
+from unittest.mock import Mock, patch
+
+HERE = Path(__file__).resolve().parent
+UI = runpy.run_path(HERE.parents[1] / "applications/tn-app/src/desktop/console/window.py")
+Gtk, Gdk, GLib = (UI[key] for key in ("Gtk", "Gdk", "GLib"))
+if not Gdk.Display.get_default():
+    raise SystemExit("A local GTK display is required")
+
+JOURNAL = dict(compact=False, ink="#21362e", muted="#52655b", accent="#145640",
+               paper="#faf9f3", panel="#fffefa", soft="#e6eee2", font="serif",
+               size=18, spacing=24, radius=14)
+COMPACT = dict(compact=True, ink="#e7eef0", muted="#abc2cd", accent="#a0e4ca",
+               paper="#17222c", panel="#1d2c38", soft="#284038", font="sans-serif",
+               size=15, spacing=12, radius=4)
+
+
+def pump(ms=100):
+    until = time.monotonic() + ms / 1000
+    while time.monotonic() < until:
+        if not GLib.MainContext.default().iteration(False):
+            time.sleep(.002)
+
+
+def capture(window, name):
+    """Optionally save just the synthetic window, without reading the screen."""
+    directory = os.getenv("TN_WINDOW_SHOTS")
+    if directory:
+        view = Gtk.WidgetPaintable.new(window)
+        snapshot = Gtk.Snapshot.new()
+        view.snapshot(snapshot, window.get_width(), window.get_height())
+        texture = window.get_native().get_renderer().render_texture(snapshot.to_node())
+        assert texture.save_to_png(str(Path(directory) / (name + ".png")))
+
+
+def children(widget):
+    yield widget
+    child = widget.get_first_child()
+    while child:
+        yield from children(child)
+        child = child.get_next_sibling()
+
+
+def click(widget, text):
+    next(w for w in children(widget) if isinstance(w, Gtk.Button)
+         and w.get_child().get_text() == text).emit("clicked")
+
+
+def check():
+    composer = json.loads((HERE / "publisher-composer.json").read_bytes())
+    draft = composer["events"][0]["Change"][1]
+    address = json.loads((HERE.parents[1] / "interop/publications.json").read_bytes())["home"]
+    sent = []
+
+    def submit(response):
+        sent.append(response)
+        if response["action"] == "change":
+            frame = copy.deepcopy(desk.frame)
+            frame["ticket"] += 1
+            for row in frame["controls"]:
+                field = row.get("Multiline") or row.get("TextField")
+                if field and field["id"] == response["id"]:
+                    field["value"] = response["value"]
+            if response["value"] == "Move":
+                frame["controls"].insert(0, dict(Status="Moved the editor"))
+            if response["value"] == "Close":
+                frame.update(kind="list", controls=[], focus=0, rows=["Home"])
+            desk.display(frame)
+
+    desk = UI["Desktop"](submit)
+    window = desk.window
+    # Do not take keyboard input from a person using the same display.
+    # The test invokes its own widget actions and key handler directly.
+    window.set_focusable(False)
+    # A tiling window manager can ignore set_default_size. Allocate the
+    # actual widgets in a bounded viewport inside the mapped window.
+    window.set_child(None)
+    viewport = Gtk.Fixed()
+    window.set_child(viewport)
+    viewport.put(desk.root, 0, 0)
+    desk.root.set_size_request(820, 710)
+    try:
+        frame = dict(ticket=1, kind="form", title="Publisher", context="Mira",
+                     mode="Simulation", instance=1, navigating=False, notice="",
+                     preview=False, theme=JOURNAL, public_action=20, controls=composer["controls"], rows=[], focus=2)
+        desk.display(frame)
+        window.present()
+        for _ in range(80):
+            pump(50)
+            if window.get_mapped() and desk.root.get_width():
+                break
+        assert window.get_mapped() and not sent
+        editor = desk.targets[2]
+        buf = editor.get_buffer()
+        buf.set_text(draft)
+        assert sent == [dict(ticket=1, action="change", id=116, value=draft)]
+        pump()
+        capture(desk.root, "journal")
+        buf.select_range(buf.get_start_iter(), buf.get_iter_at_offset(4))
+        desk.theme.emit("clicked")
+        assert sent[-1] == dict(ticket=2, action="theme")
+        desk.display(dict(desk.frame, ticket=3, preview=True, theme=COMPACT))
+        desk.key(None, Gdk.KEY_plus, 0, Gdk.ModifierType.CONTROL_MASK)
+        desk.root.set_size_request(375, 580)
+        pump(300)
+        assert desk.root.get_width() == 375, (desk.root.get_width(), desk.root.get_height())
+        assert window.get_focus() == editor and desk.targets[2] == editor
+        assert buf.get_text(*buf.get_selection_bounds(), True) == draft[:4]
+        assert UI["value"](editor) == draft
+        capture(desk.root, "compact")
+        click(desk.preview, "Save")
+        assert sent[-1] == dict(ticket=3, action="theme-save")
+        desk.display(dict(desk.frame, ticket=4, preview=False))
+        first = desk.targets[3]
+        assert first.has_css_class("public-action")
+        first.emit("clicked")
+        first.emit("clicked")
+        assert sent[3:] == [dict(ticket=4, action="activate", id=20)]
+        review = dict(frame, ticket=5, kind="review", controls=[], title="Save this post?",
+                      rows=["The service can read this text.", draft] + ["Review line"] * 50)
+        desk.display(review)
+        pump(600)
+        allow = desk.allow
+        first.emit("clicked")
+        allow.emit("clicked")
+        assert len(sent) == 4 and not allow.get_sensitive()
+        desk.key(None, Gdk.KEY_F6, 0, 0)
+        assert window.get_focus() == desk.terms[0]
+        assert desk.key(None, Gdk.KEY_Tab, 0, 0)
+        assert window.get_focus() == desk.terms[1]
+        assert desk.key(None, Gdk.KEY_ISO_Left_Tab, 0, Gdk.ModifierType.SHIFT_MASK)
+        assert window.get_focus() == desk.terms[0]
+        assert desk.key(None, Gdk.KEY_Tab, 0, Gdk.ModifierType.SHIFT_MASK)
+        assert window.get_focus() == desk.cancel
+        assert not allow.get_sensitive()
+        desk.key(None, Gdk.KEY_End, 0, 0)
+        pump()
+        assert allow.get_sensitive()
+        desk.theme.emit("clicked")
+        desk.display(dict(review, ticket=6, preview=True, theme=COMPACT))
+        pump()
+        assert desk.allow == allow
+        assert desk.allow.get_sensitive()
+        assert len(sent) == 5
+        allow.emit("clicked")
+        assert sent[-1] == dict(ticket=6, action="allow")
+        desk.display(dict(review, ticket=7, title="Publish this post?",
+                          rows=["Publisher  ·  Mira’s personal feed", draft, "Everyone can read and keep a copy.",
+                                "Cancel to leave the saved post private."]))
+        allow.emit("clicked")
+        desk.allow.emit("clicked")
+        assert len(sent) == 6
+        pump(550)
+        capture(desk.root, "review")
+        assert desk.key(None, Gdk.KEY_F6, 0, 0)
+        for term in desk.terms:
+            assert window.get_focus() == term
+            assert desk.key(None, Gdk.KEY_Tab, 0, 0)
+        assert window.get_focus() == desk.cancel and len(sent) == 6
+        desk.key(None, Gdk.KEY_Escape, 0, 0)
+        assert sent[-1] == dict(ticket=7, action="deny")
+        link = dict(Address=dict(id=24, label="Feed link", value=address))
+        desk.display(dict(frame, ticket=8, controls=[link], focus=0))
+        assert not desk.terms and desk.allow is None and desk.cancel is None
+        desk.targets[0].emit("clicked")
+        assert sent[-1] == dict(ticket=8, action="copy", id=24)
+        clipboard = Mock()
+        with patch.object(window, "get_clipboard", return_value=clipboard):
+            desk.display(dict(desk.frame, ticket=9, copied=address))
+        clipboard.set.assert_called_once_with(address)
+        desk.key(None, Gdk.KEY_F2, 0, 0)
+        assert sent[-1] == dict(ticket=9, action="nav")
+        desk.display(dict(frame, ticket=10, kind="list", controls=[], rows=["Files", "Reader"], focus=1))
+        desk.targets[1].emit("clicked")
+        assert sent[-1] == dict(ticket=10, action="choose", id=1)
+        reader = [dict(TextField=dict(id=100, label="Address", value="")),
+                  dict(Button=[2, "Read public edition or work"]),
+                  dict(Group=dict(label="More", kind="Details", count=2)),
+                  dict(Heading="Reading"), dict(Status="<b>Plain text</b>")]
+        desk.display(dict(frame, ticket=11, instance=2, public_action=None, title="Reader", controls=reader, focus=0))
+        click(desk.content, "Paste copied address")
+        assert sent[-1] == dict(ticket=11, action="paste-address")
+        reader = copy.deepcopy(reader)
+        reader[0]["TextField"]["value"] = address
+        desk.display(dict(desk.frame, ticket=12, controls=reader))
+        assert UI["value"](desk.targets[0]) == address
+        desk.key(None, Gdk.KEY_F10, 0, 0)
+        assert sent[-1] == dict(ticket=12, action="host")
+        prompt = dict(frame, kind="file", title="Files", controls=[], ticket=13,
+                      question="Choose file", rows=["Choose a local file."], confirm=False)
+        desk.display(prompt)
+        desk.targets[0].set_text("photo.png")
+        desk.targets[0].emit("activate")
+        assert sent[-1] == dict(ticket=13, action="answer", value="photo.png")
+        desk.display(dict(prompt, ticket=14, question="Share photo.png?", confirm=True))
+        pump(600)
+        desk.allow.emit("clicked")
+        assert sent[-1] == dict(ticket=14, action="answer", value="yes")
+        desk.display(dict(frame, ticket=15, controls=[reader[0]], focus=0))
+        old = desk.targets[0]
+        old.set_text("Move")
+        pump()
+        assert UI["value"](desk.targets[1]) == "Move"
+        count = len(sent)
+        old.set_text("Stale")
+        assert len(sent) == count
+        new = desk.targets[1]
+        new.set_text("")
+        assert sent[-1]["value"] == ""
+        new.set_text("Close")
+        pump()
+        count = len(sent)
+        new.set_text("Stale")
+        assert desk.frame["kind"] == "list" and len(sent) == count
+        print("GTK window mapped. Draft, selection, theme, reviews, copy, paste and file prompts passed.")
+    finally:
+        window.destroy()
+
+
+if __name__ == "__main__":
+    check()

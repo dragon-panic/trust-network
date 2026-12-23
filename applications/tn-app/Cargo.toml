@@ -8,7 +8,7 @@ rust-version.workspace = true
 test-interrupt = []
 test-helpers = ["app-runtime/test-helpers"]
 default = ["desktop"]
-desktop = ["dep:app-runtime", "dep:rustix", "dep:serde", "dep:serde_json", "dep:ed25519-dalek", "dep:sha2", "dep:crypto", "dep:local-storage", "dep:trust-network", "dep:anyhow"]
+desktop = ["dep:app-runtime", "dep:data-encoding", "dep:rustix", "dep:serde", "dep:serde_json", "dep:ed25519-dalek", "dep:sha2", "dep:crypto", "dep:local-storage", "dep:trust-network", "dep:anyhow"]
 
 [[bin]]
 name = "tn-app"
@@ -16,6 +16,7 @@ path = "src/main.rs"
 required-features = ["desktop"]
 
 [dependencies]
+data-encoding = { workspace = true, optional = true }
 app-runtime = { workspace = true, optional = true }
 ed25519-dalek = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }

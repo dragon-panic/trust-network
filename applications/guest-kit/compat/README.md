@@ -1,12 +1,23 @@
 # Independent host exercise
 
-Use only the synthetic inputs in this bundle. The host must admit the inspected 1.0.0 packages for Notes, Caller and Resources and the exact `tn:host-trial@0.9.0` sandbox. The bundle contains their WIT, original components, reviewed JSON declarations and signed packages. Compare the supplied pins against a trusted checkout. Anyone can sign with this developer key.
+Use only the synthetic inputs in this bundle. The host must admit the inspected 1.0.0 packages for Notes, Caller, Resources, Publisher and Reader and the exact `tn:host-trial@0.10.0` sandbox. The bundle contains their WIT, original components, reviewed JSON declarations and signed packages. Compare the supplied pins against a trusted checkout. Anyone can sign with this developer key.
 
 A package starts with the Ed25519 signature (64 bytes) and the unsigned little-endian declaration length (4 bytes). The signed message is ASCII `tn-local-fixture-v1`, a zero byte and that many JSON bytes. The declaration file adds a trailing newline. Check the pinned publisher, signature, declaration, release, component length, digest and world. Reject all imports. Bind the single application export. Neither reference host transforms the component before compilation.
 
-Read the signed `permissions` separately from feature support and offered actions. Require profile `application-runtime/1` and two arrays of unique operation and scope pairs, `required` and `optional`. The recognized pairs are `read-text` on `selected`, `create-text` on `collection`, `revise-text` on `selected`, `return-reference` on `result`, `list-items` on `collection` and `read-snapshot` on `snapshot`. A release asking for both `read-text` and `read-snapshot` is ambiguous and must be refused. Require `library` for the list and `text` for the others. Reject unknown operations, wrong scopes and undeclared feature dependencies even for optional requests. Missing required support prevents opening. A known optional request can receive `unavailable`. Refuse an undeclared operation with `denied` before consulting the user or service.
+Read the signed `permissions` separately from feature support and offered actions. For packages declaring text or library features, including optional ones, require profile `application-runtime/1` and two arrays of unique operation and scope pairs, `required` and `optional`. Reader has neither feature and omits this block. The recognized pairs are `read-text` on `selected`, `create-text` on `collection`, `revise-text` on `selected`, `return-reference` on `result`, `list-items` on `collection` and `read-snapshot` on `snapshot`. A release asking for both `read-text` and `read-snapshot` is ambiguous and must be refused. Require `library` for the list and `text` for the others. Reject unknown operations, wrong scopes and undeclared feature dependencies even for optional requests. Missing required support prevents opening. A known optional request can receive `unavailable`. Refuse an undeclared operation with `denied` before consulting the user or service.
 
-Use a fresh simulation for each entry in `cases.json`. The expected array gives the final observation, accepted writes, reads of text and whether a reference reached the caller. Use one private view per instance, fresh empty state on first open and the last validated state on each subsequent turn. Supply no shortcuts. Only an activation may propose an effect. Validate the complete frame and distinct control IDs before committing state. Never send a reply to a replaced or idle instance. Check the accepted text against the top-level text string.
+## Validate each turn
+
+Use one private view per instance, fresh empty state on first open and the last validated state on each subsequent turn. Supply no shortcuts. Validate the whole frame before committing state. Reject stale generations and duplicate IDs across fields and buttons. Only a button activation may propose an effect. While it is pending, deliver only its reply. Never send a reply to a replaced or idle instance.
+
+- Accept up to 16 KiB of state and 64 controls in reading order. Count at most 4,096 UTF-8 bytes per control and 32 KiB across the view. For a field count its label and value plus two bytes. For other controls count the displayed text.
+- A `group` covers the next `count` controls, including nested group headers and their contents. Require a positive count, at most eight levels of nesting and a range within the enclosing group and frame. Groups, headings, labels and status messages have no IDs.
+- A `public-feed` group can occur only as the first control. Require exactly a label, a multiline field and a button in that order. The group carries no publishing authority. This comparison host exercises the selection and address locally.
+- Deliver a complete `change` value of up to 4,000 bytes only to a current `text-field` or `multiline` control. An `address` field is read-only and requires a nonempty value made entirely of ASCII bytes 0x21 through 0x7e. Copy the intact value locally without calling the guest.
+
+## Run the editor and caller cases
+
+Use a fresh simulation for each entry in `cases.json`. The expected array gives the final observation, accepted writes, reads of text and whether a reference reached the caller. Check the accepted text against the top-level text string.
 
 - **editor** and **caller** open Notes or Caller. Supply declared features from the supported set of intents, text and library. A **core-** prefix supplies none. Reject a missing requirement before opening.
 - **readonly-editor** opens `notes-readonly.tnapp`, the Notes component with just a read request. **attempt-save** activates button 9 with no answer to a prompt. The host must refuse, the guest must keep its draft and no prompt should appear.
@@ -15,6 +26,20 @@ Use a fresh simulation for each entry in `cases.json`. The expected array gives 
 - **type** replaces field 7. **redraw** presents the accepted view without another call. **save** and **deny-save** activate button 9. The initial save has no previous revision. Check support and approval before touching the service. On acceptance store the exact proposed text at the specified item and revision. Reply with an editor-local reference. **replay** tries the preceding activation and a late reply. Reject both.
 - **return** activates 10. Verify the revision belongs to this invocation and return a new caller-local reference. **read** and **deny-read** activate Caller button 5. Only an accepted read discloses text. **switch** discards both instances before return.
 - **lose** accepts a write but loses its reply. Keep the pending operation independently of the guest. **reconcile** finds the accepted revision before another dispatch.
+
+## Transfer a feed address
+
+The headless host also runs this exercise separately from `cases.json`. Use the signed Publisher and Reader packages and the following synthetic 205-byte value. Exclude the trailing newline.
+
+```text
+ids://74381cd1-6f0f-41f0-b137-596c31e40fd2/570ec364-a24c-45fe-bf3f-545914215f12/cac19624-252d-e6bf-95a7-3663efb6323e/4ea140588150773ce3aace786aeef7f4049ce100fa649c94fbbddb960f1da942?schema=tn/publication/1
+```
+
+1. Try to admit Reader with core support alone. Reject it before opening because it requires `reading`.
+2. Open Publisher with `intents`, `text` and `editions`. Activate **Personal feed** (25) and expect `editions.setup-feed("home")`. Simulate setup with `completed(none)`. Change multiline field 116 to “Come see the roses.” followed by a newline and “Friday 🌹”. Expect no proposal.
+3. Activate button 21. Expect `editions.disclose("home-link")`. Reply `refused(cancelled)` and check that the draft remains and no address appears.
+4. Activate 21 again and reply with `address` carrying the value above. Check the same draft and copy the exact value of address 24. Reject both activation and change on 24.
+5. Open Reader with `reading`. Deliver the copied value as a change to field 100. Expect no proposal. Reject an activation of button 2 from the generation before the change. Activate the current button 2 and check that `reading.public` proposes the original address with an empty directory and `max-age` zero. Stop before any service call.
 
 ## Host-only subscription
 

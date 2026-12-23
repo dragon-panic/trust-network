@@ -92,6 +92,7 @@ pub enum EditionRequest {
     Release(Decision),
     Suspend(Decision),
     Seed((String, String)),
+    SetupFeed(String),
 }
 
 #[derive(Deserialize)]

@@ -18,6 +18,29 @@ python3 -B applications/tn-app/linux/install.py "$bin"
 
 Press Enter to open Notes, type a line and press Ctrl-D. Run the last command again and reopen Notes. Your [draft](#reopen-a-private-draft) survives the restart. Use a separate profile for these developer packages. For a quick keyboard exercise without installing packages, [try the demo](#try-the-desktop).
 
+## Open a window
+
+The same installation can open the signed applications in a GTK 4 window. Use a Linux graphical session with GTK 4 and the PyGObject bindings available to the system Python. From the terminal where you built the host, try
+
+```sh
+/usr/bin/python3 -I -B -c 'import gi; gi.require_version("Gtk", "4.0"); from gi.repository import Gtk'
+"$bin/tn-app" --profile "$work/profile" --shortcut Notes --gui
+```
+
+Open Notes. Type a sentence, select some text and choose **Try Compact**. **Save** keeps this look for every application in the profile. **Discard** returns to the saved look. Try the [local theme example](themes.md#make-a-local-theme). **Ctrl** with **+**, **−** or **0** changes or restores the window’s text size.
+
+Use **Home** or **F2** to choose an application and **Host** or **F10** to reach settings. **Esc** cancels a review or goes back.
+
+In a host review, press **F6** to focus the first term. **Tab** and **Shift+Tab** move through the terms one at a time. Moving past either end returns to **Cancel**. You can also scroll with **Page Down**. Once the end is visible, choose **Allow** to proceed or **Cancel** to stop. The signing agent can still ask its own question. You can change themes in a publication review. Finish or cancel a private Files question before changing appearance.
+
+After [setting up the participant installation and publication collections](#publish-and-read-an-edition), start the host in your participant terminal with
+
+```sh
+tn-app --network home --shortcut Publisher --shortcut Reader --shortcut Files --gui
+```
+
+Follow [the personal feed exercise](#post-to-your-personal-feed). Choose **Copy address** under the link. Use your usual paste command in Reader or choose **Paste copied address** within the same session. **More reading options** contains private follow and refresh. For [Files](files.md), open the library, choose **Private IDS**, select an item, inspect **Details** and close the details. Choose **Open with** and go back to cancel the handoff. Choose **Refresh** to return to the list. Continue to use the terminal for the specialist media and image exercises.
+
 ## Line mode
 
 With no mode flag, the desktop uses keyboard input when both input and output are terminals. Redirecting either selects line mode. Use trusted input. A pipe can answer approvals in local exercises.
@@ -356,13 +379,23 @@ In the participant terminal open `tn-app --network home --shortcut Publisher --s
 
 #### Post to your personal feed
 
-In **Publisher**, type in **Post** and choose **Post to my feed**. Approve saving the text with your server. The first time, **Make your publications discoverable?** asks about the servers for the feed and its posts. Approve making the post public, then adding it to the feed. **Posted to your feed** confirms both steps. Each new post goes to the top.
+Open **Publisher**. Choose **Personal feed** to use your home address. For a separate feed, type `Orchard` in **New feed name** and choose **Create public feed**. Check the name, audience and what your server will do. If you see **Make your publications discoverable?**, review which server locations will be public. Setup sends no post. The first post creates the public list.
 
-Choose **Show my feed link** and approve showing that address to Publisher. You can also get it as one line with `tn publication home` in the same network and persona. Share this one link for every update. To read it, paste the link into **Address** in **Reader**, choose **Read public edition or work**, then open a post. The [three-desktop lab](../../tests/netlab/README.md#send-your-first-post) lets you try both sides.
+Write in **Post**. Choose **Post publicly to Orchard** or the corresponding button for your feed. Anyone can read and keep that text. **Posted to your feed** confirms that both the post and its listing are public. Write again in the same place. With unchanged terms the desktop needs only that one action per post. Your signing agent can still ask independently.
 
-If you stop before making the post public, the server may already have the text. If you stop at the last question, anyone with the post link can read it and your feed stays unchanged. Choose **Post to my feed** with the unchanged text to resume. After a missing reply, choose **Check last submission** first.
+Use **Switch feed** to change destinations. Each feed keeps its own draft, including across restarts. In the terminal Enter adds a line and Tab moves to the button. The terminal preserves UTF-8 input and displays characters of uncertain width as escapes such as `\u{1f339}`. The window supports native text selection.
 
-This composer uses your home publication. It starts a feed when home is empty and adds posts to a public feed of your own posts. It leaves unpublished changes, private lists and mixed programs alone. The small feed holds eight links. Larger selections require Archive storage and the full editor. Choose **Advanced publishing** to manage a list or publish individual works. **Back to my feed** returns to your separate post draft.
+Choose **Show my feed link**. Approving lets Publisher see your permanent address. It gives Jo no private access. When **Feed link** has focus, **Ctrl-Y** copies the whole value, including parts wrapped onto other rows. **Page Up** and **Page Down** scroll a long form. If the focus marker moves off the screen, press Tab once to bring it back.
+
+The host keeps a copy until this desktop exits. It also asks the terminal to update the clipboard using OSC 52. Some terminals ignore that request. To paste within this desktop, open **Reader**, focus the empty **Address** field and press **Ctrl-V**. To share across desktops use your terminal's paste command, the [lab's private paste buffer](../../tests/netlab/README.md#send-your-first-post) or the line-mode copy below. The command `tn publication home` gives only the personal feed address. Pasting only edits the field. Choose **Read public edition or work** to request the feed, then open a post.
+
+In line mode start with `activate 25` for the personal feed, or `change 118 Orchard` and `activate 26` for the new feed. Review the setup and any location request. After setup, `change 116 Plums are ripe.` edits the draft and `activate 20` posts publicly. Use `activate 21` in Publisher and review the address question. After approval, `copy 24` prints one `Copied ADDRESS` record. Use `paste-address` in Reader's empty field in the same process. Neither guest can read the clipboard.
+
+To keep the feed, enter your private reading collection GUID and choose **Follow privately**. Save the returned follow key. After reopening Reader, use that key and **Refresh public follow** to check for new posts. The host asks separately to open the private reading record and look up the public feed. Updates require a manual refresh.
+
+If the feed changed on another desktop, check the new terms before continuing. If the post is already public by link, cancelling the list update leaves it readable at that address. Choose **Post publicly** with the same draft in the same feed to resume. After a missing reply, choose **Check last submission** first.
+
+Publisher keeps a personal feed and up to seven named feeds per profile. Each small feed holds eight links. Names use up to 40 English letters, digits, spaces, periods, hyphens or underscores and start with a letter or digit. A name like `Orchard` selects the same address for this persona on another desktop. Capitalization matters. The composer leaves unpublished changes, private lists and mixed programs alone. Choose **Advanced publishing** for larger selections with Archive storage or for individual works. **Back to my feed** returns to your separate post draft.
 
 #### Publish a selection
 

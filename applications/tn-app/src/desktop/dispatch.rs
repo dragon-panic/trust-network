@@ -140,31 +140,23 @@ impl Desktop {
     }
 
     fn dialog(&mut self, title: String, rows: Vec<String>, kind: Choice) {
-        let rows = if matches!(
-            kind,
-            Choice::Handler(..)
-                | Choice::Pick(..)
-                | Choice::DeliveryMenu(..)
-                | Choice::Defaults(..)
-                | Choice::Items(_)
-                | Choice::Rules(_)
-                | Choice::Arrange(_)
-                | Choice::Permissions(_)
-                | Choice::Information
-        ) {
+        let rows = if self.graphical
+            || matches!(
+                kind,
+                Choice::Handler(..)
+                    | Choice::Pick(..)
+                    | Choice::DeliveryMenu(..)
+                    | Choice::Defaults(..)
+                    | Choice::Items(_)
+                    | Choice::Rules(_)
+                    | Choice::Arrange(_)
+                    | Choice::Permissions(_)
+                    | Choice::Information
+            ) {
             rows
         } else {
             rows.into_iter()
-                .flat_map(|s| {
-                    let mut lines = vec![];
-                    let mut rest = s.as_str();
-                    while !rest.is_empty() {
-                        let n = rest.char_indices().nth(56).map_or(rest.len(), |(i, _)| i);
-                        lines.push(rest[..n].to_owned());
-                        rest = &rest[n..];
-                    }
-                    lines
-                })
+                .flat_map(|s| super::console::guest_rows(&s, 56))
                 .collect()
         };
         self.overlay = Some(Overlay::Dialog(Box::new(Dialog {

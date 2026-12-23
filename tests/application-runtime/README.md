@@ -17,6 +17,30 @@ For the [publishing workflow](../../docs/applications/tn-app.md#publish-a-post-a
 
 The [full list](../sandbox/README.md#check-local-applications) includes explicit real-clock, isolation and economic trials. The commands below reuse the prepared programs. Rebuild with `--apps` after changing compiled inputs or reviewed packages.
 
+## Check the graphical desktop
+
+Prepare the applications once as above. Run these from the repository root.
+
+```sh
+"$HOME/.local/bin/tn-ipc-test" apps presentation
+"$HOME/.local/bin/tn-ipc-test" apps graphical
+python3 -I -B tests/application-runtime/window.py
+```
+
+The [first check](presentation.py) uses the test host’s window stream and requires no graphical toolkit. It compares the reported guest, operation, decision and outcome for the same denied and permitted address request in line and window mode. It checks a stale answer, a change of theme during review, a public post left off the feed, resumption without a duplicate, the copied link and Jo’s manual refresh after restart.
+
+The optional [second check](graphical.py) uses GTK 4, PyGObject, installed fonts and `gtk4-broadwayd` from the system. It connects mapped GTK widgets to the test host on the same stream. The disposable display uses a private Unix socket inside the IPC launcher. The test exercises the publication sequence and [Files](files.py) with Sidebar and Shortcuts. It emits widget signals and checks the responses. Agent and operator approvals use finite scripts. No personal desktop or clipboard is involved.
+
+The final command maps [the renderer](../../applications/tn-app/src/desktop/console/window.py) on a local graphical display with synthetic responses and a stub clipboard. It checks two viewport sizes, text selection, zoom, focus restoration, stale callbacks, scrolling and approval gating. It also checks that F6 reaches the review terms and that tabbing past either end returns to Cancel without submitting. Set `TN_WINDOW_SHOTS` to an existing directory to capture only its own test widgets. See [results and limits](../../docs/experiments/application-presentation.md#graphical-desktop).
+
+For an optional [screen reader check](../../experiments/local-applications/presentation/accessibility.py), install Xvfb, GTK 4, PyGObject, AT-SPI 2 with its registry and GI bindings, dbus-broker, Orca 51 with its Python modules and GSettings schemas, and python-dasbus. From the repository root run
+
+```sh
+"$HOME/.local/bin/tn-ipc-test" experiment experiments/local-applications/presentation/accessibility.py
+```
+
+The check starts a private X display and accessibility bus. It asks Orca’s GTK speech generator what it would say for the focused AT-SPI object in each theme. It needs no audio device. It uses the signed composer fixture and a synthetic review.
+
 ## Check installed helpers
 
 For repeated tests [prepare the application programs](../sandbox/README.md#check-local-applications) and run `apps` for the worker contracts, `apps installed` for desktop state or `apps helpers` for the installation boundary. The commands below also check the standalone installer.
@@ -120,6 +144,8 @@ The [trial](files.py) creates two participant installations, independent Files a
 ```sh
 "$HOME/.local/bin/tn-ipc-test" apps publications story
 ```
+
+Use `apps editions` for the [signed composer](publications.py) with scripted replies and `apps compat` for the independent host. With `apps publications`, Mira declines and then approves showing the feed link. The test compares the line record and the terminal’s Ctrl-Y output with the original address, checks a local paste without a clipboard, then delivers a bracketed paste to Lee’s Reader and opens the edition.
 
 [Publication recovery](reader_services.py) drops the host after IDS acceptance, inspects the exact revision independently and exercises direct and mirrored reads, signed reviews, private follows, saved copies and offline extraction. With Archive enabled it also checks a nine-entry Merkle selection, interrupts release and suspension, and compares the Reader and Gazette session reports with the Archive’s dispatched orders and bytes. It checks the two approvals separately, refuses stale Directory evidence and compares a refresh with a historical read. [The invitation](combined.py) uses two installations with separate vaults and the same network attachment. The short story uses Sidebar, Notes and a one-second clip. Use `apps matrix` to run all four Home and editor combinations against local services with four-second playback. The faster `apps roundtrip` checks all four with scripted service replies. The operator and agent receive finite test answers. Run these only through the IPC launcher.
 

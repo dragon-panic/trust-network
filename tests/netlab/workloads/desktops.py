@@ -110,7 +110,7 @@ def setup():
     # Check the signed packages and worker under the actual persona. Keep
     # the first interactive profile pristine, including drafts and history.
     with tempfile.TemporaryDirectory() as scratch:
-        for shortcut, label in [("Publisher", "Post to my feed"),
+        for shortcut, label in [("Publisher", "Personal feed"),
                                 ("Reader", "Read public edition or work")]:
             frame = desktop(shortcut, profile=scratch)
             expect(label in frame, f"{shortcut} did not open. Rebuild with tests/netlab/desktops. "
@@ -119,7 +119,7 @@ def setup():
     return home, [*links.values(), agent, *([operator] if central else [])]
 
 
-def desktop(shortcut, *events, profile=None, review=(), prompts=0):
+def desktop(shortcut, *events, profile=None, review=(), prompts=0, copy=False):
     if review:
         # Review the whole session, then the app-specific evidence. Home
         # only receives the two navigation requests, never the activity.
@@ -135,6 +135,12 @@ def desktop(shortcut, *events, profile=None, review=(), prompts=0):
     expect(result.returncode == 0, result.stderr[-500:])
     question = "Make your publications discoverable?"
     expect(result.stdout.count(question) == prompts, result.stdout[-2800:])
+    if "activate 25" in events or "activate 20" in events:
+        # Only the first setup and optional location disclosure ask a
+        # desktop question. A normal post needs no other answer.
+        setup = int("activate 25" in events)
+        expect(result.stdout.count("Set up Personal feed for public posts?") == setup, result.stdout[-2800:])
+        expect(result.stdout.count("Host approval") == setup + prompts, result.stdout[-2800:])
     if profile:
         first = result.stdout.split("Frame ", 2)[1]
         sidebar = [row.partition("|")[0].strip() for row in first.splitlines() if "|" in row]
@@ -148,43 +154,49 @@ def desktop(shortcut, *events, profile=None, review=(), prompts=0):
         _, _, activity = result.stdout.partition(title)
         for marker in review:
             expect(marker in activity, f"Missing {marker}: {activity[:1300]}")
+    if copy:
+        # Only the host prints this record outside the rendered columns.
+        copied, = [line.removeprefix("Copied ") for line in result.stdout.splitlines()
+                   if line.startswith("Copied ")]
+        return copied
     return "".join(line.partition("|")[2].strip() for line in result.stdout.splitlines())
 
 
 def check(home, source):
     if source is None:
+        setup = ("activate 25", "yes", "yes")
         if NAME == "Mira":
-            desktop("Publisher", "change 116 The roses are blooming.", "activate 20", "yes", "no",
-                    prompts=1)
+            stopped = desktop("Publisher", "activate 25", "yes", "no", prompts=1)
+            expect("Post publicly to Personal feed" not in stopped, "declined feed opened")
             expect(not tn("ls", "tn-works")["records"], "declining discovery saved a post")
-            # The original text survives cancelling and reopening the app.
-            output = desktop("Publisher", "activate 20", "yes", "yes", "yes", "yes",
+            expect(not tn("ls", "tn-publications")["records"], "declining discovery changed the feed")
+            output = desktop("Publisher", *setup, "change 116 The roses are blooming.", "activate 20",
                              prompts=1, review=["IDS saved revision 1", "Server location shared",
                                                 "Verified public revision 1 at sequence 1"])
         else:
-            # Stop at each public decision. Reopening and retrying must use
-            # the exact post already saved, even if it is public by link.
-            publish = NAME == "Lee"
-            replies = ("yes", "no") if publish else ("no",)
-            stopped = desktop("Publisher", "change 116 A letter from " + NAME,
-                              "activate 20", "yes", "yes", *replies, prompts=1)
-            cue = "Post public by link" if publish else "Post saved privately"
-            expect(cue in stopped, stopped[-1200:])
-            expect(not tn("ls", "tn-publications")["records"], "feed changed on denial")
-            remaining = ("yes",) if publish else ("yes", "yes")
-            output = desktop("Publisher", "activate 20", *remaining)
+            stopped = desktop("Publisher", "activate 25", "no")
+            expect("Post publicly to Personal feed" not in stopped, "cancelled setup opened the feed")
+            draft = desktop("Publisher", *setup, "change 116 A letter from " + NAME, prompts=1)
+            expect("Post publicly to Personal feed" in draft, draft[-1200:])
+            expect(not tn("ls", "tn-works")["records"], "setup sent a draft")
+            expect(not tn("ls", "tn-publications")["records"], "setup published a feed")
+            # The destination and draft both survive a restart.
+            output = desktop("Publisher", "activate 20")
         expect("Posted to your feed." in output, output[-1800:])
         post, = tn("ls", "tn-works")["records"]
         expect(post["revision"] == 1, "unexpected second edit")
         if NAME == "Mira":
             first, = tn("publication", "public", home)["document"]["entries"]
-            output = desktop("Publisher", "change 116 Come see the roses.", "activate 20",
-                             "yes", "yes", "yes")
+            output = desktop("Publisher", "change 116 Come see the roses.", "activate 20")
             expect("Posted to your feed." in output, output[-1800:])
             newer, older = tn("publication", "public", home)["document"]["entries"]
             expect(older == first and newer["id"] != older["id"], "first post lost or replaced")
-        output = desktop("Publisher", "activate 21", "yes")
-        expect(home in output, "Publisher did not show the stable feed link")
+            works = tn("ls", "tn-works")["records"]
+            expect(len(works) == 2 and post in works, "duplicate or missing post")
+        link = desktop("Publisher", "activate 21", "yes", "copy 24", copy=True)
+        expect(link == home, "Publisher did not copy the stable feed link")
+        send(link)
+        return
     else:
         author, address = source
         output = desktop("Reader", "change 100 " + address, "activate 2", "yes",

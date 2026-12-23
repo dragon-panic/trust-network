@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mira and Jo · Trust Network</title>
+  <link rel="icon" href="../assets/mark.svg">
+  <link rel="stylesheet" href="walkthrough.css">
+</head>
+<body>
+  <header>
+    <a href="index.html"><img src="../assets/mark.svg" alt="" width="30">Trust Network</a>
+    <strong>Offline simulation</strong>
+    <div class="group" role="group" aria-label="Appearance">
+      <button data-look="journal" aria-pressed="true">Journal</button>
+      <button data-look="compact" aria-pressed="false">Compact</button>
+    </div>
+    <button id="reset">Start over</button>
+  </header>
+  <div class="desk">
+    <nav aria-label="Desktops">
+      <div>
+        <h2><span>M</span> Mira</h2>
+        <button data-view="publisher" aria-current="page">Publisher</button>
+        <button data-view="files">Files</button>
+      </div>
+      <div>
+        <h2><span>J</span> Jo</h2>
+        <button data-view="reader">Reader</button>
+      </div>
+    </nav>
+    <main>
+      <noscript>Enable JavaScript to try this offline study.</noscript>
+      <p class="eyebrow" id="identity"></p>
+      <h1 tabindex="-1"></h1>
+      <section id="publisher">
+        <div>
+          <div id="picker">
+            <div id="feeds"></div>
+            <form class="panel" id="setup">
+              <h2 class="subhead">New public feed</h2>
+              <label for="feedName">Feed name</label>
+              <input id="feedName" type="text" maxlength="48" placeholder="Valley notes" required>
+              <div class="line">
+                <small>Anyone can read this feed. Review the settings once before you write.</small>
+                <button class="primary">Set up feed</button>
+              </div>
+            </form>
+            <p role="status" id="setupResult"></p>
+          </div>
+          <div id="writing" hidden>
+            <form class="panel" id="composer">
+              <div class="line">
+                <label for="post">New post</label>
+                <span class="audience" id="audience">Public</span>
+                <button type="button" id="switch">Switch feed</button>
+              </div>
+              <textarea id="post" aria-describedby="audience destination" rows="4" maxlength="1024" required placeholder="What's happening in the valley?"></textarea>
+              <div class="line">
+                <small id="destination"></small>
+                <button class="primary" id="publish">Post publicly</button>
+              </div>
+            </form>
+            <p role="status" id="result"></p>
+            <button id="check" hidden>Check last submission</button>
+            <h2 class="subhead">On this feed</h2>
+            <div id="posts"></div>
+          </div>
+        </div>
+        <aside>
+          <img class="valley" src="../assets/valley.webp" alt="">
+          <h2>One link per feed</h2>
+          <p id="aboutFeed">Each feed keeps its own posts and draft. Give Jo the link to the one he wants to read.</p>
+          <div id="sharing" hidden>
+            <button id="reveal">Show my feed link</button>
+            <div id="link" hidden>
+              <code tabindex="0" id="value"></code>
+              <button id="copy">Copy feed link</button>
+            </div>
+            <p id="copied" role="status"></p>
+          </div>
+        </aside>
+      </section>
+      <section id="reader" hidden>
+        <div>
+          <form class="panel" id="lookup">
+            <label for="address">Address</label>
+            <textarea spellcheck="false" id="address" rows="3" placeholder="Paste Mira’s feed link" required></textarea>
+            <div class="line">
+              <button type="button" id="paste" disabled>Paste demo link</button>
+              <button class="primary">Read public edition or work</button>
+            </div>
+          </form>
+          <p role="status" id="readResult"></p>
+          <div id="edition" hidden>
+            <h2 class="subhead" id="reading"></h2>
+            <div id="entries"></div>
+            <article id="text" hidden></article>
+          </div>
+        </div>
+        <aside>
+          <h2>Reading list</h2>
+          <div id="saved"></div>
+          <p id="following">Open a feed to save it for later.</p>
+          <button id="follow" hidden>Follow privately</button>
+          <button id="refresh" hidden>Refresh public follow</button>
+          <div id="future" hidden>
+            <p>Design trial only. The installed Reader needs a manual refresh.</p>
+            <button id="updates" role="switch" aria-checked="false">Check when Reader opens</button>
+            <p id="updateStatus" role="status">Off. Check for new posts yourself.</p>
+          </div>
+        </aside>
+        <details>
+          <summary>More reading options</summary>
+          <p>For this trial Reader looks up the current server directly. It saves a follow in Jo’s private reading collection. The live desktop also offers directory, collection and history settings.</p>
+        </details>
+      </section>
+      <section id="files" hidden>
+        <div>
+          <h2 class="subhead">Private library</h2>
+          <div id="library"></div>
+          <p role="status" id="fileResult"></p>
+        </div>
+        <aside>
+          <h2>Details</h2>
+          <p id="details">Select an item to inspect it.</p>
+          <div id="actions" hidden>
+            <button id="return">Return selected file</button>
+            <button id="grant">Give Jo read access</button>
+          </div>
+        </aside>
+      </section>
+      <footer>
+        <p>Fictional accounts · Nothing goes online. Reload to reset.</p>
+        <div id="faults" hidden>
+          <label><input type="checkbox" id="changed"> Simulate another post arriving during the next update</label>
+          <label><input type="checkbox" id="interrupt"> Simulate a missing reply on the next feed update</label>
+        </div>
+      </footer>
+    </main>
+  </div>
+  <dialog aria-labelledby="question" aria-describedby="reviewType caller subject terms refusal">
+    <div class="review" id="reviewType">Host review · Simulation</div>
+    <p id="caller"></p>
+    <h2 id="question"></h2>
+    <blockquote id="subject" hidden></blockquote>
+    <p id="terms"></p>
+    <p id="refusal"></p>
+    <div class="line">
+      <button id="stop" autofocus>Cancel</button>
+      <button class="primary" id="confirm"></button>
+    </div>
+  </dialog>
+  <script src="art.js"></script>
+  <script src="walkthrough.js"></script>
+</body>
+</html>

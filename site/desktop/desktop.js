@@ -378,6 +378,7 @@ function guide() {
     ['personal','service','Change storage','Start a move. Visit another network, then check Personal → Activity.']
   ];
   ask('Explore the desktop',`<p>Offline prototype · Fictional people, permissions and costs. Reload to reset. Use Ctrl or ⌘ + K to search.</p>
+    <p><a href="walkthrough.html" target="_blank" rel="noopener">Try Mira and Jo’s desktops</a> · Write a post, copy the feed link and try two themes in a new tab.</p>
     ${paths.map(([desk,view,name,hint])=>btn('tour:'+desk+':'+view,`<span>${name}<small>${hint}</small></span>`+icon('arrow',16),'row')).join('')}
     <p>Save your current place and section in this tab. Returning leaves grants, jobs and drafts as they are.</p>`,
     btn('bookmark','Save place')+(bookmark?btn('return','Return to '+desks[bookmark.desk][0]):'')+btn('reset','Start over'));

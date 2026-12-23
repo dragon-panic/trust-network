@@ -1,5 +1,6 @@
-//! Posting from the composer preserves the current public home feed. Keep
-//! the two releases independent, including when the second is declined.
+//! A post is one participant action with two independently recoverable
+//! releases. Stop when the selected feed differs from the agreed terms.
+use super::composer::Terms;
 use super::*;
 use app_runtime::publications::{WorkSource, WriteWork};
 use serde::{Deserialize, Serialize};
@@ -10,13 +11,14 @@ use trust_network::{
     resources::{Collection, MAX_PAGE, Query},
 };
 
-enum Home {
+pub(super) enum Home {
     Feed(Box<List>),
     Protected(&'static str),
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct List {
+    pub(super) item: Item,
     doc: Document,
     revision: u64,
     sequence: u64,
@@ -26,9 +28,10 @@ pub(super) struct List {
 #[derive(Serialize, Deserialize)]
 enum Stage {
     Save,
+    Changed(Box<Terms>),
     Publish(Box<decisions::Change>, List),
     Add(Exact, List),
-    Release(Exact, Box<decisions::Change>),
+    Release(Exact, Box<decisions::Change>, Box<Terms>),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -36,13 +39,25 @@ pub(in crate::desktop) struct Post {
     key: String,
     id: String,
     text: String,
+    destination: String,
+    works: Option<Assignment>,
     stage: Stage,
 }
 
 impl Post {
+    pub(super) fn direct(&self, a: &Access<'_>) -> Result<bool> {
+        Ok(match &self.stage {
+            Stage::Save => true,
+            // A verified reply already resolved this exact release. Continue
+            // with the original list check, never request a second release.
+            Stage::Publish(change, _) | Stage::Release(_, change, _) => a.released(change)?,
+            Stage::Changed(_) | Stage::Add(..) => false,
+        })
+    }
+
     pub(super) fn operation(&self) -> Operation {
         match self.stage {
-            Stage::Save => Operation::SaveWork,
+            Stage::Save | Stage::Changed(_) => Operation::SaveWork,
             Stage::Add(..) => Operation::SaveEdition,
             _ => Operation::Release,
         }
@@ -50,9 +65,9 @@ impl Post {
 
     pub(super) fn cancelled(&self) -> &'static str {
         match self.stage {
-            Stage::Save => "Cancelled. Your draft is still here.",
-            Stage::Publish(..) => "Post saved privately. Choose Post to my feed to continue.",
-            _ => "Post public by link. Choose Post to my feed to finish adding it.",
+            Stage::Save | Stage::Changed(_) => "Cancelled. Your draft is still here.",
+            Stage::Publish(..) => "Post saved. Check last submission before retrying.",
+            _ => "Post public by link. Choose Post publicly to finish adding it.",
         }
     }
 
@@ -64,7 +79,7 @@ impl Post {
     }
 
     fn draft(&self, a: &Access<'_>) -> Result<Draft> {
-        let item = work::item(a.home().item(), &self.id, "post")?;
+        let item = work::item(a.destination(&self.destination)?.item(), &self.id, "post")?;
         work::prepare(item, 0, work::POST, self.text.as_bytes().to_vec())
     }
 
@@ -79,27 +94,48 @@ impl Post {
         } else {
             ensure!(matches!(self.stage, Stage::Save), "post already completed");
         }
+        rows.insert(
+            0,
+            format!("Public feed · {}", composer::name(&self.destination)?),
+        );
         let title = match &self.stage {
-            Stage::Save => {
-                rows.push("Check your home feed and save this new post?".into());
-                rows.push("The server can read it. You approve publishing next.".into());
-                rows.push(self.text.clone());
+            Stage::Save => "Post publicly",
+            Stage::Changed(terms) => {
                 rows.push(format!(
-                    "Proposed record {}",
-                    self.draft(a)?.approval(a.issuer())?
+                    "Post publicly to {}?",
+                    composer::name(&self.destination)?
                 ));
-                "Post to your personal feed"
+                rows.push(self.text.clone());
+                rows.push(
+                    "Anyone can read and keep this post. Cancel to keep the draft here.".into(),
+                );
+                rows.push(format!(
+                    "Feed {} r{} after sequence {}",
+                    a.uri(a.destination(&self.destination)?),
+                    terms.revision,
+                    terms.sequence
+                ));
+                for assignment in [&terms.feed, &terms.works] {
+                    rows.push(format!(
+                        "Server {} key {} assignment r{}",
+                        assignment.locator.ids.id,
+                        Address::of(&assignment.locator.ids.key),
+                        assignment.revision
+                    ));
+                }
+                "The feed or its servers changed"
             }
             Stage::Publish(change, _) => {
                 rows.push(self.text.clone());
                 rows.push("Anyone with the link can read and keep this post.".into());
-                rows.push("Next you can add it to your feed.".into());
+                rows.push("Resume this post and add it to the selected feed if the list is unchanged. Cancel to stop here.".into());
                 change.show_target(a, rows);
                 "Publish this post for everyone?"
             }
             Stage::Add(post, list) => {
                 rows.push(self.text.clone());
                 rows.push("Everyone can read the updated feed.".into());
+                rows.push("The post is already public by link. Cancelling leaves it off your feed. Choose Post publicly again to finish.".into());
                 if list.doc.entries.len() > 1 {
                     rows.push(format!(
                         "Keep all {} earlier entries.",
@@ -123,7 +159,7 @@ impl Post {
                 ));
                 "Add this post to your public feed?"
             }
-            Stage::Release(_, change) => {
+            Stage::Release(_, change, _) => {
                 rows.push(self.text.clone());
                 change.show_target(a, rows);
                 "Finish publishing the saved feed?"
@@ -143,7 +179,8 @@ impl Post {
         Ok(Reply::Confirm(Request::Personal(Box::new(self))))
     }
 
-    fn done(self, a: &Access<'_>, post: Exact) -> Result<Reply> {
+    fn done(&self, a: &Access<'_>, post: Exact, terms: &Terms) -> Result<Reply> {
+        a.space.save(&a.settings_key(&self.destination)?, terms)?;
         a.space.remove(&self.key)?;
         Ok(Reply::Work(a.accepted(
             self.slot(),
@@ -154,10 +191,18 @@ impl Post {
 }
 
 impl List {
+    pub(super) fn terms(&self, works: Assignment) -> Result<Terms> {
+        Ok(Terms {
+            feed: self.assignment.clone(),
+            works,
+            revision: self.revision,
+            sequence: self.sequence,
+            document: Address::of(&serde_json::to_vec(&self.doc)?),
+        })
+    }
+
     fn draft(&self, a: &Access<'_>) -> Result<Draft> {
-        let draft = self
-            .doc
-            .prepare(a.issuer().id, a.home().item(), self.revision)?;
+        let draft = self.doc.prepare(a.issuer().id, self.item, self.revision)?;
         ensure!(draft.stream.is_none(), "stream needs storage approval");
         Ok(draft)
     }
@@ -209,43 +254,39 @@ impl Access<'_> {
         sdk::home(self.issuer().id, self.subject()).link
     }
 
-    pub(super) fn composer(&self, w: WriteWork) -> Result<Request> {
+    pub(super) fn composer(&self, w: WriteWork, gesture: Gesture) -> Result<Post> {
+        ensure!(gesture.matches(&w), "post changed");
         let WorkSource::Text(text) = w.source else {
             anyhow::bail!("text required")
         };
-        ensure!(
-            w.destination == "home"
-                && w.entry_id.is_empty()
-                && w.name == "post"
-                && w.expected == 0
-                && w.publish == Some(0),
-            "invalid new post"
-        );
-        let guest = &self.page.guest.as_ref().context("publisher")?.pin;
         let key = format!(
             "composer/{}/{}",
-            guest.release_digest(),
+            self.settings_key(&w.destination)?,
             Address::of(text.as_bytes())
         );
-        let post = match self.space.load::<Post>(&key)? {
+        match self.space.load::<Post>(&key)? {
             Some(post) => {
-                ensure!(post.key == key && post.text == text, "changed draft");
-                post
+                ensure!(
+                    post.key == key && post.text == text && post.destination == w.destination,
+                    "changed draft"
+                );
+                Ok(post)
             }
-            None => Post {
+            None => Ok(Post {
                 key,
                 id: format!("post-{}", Id::new()?),
                 text,
+                destination: w.destination,
+                works: None,
                 stage: Stage::Save,
-            },
-        };
-        Ok(Request::Personal(Box::new(post)))
+            }),
+        }
     }
 
     // Only a successful listing establishes an empty home. A failed read
     // must never be interpreted as permission to replace an existing feed.
-    fn feed(&self) -> Result<Home> {
-        let home = self.home();
+    pub(super) fn feed(&self, destination: &str) -> Result<Home> {
+        let home = self.destination(destination)?;
         let item = home.item();
         let c = &self.client;
         let mut route = c.network.open_collection(c.signer, item.collection)?;
@@ -281,6 +322,11 @@ impl Access<'_> {
                         "Use Advanced publishing for a larger home publication.",
                     ));
                 };
+                if destination != "home" && doc.title != composer::name(destination)? {
+                    return Ok(Home::Protected(
+                        "This address belongs to a different publication.",
+                    ));
+                }
                 let own_posts = reader::references(&doc).all(|(_, r)| {
                     matches!(self.address(&r.address), Ok(Link::Revision(p))
                         if p.schema == work::POST && p.item.collection.subject == self.subject())
@@ -315,6 +361,7 @@ impl Access<'_> {
                     ));
                 }
                 return Ok(Home::Feed(Box::new(List {
+                    item,
                     doc,
                     revision: pin.revision,
                     sequence: current.sequence,
@@ -327,8 +374,14 @@ impl Access<'_> {
             }
         }
         Ok(Home::Feed(Box::new(List {
+            item,
             doc: Document {
-                title: "Posts".into(),
+                title: if destination == "home" {
+                    "Posts"
+                } else {
+                    composer::name(destination)?
+                }
+                .into(),
                 description: String::new(),
                 presentation: None,
                 form: Form::Feed,
@@ -348,72 +401,101 @@ impl Access<'_> {
         }
         let stage = std::mem::replace(&mut post.stage, Stage::Save);
         match stage {
-            Stage::Save => {
-                let list = match self.feed()? {
+            Stage::Save | Stage::Changed(_) => {
+                let settings = self.settings_key(&post.destination)?;
+                let agreed = match stage {
+                    Stage::Changed(t) => *t,
+                    _ => self
+                        .space
+                        .load::<Terms>(&settings)?
+                        .context("set up this feed first")?,
+                };
+                let list = match self.feed(&post.destination)? {
                     Home::Feed(list) => list,
                     Home::Protected(message) => return Ok(Reply::Text(message.into())),
                 };
                 let works = Collection::named(self.subject(), work::COLLECTION);
+                let current = list.terms(self.client.placement(works)?.0)?;
+                if current != agreed {
+                    return post.confirm(self, Stage::Changed(Box::new(current)));
+                }
                 self.discover(
-                    &[self.home().item().collection, works],
-                    discovery::Next::Personal(Box::new(post), list),
+                    &[list.item.collection, works],
+                    discovery::Next::Personal(Box::new(post), list, Box::new(current)),
                 )
             }
             Stage::Publish(change, list) => {
                 let pin = change.release.as_ref().context("no post")?.pin.clone();
-                self.decide(*change)?;
-                post.confirm(self, Stage::Add(pin, list))
-            }
-            Stage::Add(pin, list) => {
-                let draft = list.draft(self)?;
-                let approval = draft.approval(self.issuer())?;
-                let prior = self
-                    .space
-                    .load::<(Address, Exact, Assignment)>("accepted-edition")?;
-                let (saved, assignment) =
-                    if let Some((_, exact, where_)) = prior.filter(|(key, ..)| *key == approval) {
-                        (exact, where_)
-                    } else {
-                        // A different device may have added a post while
-                        // we were waiting. Keep it and ask about the new list.
-                        let mut current = match self.feed()? {
-                            Home::Feed(list) => list,
-                            Home::Protected(message) => {
-                                return Ok(Reply::Text(format!("Post public by link. {message}")));
-                            }
-                        };
-                        current.prepend(&post.id, self.uri(Link::Revision(pin.clone())));
-                        if current.sequence != list.sequence
-                            || current.revision != list.revision
-                            || current.assignment != list.assignment
-                            || current.doc != list.doc
-                        {
-                            return post.confirm(self, Stage::Add(pin, *current));
-                        }
-                        self.submit_record(draft, None, None)?
-                    };
-                ensure!(list.assignment == assignment, "feed moved");
-                let change = self.publication(
-                    assignment,
-                    list.sequence,
-                    Release {
-                        pin: saved,
-                        material: None,
-                    },
-                )?;
-                post.stage = Stage::Release(pin.clone(), Box::new(change.clone()));
+                self.finish_release(*change)?;
+                post.stage = Stage::Add(pin.clone(), list.clone());
                 post.keep(self)?;
-                self.decide(change)?;
-                post.done(self, pin)
+                self.add_post(post, pin, list)
             }
-            Stage::Release(pin, change) => {
-                self.decide(*change)?;
-                post.done(self, pin)
+            Stage::Add(pin, list) => self.add_post(post, pin, list),
+            Stage::Release(pin, change, terms) => {
+                self.finish_release(*change)?;
+                post.done(self, pin, &terms)
             }
         }
     }
 
-    pub(super) fn save_personal(&self, post: Post, mut list: List) -> Result<Reply> {
+    fn add_post(&self, mut post: Post, pin: Exact, list: List) -> Result<Reply> {
+        let draft = list.draft(self)?;
+        let approval = draft.approval(self.issuer())?;
+        let prior = self
+            .space
+            .load::<(Address, Exact, Assignment)>("accepted-edition")?;
+        let (saved, assignment) =
+            if let Some((_, exact, where_)) = prior.filter(|(key, ..)| *key == approval) {
+                (exact, where_)
+            } else {
+                // A different device may have added a post while
+                // we were waiting. Keep it and ask about the new list.
+                let mut current = match self.feed(&post.destination)? {
+                    Home::Feed(list) => list,
+                    Home::Protected(message) => {
+                        return Ok(Reply::Text(format!("Post public by link. {message}")));
+                    }
+                };
+                current.prepend(&post.id, self.uri(Link::Revision(pin.clone())));
+                if current.sequence != list.sequence
+                    || current.revision != list.revision
+                    || current.assignment != list.assignment
+                    || current.doc != list.doc
+                {
+                    return post.confirm(self, Stage::Add(pin, *current));
+                }
+                self.submit_at(draft, None, None, Some(&list.assignment))?
+            };
+        ensure!(list.assignment == assignment, "feed moved");
+        let change = self.publication(
+            assignment,
+            list.sequence,
+            Release {
+                pin: saved,
+                material: None,
+            },
+        )?;
+        let mut next = list.terms(post.works.clone().context("missing works location")?)?;
+        next.revision = next.revision.checked_add(1).context("revision limit")?;
+        next.sequence = next.sequence.checked_add(1).context("sequence limit")?;
+        post.stage = Stage::Release(pin.clone(), Box::new(change.clone()), Box::new(next));
+        post.keep(self)?;
+        self.decide(change)?;
+        let Stage::Release(_, _, ref terms) = post.stage else {
+            unreachable!()
+        };
+        post.done(self, pin, terms)
+    }
+
+    pub(super) fn save_personal(
+        &self,
+        mut post: Post,
+        mut list: List,
+        terms: &Terms,
+    ) -> Result<Reply> {
+        self.check_locations(terms)?;
+        post.works = Some(terms.works.clone());
         ensure!(!self.pending(), "check pending submission first");
         let draft = post.draft(self)?;
         let prior = self.space.load::<(works::Slot, Exact)>("accepted-work")?;
@@ -422,6 +504,7 @@ impl Access<'_> {
         let (pin, assignment) =
             if let Some((_, pin)) = prior.filter(|(_, pin)| pin.item == draft.record.item) {
                 let (assignment, _) = self.client.placement(pin.item.collection)?;
+                ensure!(assignment == terms.works, "works moved");
                 let stored = self
                     .client
                     .network
@@ -433,7 +516,7 @@ impl Access<'_> {
                 (pin, assignment)
             } else {
                 post.keep(self)?;
-                self.submit_record(draft, None, Some(post.slot()))?
+                self.submit_at(draft, None, Some(post.slot()), Some(&terms.works))?
             };
         list.prepend(&post.id, self.uri(Link::Revision(pin.clone())));
         list.draft(self)?;
@@ -445,6 +528,8 @@ impl Access<'_> {
                 material: None,
             },
         )?;
-        post.confirm(self, Stage::Publish(Box::new(change), list))
+        post.stage = Stage::Publish(Box::new(change), list);
+        post.keep(self)?;
+        self.personal(post)
     }
 }

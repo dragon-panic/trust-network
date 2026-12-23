@@ -1,10 +1,16 @@
 //! Synthetic-only host. Runs in-process and has no dependency on the Linux runner.
 mod limits;
+mod presentation;
 use limits::{Limits, Permissions};
+use presentation::Target;
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use std::{collections::HashSet, fs, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::Path,
+};
 use wasmtime::{
     Config, Engine, Store, StoreLimitsBuilder,
     component::{Component, Linker},
@@ -22,7 +28,7 @@ struct Declaration {
     state: String,
     features: Vec<String>,
     optional: Vec<String>,
-    permissions: Permissions,
+    permissions: Option<Permissions>,
     release: String,
     offers: Vec<(String, Option<String>, Option<String>)>,
     publisher: [u8; 32],
@@ -59,6 +65,14 @@ fn inspect(
             "Caller",
             include_str!("../../../../applications/guest-kit/fixtures/caller.json"),
         ),
+        "publisher" => (
+            "Publisher",
+            include_str!("../../../../applications/guest-kit/fixtures/publisher.json"),
+        ),
+        "reader" => (
+            "Reader",
+            include_str!("../../../../applications/guest-kit/fixtures/reader.json"),
+        ),
         _ => return Err("unknown package"),
     };
     let data = fs::read(root.join(format!("{stem}.tnapp"))).map_err(|_| "missing")?;
@@ -72,9 +86,7 @@ fn inspect(
     }
     let d: Declaration = serde_json::from_slice(raw).map_err(|_| "manifest")?;
     let bytes = &data[end..];
-    if d.interface != "tn:host-trial@0.9.0"
-        || d.world != "sandbox"
-        || d.app != name
+    if d.app != name
         || d.release != "1.0.0"
         || d.offers.len() > 16
         || d.state != "private-1"
@@ -89,26 +101,13 @@ fn inspect(
         &ed25519_dalek::Signature::from_slice(&data[..64]).map_err(|_| "signature")?,
     )
     .map_err(|_| "signature")?;
-    let mut features = vec![];
-    let mut seen = HashSet::new();
-    for f in d.features.iter().chain(&d.optional) {
-        if !seen.insert(f) {
-            return Err("feature");
-        }
-        match (core, f.as_str()) {
-            (false, "library") => features.push(Feature::Library),
-            (false, "text") => features.push(Feature::Text),
-            (false, "intents") => features.push(Feature::Intents),
-            _ if d.features.contains(f) => return Err("incompatible"),
-            _ => (),
-        }
-    }
+    let features = negotiate(&d, core)?;
     let limits = Limits::inspect(&d, &features)?;
     let component = Component::new(engine, bytes).map_err(|_| "compile")?;
     let ty = component.component_type();
     if ty.imports(engine).len() != 0
         || ty.exports(engine).map(|x| x.0).collect::<Vec<_>>()
-            != ["tn:host-trial/application@0.9.0"]
+            != ["tn:host-trial/application@0.10.0"]
     {
         return Err("interface");
     }
@@ -119,11 +118,33 @@ fn inspect(
     })
 }
 
+fn negotiate(d: &Declaration, core: bool) -> Result<Vec<Feature>, &'static str> {
+    if d.interface != "tn:host-trial@0.10.0" || d.world != "sandbox" {
+        return Err("interface");
+    }
+    let mut features = vec![];
+    let mut seen = HashSet::new();
+    for f in d.features.iter().chain(&d.optional) {
+        if !seen.insert(f) {
+            return Err("feature");
+        }
+        match (core, f.as_str()) {
+            (false, "library") => features.push(Feature::Library),
+            (false, "text") => features.push(Feature::Text),
+            (false, "intents") => features.push(Feature::Intents),
+            (false, "editions") => features.push(Feature::Editions),
+            (false, "reading") => features.push(Feature::Reading),
+            _ if d.features.contains(f) => return Err("incompatible"),
+            _ => (),
+        }
+    }
+    Ok(features)
+}
+
 #[derive(Default)]
 struct View {
     values: Vec<String>,
-    fields: HashSet<u32>,
-    buttons: HashSet<u32>,
+    targets: HashMap<u32, Target>,
     state: Vec<u8>,
     generation: u64,
     waiting: bool,
@@ -137,34 +158,15 @@ impl View {
         {
             return Err("frame");
         }
-        let mut fields = HashSet::new();
-        let mut buttons = HashSet::new();
-        let mut values = vec![];
-        for control in frame.controls {
-            let valid = match control {
-                Control::Label(t) => {
-                    values.push(t.clone());
-                    t.len() <= 4096
-                }
-                Control::Button((id, t)) => buttons.insert(id) && t.len() <= 4096,
-                Control::TextField(f) => {
-                    values.push(f.value.clone());
-                    fields.insert(f.id) && f.label.len() + f.value.len() + 2 <= 4096
-                }
-            };
-            if !valid {
-                return Err("control");
-            }
-        }
-        if !fields.is_disjoint(&buttons) {
-            return Err("duplicate");
-        }
-        self.values = values;
-        self.fields = fields;
-        self.buttons = buttons;
-        self.state = frame.state;
-        self.generation += 1;
-        self.waiting = frame.proposal.is_some();
+        let mut next = Self {
+            state: frame.state,
+            generation: self.generation + 1,
+            waiting: frame.proposal.is_some(),
+            ..Self::default()
+        };
+        let mut remaining = 32_768;
+        next.controls(&frame.controls, 0, &mut remaining)?;
+        *self = next;
         Ok(frame.proposal)
     }
     fn turn(
@@ -176,9 +178,13 @@ impl View {
         let activated = matches!(event, Event::Activate(_));
         let valid = match &event {
             Event::Open(_) => self.generation == 0,
-            Event::Activate(id) => !self.waiting && self.buttons.contains(id),
+            Event::Activate(id) => {
+                !self.waiting && matches!(self.targets.get(id), Some(Target::Button))
+            }
             Event::Change((id, text)) => {
-                !self.waiting && self.fields.contains(id) && text.len() <= 4000
+                !self.waiting
+                    && matches!(self.targets.get(id), Some(Target::Edit))
+                    && text.len() <= 4000
             }
             Event::Reply(_) => self.waiting,
         };
@@ -313,6 +319,7 @@ fn exercise(root: &Path, bundle: Bundle) {
     let mut config = Config::new();
     config.consume_fuel(true).wasm_component_model(true);
     let engine = Engine::new(&config).unwrap();
+    presentation::feed(&engine, root);
     let notes = inspect(&engine, root, "notes", false).unwrap();
     let readonly = inspect(&engine, root, "notes-readonly", false).unwrap();
     let resources = inspect(&engine, root, "resources-nolist", false).unwrap();

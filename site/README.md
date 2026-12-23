@@ -12,6 +12,8 @@ Choose **Personal** or a network in the sidebar. **Networks** lists connections 
 
 Choose the name at the top right to change personas for this place. Under **Prototype guide**, jump to an exercise or save your place and return later in this tab. Reload to discard the sample data. No keys, live services or payments are involved.
 
+From **Prototype guide**, try [Mira and Jo’s desktops](desktop/walkthrough.html) in another tab. Compare Journal and Compact, post as Mira, copy the feed link and read the post as Jo. The [study notes](../docs/experiments/application-presentation.md#offline-design-study) cover cancellation, missing replies, file access and the browser check. **Copy feed link** writes a fictional address to the clipboard when permitted. The demo also keeps a copy in the tab.
+
 The fixtures and interactions are in [desktop.js](desktop/desktop.js). Try [two identities](desktop/index.html?try=identities), [a transfer](desktop/index.html?try=services) or [Jo’s access](desktop/index.html?try=sharing) from a fresh tab. Review the same question in the design companion when changing an interaction.
 
 ## Local readers

@@ -20,16 +20,17 @@ Press **Ctrl-b**, release it, then press the indicated key. Capital letters use 
 | --- | --- |
 | `1`, `2`, `3`, `4` | Switch to Mira, Jo, Lee or Help. Scroll Help with j and k. |
 | `H` | Open host settings. |
-| `M`, `J`, `L` | Paste that person's stable feed address in a focused text field. |
+| `M`, `J`, `L` | Paste the stable address of that person’s **Personal feed** in a focused text field. |
 | `E` | Look up the current person's latest signed home edition through the CLI and paste its exact address. This requires an accepted edition. |
 | `R`, `D` | Paste the current person's private reading collection ID or the public Directory ID. |
-| `[`, `]` | Enter copy mode or paste a selection. Move with arrows, press Space to start selecting, move to the end and press Enter. Paste into an editable field. |
+| `]` | Paste the latest lab copy into an editable field, including a link copied with Ctrl-Y. |
+| `[` | Select screen text manually. Move with arrows, press Space to start selecting, move to the end and press Enter. |
 | `d` | Detach. Keep the launcher running. Use the printed command to attach again. |
 | `q` | End all three machines and discard their data, including keys and drafts. |
 
-In Publisher, Reader and Notes, bars mark editable values such as `| The roses are blooming._ |`. Square brackets mark buttons like `[ Post to my feed ]`. The title shows your position among the fields or actions. Press Shift-Tab to go back one control.
+In Publisher, Reader and Notes, bars mark editable values such as `| The roses are blooming._ |`. Square brackets mark buttons like `[ Post publicly to Personal feed ]`. The title shows your position among the fields or actions. Press Shift-Tab to go back one control.
 
-Under **Networks**, **Personal** keeps drafts on this device. **Home** is the shared network and starts selected. Press Ctrl-N, move with the arrows and press Enter to switch. The actions under **In Home** include Publisher, Reader, Notes, Applications and Resources. Personal only offers apps that work locally. A star marks the active place and open app while `>` moves with the keyboard. On Home, Publisher opens your own public feed. Mira and Jo have separate feeds.
+Under **Networks**, **Personal** keeps drafts on this device. **Home** is the shared network and starts selected. Press Ctrl-N, move with the arrows and press Enter to switch. The actions under **In Home** include Publisher, Reader, Notes, Applications and Resources. Personal only offers apps that work locally. A star marks the active place and open app while `>` moves with the keyboard. On Home, Publisher asks you to choose a feed the first time. **Personal feed** belongs to the active persona and its posts are public.
 
 Press **F2** to reach the sidebar. Under **Review**, **Observer** shows the work this desktop saw and **Permissions** lets you inspect access and change local rules. Press **Ctrl-E** or choose **Applications → Organize sidebar** to move, remove or add shortcuts. Each person can arrange Home and Personal separately.
 
@@ -37,11 +38,13 @@ Within a desktop use Tab or the vertical arrows to move, Enter to open, Ctrl-U t
 
 ### Send your first post
 
-1. **Write as Mira.** Press Ctrl-b then 1 and open **Publisher** on Home. In **Post** type `The roses are blooming.` Choose **Post to my feed**. Use Down to read each prompt, then y to allow or n to stop. The first time, agree to let people find the servers that host your feed and posts. Approve publishing the post and adding it to the feed. Look for **Posted to your feed.**
-2. **Read as Jo.** Press Ctrl-b then 2 and open **Reader**. In the empty **Address** field press Ctrl-b then Shift-M to paste Mira’s feed link. Choose **Read public edition or work**, then **Open post 1**. Approve opening and displaying the post. Jo should see “The roses are blooming.”
-3. **Use the same link again.** Switch back to Mira and publish `Come see the roses.` Jo can read Mira’s feed again at the same address. **Open post 2** now comes first. The original post is still available.
+1. **Choose Mira’s feed.** Press Ctrl-b then 1 and open **Publisher** on Home. Choose **Personal feed**. Use Down to read each prompt, then y to allow or n to stop. Allow setup and let people find the servers for your feed and works. Setup alone publishes no posts.
+2. **Write as Mira.** In **Post** type `The roses are blooming.` Choose **Post publicly to Personal feed**. This action publishes the post and adds it to the feed. Anyone can read and keep it. Look for **Posted to your feed.**
+3. **Copy the link.** Choose **Show my feed link** and allow Publisher to see it. With **Feed link** focused, press **Ctrl-Y** directly. The private tmux server keeps the whole address, even when only part fits on screen. Your system clipboard stays untouched.
+4. **Read as Jo.** Press Ctrl-b then 2 and open **Reader**. In the empty **Address** field press **Ctrl-b then ]** to paste Mira’s link across desktops. Ctrl-V works only within the desktop that made the copy. Choose **Read public edition or work**, then **Open post 1**. Approve opening and displaying the post. Jo should see “The roses are blooming.”
+5. **Use the same link again.** Switch back to Mira and publish `Come see the roses.` on the same feed. With the same terms, setup stays in effect. Jo can read Mira’s feed again at the same address. **Open post 2** now comes first. The original post is still available.
 
-Choose **Show my feed link** in Publisher to get the address to share. The lab shortcuts M, J and L paste these same addresses for Mira, Jo and Lee. Anyone who can reach the service can read the public feed. Each lab run creates new identities and links.
+To try a second destination, choose **Switch feed**, type `Plum` in **New feed name** and choose **Create public feed**. This feed has its own draft and address. Use Ctrl-Y to copy its link. The lab shortcuts M, J and L always paste the preset personal feed addresses for Mira, Jo and Lee. Each lab run creates new identities and links.
 
 If a reply is missing, choose **Check last submission** before retrying. Open **Observer** on each desktop to compare what happened. For a closer look, open **Permissions → By application** and choose **Publisher** on Mira and **Reader and Gazette** on Jo to [inspect each local session](../../docs/applications/tn-app.md#inspect-this-session). Jo can see the local handoff of text. Mira cannot establish who kept a copy.
 
@@ -54,7 +57,11 @@ With the [reviewed launcher installed](#install) and the programs already built,
 "$HOME/.local/bin/tn-ipc-test" experiment experiments/network/lab/test_desktops.py
 ```
 
-The first check uses the [same machines](workloads/desktops.py) and signed guests. Mira declines to share server locations and checks that no post was saved. On retry she publishes her draft. She adds a second post without another location prompt, then checks that her first post is still listed. Jo stops before publishing a saved post. Lee stops before adding a public post to the feed. Both resume after reopening Publisher without making duplicate posts. All three publishers check their feed links. Each of the other two readers opens the newest post on each feed. The checks open Observer from the sidebar and inspect the Publisher and Reader activity views in Permissions. Check for three feeds, six reads, three terminal opens with address paste and zero traffic on C during the exchanges. The [second check](../../experiments/network/lab/test_desktops.py) uses the [IPC launcher](../sandbox/README.md) and tests the Help screen, tmux shortcuts and bracketed copy and paste with a pipe in place of the network.
+The first check uses the [same machines](workloads/desktops.py) and signed guests. Mira declines to share server locations and checks that neither a post nor a feed was saved. She retries setup, publishes twice without further desktop prompts and checks that both posts appear once. Jo and Lee each cancel setup, then approve it and write a draft. Each checks that nothing was posted before restarting Publisher and posting to the saved destination.
+
+All three publishers copy their feed links in line mode. Each of the other two readers uses the copied address to open the newest post on each feed. The checks open Observer from the sidebar and inspect the Publisher and Reader activity views in Permissions. Check for three feeds, six reads and zero traffic on C during the exchanges. At 64 columns the test then captures each terminal’s Ctrl-Y write, checks the whole link and passes those bytes into another desktop’s Reader. Jo opens Mira’s feed, Lee opens Jo’s and Mira opens Lee’s.
+
+The [second check](../../experiments/network/lab/test_desktops.py) uses the [IPC launcher](../sandbox/README.md) with real tmux and simulated desktops. It checks Help, the shortcuts and manual selection. Mira’s simulated terminal answers Ctrl-Y with an address distinct from every shortcut. The check verifies that Jo’s paste arrives intact between bracketed paste markers and the outer terminal receives no clipboard write.
 
 The machine probe checks that the installation lives in each machine's read-only root. Building a replacement host during a session must leave those paths intact. The supervisor exchanges public bootstrap material, then closes setup access and routes terminal input and display output. The [lab transport](workloads/desktop_link.rs) carries the local service streams over pinned QUIC links. Only enrollment and initial placement requests are allowed on the temporary setup path. The [production reader link](../../docs/applications/tn-node.md#serve-one-reader-on-a-private-lan) keeps its existing limits.
 

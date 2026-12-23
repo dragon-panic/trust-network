@@ -274,6 +274,16 @@ Ask each question where the answer matters. I can let the host remember routine 
 
 Keep the agent's [required decision log](applications/signing-agent.md#backup-and-recovery) separate from optional host activity. Clearing Reader's history doesn't clear the agent's audit record. The operator can inspect related decisions through trusted controls. Asking the agent to sign gives the caller no directory of my identities, activity feed or reusable identifier for connecting my activities across providers.
 
+## Losing a phone
+
+I want to cross one phone off a list and carry on working from the laptop. What had to be true yesterday for that to work today?
+
+If the orchard service can distinguish the phone’s credential and I gave it a separate grant, I can withdraw that grant. Show me which services have acknowledged the change, which sessions may still work and what remains uncertain. The phone may still hold yesterday’s records.
+
+If I [copied the same signing key](applications/signing-agent.md#back-up-one-software-signing-key) onto both machines, a signature alone cannot tell the service which one signed. I may have to replace the credential everywhere it is recognized, including on the laptop. Tell me that when I enroll the phone, while I still have a choice.
+
+When I [recover my records](applications/recovery.md), let me choose the work that belongs on the replacement. Restoring a shortcut to payroll should never be enough to open the books.
+
 ## One activity history across programs
 
 I saved a letter in Notes this morning. This afternoon I corrected the address with `tn put`. From the letter I want to see both revisions. From the IDS I want to see both clients. And if I ask what Notes did, it deserves no credit for my spelling correction.
@@ -311,6 +321,12 @@ This example assumes a streamed selection and a successful update. Opening the l
 Keep the parent action and the actual caller for each step. When Publisher asks Notes to write an invitation, Notes owns its save. Publisher needs independent permission to read the result. Show the whole chain without letting either application inspect the other's history. Identify work the host initiated itself. Distinguish observed contacts from subcontractors a provider says it employs.
 
 Count a refusal before dispatch separately from a service refusal. A request may have escaped before the reply was lost. Keep **Outcome unknown** until matching evidence settles it. A cheap stock query can reveal the part I'm buying. A thousand encrypted blocks might reveal less than that one question.
+
+### When the phone wakes
+
+Suppose I want to hear when the rehearsal moves. I might let a messenger signal that something changed, let Reader check the club’s feed and let the phone display the new address on its lock screen. I might also want the first two and keep the address private. The messenger can learn when to reach me even if it never sees the announcement.
+
+A signal is a reason to check. It supplies neither permission to fetch the post nor evidence of what the club decided. On waking, check the current rule before making contact. Let me stop future checks and see what the host will do if a signal comes late, arrives twice or never comes at all. The [installed Reader](applications/tn-app.md#publish-and-read-an-edition) currently waits for a manual refresh.
 
 ## Name what changes hands
 

@@ -50,7 +50,7 @@ REQUESTS = {
 def sign(name, filename, version, required, optional, offers, *, component=None):
     limits = {"permissions": REQUESTS[filename]} if filename in REQUESTS else {}
     data = package((FIXTURES / ((component or filename) + ".wasm")).read_bytes(), name,
-                   interface="tn:host-trial@0.9.0", world="sandbox", state="private-1",
+                   interface="tn:host-trial@0.10.0", world="sandbox", state="private-1",
                    release=version, features=required, optional=optional, offers=offers, **limits)
     raw = data[68:68 + struct.unpack_from("<I", data, 64)[0]]
     for suffix, body in [(".tnapp", data), (".json", raw + b"\n")]:

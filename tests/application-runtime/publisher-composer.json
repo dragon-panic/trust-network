@@ -1,0 +1,30 @@
+{
+  "controls": [
+    {"Group": {"label": "Personal feed", "kind": "PublicFeed", "count": 3}},
+    {"Label": "Anyone can read and keep these posts."},
+    {"Multiline": {"id": 116, "label": "Post", "value": ""}},
+    {"Button": [20, "Post publicly to Personal feed"]},
+    {"Button": [21, "Show my feed link"]},
+    {"Button": [27, "Switch feed"]},
+    {"Button": [7, "Check last submission"]},
+    {"Button": [22, "Advanced publishing"]}
+  ],
+  "events": [
+    {"Change": [116, "The roses are blooming.\nFriday 🌹"]},
+    {"Activate": 20}
+  ],
+  "proposal": {
+    "Editions": {
+      "Work": {
+        "destination": "home",
+        "entry_id": "",
+        "name": "post",
+        "source": {"Text": "The roses are blooming.\nFriday 🌹"},
+        "expected": 0,
+        "publish": 0
+      }
+    }
+  },
+  "reply": {"Refused": "Denied"},
+  "status": "Cancelled. Your draft is still here."
+}

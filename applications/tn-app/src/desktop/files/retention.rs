@@ -195,7 +195,7 @@ impl Desk {
         for (_, id) in job.blocks {
             self.space.remove(&id.to_string())?;
         }
-        println!(
+        report!(
             "Retention confirmed · {} blocks through {}",
             inventory.len(),
             job.through

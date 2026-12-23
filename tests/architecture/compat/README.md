@@ -19,6 +19,10 @@ The driver uses a temporary copy of the terminal installation for the two restri
 
 The driver checks each guest observation against the expected outcome and the other host. The last command writes a deterministic tar archive for another host author. It includes only the WIT, case data, instructions, declarations, components and signed packages. It contains no terminal commands or process protocol.
 
+## Transfer a feed address
+
+The [headless exercise](src/presentation.rs) opens the signed Publisher and Reader packages against the same WIT. Mira enters a multiline draft and declines the first request to show her feed link. On the next request the host supplies a synthetic address. Copying the read-only address leaves the draft intact. The host refuses activation or editing of the address control. Pasting the complete value into Jo's Reader causes no lookup. Only a current **Read public edition or work** activation proposes the exact address. This case runs in the headless host alone, without a system clipboard, network or publication service.
+
 ## Stop a local watch
 
 Run `apps compat` for the additional [host-only subscription comparison](../../../applications/guest-kit/compat/README.md#host-only-subscription). The launcher passes `--subscriptions` to the driver with a `test-interrupt` desktop. The normal desktop build above omits that test entry point. The [desktop trial](../../../applications/tn-app/src/subscription_trial.rs) uses SDK polls with synthetic IDS replies. The [headless host](src/main.rs) tracks its own sessions. Both check the notices handed to a local sink, the actual polls and the last delivered cursor. Neither adds a guest operation.

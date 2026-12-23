@@ -62,6 +62,8 @@ Choose the smallest [group or check](applications.py) that covers the change. Gr
 | `apps` or `apps contracts` | `forms`, `player`, `editions` use real signed guests with scripted replies |
 | `apps installed` | `draft`, `images`, `releases`, `desktop`, `preferences`, `roundtrip` cover installation, recovery and the four Home and editor pairs |
 | `apps integration` | `notes`, `orders`, `publications` use local services, scoped agents and interrupted work |
+| `apps presentation` | Compare the window channel with line mode and drive the signed composer, reader, follow and restart through local services |
+| `apps graphical` | [GTK widgets and local services](../application-runtime/README.md#check-the-graphical-desktop) on a private Unix-socket display. Requires GTK 4, PyGObject and gtk4-broadwayd |
 | `apps text-playlist` | Publish three recordings with the text-only host and decline playback before the first delivery |
 | `apps playlist` | Three recordings, named readers, reorder, resume in another player and withdraw while retaining an offline copy |
 | `apps community` | Four installations, separate editor and reader seats, new and former members, changed programs, desk outage, restart and withdrawal |

@@ -132,6 +132,7 @@ impl Access<'_> {
     pub(super) fn preview_edit(&self, request: &Edit, rows: &mut Vec<String>) -> Result<()> {
         ensure!(!self.offline, "offline");
         match request {
+            Edit::SetupFeed(destination) => self.preview_setup(destination, rows)?,
             Edit::Work(w) => self.preview_work(w, rows)?,
             Edit::Submit(s) => {
                 let (document, draft) = self.prepare(s)?;
@@ -213,10 +214,14 @@ impl Access<'_> {
                     r.text
                 ));
             }
-            Edit::Disclose(address) if address == "home-link" => {
+            Edit::Disclose(address) if composer::reveal(address).is_some() => {
                 rows.insert(0, "Show your permanent feed link in Publisher?".into());
+                rows.insert(
+                    1,
+                    composer::name(&composer::reveal(address).context("unknown feed")?)?.into(),
+                );
                 rows.push(
-                    "The link identifies this persona. Nothing is sent to other people.".into(),
+                    "Publisher can display the link for this persona. Nothing is sent to other people. Cancelling keeps the link out of this reply.".into(),
                 );
             }
             Edit::Disclose(address) => {
@@ -287,6 +292,7 @@ impl Access<'_> {
         let client = &self.client;
         let signer = client.signer;
         let text = match request {
+            Edit::SetupFeed(destination) => return self.setup(destination),
             Edit::Work(w) if w.publish.is_some() => {
                 ensure!(
                     self.space.load::<Pending>("work-submission")?.is_none(),
@@ -357,7 +363,10 @@ impl Access<'_> {
                     "Competing revision retained. Saved the submitted record privately.".into()
                 }
             }
-            Edit::Disclose(address) if address == "home-link" => self.uri(self.home()),
+            Edit::Disclose(address) if composer::reveal(&address).is_some() => {
+                let destination = composer::reveal(&address).context("unknown feed")?;
+                return Ok(Reply::Address(self.uri(self.destination(&destination)?)));
+            }
             Edit::Disclose(address) => {
                 return self.discover(
                     &[self.placement_target(&address)?],
@@ -432,6 +441,16 @@ impl Access<'_> {
         stock: Option<streams::Stock>,
         work: Option<works::Slot>,
     ) -> Result<(Exact, Assignment)> {
+        self.submit_at(draft, stock, work, None)
+    }
+
+    pub(super) fn submit_at(
+        &self,
+        draft: Draft,
+        stock: Option<streams::Stock>,
+        work: Option<works::Slot>,
+        expected: Option<&Assignment>,
+    ) -> Result<(Exact, Assignment)> {
         let journal = if work.is_some() {
             "work-submission"
         } else {
@@ -447,6 +466,10 @@ impl Access<'_> {
         let guest = self.page.guest.as_ref().context("worker lost")?;
         let mut placement = None;
         let accepted = client.submit(draft, approved, |record, assignment| {
+            ensure!(
+                expected.is_none_or(|a| a == assignment),
+                "publication provider changed"
+            );
             placement = Some(assignment.clone());
             ensure!(guest.live() && guest.waiting(), "worker lost");
             signer.check()?;

@@ -1,0 +1,11 @@
+{
+  "name": "tn-presentation-trial",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@a2ui/lit": "0.17.2",
+    "@a2ui/web_core": "0.19.0",
+    "esbuild": "0.25.12",
+    "zod": "4.6.7"
+  }
+}

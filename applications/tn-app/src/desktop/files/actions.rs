@@ -18,7 +18,7 @@ fn numbers(value: &str, limit: usize) -> Result<Vec<usize>> {
 }
 fn choose(entries: &[Entry]) -> Result<Vec<Entry>> {
     for (i, e) in entries.iter().enumerate() {
-        println!(
+        report!(
             "{}  {} · {} · {} B · author {}",
             i + 1,
             e.name,
@@ -85,7 +85,7 @@ fn audience(desk: &Desk, doc: &mut Description) -> Result<()> {
         });
         doc.readers.push(id);
     } else if doc.transferable {
-        println!(
+        report!(
             "Anyone receiving this file may forward it. Access ends at expiry or withdrawal. Saved keys cannot be recalled."
         );
     } else {
@@ -119,14 +119,14 @@ fn audience(desk: &Desk, doc: &mut Description) -> Result<()> {
 }
 
 fn describe(doc: &Description) {
-    println!(
+    report!(
         "{} · {} · tags {} · through {}",
         doc.title,
         doc.description,
         doc.tags.join(", "),
         doc.through
     );
-    println!(
+    report!(
         "Audience {}",
         if let Some(policy) = &doc.community {
             shares::terms(policy)
@@ -145,7 +145,7 @@ fn describe(doc: &Description) {
     }
 }
 fn detail(e: &Entry) {
-    println!(
+    report!(
         "{} · author {} · {} · {} bytes · {}",
         e.name,
         e.stream.author.issuer.id,
@@ -175,7 +175,7 @@ pub(super) fn ticket(path: &Path) -> Result<Ticket> {
 
 impl Desk {
     fn import(&mut self, folder: bool) -> Result<()> {
-        println!(
+        report!(
             "{} · persona {} · read-only selection, no upload",
             self.app,
             self.account.signer.id()
@@ -198,12 +198,12 @@ impl Desk {
         );
         let mut review = Review::choose(&paths, folder, std::slice::from_ref(&self.home))?;
         for (i, c) in review.files.iter().enumerate() {
-            println!("{}  {} · {} B", i + 1, c.label, c.size());
+            report!("{}  {} · {} B", i + 1, c.label, c.size());
         }
         for skipped in &review.skipped {
-            println!("Skipped {skipped}");
+            report!("Skipped {skipped}");
         }
-        println!("{} files, {} bytes", review.files.len(), review.total);
+        report!("{} files, {} bytes", review.files.len(), review.total);
         let excluded: BTreeSet<_> = numbers(
             &input("Exclude numbers (blank for none)")?,
             review.files.len(),
@@ -227,7 +227,7 @@ impl Desk {
                     "rename row {} to at most 180 bytes before capture",
                     i + 1
                 );
-                println!("Capture {} · {} B", f.label, f.size());
+                report!("Capture {} · {} B", f.label, f.size());
             }
         }
         self.approve("Snapshot these files into private working space")?;
@@ -286,18 +286,19 @@ impl Desk {
                 .min_by_key(|(_, e)| e.entry.name != d.name)
                 .map(|(_, e)| e);
             let matching = seen.contains(&(fp, mime));
-            print!("{} · {} bytes · ", d.name, d.bytes);
+            super::output(format_args!("{} · {} bytes · ", d.name, d.bytes));
             if let Some(existing) = compatible {
-                println!(
+                report!(
                     "reuse {} by {}",
-                    existing.entry.name, existing.entry.stream.author.issuer.id
+                    existing.entry.name,
+                    existing.entry.stream.author.issuer.id
                 );
             } else if matching {
-                println!("reuse earlier selection");
+                report!("reuse earlier selection");
             } else if known.iter().any(|(p, _)| *p == fp) || seen.iter().any(|(p, _)| *p == fp) {
-                println!("same bytes, different MIME type · new {mime} stream");
+                report!("same bytes, different MIME type · new {mime} stream");
             } else {
-                println!("new private {mime} stream");
+                report!("new private {mime} stream");
             }
             seen.push((fp, mime));
             batch.push((d, fp, mime, compatible));
@@ -316,7 +317,7 @@ impl Desk {
             });
             let job = if let Some(original) = equivalent {
                 if edit.is_none() && original.name == d.name {
-                    println!("Reused {} · same name and content", d.name);
+                    report!("Reused {} · same name and content", d.name);
                     continue;
                 }
                 let mut entry = original.clone();
@@ -380,9 +381,11 @@ impl Desk {
                     },
                 ));
                 self.space.save("matches", &matches)?;
-                println!(
+                report!(
                     "Saved {} · r{} · {}",
-                    job.entry.name, pin.revision, pin.digest
+                    job.entry.name,
+                    pin.revision,
+                    pin.digest
                 );
                 Ok(())
             })();
@@ -399,9 +402,11 @@ impl Desk {
                     if let Some(proposal) = &job.description
                         && let Ok(Some(pin)) = self.account.competing(proposal)
                     {
-                        println!(
+                        report!(
                             "Conflict for {} · IDS is at r{} {} · choose a new replacement",
-                            job.entry.name, pin.revision, pin.digest
+                            job.entry.name,
+                            pin.revision,
+                            pin.digest
                         );
                         let obsolete = jobs.remove(i);
                         self.space.save("uploads", &jobs)?;
@@ -409,7 +414,7 @@ impl Desk {
                             self.space.remove(&id.to_string())?;
                         }
                     } else {
-                        println!("Pending {} · {error:#}", job.entry.name);
+                        report!("Pending {} · {error:#}", job.entry.name);
                         i += 1;
                     }
                 }
@@ -463,7 +468,7 @@ impl Desk {
                 through: 0,
             }
         };
-        println!("Share limits · 16 files · 8 named readers · 32 KiB encrypted description");
+        report!("Share limits · 16 files · 8 named readers · 32 KiB encrypted description");
         let title = input("Title (blank keeps the current title)")?;
         if !title.is_empty() {
             doc.title = title;
@@ -504,10 +509,10 @@ impl Desk {
             audience(self, &mut doc)?;
         }
         if let Some(p) = &prior {
-            println!("Current revision {}", p.pin.revision);
+            report!("Current revision {}", p.pin.revision);
             describe(&p.doc);
         }
-        println!(
+        report!(
             "Proposed publication · reuse {} streams · no new storage purchase",
             doc.members.len()
         );
@@ -520,9 +525,19 @@ impl Desk {
         if doc.community.is_some() {
             self.approve("Grant this desk access to the encrypted playlist only. Use Save link to release the fresh key separately")?;
         } else if change {
-            self.approve(
-                "Authorize only the listed readers for this item, with key release separate",
-            )?;
+            if doc.transferable {
+                self.approve("Authorize the link holder for this item. Anyone with the link can pass it on. Key release is separate")?;
+            } else {
+                let readers = doc
+                    .readers
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                self.approve(&format!(
+                    "Authorize only the listed readers for this item, with key release separate. Readers {readers}. Cancelling here leaves this change unpublished"
+                ))?;
+            }
         }
         let job = self
             .account
@@ -544,7 +559,7 @@ impl Desk {
             );
         }
         let pin = self.account.dispatch(&self.space, &job)?;
-        println!("Accepted share revision {} · {}", pin.revision, pin.digest);
+        report!("Accepted share revision {} · {}", pin.revision, pin.digest);
         self.page("shares")?;
         // The refreshed list is in item order. Save link must operate on
         // the revision just reviewed, even when it falls on a later page.
@@ -572,12 +587,12 @@ impl Desk {
             describe(&p.doc);
             self.approve(&format!("Entrust the key for {} r{} to the desk and publish for this club? The desk and authorized readers can keep copies after withdrawal. {}", p.doc.title,p.pin.revision,shares::terms(policy)))?;
             p.publish_to_club(&self.account)?;
-            println!("Community issue confirmed");
-            println!(
+            report!("Community issue confirmed");
+            report!(
                 "Exact program {}",
                 p.address(self.account.network.issuer.id, true)
             );
-            println!(
+            report!(
                 "Following program {}",
                 p.address(self.account.network.issuer.id, false)
             );
@@ -596,8 +611,8 @@ impl Desk {
         ))?;
         let link = p.link(self.account.network.issuer.id, kind == "exact")?;
         atomic(&path, &serde_json::to_vec(&link)?, false)?;
-        println!("Private link saved");
-        println!("Share address for a listing (no key) {}", link.address);
+        report!("Private link saved");
+        report!("Share address for a listing (no key) {}", link.address);
         Ok(())
     }
 
@@ -737,24 +752,24 @@ impl Desk {
                     .load::<Vec<Exact>>("history")?
                     .unwrap_or_default()
                 {
-                    println!("{} r{} {}", pin.item.key, pin.revision, pin.digest);
+                    report!("{} r{} {}", pin.item.key, pin.revision, pin.digest);
                 }
             }
             FileAction::Details => match self.page.as_str() {
                 "shares" => {
-                    println!("Publisher {}", self.account.signer.id());
+                    report!("Publisher {}", self.account.signer.id());
                     describe(&self.shares[i].doc);
                 }
                 "received" => {
                     let (_, pin, doc) = self.received.as_ref().context("missing link")?;
-                    println!("Publisher {}", pin.item.collection.subject);
+                    report!("Publisher {}", pin.item.collection.subject);
                     describe(doc);
                 }
                 "library" => detail(&self.library[i].entry),
                 "local" if i < self.saved.len() => detail(&self.saved[i].2),
                 "local" => {
                     let d = &self.drafts[i - self.saved.len()];
-                    println!("Local draft {} · {} B", d.name, d.bytes);
+                    report!("Local draft {} · {} B", d.name, d.bytes);
                 }
                 _ => anyhow::bail!("no selection"),
             },
@@ -776,12 +791,12 @@ impl Desk {
             FileAction::Replace => {
                 let prior = self.library[i].clone();
                 for (k, d) in self.drafts.iter().enumerate() {
-                    println!("{}  {}", k + 1, d.name);
+                    report!("{}  {}", k + 1, d.name);
                 }
                 let n = numbers(&input("Replace with draft number")?, self.drafts.len())?;
                 ensure!(n.len() == 1, "select one draft");
                 let draft = self.drafts[n[0]].clone();
-                println!("Replace {} r{}", prior.entry.name, prior.pin.revision);
+                report!("Replace {} r{}", prior.entry.name, prior.pin.revision);
                 self.save_batch(&[draft], Some(&prior))?;
             }
             FileAction::CreateShare => {
@@ -835,9 +850,11 @@ impl Desk {
                     AccessLink::Personal(ticket)
                 };
                 let (pin, doc) = t.read(&self.account.network, &self.account.signer)?;
-                println!(
+                report!(
                     "Publisher {} · {} · r{}",
-                    pin.item.collection.subject, doc.title, pin.revision
+                    pin.item.collection.subject,
+                    doc.title,
+                    pin.revision
                 );
                 self.received = Some((t, pin, doc));
                 self.selected = 0;
@@ -857,7 +874,7 @@ impl Desk {
                     self.space.remove(&d.id.to_string())?;
                 }
                 self.local()?;
-                println!("Local copy removed");
+                report!("Local copy removed");
             }
             FileAction::Verify | FileAction::Download | FileAction::Play | FileAction::Save => {
                 if cmd == FileAction::Play {
@@ -885,7 +902,7 @@ impl Desk {
                             },
                             &sealed,
                         )?;
-                        println!("Download verified · {} bytes", bytes.len());
+                        report!("Download verified · {} bytes", bytes.len());
                         self.local()?;
                     }
                     FileAction::Save => {
@@ -925,7 +942,7 @@ impl Desk {
                             known.push((Payload::of(&bytes), self.library[i].clone()));
                             self.space.save("matches", &known)?;
                         }
-                        println!("Available · verified {} bytes", bytes.len());
+                        report!("Available · verified {} bytes", bytes.len());
                     }
                 }
                 crypto::wipe(&mut bytes);

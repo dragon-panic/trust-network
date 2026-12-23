@@ -21,6 +21,7 @@ pub use rules::manage;
 mod sandbox;
 mod sidebar;
 use sidebar::App;
+mod theme;
 mod work;
 use app_runtime::admission::{Inventory, Kind};
 pub use console::{USAGE, run};
@@ -135,6 +136,11 @@ enum Event {
     Text(String),
     Erase,
     Clear,
+    Copy(Option<u32>),
+    PasteAddress,
+    Scroll(bool),
+    Theme(console::ThemeAction),
+    SelectRow(usize),
     Change(u32, String),
     Activate(u32),
     FrameButton(u64, u64, u32),
@@ -267,6 +273,8 @@ struct Desktop {
     next_id: u64,
     next_invocation: u64,
     profile: Profile,
+    themes: theme::Preferences,
+    graphical: bool,
     library: Library,
     activity: activity::Activity,
     text: bool,
@@ -284,6 +292,7 @@ struct Desktop {
     history: Vec<Page>,
     overlay: Option<Overlay>,
     notice: &'static str,
+    scroll: isize,
     import: Option<PathBuf>,
     export: Option<PathBuf>,
     file_request: Option<(u64, app_runtime::files::FileRequest)>,
@@ -318,6 +327,8 @@ impl Desktop {
             networks,
             next_invocation: 1 << 32,
             profile: Profile::default(),
+            themes: theme::Preferences::default(),
+            graphical: false,
             library: Library::open(work),
             shortcuts: Vec::new(),
             activity,
@@ -348,6 +359,7 @@ impl Desktop {
             history: vec![],
             overlay: None,
             notice: "",
+            scroll: 0,
             import: None,
             export: None,
             file_request: None,
@@ -725,6 +737,8 @@ impl Desktop {
         };
         let guest = page.guest.as_mut()?;
         let draft = !nav && matches!(input, Input::Change(_));
+        let was_composing = !nav && publications::Gesture::shown(guest.controls());
+        let address = !nav && matches!(input, Input::Reply(Outcome::Address(_)));
         match guest.send(guest.generation(), input) {
             Ok(effect) => {
                 received();
@@ -750,6 +764,19 @@ impl Desktop {
                 {
                     self.library.refused(guest, operation);
                     self.notice = reason;
+                }
+                // A picker row and a publish button can share a numeric
+                // position. Enter a new surface on its first live control.
+                if !nav && was_composing != publications::Gesture::shown(guest.controls()) {
+                    page.focus = 0;
+                }
+                if address
+                    && let Some(index) = guest
+                        .controls()
+                        .iter()
+                        .position(|c| matches!(c, Control::Address(_)))
+                {
+                    page.focus = index;
                 }
                 page.refresh();
                 effect
@@ -790,7 +817,17 @@ impl Desktop {
                 Input::Activate(*id)
             }
             (Event::Change(id, text), _) => Input::Change((*id, text.clone())),
-            (Event::Text(_) | Event::Erase | Event::Clear, Some(Control::TextField(f))) => {
+            (Event::Text(text), Some(Control::TextField(_))) if text.contains('\n') => {
+                self.notice = "Use a single line for this field";
+                return true;
+            }
+            (Event::Enter, Some(Control::Multiline(f))) => {
+                Input::Change((f.id, format!("{}\n", f.value)))
+            }
+            (
+                Event::Text(_) | Event::Erase | Event::Clear,
+                Some(Control::TextField(f) | Control::Multiline(f)),
+            ) => {
                 let mut value = f.value.clone();
                 if let Event::Text(text) = event {
                     value.push_str(text);
@@ -803,6 +840,11 @@ impl Desktop {
             }
             (Event::Enter, _) => return true,
             _ => return false,
+        };
+        let gesture = if !nav && matches!(input, Input::Activate(20)) {
+            publications::Gesture::capture(guest.controls())
+        } else {
+            None
         };
         if let Input::Activate(id) = input
             && let Some(index) = guest
@@ -841,9 +883,7 @@ impl Desktop {
                 self.ask_save(previous, value)
             }
             Some(Effect::Finish(item)) if !nav && self.text => self.ask_return(item),
-            Some(Effect::Editions(request)) if !nav => {
-                self.propose_publication(publications::Request::Edit(request))
-            }
+            Some(Effect::Editions(request)) if !nav => self.propose_edition(request, gesture),
             Some(Effect::Reading(request)) if !nav => {
                 self.propose_publication(publications::Request::Read(request))
             }

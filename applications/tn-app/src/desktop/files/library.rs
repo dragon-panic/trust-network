@@ -177,7 +177,7 @@ impl Account {
             };
             self.submit(&self.signer.sign(*record)?)?;
         }
-        println!("Library key collection for recovery · {}", keys.collection);
+        report!("Library key collection for recovery · {}", keys.collection);
         Ok(())
     }
     fn key_record(&self) -> Result<Stored> {

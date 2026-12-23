@@ -1,0 +1,13 @@
+{
+  "compact": true,
+  "ink": "#f4f4fb",
+  "muted": "#bdc5df",
+  "accent": "#ffd094",
+  "paper": "#141827",
+  "panel": "#20263e",
+  "soft": "#303556",
+  "size": 19,
+  "font": "monospace",
+  "spacing": 16,
+  "radius": 6
+}

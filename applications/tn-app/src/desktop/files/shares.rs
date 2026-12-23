@@ -516,7 +516,7 @@ impl Account {
             let receipt = client.grant(Target::Item(body.item), signed.clone())?;
             #[cfg(feature = "test-interrupt")]
             if std::env::var_os("TN_INTERRUPT_GRANT").is_some() {
-                println!("Grant accepted {receipt}");
+                report!("Grant accepted {receipt}");
                 std::process::exit(86);
             }
             space.save(&format!("grant/{receipt}"), signed)?;

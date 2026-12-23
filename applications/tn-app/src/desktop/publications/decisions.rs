@@ -244,6 +244,36 @@ impl Access<'_> {
         )))
     }
 
+    // Checking a lost reply can already have proved this precise release.
+    // Never send it twice when resuming the rest of a post.
+    pub(super) fn released(&self, change: &Change) -> Result<bool> {
+        let digest = Address::of(&serde_json::to_vec(&change)?);
+        if let Some((saved, proof)) = self
+            .space
+            .load::<(Change, Proof)>(&format!("decision/{digest}"))?
+        {
+            let observed = &proof.observation.body;
+            ensure!(
+                &saved == change
+                    && change.confirmed(
+                        proof.route.body.assignment.as_ref(),
+                        observed.sequence,
+                        &observed.release
+                    ),
+                "release not confirmed"
+            );
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    pub(super) fn finish_release(&self, change: Change) -> Result<()> {
+        if !self.released(&change)? {
+            self.decide(change)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn decide(&self, change: Change) -> Result<u64> {
         ensure!(change.expected < u64::MAX, "invalid sequence");
         let mut pending = self.changes()?;
@@ -258,6 +288,8 @@ impl Access<'_> {
             change.release.clone(),
             Some(&change.assignment),
             || {
+                let guest = self.page.guest.as_ref().context("worker lost")?;
+                ensure!(guest.live() && guest.waiting(), "worker lost");
                 resolved = true;
                 if !retry {
                     pending.push(change.clone());

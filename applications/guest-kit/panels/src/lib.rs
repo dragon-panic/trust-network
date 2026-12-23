@@ -85,7 +85,9 @@ impl Guest for Panels {
             }
             _ => controls.push(Control::Label("Enter positive values within range".into())),
         }
-        result(&mut controls, &f[3]);
+        if !f[3].is_empty() {
+            controls.push(Control::Label(f[3].clone()));
+        }
         controls.extend([
             button(1, "Apply signed price"),
             button(2, "Check stock"),
@@ -94,7 +96,9 @@ impl Guest for Panels {
             button(5, "Purchase reserved unit"),
             button(6, "Check order status"),
         ]);
-        result(&mut controls, &message);
+        if !message.is_empty() {
+            controls.push(Control::Label(message));
+        }
         controls.push(button(7, "Return to estimate"));
         Ok(Frame {
             state,

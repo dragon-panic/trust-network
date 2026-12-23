@@ -446,11 +446,15 @@ impl Access<'_> {
                 self.export.context("choose an export path")?
             ),
             Read::Follow(s) => format!(
-                "Save {} and label {:?} privately in {}? Notify on manual refresh {}. Maximum mirror age {} seconds. No publisher lookup or automatic updates.",
+                "Save {} and label {:?} privately in {}? {} Maximum mirror age {} seconds. No publisher lookup or automatic updates.",
                 read(&s.address)?,
                 s.label,
                 s.collection,
-                s.notify,
+                if s.notify {
+                    "Show new entries when you refresh."
+                } else {
+                    "Refresh quietly."
+                },
                 s.max_age
             ),
             Read::Refresh(q) => format!(

@@ -99,19 +99,27 @@ with tempfile.TemporaryDirectory() as tmp:
     fixtures = Path(tmp)
     originals = kit / "fixtures"
     shutil.copyfile(originals / "sidebar.tnapp", fixtures / "sidebar.tnapp")
-    for stem in ("caller", "notes", "notes-readonly", "resources-nolist"):
+    # Keep the existing terminal menu in the text-only cases. Publisher and
+    # Reader are exercised separately in the synthetic comparison host.
+    headless = fixtures / "headless"
+    headless.mkdir()
+    for stem in ("caller", "notes", "notes-readonly", "resources-nolist", "publisher", "reader"):
         component = stem.split("-")[0]
-        source = originals if component == "resources" else (args.rebuilt or originals)
+        source = args.rebuilt if args.rebuilt and component in ("caller", "notes") else originals
         data = (source / (component + ".wasm")).read_bytes()
         package = (originals / (stem + ".tnapp")).read_bytes()
         offset = 68 + int.from_bytes(package[64:68], "little")
         if package[offset:] != data:
             raise SystemExit(f"{stem} differs from the reviewed component")
-        (fixtures / (stem + ".tnapp")).write_bytes(package[:offset] + data)
+        release = headless / (stem + ".tnapp")
+        release.write_bytes(package[:offset] + data)
+        if stem not in ("publisher", "reader"):
+            shutil.copyfile(release, fixtures / release.name)
         print(stem, hashlib.sha256(data).hexdigest())
-    other = subprocess.run([bin_dir / "tn-compat", fixtures], input=json.dumps(bundle),
+    other = subprocess.run([bin_dir / "tn-compat", headless], input=json.dumps(bundle),
                            check=True, text=True, timeout=15, capture_output=True)
     reports = {row["name"]: row["observed"] for row in map(json.loads, other.stdout.splitlines())}
+    print("headless feed address", len(reports["feed-address"]), "bytes")
     if args.subscriptions:
         case = bundle["subscription"]
         result = subprocess.run([bin_dir / "tn-app", "test-subscription"],

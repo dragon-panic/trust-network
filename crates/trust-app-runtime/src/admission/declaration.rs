@@ -105,7 +105,7 @@ impl Declaration {
                 .chain(&self.optional)
                 .all(|name| identifier(name) && features.insert(name.as_str()))
             || self.optional.iter().any(|f| f == "navigation")
-            || self.interface != "tn:host-trial@0.9.0"
+            || self.interface != "tn:host-trial@0.10.0"
             || self.world != "sandbox"
             || !component.starts_with(b"\0asm\x0d\0\x01\0")
             || component.len() > 1 << 20

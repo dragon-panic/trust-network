@@ -224,6 +224,8 @@ The [reference contracts](protocols/authorization.md) specify signed references,
 
 The purpose of the protocol is to make useful infrastructure available as independently provided, replaceable capabilities. Applications should be able to compose identity, authorization, discovery, connectivity, storage, replication, resource accounting and economic services without recreating them for every project.
 
+Consider a ledger sold to a grower. The author could distribute a signed application and publish the record format. The grower could choose an Identity Data Service (IDS) to hold the books and hire a different provider to keep a recoverable copy. The author would still have to get the accounting right. Running a permanent account service for every customer would become a separate business choice. The test comes when the author closes shop. Can the grower still obtain the application, read the records, verify their meaning and hand them to another bookkeeper?
+
 An application may initially operate as a service within an existing network, consuming its resolution, identity and circuit services. As its relationships grow, it may establish its own trust domain, publish its own registration and recognition policies, admit other service providers and federate with other networks. It can assume the network role without replacing the underlying communication protocol. The decision to establish a separate network is institutional and economic rather than a necessary stage of application development.
 
 For example, a developer might build a marketplace service within a village's network. If neighboring communities begin using the marketplace, the developer and its participants could establish a marketplace network with its own governance, while procuring infrastructure from existing providers and federating with the village networks. Conversely, an application network could outsource infrastructure or operate its application services within another network where the terms permit, without necessarily losing its established relationships.
@@ -259,6 +261,7 @@ Evaluate the architecture against:
 - **Development cost:** How much supporting infrastructure and application code must a developer build and maintain?
 - **Operational cost:** How many components, administrative relationships and resources must the developer operate directly?
 - **Composability and exit:** Can providers be replaced without rewriting applications or unnecessarily losing established relationships?
+- **Device independence.** Can a participant [replace the underlying operating system](trust-network-os.md), run the same signed application on a compatible host and reach the same records with fresh local authority? What was tied to the old device?
 - **Security and privacy:** Do authorization boundaries, trust assumptions and application-specific guarantees survive composition?
 - **Scalability:** Can discovery, circuit establishment, session state, delivery and resource allocation be amortized or aggregated?
 - **Institutional resilience:** Are authority, reassignment, recovery and conflicts explicit, and can participants choose different assurances or dispute-resolution arrangements?

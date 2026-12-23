@@ -8,7 +8,7 @@ import sys
 from player import frame, FIXTURES
 
 
-def run(home, app, features, events, state=None, packages=FIXTURES):
+def run(home, app, features, events, state=None, packages=FIXTURES, shortcuts=()):
     data = (packages / (app + ".tnapp")).read_bytes()
     state = state or []
     with subprocess.Popen([home / "tn-worker", "--load"], stdin=subprocess.PIPE,
@@ -18,7 +18,7 @@ def run(home, app, features, events, state=None, packages=FIXTURES):
             child.stdin.write(frame(data))
             child.stdin.flush()
             assert child.stdout.read(4) == b"TNA1"
-            start = dict(Open=dict(request=None, available=features, shortcuts=[]))
+            start = dict(Open=dict(request=None, available=features, shortcuts=shortcuts))
             for event in [start, *events]:
                 child.stdin.write(frame(json.dumps([state, event]).encode()))
                 child.stdin.flush()
@@ -63,6 +63,7 @@ def check(home):
         assert dict(Button=[25, "Personal feed"]) in view["controls"]
     assert setup["proposal"] == dict(Editions=dict(SetupFeed="home"))
     assert initial["controls"] == composer["controls"]
+    assert initial["bindings"] == composer["bindings"]
     assert not empty["proposal"] and "Write a post first" in str(empty["controls"])
     assert dict(Button=[23, "Back to my feed"]) in editor["controls"]
 

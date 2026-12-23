@@ -8,7 +8,7 @@ rust-version.workspace = true
 test-interrupt = []
 test-helpers = ["app-runtime/test-helpers"]
 default = ["desktop"]
-desktop = ["dep:app-runtime", "dep:data-encoding", "dep:rustix", "dep:serde", "dep:serde_json", "dep:ed25519-dalek", "dep:sha2", "dep:crypto", "dep:local-storage", "dep:trust-network", "dep:anyhow"]
+desktop = ["dep:app-runtime", "dep:data-encoding", "dep:rustix", "dep:serde", "dep:serde_json", "dep:ed25519-dalek", "dep:sha2", "dep:crypto", "dep:local-storage", "dep:trust-network", "dep:anyhow", "dep:unicode-segmentation", "dep:unicode-width"]
 
 [[bin]]
 name = "tn-app"
@@ -27,3 +27,5 @@ anyhow = { workspace = true, optional = true }
 crypto = { workspace = true, optional = true }
 trust-network = { path = "../..", optional = true }
 local-storage = { workspace = true, optional = true }
+unicode-segmentation = { workspace = true, optional = true }
+unicode-width = { workspace = true, optional = true }

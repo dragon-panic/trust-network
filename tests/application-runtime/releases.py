@@ -15,7 +15,7 @@ from sign import FIXTURES, package
 sys.path.insert(0, str(HERE.parents[1] / "applications/tn-app/tests"))
 from terminal import Terminal
 
-LETTER = "93872fbeec88ff8b6766657a59dbab4a5103f4c72757402e9d1b5b771f10c44c"
+LETTER = "029f1cd45d97cee8a201a4ab78d19e0a8a7934c10a30e6022814c53f93d0f79b"
 
 
 def test(home):
@@ -97,6 +97,7 @@ def test(home):
     assert {row["operation"] for row in new} == {"create-text", "revise-text", "return-reference"}
     for change in [
         {},
+        {"interface": "tn:host-trial@0.11.0", "permissions": EDITOR},
         {"permissions": EDITOR | {"profile": "application-runtime/2"}},
         {"permissions": EDITOR | {"optional": [["send-text", "selected"]]}},
         {"permissions": EDITOR | {"optional": [["revise-text", "collection"]]}},
@@ -104,7 +105,7 @@ def test(home):
         {"permissions": EDITOR | {"optional": [["list-items", "collection"]]}},
         {"permissions": EDITOR | {"required": [["read-snapshot", "snapshot"]]}},
     ]:
-        proposal = package(raw, "Letter", **fields, **change)
+        proposal = package(raw, "Letter", **(fields | change))
         candidate.write_bytes(proposal)
         release("inspect", candidate, ok=False)
         release("approve", candidate, sha256(proposal).hexdigest(), "application", ok=False)
@@ -130,7 +131,7 @@ def test(home):
         admits(altered, False)
     # The same public test key can sign a different declaration over the very
     # same reviewed code. Neither host nor worker may inherit that approval.
-    version = package(raw, "Letter", interface="tn:host-trial@0.10.0", world="sandbox",
+    version = package(raw, "Letter", interface="tn:host-trial@0.12.0", world="sandbox",
                       state="private-2", release="1.0.1", features=[], optional=["text"], permissions=EDITOR,
                       offers=[["create", None, "text/plain"], ["edit", "text/plain", "text/plain"]])
     inputs.write_bytes(version)
@@ -211,7 +212,7 @@ def test(home):
     assert row["required"] and "network_adapter" not in row
     release("preview-snapshot", observe, ok=False)
     release("preview-snapshot", packages / "notes.tnapp", ok=False)
-    pin = "5b18d906e85a82f438495a09ea4f919be871dae6bc689e55cbd2aeb90514d9da"
+    pin = "71ab7e68903abe025c77d900df5185270efe6441239afd269c294a759cbd0421"
     release("approve", observe, pin, "application")
     release("preview", observe, ok=False)
     assert json.loads(release("preview-snapshot", observe)) == {

@@ -1,6 +1,7 @@
 //! Home receives only the visible shortcut names and transient IDs. The
 //! host resolves each selection, including the two local review tools.
 use super::{Desktop, Kind, Pin, observe::View, sandbox};
+use crate::desktop::PageKind;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,7 +58,7 @@ impl Desktop {
     fn default_sidebar(&self) -> Vec<App> {
         let mut apps = self.networks.shortcuts(&self.features());
         apps.push(App::Applications);
-        if self.text && !apps.iter().any(|app| app.name() == "Resources") {
+        if self.text && !apps.contains(&App::Resources) {
             apps.push(App::Resources);
         }
         for review in [App::Permissions, App::Observer] {
@@ -129,12 +130,12 @@ impl Desktop {
             }
         }
         match app {
-            App::Installed(pin) => self.launch(pin),
-            App::Applications => self.section("Applications"),
-            App::Resources => self.section("Resources"),
+            App::Installed(pin) => self.launch(pin, PageKind::Installed),
+            App::Applications => self.section(PageKind::Applications),
+            App::Resources => self.section(PageKind::Resources),
             App::Permissions => self.open_permissions(super::review::Section::Home),
             App::Observer => {
-                self.open(app.name(), &[]);
+                self.open(PageKind::Observer, &[]);
                 self.refresh_review();
             }
         }
@@ -144,8 +145,8 @@ impl Desktop {
         if self.page.guest.is_some() {
             return;
         }
-        match self.page.release.as_str() {
-            "Permissions" => {
+        match self.page.kind {
+            PageKind::Permissions => {
                 let Some(section) = self.page.permissions else {
                     return;
                 };
@@ -155,7 +156,7 @@ impl Desktop {
                     .map(|a| a.label().into())
                     .collect();
             }
-            "Observer" => {
+            PageKind::Observer => {
                 self.page.rows = vec!["All observed work".into()];
                 self.page.rows.extend(self.library.review(View::All));
             }
@@ -172,8 +173,8 @@ impl Desktop {
             self.notice = "Finish the current task before organizing";
             return;
         }
-        if self.page.release != "Organize sidebar" || self.page.guest.is_some() {
-            self.open("Organize sidebar", &[]);
+        if self.page.kind != PageKind::Organize || self.page.guest.is_some() {
+            self.open(PageKind::Organize, &[]);
         }
         self.navigating = false;
         self.organizer_rows(None);

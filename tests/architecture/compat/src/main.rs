@@ -1,5 +1,6 @@
 //! Synthetic-only host. Runs in-process and has no dependency on the Linux runner.
 mod limits;
+mod messages;
 mod presentation;
 use limits::{Limits, Permissions};
 use presentation::Target;
@@ -29,6 +30,7 @@ struct Declaration {
     features: Vec<String>,
     optional: Vec<String>,
     permissions: Option<Permissions>,
+    inventory: Option<messages::Catalog>,
     release: String,
     offers: Vec<(String, Option<String>, Option<String>)>,
     publisher: [u8; 32],
@@ -40,6 +42,7 @@ struct Installed {
     component: Component,
     features: Vec<Feature>,
     limits: Limits,
+    inventory: Option<messages::Catalog>,
 }
 
 fn inspect(
@@ -81,7 +84,7 @@ fn inspect(
     }
     let end = 68 + u32::from_le_bytes(data[64..68].try_into().unwrap()) as usize;
     let raw = data.get(68..end).ok_or("length")?;
-    if raw != expected.trim_end().as_bytes() {
+    if raw.len() > 4096 || raw != expected.trim_end().as_bytes() {
         return Err("inspection");
     }
     let d: Declaration = serde_json::from_slice(raw).map_err(|_| "manifest")?;
@@ -107,11 +110,12 @@ fn inspect(
     let ty = component.component_type();
     if ty.imports(engine).len() != 0
         || ty.exports(engine).map(|x| x.0).collect::<Vec<_>>()
-            != ["tn:host-trial/application@0.10.0"]
+            != ["tn:host-trial/application@0.12.0"]
     {
         return Err("interface");
     }
     Ok(Installed {
+        inventory: d.inventory,
         limits,
         component,
         features,
@@ -119,8 +123,11 @@ fn inspect(
 }
 
 fn negotiate(d: &Declaration, core: bool) -> Result<Vec<Feature>, &'static str> {
-    if d.interface != "tn:host-trial@0.10.0" || d.world != "sandbox" {
+    if d.interface != "tn:host-trial@0.12.0" || d.world != "sandbox" {
         return Err("interface");
+    }
+    if let Some(catalog) = &d.inventory {
+        catalog.check()?;
     }
     let mut features = vec![];
     let mut seen = HashSet::new();
@@ -145,17 +152,20 @@ fn negotiate(d: &Declaration, core: bool) -> Result<Vec<Feature>, &'static str> 
 struct View {
     values: Vec<String>,
     targets: HashMap<u32, Target>,
+    composer: Option<presentation::Composer>,
     state: Vec<u8>,
     generation: u64,
     waiting: bool,
 }
 
 impl View {
-    fn accept(&mut self, frame: Frame, activated: bool) -> Result<Option<Effect>, &'static str> {
-        if frame.controls.len() > 64
-            || frame.state.len() > 16384
-            || (!activated && frame.proposal.is_some())
-        {
+    fn accept(
+        &mut self,
+        mut frame: Frame,
+        activated: Option<u32>,
+        inventory: Option<&messages::Catalog>,
+    ) -> Result<Option<Effect>, &'static str> {
+        if frame.controls.len() > 64 || frame.state.len() > 16384 {
             return Err("frame");
         }
         let mut next = Self {
@@ -164,8 +174,20 @@ impl View {
             waiting: frame.proposal.is_some(),
             ..Self::default()
         };
-        let mut remaining = 32_768;
-        next.controls(&frame.controls, 0, &mut remaining)?;
+        // Check the raw frame, install and check protected wording, then
+        // apply the signed defaults. Neither rewrite can hide excess bytes.
+        next.present(&mut frame.controls, frame.bindings)?;
+        if let Some(effect) = &frame.proposal {
+            self.check_effect(activated.ok_or("missing activation")?, effect)?;
+        }
+        messages::resolve(&mut frame.controls, &frame.messages, inventory)?;
+        for control in frame.controls {
+            match control {
+                Control::Heading(t) | Control::Label(t) | Control::Status(t) => next.values.push(t),
+                Control::TextField(f) | Control::Multiline(f) => next.values.push(f.value),
+                _ => (),
+            }
+        }
         *self = next;
         Ok(frame.proposal)
     }
@@ -175,7 +197,10 @@ impl View {
         generation: u64,
         event: Event,
     ) -> Result<Option<Effect>, &'static str> {
-        let activated = matches!(event, Event::Activate(_));
+        let activated = match event {
+            Event::Activate(id) => Some(id),
+            _ => None,
+        };
         let valid = match &event {
             Event::Open(_) => self.generation == 0,
             Event::Activate(id) => {
@@ -191,6 +216,11 @@ impl View {
         if !valid || generation != self.generation {
             return Err("stale");
         }
+        let post = activated.and_then(|action| self.bound_post(action));
+        if post.is_some_and(|post| post.blank()) {
+            return Ok(None);
+        }
+        let public_action = post.is_some();
         let engine = app.component.engine();
         let mut store = Store::new(
             engine,
@@ -212,7 +242,19 @@ impl View {
             .call_step(&mut store, &self.state, &event)
             .map_err(|_| "trap")?
             .map_err(|_| "guest")?;
-        self.accept(frame, activated)
+        let proposal = self.accept(frame, activated, app.inventory.as_ref())?;
+        // An incomplete ordinary work form can also propose an empty entry ID.
+        // Refuse that request without dispatching it or losing the live draft.
+        if !public_action
+            && matches!(&proposal, Some(Effect::Editions(EditionRequest::Work(w))) if w.entry_id.is_empty())
+        {
+            return self.turn(
+                app,
+                self.generation,
+                Event::Reply(Outcome::Refused(Refusal::Denied)),
+            );
+        }
+        Ok(proposal)
     }
     fn send(&mut self, app: &Installed, event: Event) -> Option<Effect> {
         self.turn(app, self.generation, event).unwrap()
@@ -505,9 +547,12 @@ fn exercise(root: &Path, bundle: Bundle) {
             Frame {
                 state: vec![1],
                 controls: vec![duplicate.clone(), duplicate],
+                bindings: vec![],
+                messages: vec![],
                 proposal: None
             },
-            false
+            None,
+            None
         )
         .is_err()
     );

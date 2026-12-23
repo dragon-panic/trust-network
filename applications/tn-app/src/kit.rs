@@ -16,7 +16,7 @@ use trust_network::{
 
 pub const SCHEMA: &str = "trial/app-release/1";
 pub const MAX_PACKAGE: usize = 2 * 1024 * 1024;
-pub const INTERFACE: &str = "tn:host-trial@0.10.0";
+pub const INTERFACE: &str = "tn:host-trial@0.12.0";
 pub const SQUARE: &[u8] = include_bytes!("../../guest-kit/fixtures/square.tnapp");
 pub const V13: &[u8] = include_bytes!("../../guest-kit/fixtures/crop-previous.tnapp");
 pub const V14: &[u8] = include_bytes!("../../guest-kit/fixtures/crop.tnapp");

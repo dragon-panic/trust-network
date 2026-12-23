@@ -33,6 +33,41 @@ pub(in crate::desktop) struct Discovery {
 }
 
 impl Discovery {
+    pub(super) fn spanish(&self) -> Vec<String> {
+        let scope = match self.locations.as_slice() {
+            [one] if one.works() => {
+                "Cualquier persona podrá localizar el servidor de tus publicaciones y otras obras."
+            }
+            [_] => "Cualquier persona podrá localizar el servidor de esta publicación.",
+            _ => "Cualquier persona podrá localizar los servidores de tu canal y tus obras.",
+        };
+        let mut rows = vec![
+            "¿Hacer públicas las ubicaciones de tus publicaciones?".into(),
+            scope.into(),
+            "El contenido sin publicar seguirá siendo privado.".into(),
+            "Las ubicaciones seguirán siendo públicas aunque te detengas aquí.".into(),
+            "Publicar el contenido requiere otra autorización.".into(),
+        ];
+        for location in &self.locations {
+            let a = &location.assignment;
+            let name = if location.works() {
+                "Publicaciones y otras obras"
+            } else {
+                "Canal o publicación"
+            };
+            rows.extend([
+                format!("{name} · colección {} r{}", a.collection, a.revision),
+                format!(
+                    "Proveedor {} clave {}",
+                    a.locator.ids.id,
+                    Address::of(&a.locator.ids.key)
+                ),
+                format!("Contacto \"{}\"", a.locator.access_point.escape_default()),
+            ]);
+        }
+        rows
+    }
+
     pub(super) fn show(&self, rows: &mut Vec<String>) {
         let scope = match self.locations.as_slice() {
             [one] if one.works() => "Anyone can find the server for your posts and works.",

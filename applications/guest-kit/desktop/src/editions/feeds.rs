@@ -16,8 +16,8 @@ impl Feed {
         String::from_utf8(self.post.clone()).map_err(|_| "invalid post".into())
     }
 
-    fn destination(&self) -> String {
-        if self.name == HOME {
+    fn destination(&self, slot: usize) -> String {
+        if slot == 0 {
             "home".into()
         } else {
             format!("feed:{}", self.name)
@@ -236,7 +236,7 @@ impl Feeds {
                 }
                 self.page = Page::Posting;
                 EditionRequest::Work(WriteWork {
-                    destination: feed.destination(),
+                    destination: feed.destination(self.selected),
                     entry_id: String::new(),
                     name: "post".into(),
                     expected: 0,
@@ -287,33 +287,64 @@ impl Feeds {
         Ok(Some(Effect::Editions(request)))
     }
 
+    pub fn bindings(&self) -> Vec<Binding> {
+        if self.page == Page::Compose {
+            vec![Binding::PublicPost(PublicPost {
+                action: 20,
+                draft: 116,
+                destination: self.slots[self.selected].destination(self.selected),
+            })]
+        } else {
+            vec![]
+        }
+    }
+
     pub fn controls(
         &self,
         message: String,
         address: Option<String>,
+        messages: &mut Vec<Message>,
     ) -> Result<Vec<Control>, String> {
-        let mut controls = if self.page == Page::Choose {
-            let mut choices = vec![
+        let mut controls = Vec::new();
+        let mut label = |controls: &mut Vec<Control>, key: &str, control: Control| {
+            messages.push(Message {
+                index: controls.len() as u32,
+                key: key.into(),
+                arguments: Vec::new(),
+            });
+            controls.push(control);
+        };
+        if self.page == Page::Choose {
+            label(
+                &mut controls,
+                "feed.choose",
                 Control::Heading("Choose a public feed".into()),
-                button(25, HOME),
-            ];
+            );
+            label(&mut controls, "feed.home", button(25, HOME));
             for (i, feed) in self.slots[1..].iter().enumerate() {
                 if !feed.name.is_empty() {
-                    choices.push(button(30 + i as u32, &feed.name));
+                    controls.push(button(30 + i as u32, &feed.name));
                 }
             }
             if self.slots[MAX_FEEDS - 1].name.is_empty() {
-                choices.push(Control::TextField(Field {
-                    id: 118,
-                    label: "New feed name".into(),
-                    value: self.name.clone(),
-                }));
-                choices.push(button(26, "Create public feed"));
+                label(
+                    &mut controls,
+                    "feed.name",
+                    Control::TextField(Field {
+                        id: 118,
+                        label: "New feed name".into(),
+                        value: self.name.clone(),
+                    }),
+                );
+                label(
+                    &mut controls,
+                    "feed.create",
+                    button(26, "Create public feed"),
+                );
             }
-            choices
         } else {
             let feed = &self.slots[self.selected];
-            vec![
+            controls.extend([
                 Control::Group(Group {
                     label: feed.name.clone(),
                     kind: GroupKind::PublicFeed,
@@ -326,26 +357,36 @@ impl Feeds {
                     value: feed.text()?,
                 }),
                 button(20, &format!("Post publicly to {}", feed.name)),
-                button(21, "Show my feed link"),
-            ]
-        };
+            ]);
+            label(&mut controls, "feed.show", button(21, "Show my feed link"));
+        }
         if let Some(value) = address {
-            controls.push(Control::Address(Field {
-                id: 24,
-                label: "Feed link".into(),
-                value,
-            }));
+            label(
+                &mut controls,
+                "feed.address",
+                Control::Address(Field {
+                    id: 24,
+                    label: "Feed link".into(),
+                    value,
+                }),
+            );
         }
         if !message.is_empty() {
             controls.push(Control::Status(message));
         }
         if self.page == Page::Compose {
-            controls.push(button(27, "Switch feed"));
+            label(&mut controls, "feed.switch", button(27, "Switch feed"));
         }
-        controls.extend([
+        label(
+            &mut controls,
+            "feed.check",
             button(7, "Check last submission"),
+        );
+        label(
+            &mut controls,
+            "feed.advanced",
             button(22, "Advanced publishing"),
-        ]);
+        );
         Ok(controls)
     }
 }

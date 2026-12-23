@@ -83,6 +83,8 @@ impl Guest for Crop {
         }
         controls.push(Control::Label(status));
         Ok(Frame {
+            messages: Vec::new(),
+            bindings: Vec::new(),
             state,
             controls,
             proposal: proposal.map(Effect::Image),

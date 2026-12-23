@@ -4,7 +4,8 @@ import {surface, check, render, activate} from './adapter.mjs';
 import replay from '../../../tests/application-runtime/publisher-composer.json';
 
 const synthetic = location.search === '?study';
-const frame = synthetic ? study : composer(replay.controls);
+const controls = location.search === '?es' ? replay.spanish : replay.controls;
+const frame = synthetic ? study : composer(controls);
 document.querySelector(synthetic ? '#study' : '#composer').hidden = false;
 const id = 'publisher1';
 const message = surface(frame, id);
@@ -33,5 +34,5 @@ const litStatus = render(document.querySelector('#lit'), message, event => {
 });
 data.typed = measure(frame, validate);
 data.lit = measure(message, check);
-data.controlsBytes = new TextEncoder().encode(JSON.stringify(replay.controls.slice(0,4))).length;
+data.controlsBytes = new TextEncoder().encode(JSON.stringify(controls.slice(0,4))).length;
 rejectInvalid(message);

@@ -178,6 +178,8 @@ impl Guest for App {
             controls.extend(more);
         }
         Ok(Frame {
+            messages: Vec::new(),
+            bindings: Vec::new(),
             state: saved,
             controls,
             proposal,

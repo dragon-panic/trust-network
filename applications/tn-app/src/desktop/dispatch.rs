@@ -5,6 +5,7 @@ use super::{
     policy::{Action, Candidate, Verb},
     sandbox::{Entry, Input, Intent, Item, Outcome, Sandbox},
 };
+use crate::desktop::PageKind;
 
 use super::observe::View;
 use super::rules::{Answer, Rule};
@@ -38,6 +39,7 @@ pub struct Dialog {
     pub title: String,
     pub rows: Vec<String>,
     pub focus: usize,
+    pub(super) language: &'static str,
     kind: Choice,
 }
 
@@ -67,6 +69,44 @@ enum Choice {
 }
 
 impl Dialog {
+    fn wrap(rows: Vec<String>, graphical: bool) -> Vec<String> {
+        if graphical {
+            rows
+        } else {
+            rows.into_iter()
+                .flat_map(|s| super::console::guest_rows(&s, 56))
+                .collect()
+        }
+    }
+
+    pub(super) fn reflow(&mut self, language: &str, region: &str, graphical: bool) -> bool {
+        if self.approval() {
+            self.focus = 0;
+        }
+        let (rows, actual) = match &self.kind {
+            Choice::Publication(prompt) => {
+                let Some((rows, actual)) = prompt.localized(language) else {
+                    return false;
+                };
+                (rows.to_vec(), actual)
+            }
+            Choice::Commerce(_, review) => {
+                let es = language == "es";
+                (review.rows(es, region), if es { "es" } else { "en" })
+            }
+            _ => return false,
+        };
+        self.language = actual;
+        self.title = if actual == "es" {
+            "Aprobación del host"
+        } else {
+            "Host approval"
+        }
+        .into();
+        self.rows = Self::wrap(rows, graphical);
+        actual == "es"
+    }
+
     pub fn reviewed(&self, height: usize) -> bool {
         self.focus + height.saturating_sub(3) >= self.rows.len()
     }
@@ -91,20 +131,28 @@ impl Dialog {
 }
 
 impl Desktop {
-    pub(super) fn review_commerce(
-        &mut self,
-        request: super::commerce::Review,
-        mut rows: Vec<String>,
-    ) {
-        if request.purchase() {
-            rows.push("B blocks purchases for this release at all desks".into());
+    pub(super) fn reflow_review(&mut self) {
+        if let Some(Overlay::Dialog(d)) = &mut self.overlay
+            && d.approval()
+        {
+            self.scroll = 0;
+            d.reflow(
+                self.languages.host(),
+                self.languages.region(),
+                self.graphical,
+            );
         }
+    }
+
+    pub(super) fn review_commerce(&mut self, request: super::commerce::Review) {
         self.dialog(
             "Host approval".into(),
-            rows,
+            Vec::new(),
             Choice::Commerce(self.page.instance, Box::new(request)),
         );
+        self.reflow_review();
     }
+
     pub(super) fn review_image(
         &mut self,
         request: app_runtime::selections::ImageRequest,
@@ -137,32 +185,31 @@ impl Desktop {
             rows,
             Choice::Publication(Box::new(prompt)),
         );
+        self.reflow_review();
     }
 
     fn dialog(&mut self, title: String, rows: Vec<String>, kind: Choice) {
-        let rows = if self.graphical
-            || matches!(
-                kind,
-                Choice::Handler(..)
-                    | Choice::Pick(..)
-                    | Choice::DeliveryMenu(..)
-                    | Choice::Defaults(..)
-                    | Choice::Items(_)
-                    | Choice::Rules(_)
-                    | Choice::Arrange(_)
-                    | Choice::Permissions(_)
-                    | Choice::Information
-            ) {
+        let rows = if matches!(
+            kind,
+            Choice::Handler(..)
+                | Choice::Pick(..)
+                | Choice::DeliveryMenu(..)
+                | Choice::Defaults(..)
+                | Choice::Items(_)
+                | Choice::Rules(_)
+                | Choice::Arrange(_)
+                | Choice::Permissions(_)
+                | Choice::Information
+        ) {
             rows
         } else {
-            rows.into_iter()
-                .flat_map(|s| super::console::guest_rows(&s, 56))
-                .collect()
+            Dialog::wrap(rows, self.graphical)
         };
         self.overlay = Some(Overlay::Dialog(Box::new(Dialog {
             title,
             rows,
             focus: 0,
+            language: "en",
             kind,
         })));
     }
@@ -623,7 +670,8 @@ impl Desktop {
         if req.action.schema == "text/plain" {
             self.library.local(&c.pin, Step::Invoke);
         }
-        self.open(&c.pin.app, &[]);
+        self.open(PageKind::Installed, &[]);
+        self.page.release = c.pin.app.clone();
         self.page.invocation = Some(Invocation {
             id,
             caller: req.caller,

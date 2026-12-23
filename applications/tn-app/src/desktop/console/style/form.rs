@@ -1,16 +1,27 @@
 //! Only the host gives controls their shape. Guest strings are always data.
-use super::super::{guest_rows, guest_text};
+use super::super::{cells, guest_rows, guest_text, padded};
 use super::{Canvas, Ink::*, printable};
 use app_runtime::Control;
+use unicode_segmentation::UnicodeSegmentation;
 
 enum Row<'a> {
     Gap,
     Label(&'a str),
-    Title(&'a str),
+    Title(String),
     Line(String),
-    Address(&'a str),
-    Field(&'a str, String, usize),
-    Button(&'a str),
+    Address(String),
+    Field(String, String, usize),
+    Button {
+        label: String,
+        first: bool,
+        last: bool,
+        active: bool,
+    },
+}
+
+enum Position {
+    Field(usize),
+    Action(usize),
 }
 
 pub(super) struct Form<'a> {
@@ -38,7 +49,7 @@ impl<'a> Form<'a> {
         let label_width = controls
             .iter()
             .filter_map(Control::editable)
-            .map(|f| f.label.chars().count())
+            .map(|f| cells(&guest_text(&f.label)))
             .max()
             .unwrap_or_default();
         // Reserve room for the value and insertion point, even with the rail open.
@@ -49,7 +60,7 @@ impl<'a> Form<'a> {
         let mut fields = 0;
         let mut buttons = 0;
         let mut position = None;
-        let mut address_end = None;
+        let mut focus_end = None;
         for (i, control) in controls.iter().enumerate() {
             if i > 0
                 && matches!(
@@ -63,8 +74,14 @@ impl<'a> Form<'a> {
                 rows.push(Row::Gap);
             }
             let row = match control {
-                Control::Group(group) => Row::Title(&group.label),
-                Control::Heading(text) => Row::Title(text),
+                Control::Group(app_runtime::Group { label: title, .. })
+                | Control::Heading(title) => {
+                    rows.extend(guest_rows(title, inner - 2).into_iter().map(Row::Title));
+                    if spacing >= 18 && height >= 16 {
+                        rows.push(Row::Gap);
+                    }
+                    continue;
+                }
                 Control::Label(text) | Control::Status(text) => {
                     rows.extend(guest_rows(text, inner - 2).into_iter().map(Row::Line));
                     continue;
@@ -74,56 +91,67 @@ impl<'a> Form<'a> {
                         cursor = rows.len();
                         selected = active.then_some(cursor);
                     }
-                    rows.push(Row::Address(&field.label));
+                    let caption = format!("{}  [ Ctrl-Y Copy ]", guest_text(&field.label));
+                    rows.extend(
+                        guest_rows(&caption, inner - 2)
+                            .into_iter()
+                            .map(Row::Address),
+                    );
                     // The runtime checks graphic ASCII. Breaks exist only in this layout.
                     for part in field.value.as_bytes().chunks(inner - 2) {
                         rows.push(Row::Label(std::str::from_utf8(part).unwrap()));
                     }
                     if i == focus {
-                        address_end = Some(rows.len());
+                        focus_end = Some(rows.len());
                     }
                     continue;
                 }
-                Control::Button((id, text)) => {
+                Control::Button((_, text)) => {
                     buttons += 1;
                     if i == focus {
-                        position = Some(("Action", buttons));
+                        position = Some(Position::Action(buttons));
+                        cursor = rows.len();
+                        selected = active.then_some(cursor);
                     }
-                    let mut label = text.as_str();
-                    if *id == 20
-                        && text.is_ascii()
-                        && crate::desktop::publications::Gesture::shown(controls)
-                    {
-                        // Keep the whole destination readable on small terminals.
-                        while label.len() > inner - 6 {
-                            let (line, rest) = label.split_at(inner - 6);
-                            rows.push(Row::Label(line));
-                            label = rest;
-                        }
+                    // A wrapped caption is still one button, with one pair of
+                    // brackets and one focus stop. Escape before measuring it.
+                    let lines = guest_rows(text, inner - 6);
+                    let count = lines.len();
+                    for (line, label) in lines.into_iter().enumerate() {
+                        rows.push(Row::Button {
+                            label,
+                            first: line == 0,
+                            last: line + 1 == count,
+                            active: active && i == focus,
+                        });
                     }
-                    Row::Button(label)
+                    if i == focus && count > 1 {
+                        focus_end = Some(rows.len());
+                    }
+                    continue;
                 }
                 Control::TextField(field) | Control::Multiline(field) => {
                     fields += 1;
                     if i == focus {
-                        position = Some(("Field", fields));
+                        position = Some(Position::Field(fields));
                     }
-                    let (mut label, gutter) = if field.label.chars().count() + 4 > gutter {
-                        rows.push(Row::Label(&field.label));
-                        ("", 2)
+                    let mut label = guest_text(&field.label);
+                    let gutter = if cells(&label) + 4 > gutter {
+                        rows.extend(guest_rows(&label, inner - 2).into_iter().map(Row::Line));
+                        label.clear();
+                        2
                     } else {
-                        (field.label.as_str(), gutter)
+                        gutter
                     };
                     if matches!(control, Control::Multiline(_)) {
                         let room = inner - gutter - 4;
                         let mut lines = guest_rows(&field.value, room);
                         // An insertion point at the margin needs its own row.
-                        if i == focus && active && lines.last().unwrap().chars().count() == room {
+                        if i == focus && active && cells(lines.last().unwrap()) == room {
                             lines.push(String::new());
                         }
                         for line in lines {
-                            rows.push(Row::Field(label, line, gutter));
-                            label = "";
+                            rows.push(Row::Field(std::mem::take(&mut label), line, gutter));
                         }
                         if i == focus {
                             cursor = rows.len() - 1;
@@ -141,18 +169,14 @@ impl<'a> Form<'a> {
                 }
             }
             rows.push(row);
-            if matches!(control, Control::Heading(_) | Control::Group(_))
-                && spacing >= 18
-                && height >= 16
-            {
-                rows.push(Row::Gap);
-            }
         }
-        let title = if let Some((kind, index)) = position {
-            let total = if kind == "Field" { fields } else { buttons };
-            let counter = format!("{kind} {index}/{total}");
-            let room = inner - counter.len();
-            format!("{:<room$}{counter}", printable(title, room - 1))
+        let title = if let Some(position) = position {
+            let counter = match position {
+                Position::Field(index) => format!("Field {index}/{fields}"),
+                Position::Action(index) => format!("Action {index}/{buttons}"),
+            };
+            let room = inner - cells(&counter);
+            format!("{} {counter}", padded(title, room - 1))
         } else {
             title.to_owned()
         };
@@ -160,7 +184,7 @@ impl<'a> Form<'a> {
         // scrolling, and retain the label above a field in a narrow pane.
         let top = 1 + usize::from(height >= 9) + usize::from(height >= 16);
         let visible = height - top;
-        let offset = address_end
+        let offset = focus_end
             .map_or(cursor + 3, |end| end.min(cursor + visible))
             .saturating_sub(visible)
             .min(rows.len().saturating_sub(visible));
@@ -201,7 +225,7 @@ impl<'a> Form<'a> {
                 Some(Row::Address(text)) => {
                     canvas.span(
                         if focused { Focus } else { Caption },
-                        &format!("{marker}{text}  [ Ctrl-Y Copy ]"),
+                        &format!("{marker}{text}"),
                         width,
                     );
                 }
@@ -220,11 +244,17 @@ impl<'a> Form<'a> {
                     let text = field(value, room, focused);
                     canvas.span(if focused { Editing } else { Input }, &text, room);
                 }
-                Some(Row::Button(text)) => {
-                    let name = clip(text, width - 6);
-                    let text = format!("{marker}[ {name} ]");
-                    let cells = text.chars().count();
-                    canvas.span(if focused { Focus } else { Action }, &text, cells);
+                Some(Row::Button {
+                    label,
+                    first,
+                    last,
+                    active,
+                }) => {
+                    let left = if *first { "[ " } else { "  " };
+                    let right = if *last { " ]" } else { "" };
+                    let text = format!("{marker}{left}{label}{right}");
+                    let cells = cells(&text);
+                    canvas.span(if *active { Focus } else { Action }, &text, cells);
                     canvas.span(Body, "", width - cells);
                 }
                 _ => canvas.span(Body, "", width),
@@ -235,28 +265,34 @@ impl<'a> Form<'a> {
 }
 
 fn clip(text: &str, room: usize) -> String {
-    let text = printable(text, room + 1);
-    if text.chars().count() > room {
-        format!("{:.precision$}...", text, precision = room - 3)
+    if cells(text) > room && room >= 3 {
+        format!("{}...", printable(text, room - 3))
     } else {
-        text
+        printable(text, room)
     }
 }
 
 fn field(value: &str, width: usize, focused: bool) -> String {
     let room = width - 4;
     let value = if focused {
-        let cells = value.chars().count();
-        if cells >= room {
-            let tail: String = value.chars().skip(cells - (room - 4)).collect();
-            format!("...{tail}_")
+        if cells(value) >= room {
+            let mut left = room - 4;
+            let mut start = value.len();
+            for (index, cluster) in value.grapheme_indices(true).rev() {
+                let Some(rest) = left.checked_sub(cells(cluster)) else {
+                    break;
+                };
+                start = index;
+                left = rest;
+            }
+            format!("...{}_", &value[start..])
         } else {
             format!("{value}_")
         }
     } else {
         clip(value, room)
     };
-    format!("| {value:<room$} |")
+    format!("| {} |", padded(&value, room))
 }
 
 #[cfg(test)]
@@ -264,6 +300,48 @@ mod tests {
     use super::super::Palette;
     use super::*;
     use app_runtime::Field;
+    use unicode_width::UnicodeWidthStr;
+
+    #[test]
+    fn long_duplicate_captions_keep_their_last_word_and_one_focus_marker() {
+        for caption in [
+            "Post publicly to Personal feed",
+            "Publicar en el canal público",
+            "Publicar en el canal 月🌹 Cafe\u{301}",
+            "Post publicly to Orchard for the first forty friends today",
+            "Approve \x1b[2J and \u{202e} review",
+        ] {
+            let controls = [
+                Control::Button((77, caption.into())),
+                Control::Button((20, caption.into())),
+            ];
+            for focus in [0, 1] {
+                let form = Form::styled("Example", &controls, focus, true, 31, 5, 12);
+                let mut canvas = Canvas {
+                    palette: Palette::Mono,
+                    theme: None,
+                    output: String::new(),
+                };
+                for y in 0..5 {
+                    form.draw(&mut canvas, y);
+                }
+                let highlighted = canvas
+                    .output
+                    .split('\x1b')
+                    .filter_map(|s| s.strip_prefix("[0;1;7m"))
+                    .collect::<Vec<_>>();
+                assert!(highlighted.len() > 1);
+                assert!(highlighted[0].starts_with("> [ "));
+                assert!(highlighted.last().unwrap().ends_with(" ]"));
+                let label = highlighted
+                    .iter()
+                    .map(|part| &part[4..])
+                    .collect::<String>();
+                assert_eq!(label, format!("{} ]", guest_text(caption)));
+                assert_eq!(canvas.output.matches("> ").count(), 1);
+            }
+        }
+    }
 
     #[test]
     fn multiline_wraps_at_the_cell_margin_and_keeps_the_insertion_point_visible() {
@@ -295,8 +373,8 @@ mod tests {
                         _ => None,
                     })
                     .collect();
-                assert_eq!(fields[..2], [r"Ét\u{e9}!", ""]);
-                assert!(fields.join("").contains(r"\u{1f339}\u{202e}\u{1b}[2J"));
+                assert_eq!(fields[..2], ["Été!", ""]);
+                assert!(fields.join("").contains(r"🌹\u{202e}\u{1b}[2J"));
                 if width == 31 {
                     // Fifteen free cells. The final accent fills the last one.
                     assert_eq!(fields.last(), Some(&""));
@@ -314,7 +392,7 @@ mod tests {
                         .skip(1)
                         .map(|s| s.split_once('m').unwrap().1)
                         .collect::<String>();
-                    assert_eq!(plain.chars().count(), width);
+                    assert_eq!(plain.width(), width);
                     assert!(!plain.contains(['\u{202e}', '\n']));
                     if y == cursor + form.top - form.offset {
                         assert!(plain.contains("> ") && plain.contains('_'));
@@ -325,6 +403,33 @@ mod tests {
         }
         assert_eq!(clip(&"ñ".repeat(24), 7), "ññññ...");
         assert_eq!(field(&"ñ".repeat(24), 12, true), "| ...ññññ_ |");
+        assert_eq!(clip("月月月月", 6), "月...");
+        assert_eq!(field("12345月月", 12, true), "| ...月月_ |");
+        assert_eq!(field("12345月e\u{301}", 12, true), "| ...5月e\u{301}_ |");
+    }
+
+    #[test]
+    fn a_full_draft_with_an_expanded_label_keeps_its_content_and_cursor() {
+        let draft = "月e\u{301}🌹".repeat(400);
+        assert_eq!(draft.len(), 4000);
+        let controls = [Control::Multiline(Field {
+            id: 1,
+            label: "Texto de la publicación ".repeat(10),
+            value: draft.clone(),
+        })];
+        for width in [31, 45, 62, 110] {
+            let form = Form::styled("Página", &controls, 0, true, width, 5, 12);
+            let mut displayed = String::new();
+            for row in &form.rows {
+                if let Row::Field(_, value, gutter) = row {
+                    assert!(value.width() + gutter + 4 <= width - 2 * form.margin);
+                    displayed.push_str(value);
+                }
+            }
+            assert_eq!(displayed, draft);
+            let cursor = form.selected.unwrap();
+            assert!((form.offset..form.offset + 5 - form.top).contains(&cursor));
+        }
     }
 
     #[test]

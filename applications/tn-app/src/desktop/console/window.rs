@@ -1,7 +1,8 @@
 //! The trusted GTK process receives one visible surface at a time. It never
 //! receives guest state, handles, proposals, credentials or a service socket.
-use super::{Desktop, Event, Interaction, Overlay, Response, ThemeAction};
-use serde::Deserialize;
+use super::super::files::question::{Answer, Prompt};
+use super::{Desktop, Event, Interaction, Response, ThemeAction};
+use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
     cell::RefCell,
@@ -26,20 +27,20 @@ struct Input {
 
 impl Input {
     fn event(self, desk: &Desktop) -> Option<Event> {
-        let page = if desk.navigating {
-            desk.nav.as_ref()
-        } else {
-            Some(&desk.page)
-        };
-        let controls = page.and_then(|p| p.guest.as_ref()).map(|g| g.controls());
+        let view = desk.surface();
+        if !view.fits() && !matches!(self.action.as_str(), "quit" | "deny" | "back" | "host") {
+            return None;
+        }
         let control = self
             .id
-            .and_then(|id| controls?.iter().find(|c| c.id() == Some(id)));
+            .and_then(|id| view.controls.iter().find(|c| c.id() == Some(id)));
         let in_form = desk.overlay.is_none() && desk.networks.focus.is_none();
         Some(match self.action.as_str() {
             "quit" => Event::Quit,
             "back" => Event::Back,
             "host" => Event::Host,
+            "language" => Event::Language(None),
+            "translation-remove" if in_form => Event::RemoveTranslation,
             "theme" => Event::Theme(ThemeAction::Toggle),
             "theme-save" => Event::Theme(ThemeAction::Save),
             "theme-cancel" => Event::Theme(ThemeAction::Cancel),
@@ -54,7 +55,7 @@ impl Input {
             "change" if in_form => {
                 let field = control?.editable()?;
                 let value = self.value?;
-                if value.len() > 4000 || value.contains('\0') {
+                if value.len() > view.max_edit_bytes || value.contains('\0') {
                     return None;
                 }
                 Event::Change(field.id, value)
@@ -62,7 +63,7 @@ impl Input {
             "copy" if in_form && matches!(control, Some(app_runtime::Control::Address(_))) => {
                 Event::Copy(self.id)
             }
-            "paste-address" if in_form => Event::PasteAddress,
+            "paste-address" if in_form => Event::PasteInto(control?.editable()?.id),
             _ => return None,
         })
     }
@@ -75,7 +76,7 @@ struct Port {
 }
 
 impl Port {
-    fn exchange(&mut self, view: &Value) -> io::Result<Option<Input>> {
+    fn exchange<T: DeserializeOwned>(&mut self, view: &Value) -> io::Result<Option<T>> {
         serde_json::to_writer(&mut self.output, view)?;
         self.output.write_all(b"\n")?;
         self.output.flush()?;
@@ -97,56 +98,19 @@ impl Port {
 }
 
 fn surface(desk: &Desktop, ticket: u64, copied: Option<String>) -> Value {
-    let layout = desk.layout(SIZE, false);
-    let mut view = json!({
-        "ticket": ticket, "mode": layout.mode, "context": layout.context,
-        "notice": if desk.themes.invalid() {"Invalid stored theme. Using defaults."} else {desk.notice},
-        "preview":desk.themes.previewing(), "theme":desk.themes.active(),
-        "instance":desk.page.instance, "navigating":desk.navigating,
-        "title":desk.page.release, "kind":"list", "controls":[], "rows":[],
-        "focus":0, "copied":copied
-    });
-    match &desk.overlay {
-        Some(Overlay::Dialog(d)) => {
-            if d.approval() {
-                view["kind"] = json!("review");
-            }
-            view["title"] = json!(d.title);
-            view["rows"] = json!(d.rows);
-            view["focus"] = json!(d.focus);
-        }
-        Some(Overlay::Overview { .. }) => {
-            view["kind"] = json!("review");
-            view["title"] = json!("Host approval");
-            view["rows"] = json!(&layout.page[1..]);
-        }
-        Some(Overlay::Menu(menu, focus)) => {
-            view["title"] = json!(menu.title());
-            view["focus"] = json!(focus);
-            view["rows"] = json!(menu.entries(desk));
-        }
-        None => {
-            let page = if desk.navigating {
-                desk.nav.as_ref().unwrap_or(&desk.page)
-            } else {
-                &desk.page
-            };
-            view["instance"] = json!(page.instance);
-            view["title"] = json!(page.release);
-            view["focus"] = json!(page.focus);
-            if let Some(g) = &page.guest {
-                view["kind"] = json!("form");
-                view["controls"] = json!(g.controls());
-                if !desk.navigating
-                    && super::super::publications::Gesture::capture(g.controls()).is_some()
-                {
-                    view["public_action"] = json!(20);
-                }
-            } else {
-                view["rows"] = json!(page.rows);
-            }
-        }
-    }
+    let surface = desk.surface();
+    let mut view = if surface.fits() {
+        json!(surface)
+    } else {
+        json!({
+            "kind": "list", "title": "View too large", "controls": [], "rows": [],
+            "notice": "Cancel with Back", "instance": surface.instance, "focus": 0,
+            "theme": surface.theme, "preview": false, "navigating": false,
+            "context": surface.context, "mode": surface.mode,
+        })
+    };
+    view["ticket"] = json!(ticket);
+    view["copied"] = json!(copied);
     view
 }
 
@@ -158,7 +122,7 @@ fn drive(desk: &mut Desktop, mut port: Port) -> io::Result<()> {
         desk.poll_playback();
         let ticket = interaction.show(desk, SIZE);
         let frame = surface(desk, ticket, copied.take());
-        let Some(input) = port.exchange(&frame)? else {
+        let Some(input) = port.exchange::<Input>(&frame)? else {
             return Ok(());
         };
         if input.ticket != ticket {
@@ -261,19 +225,30 @@ pub(in crate::desktop) fn file_log(text: std::fmt::Arguments<'_>) {
     });
 }
 
-pub(in crate::desktop) fn file_input(question: &str, confirm: bool) -> Option<io::Result<String>> {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileInput {
+    ticket: u64,
+    action: String,
+    answer: Option<Answer>,
+}
+
+pub(in crate::desktop) fn file_input(question: &Prompt<'_>) -> Option<io::Result<Answer>> {
     FILES.with_borrow_mut(|slot| {
         slot.as_mut().map(|review| {
             if review.closed {
                 return Err(io::Error::other("File review closed"));
             }
-            review.port.file_ticket += 1;
+            review.port.file_ticket = review
+                .port
+                .file_ticket
+                .checked_add(1)
+                .ok_or_else(|| io::Error::other("File tickets exhausted"))?;
             review.frame["ticket"] = json!(review.port.file_ticket);
             review.frame["rows"] = json!(review.log.lines().collect::<Vec<_>>());
             review.frame["question"] = json!(question);
-            review.frame["confirm"] = json!(confirm);
             review.log.clear();
-            let Some(input) = review.port.exchange(&review.frame)? else {
+            let Some(input) = review.port.exchange::<FileInput>(&review.frame)? else {
                 review.closed = true;
                 return Err(io::Error::other("Window closed"));
             };
@@ -281,13 +256,9 @@ pub(in crate::desktop) fn file_input(question: &str, confirm: bool) -> Option<io
                 review.closed = input.action == "quit";
                 return Err(io::Error::other("File request cancelled"));
             }
-            let value = input
-                .value
-                .ok_or_else(|| io::Error::other("Missing answer"))?;
-            if value.len() > 4096 || value.chars().any(char::is_control) {
-                return Err(io::Error::other("Invalid file input"));
-            }
-            Ok(value.trim().into())
+            input
+                .answer
+                .ok_or_else(|| io::Error::other("Missing answer"))
         })
     })
 }
@@ -295,6 +266,7 @@ pub(in crate::desktop) fn file_input(question: &str, confirm: bool) -> Option<io
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::desktop::Overlay;
 
     #[test]
     fn approvals_are_exclusive_and_bound_to_one_presentation() {

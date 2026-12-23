@@ -1,6 +1,9 @@
 use super::activity::Transport;
-use super::{Desktop, Event, Home, Overlay, PLACES};
+use super::{App, Desktop, Event, Home, Overlay, PLACES};
 use crate::terminal::{Terminal, byte, sequence};
+use app_runtime::{Binding, Control, PublicPost};
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
 use rustix::termios::{QueueSelector, tcflush, tcgetwinsize};
 use std::{
@@ -9,12 +12,13 @@ use std::{
 };
 
 mod style;
+mod surface;
 mod turn;
 pub(super) mod window;
 pub(super) use turn::ThemeAction;
 use turn::{Interaction, Response};
 
-pub const USAGE: &str = "tn-app [--network NAME [--different | --guest LINK] [--private-link LINK | --community DESK] [--offline] [--supplier ID] [--quota BYTES] | --demo] [--import FILE] [--export NEW_FILE] [--shortcut APP] [--packages DIR] [--profile DIR] [--film PATH SECONDS ...] [--library [--test-provider] [--lose-reply]] [--home NAME|none|failed] [--no-activity | --activity-report NEW_FILE] [--theme journal|compact|reset|FILE] [--line|--tui|--gui]";
+pub const USAGE: &str = "tn-app [--network NAME [--different | --guest LINK] [--private-link LINK | --community DESK] [--offline] [--supplier ID] [--quota BYTES] | --demo] [--import FILE] [--export NEW_FILE] [--shortcut APP] [--packages DIR] [--profile DIR] [--film PATH SECONDS ...] [--library [--test-provider] [--lose-reply]] [--home NAME|none|failed] [--no-activity | --activity-report NEW_FILE] [--language TAG[,TAG...]] [--region en-US|es-ES] [--theme journal|compact|reset|FILE] [--line|--tui|--gui]";
 const SPLIT: usize = 72;
 const NAV: usize = 22;
 const LINE_WIDTH: usize = 120;
@@ -40,6 +44,8 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
     let mut home = None;
     let mut keyboard = tty;
     let mut graphical = None;
+    let mut language = None;
+    let mut region = None;
     let mut theme = None;
     let mut args = args;
     while let Some(arg) = args.next() {
@@ -139,6 +145,20 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
             Some("--gui") if graphical.is_none() => graphical = Some(true),
             #[cfg(feature = "test-interrupt")]
             Some("--view-stream") if graphical.is_none() => graphical = Some(false),
+            Some("--language") if language.is_none() => {
+                language = Some(
+                    args.next()
+                        .and_then(|s| s.into_string().ok())
+                        .ok_or_else(|| io::Error::other(USAGE))?,
+                );
+            }
+            Some("--region") if region.is_none() => {
+                region = Some(
+                    args.next()
+                        .and_then(|s| s.into_string().ok())
+                        .ok_or_else(|| io::Error::other(USAGE))?,
+                );
+            }
             Some("--theme") if theme.is_none() => {
                 theme = Some(args.next().ok_or_else(|| io::Error::other(USAGE))?)
             }
@@ -284,6 +304,12 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
                 .preview(Theme::load(std::path::Path::new(&choice))?),
         }
     }
+    desk.languages = super::language::Languages::open(&profile);
+    if language.is_some() || region.is_some() {
+        desk.languages
+            .change(&profile, language.as_deref(), region.as_deref())
+            .map_err(io::Error::other)?;
+    }
     desk.profile = profile;
     desk.library.lose_reply = lose_reply;
     desk.text |= library && desk.packages.is_some();
@@ -320,8 +346,11 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
 
             if keyboard {
                 let frame = desk.render(size, palette);
-                let publishing = desk.active_controls().is_some_and(|controls| {
-                    desk.page.focus == 3 && super::publications::Gesture::shown(controls)
+                let publishing = desk.page.guest.as_ref().is_some_and(|guest| {
+                    !desk.navigating
+                        && desk.overlay.is_none()
+                        && desk.networks.focus.is_none()
+                        && public_focus(guest.controls(), guest.bindings(), desk.page.focus)
                 });
                 if prompt || publishing {
                     tcflush(io::stdin(), QueueSelector::IFlush)?;
@@ -331,12 +360,8 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
                 out.flush()?;
             } else {
                 let mut out = io::stdout().lock();
+                let page = desk.visible_page();
                 if desk.overlay.is_none()
-                    && let Some(page) = if desk.navigating {
-                        desk.nav.as_ref()
-                    } else {
-                        Some(&desk.page)
-                    }
                     && let Some(g) = &page.guest
                 {
                     writeln!(out, "Frame {} {}", page.instance, g.generation())?;
@@ -360,6 +385,7 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
         let event = if keyboard {
             let Some(key) = byte(80)? else { continue };
             let event = match key {
+                12 => Event::Language(None),
                 20 => Event::Theme(ThemeAction::Toggle),
                 19 => Event::Theme(ThemeAction::Save),
                 18 => Event::Theme(ThemeAction::Cancel),
@@ -487,6 +513,9 @@ fn read(input: &mut impl BufRead) -> io::Result<Event> {
                 value[5..].parse().map_or(Invalid, |id| Copy(Some(id)))
             }
             "paste-address" => PasteAddress,
+            "language" => Language(None),
+            value if value.starts_with("language ") => Language(Some(value[9..].into())),
+            "translation-remove" => RemoveTranslation,
             "theme" => Theme(ThemeAction::Toggle),
             "theme-save" => Theme(ThemeAction::Save),
             "theme-cancel" => Theme(ThemeAction::Cancel),
@@ -641,54 +670,251 @@ fn list(
     result
 }
 
+fn public_focus(controls: &[Control], bindings: &[Binding], focus: usize) -> bool {
+    PublicPost::find(bindings).is_some_and(
+        |post| matches!(controls.get(focus), Some(Control::Button((id, _))) if *id == post.action),
+    )
+}
+
+enum RailRole {
+    Heading,
+    Normal,
+    Current,
+    Focus,
+}
+
+struct RailRow {
+    text: String,
+    role: RailRole,
+}
+
+impl RailRow {
+    fn heading(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            role: RailRole::Heading,
+        }
+    }
+
+    fn item(label: &str, focus: bool, current: bool) -> Self {
+        let cursor = if focus { ">" } else { " " };
+        let mark = if current { "* " } else { "" };
+        Self {
+            text: format!("{cursor} {mark}{label}"),
+            role: if focus {
+                RailRole::Focus
+            } else if current {
+                RailRole::Current
+            } else {
+                RailRole::Normal
+            },
+        }
+    }
+}
+
+fn shortcut<'a>(control: &Control, bindings: &[Binding], shortcuts: &'a [App]) -> Option<&'a App> {
+    let Control::Button((id, _)) = control else {
+        return None;
+    };
+    bindings.iter().find_map(|binding| match binding {
+        Binding::Navigate((action, target)) if action == id => {
+            shortcuts.get(target.checked_sub(1)? as usize)
+        }
+        _ => None,
+    })
+}
+
+// A guest can reorder, rename and omit shortcuts. Match targets before
+// scrolling and inserting decorations, which never consume a focus stop.
+fn home_rows<'a>(
+    rows: &[String],
+    target: impl Fn(usize) -> Option<&'a App>,
+    current: Option<App>,
+    focus: usize,
+    active: bool,
+    room: usize,
+) -> Vec<RailRow> {
+    let mut result = Vec::new();
+    let visible = |height| {
+        rows.iter()
+            .enumerate()
+            .skip((focus + 1).saturating_sub(height))
+            .take(height)
+    };
+    if let Some(app) = &current
+        && room > 1
+        && !visible(room).any(|(i, _)| target(i) == Some(app))
+    {
+        result.push(RailRow::item(app.name(), false, true));
+    }
+    let mut reviews = Vec::new();
+    for (i, label) in visible(room - result.len()) {
+        let app = target(i);
+        if matches!(app, Some(App::Observer | App::Permissions)) {
+            reviews.push(result.len());
+        }
+        result.push(RailRow::item(
+            label,
+            active && focus == i,
+            app.is_some() && app == current.as_ref(),
+        ));
+    }
+    if let [first, second] = reviews.as_slice()
+        && *second == first + 1
+        && result.len() < room
+    {
+        if second + 1 < result.len() && result.len() + 1 < room {
+            result.insert(
+                second + 1,
+                RailRow {
+                    text: String::new(),
+                    role: RailRole::Normal,
+                },
+            );
+        }
+        result.insert(*first, RailRow::heading("Review"));
+    }
+    result
+}
+
 // Both presentations start from the same viewport, including the exact rows
-// counted by Dialog::reviewed. Guest text is always plain, single-cell data.
+// counted by Dialog::reviewed. Measure escaped guest text in terminal cells.
 struct Layout {
     mode: &'static str,
     context: String,
     release: String,
-    navigation: Vec<String>,
+    navigation: Vec<RailRow>,
+    rail_break: usize,
     page: Vec<String>,
     hints: &'static str,
     status: Option<String>,
 }
 
-fn single_cell(c: char) -> bool {
-    // Even Latin-1 includes ambiguous widths (e.g. é). Admit only letters
-    // with neutral East Asian Width so a CJK terminal cannot wrap the row.
-    c.is_ascii_graphic() || c == ' ' || "ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝâãäåçëîïñôõöûýÿ".contains(c)
+// A terminal cannot reliably report its bidi or emoji shaping behavior.
+// Admit only predictable left-to-right cells. Never attach a guest's initial
+// combining mark to a host bracket, focus marker or preceding value.
+fn cluster_width(cluster: &str) -> Option<usize> {
+    static ASCII: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let mut chars = cluster.chars();
+    let base = chars.next()?;
+    if cluster.len() == 1 {
+        return (base.is_ascii_graphic() || base == ' ').then_some(1);
+    }
+    if *ASCII.get_or_init(|| std::env::var("TN_TERMINAL_ASCII").as_deref() == Ok("1")) {
+        return None;
+    }
+    // This profile expects narrow Western Latin cells. Terminals with
+    // wide ambiguous characters can opt into the ASCII profile above.
+    let latin = matches!(base, 'À'..='Ö' | 'Ø'..='ö' | 'ø'..='ÿ');
+    if chars.as_str().is_empty() {
+        if latin || "¿¡«»·".contains(base) {
+            return Some(1);
+        }
+        // Kana, Han, Hangul syllables and single wide pictographs.
+        if !matches!(base, '\u{3041}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}'
+            | '\u{ac00}'..='\u{d7a3}' | '\u{1f300}'..='\u{1faff}'
+            | '\u{20000}'..='\u{323af}')
+        {
+            return None;
+        }
+        return (cluster.width() == 2 && cluster.width_cjk() == 2).then_some(2);
+    }
+    // Bound overprinting even when a pasted string contains many accents.
+    if (base.is_ascii_alphabetic() || latin)
+        && cluster.len() <= base.len_utf8() + 4
+        && chars.all(|c| matches!(c, '\u{300}'..='\u{30c}' | '\u{327}' | '\u{328}'))
+        && cluster.width() == 1
+    {
+        return Some(1);
+    }
+    None
+}
+
+fn cells(text: &str) -> usize {
+    if text.is_ascii() {
+        return text.len();
+    }
+    text.graphemes(true)
+        .map(|g| cluster_width(g).unwrap_or(1))
+        .sum()
 }
 
 fn printable(text: &str, width: usize) -> String {
-    text.chars()
-        .take(width)
-        .map(|c| if single_cell(c) { c } else { '?' })
-        .collect()
+    if text.is_ascii() {
+        return text
+            .bytes()
+            .take(width)
+            .map(|b| {
+                if b.is_ascii_control() {
+                    '?'
+                } else {
+                    char::from(b)
+                }
+            })
+            .collect();
+    }
+    let mut out = String::new();
+    let mut left = width;
+    for g in text.graphemes(true) {
+        let size = cluster_width(g);
+        let Some(rest) = left.checked_sub(size.unwrap_or(1)) else {
+            break;
+        };
+        out.push_str(if size.is_some() { g } else { "?" });
+        left = rest;
+    }
+    out
 }
 
-// Keep editing the original UTF-8. Show a visible escape for guest data
-// whose width or direction we cannot predict, including terminal controls.
+fn padded(text: &str, width: usize) -> String {
+    let mut out = printable(text, width);
+    out.extend(std::iter::repeat_n(' ', width - cells(&out)));
+    out
+}
+
+pub(super) fn erase_grapheme(value: &mut String) {
+    if let Some((start, _)) = value.grapheme_indices(true).next_back() {
+        value.truncate(start);
+    }
+}
+
+// Preserve the original UTF-8 for editing and copying. The representation
+// used for display can always fall back to graphic ASCII.
 fn guest_text(line: &str) -> String {
+    guest_line(line, usize::MAX)
+}
+
+fn guest_line(line: &str, width: usize) -> String {
+    if line.is_ascii() && !line.bytes().any(|b| b.is_ascii_control()) {
+        return line.to_owned();
+    }
     let mut out = String::new();
-    for c in line.chars() {
-        if single_cell(c) {
-            out.push(c);
+    for g in line.graphemes(true) {
+        if cluster_width(g).is_some_and(|size| size <= width) {
+            out.push_str(g);
         } else {
-            out.extend(c.escape_unicode());
+            for c in g.chars() {
+                out.extend(c.escape_unicode());
+            }
         }
     }
     out
 }
 
 pub(super) fn guest_rows(text: &str, width: usize) -> Vec<String> {
+    assert!(width > 0);
     let mut rows = Vec::new();
     for line in text.split('\n') {
         let mut row = String::new();
-        for (i, c) in guest_text(line).chars().enumerate() {
-            if i > 0 && i % width == 0 {
+        let mut used = 0;
+        for g in guest_line(line, width).graphemes(true) {
+            let size = g.width();
+            if used + size > width {
                 rows.push(std::mem::take(&mut row));
+                used = 0;
             }
-            row.push(c);
+            row.push_str(g);
+            used += size;
         }
         rows.push(row);
     }
@@ -705,9 +931,9 @@ impl Layout {
             lines.extend(self.page);
         } else {
             for i in 0..self.navigation.len().max(self.page.len()) {
-                let l = self.navigation.get(i).map_or("", String::as_str);
+                let l = self.navigation.get(i).map_or("", |row| row.text.as_str());
                 let r = self.page.get(i).map_or("", String::as_str);
-                lines.push(format!("{l:<NAV$.NAV$} | {r}").trim_end().into());
+                lines.push(format!("{} | {r}", padded(l, NAV)).trim_end().into());
             }
         }
         lines.push(self.status.unwrap_or_else(|| self.hints.into()));
@@ -780,58 +1006,44 @@ impl Desktop {
     fn layout(&self, (width, height): (usize, usize), transcript: bool) -> Layout {
         let h = height - 2;
         let (place, subject) = self.labels();
-        let mode = if let Some(work) = &self.library.work {
-            if work.files.as_ref().is_some_and(|f| f.options.offline) {
-                "Offline"
-            } else if work.files.is_some() {
-                "Network"
-            } else {
-                "Private"
-            }
-        } else {
-            "Simulation"
-        };
+        let view = self.surface();
         let mut lines = Vec::new();
         let mut navigation = Vec::new();
+        let mut rail_break = PLACES.len();
         let mut footer = "F2 Navigation  Tab Focus  Enter Select  Esc Back  F10 Host";
-        match self.overlay {
-            Some(Overlay::Dialog(ref d)) => {
-                if d.approval() {
-                    lines.push(d.title.clone());
-                    lines.extend(d.rows.iter().skip(d.focus).take(h - 1).cloned());
+        match &self.overlay {
+            Some(_) if !view.fits() => {
+                lines.push("View too large. Esc to cancel.".into());
+                footer = "Esc Cancel";
+            }
+            Some(_) if view.kind == surface::Kind::Review => {
+                lines.push(view.title.into());
+                lines.extend(view.rows.iter().skip(view.focus).take(h - 1).cloned());
+                footer = if view.focus + h - 1 < view.rows.len() {
+                    if view.host_language == "es" {
+                        "Abajo Leer más  Esc Cancelar"
+                    } else {
+                        "Down Review more  Esc Cancel"
+                    }
+                } else if view.host_language == "es" {
+                    "y Permitir  n Denegar  Esc Cancelar"
                 } else {
-                    lines.extend(list(Some(&d.title), d.rows.iter(), d.focus, true, h));
-                }
-                footer = if d.approval() && !d.reviewed(height) {
-                    "Down Review more  Esc Cancel"
-                } else if d.approval() {
                     "y Allow once  n Deny  Esc Cancel"
-                } else {
-                    "Tab Focus  Enter Select  Esc Back"
                 };
             }
-            Some(Overlay::Menu(menu, focus)) => {
+            Some(_) => {
                 lines.extend(list(
-                    Some(menu.title()),
-                    menu.entries(self).iter(),
-                    focus,
+                    Some(view.title),
+                    view.rows.iter(),
+                    view.focus,
                     true,
                     h,
                 ));
-                footer = "Tab Focus  Enter Select  Esc Back  Ctrl-D Exit";
-            }
-            Some(Overlay::Overview { instance }) => {
-                lines.push("Host approval".into());
-                if let Some(nav) = &self.nav
-                    && nav.instance == instance
-                {
-                    lines.push(format!("{} / {subject} / {place}", nav.release));
-                    lines.push("Read library overview once?".into());
+                footer = if matches!(self.overlay, Some(Overlay::Menu(..))) {
+                    "Tab Focus  Enter Select  Esc Back  Ctrl-D Exit"
                 } else {
-                    lines.push(format!("Viewer / {subject} / {place}"));
-                    lines.push(format!("Read {} once?", self.page.rows[self.page.focus]));
-                }
-                footer = "y Allow once  n Deny  Esc Cancel";
+                    "Tab Focus  Enter Select  Esc Back"
+                };
             }
             None => {
                 if let Some(nav) = &self.nav
@@ -839,49 +1051,53 @@ impl Desktop {
                     && (width >= SPLIT || self.navigating)
                 {
                     if let Some(work) = &self.library.work {
-                        navigation = self.networks.rows(work, (h / 3).max(1));
-                        navigation.push(format!("In {place}"));
-                    }
-                    let active = self.navigating && self.networks.focus.is_none();
-                    let room = h - navigation.len();
-                    let mut actions = list(None, nav.rows.iter(), nav.focus, active, room);
-                    if self.library.work.is_some() {
-                        // Home may omit the current app or scroll its shortcut
-                        // out of view. Keep the host's indication visible.
-                        let app = &self.page.release;
-                        let open = actions.iter_mut().find(|line| {
-                            let name = &line[2..];
-                            name.strip_prefix("Go to ").unwrap_or(name) == app
-                        });
-                        if let Some(line) = open {
-                            line.insert_str(2, "* ");
-                        } else if (self.page.guest.is_some() || super::App::review(app).is_some())
-                            && room > 1
-                        {
-                            navigation.push(format!("  * {app}"));
-                            actions = list(None, nav.rows.iter(), nav.focus, active, room - 1);
-                        }
-                    }
-                    // A section label has no control ID and cannot take focus.
-                    // Keep the keyboard and the two Home guests on the same IDs.
-                    if self.library.work.is_some() && actions.len() + navigation.len() < h {
-                        let mut reviews = actions.iter().enumerate().filter_map(|(i, row)| {
-                            let label = row[2..].trim_start_matches("* ");
-                            super::App::review(label.strip_prefix("Go to ").unwrap_or(label))
-                                .map(|_| i)
-                        });
-                        if let (Some(i), Some(j)) = (reviews.next(), reviews.next())
-                            && j == i + 1
-                        {
-                            // Sidebar adds Library overview after the shortcuts.
-                            // Keep it visibly separate when there is room.
-                            if j + 1 < actions.len() && actions.len() + navigation.len() + 1 < h {
-                                actions.insert(j + 1, String::new());
+                        navigation.push(RailRow::heading("Networks  Ctrl-N"));
+                        for network in self.networks.rows(work, (h / 3).max(1)) {
+                            let mut row =
+                                RailRow::item(network.label, network.focused, network.current);
+                            if !network.current {
+                                row.text.insert_str(2, "  ");
                             }
-                            actions.insert(i, "Review".into());
+                            navigation.push(row);
                         }
+                        rail_break = navigation.len();
+                        navigation.push(RailRow::heading(format!("In {place}")));
                     }
-                    navigation.extend(actions);
+                    let current = self
+                        .library
+                        .work
+                        .as_ref()
+                        .and_then(|_| self.page.shortcut());
+                    let target = |i| match &nav.guest {
+                        Some(guest) => {
+                            shortcut(guest.controls().get(i)?, guest.bindings(), &self.shortcuts)
+                        }
+                        None => self.shortcuts.get(i),
+                    };
+                    // The rail may show a translated Home beside another guest.
+                    // Keep shortcuts bound to the guest, independent of its captions.
+                    let labels;
+                    let rows = if let Some(home) = &nav.guest {
+                        let inactive;
+                        let controls = if self.navigating {
+                            view.controls.as_ref()
+                        } else {
+                            inactive = self.languages.render(home);
+                            inactive.controls.as_ref()
+                        };
+                        labels = controls.iter().map(super::sandbox::display).collect();
+                        &labels
+                    } else {
+                        &nav.rows
+                    };
+                    navigation.extend(home_rows(
+                        rows,
+                        target,
+                        current,
+                        nav.focus,
+                        self.navigating && self.networks.focus.is_none(),
+                        h - navigation.len(),
+                    ));
                 }
                 if navigation.is_empty() || width >= SPLIT {
                     if let Some(section) = self.page.permissions {
@@ -891,7 +1107,17 @@ impl Desktop {
                     {
                         lines.push(self.page.release.clone());
                         let room = width - if navigation.is_empty() { 2 } else { NAV + 5 };
-                        for (i, control) in guest.controls().iter().enumerate() {
+                        let inactive;
+                        let (controls, source) = if self.navigating {
+                            inactive = self.languages.render(guest);
+                            (inactive.controls.as_ref(), &inactive.source)
+                        } else {
+                            (view.controls.as_ref(), &view.translation_source)
+                        };
+                        if let Some(source) = source {
+                            lines.push(format!("Translation: {source}"));
+                        }
+                        for (i, control) in controls.iter().enumerate() {
                             let row = super::sandbox::display(control);
                             let mut marker = if i == self.page.focus && !self.navigating {
                                 ">"
@@ -930,15 +1156,21 @@ impl Desktop {
         } else if self.overlay.is_none() {
             self.activity
                 .controls(subject)
-                .or_else(|| (!self.notice.is_empty()).then(|| self.notice.into()))
+                .or_else(|| (!view.notice.is_empty()).then(|| view.notice.into()))
+                .or_else(|| {
+                    view.translation_source
+                        .as_ref()
+                        .map(|s| format!("Translation: {s}"))
+                })
         } else {
             None
         };
         Layout {
-            mode,
-            context: format!("{place} / {subject}"),
+            mode: view.mode,
+            context: view.context,
             release: self.page.release.clone(),
             navigation,
+            rail_break,
             page: lines,
             hints: footer,
             status,
@@ -949,6 +1181,64 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn home_decorations_follow_live_shortcuts_even_with_repeated_captions() {
+        let shortcuts = [App::Applications, App::Permissions, App::Observer];
+        let controls = [
+            Control::Button((70, "Ver".into())),
+            Control::Button((0, "Ver".into())),
+            Control::Button((12, "Ir a Permisos".into())),
+            Control::Button((3, "Go to Observer".into())),
+        ];
+        let bindings = [
+            Binding::Navigate((0, 3)),
+            Binding::Navigate((12, 2)),
+            Binding::Navigate((70, 1)),
+        ];
+        let targets = |i: usize| shortcut(&controls[i], &bindings, &shortcuts);
+        let labels: Vec<_> = controls
+            .iter()
+            .map(super::super::sandbox::display)
+            .collect();
+        let render = |focus, room| {
+            home_rows(&labels, targets, Some(App::Observer), focus, true, room)
+                .into_iter()
+                .map(|row| row.text)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            render(1, 6),
+            [
+                "  Ver",
+                "Review",
+                "> * Ver",
+                "  Ir a Permisos",
+                "",
+                "  Go to Observer"
+            ]
+        );
+        assert_eq!(render(2, 2), ["  * Ver", "> Ir a Permisos"]);
+        assert_eq!(render(3, 2), ["  * Observer", "> Go to Observer"]);
+        assert_eq!(render(3, 1), ["> Go to Observer"]);
+    }
+
+    #[test]
+    fn flush_queued_input_only_on_the_bound_public_button() {
+        let controls = [
+            Control::Button((77, "Publicar".into())),
+            Control::Button((20, "Publicar".into())),
+        ];
+        let bindings = [Binding::PublicPost(PublicPost {
+            action: 77,
+            draft: 14,
+            destination: "home".into(),
+        })];
+        assert!(public_focus(&controls, &bindings, 0));
+        assert!(!public_focus(&controls, &bindings, 1));
+        assert!(!public_focus(&controls, &[], 0));
+        assert!(!public_focus(&controls, &bindings, 9));
+    }
 
     #[test]
     fn typed_utf8_is_one_edit_and_paste_cannot_inject_keys() {
@@ -979,11 +1269,58 @@ mod tests {
     fn guest_rows_wrap_after_escaping_unsafe_scalars() {
         let rows = guest_rows("ÉÉÉÉñ\n\né🌹\u{301}\u{2066}\x1b]52;", 4);
         assert_eq!(rows[..3], ["ÉÉÉÉ", "ñ", ""]);
-        assert_eq!(
-            rows[3..].concat(),
-            r"\u{e9}\u{1f339}\u{301}\u{2066}\u{1b}]52;"
-        );
-        assert!(rows.iter().all(|s| s.chars().count() <= 4));
+        assert_eq!(rows[3..].concat(), r"é\u{1f339}\u{301}\u{2066}\u{1b}]52;");
+        assert!(rows.iter().all(|s| s.width() <= 4));
+    }
+
+    #[test]
+    fn wide_graphemes_wrap_and_clip_without_crossing_a_host_boundary() {
+        let value = "Cafe\u{301}月🌹";
+        assert_eq!(guest_rows(value, 5), ["Cafe\u{301}", "月🌹"]);
+        assert_eq!(padded(value, 5), "Cafe\u{301} ");
+        assert_eq!(printable(value, 6), "Cafe\u{301}月");
+        assert_eq!(cells(value), 8);
+        assert_eq!(guest_rows("月", 1).concat(), r"\u{6708}");
+        let mixed = "\u{301}שלום\u{202e}ids://garden\u{2069}\x1b[2J\u{9b}";
+        let shown = guest_text(mixed);
+        assert!(shown.is_ascii());
+        assert!(shown.starts_with(r"\u{301}\u{5e9}"));
+        assert!(shown.ends_with(r"\u{202e}ids://garden\u{2069}\u{1b}[2J\u{9b}"));
+        for width in 1..=16 {
+            for row in guest_rows(&format!("{value} {mixed}"), width) {
+                assert!(row.width() <= width && row.width_cjk() <= width);
+                assert_eq!(padded(&row, width).width(), width);
+            }
+        }
+    }
+
+    #[test]
+    fn backspace_erases_one_grapheme_even_when_escaped() {
+        for suffix in ["e\u{301}", "月", "🌹", "👩\u{200d}🌾", "👍🏽", "🇪🇸"] {
+            let mut text = format!("Orchard{suffix}");
+            erase_grapheme(&mut text);
+            assert_eq!(text, "Orchard");
+        }
+        let mut empty = String::new();
+        erase_grapheme(&mut empty);
+        assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn terminal_fallback_keeps_the_original_edit() {
+        let question = "¿Publicar en «Café»? · ¡Sí!";
+        let mut value = "月e\u{301}🌹".to_string();
+        let rows = guest_rows(&value, 4);
+        if std::env::var("TN_TERMINAL_ASCII").as_deref() == Ok("1") {
+            assert_eq!(rows.concat(), r"\u{6708}\u{65}\u{301}\u{1f339}");
+            assert!(guest_text(question).is_ascii());
+        } else {
+            assert_eq!(rows, ["月e\u{301}", "🌹"]);
+            assert_eq!(guest_rows(question, 5).concat(), question);
+            assert_eq!(printable(question, 17), "¿Publicar en «Caf");
+        }
+        erase_grapheme(&mut value);
+        assert_eq!(value.as_bytes(), "月e\u{301}".as_bytes());
     }
 
     #[test]

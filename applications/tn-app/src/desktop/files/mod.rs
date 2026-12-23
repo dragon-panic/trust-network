@@ -1,4 +1,4 @@
-use super::console::window::{file_input, file_log as output};
+use super::console::window::file_log as output;
 macro_rules! report {
     ($($arg:tt)*) => {
         $crate::desktop::console::window::file_log(format_args!("{}\n",format_args!($($arg)*)))
@@ -6,6 +6,8 @@ macro_rules! report {
 }
 
 mod actions;
+pub(super) mod question;
+use question::{Answer, Question, confirm, decide, input};
 mod library;
 mod named;
 pub(super) use library::SHARE;
@@ -24,7 +26,6 @@ pub(super) use shares::terms;
 use shares::{AccessLink, Description, Published, Ticket};
 use std::{
     fs,
-    io::{self, BufRead, Read, Write},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -70,40 +71,6 @@ impl Signer for FileSigner {
     }
 }
 
-fn input(message: &str) -> Result<String> {
-    if let Some(result) = file_input(message, false) {
-        return Ok(result?);
-    }
-    print!("{message} > ");
-    io::stdout().flush()?;
-    let mut line = String::new();
-    // Private prompt answers share stdin with the desktop. Do not buffer a
-    // following activation into the private reader, or vice versa.
-    let mut source = io::BufReader::with_capacity(1, fs::File::from(rustix::io::dup(io::stdin())?));
-    ensure!(
-        source.by_ref().take(4098).read_line(&mut line)? > 0,
-        "input closed"
-    );
-    if !line.ends_with('\n') {
-        source.skip_until(b'\n')?;
-        anyhow::bail!("invalid input");
-    }
-    let value = line.trim();
-    ensure!(
-        value.len() <= 4096 && !value.chars().any(char::is_control),
-        "invalid input"
-    );
-    Ok(value.into())
-}
-fn confirm(message: &str) -> Result<()> {
-    let reply = if let Some(result) = file_input(message, true) {
-        result?
-    } else {
-        input(&format!("{message} [yes/no]"))?
-    };
-    ensure!(reply == "yes", "declined");
-    Ok(())
-}
 #[derive(Serialize, Deserialize, Clone)]
 struct Draft {
     id: Id,
@@ -825,7 +792,7 @@ impl super::Desktop {
             }
         }
         if keyboard && (review || !self.notice.is_empty()) {
-            let _ = input("Press Enter to return to the desktop");
+            let _ = Question::Return.ask();
         }
     }
 

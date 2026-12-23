@@ -84,6 +84,8 @@ pub struct Declaration {
     pub offers: Vec<(String, Option<String>, Option<String>)>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permissions: Option<Permissions>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inventory: Option<crate::messages::MessageInventory>,
 }
 
 impl Declaration {
@@ -105,13 +107,14 @@ impl Declaration {
                 .chain(&self.optional)
                 .all(|name| identifier(name) && features.insert(name.as_str()))
             || self.optional.iter().any(|f| f == "navigation")
-            || self.interface != "tn:host-trial@0.10.0"
+            || self.interface != "tn:host-trial@0.12.0"
             || self.world != "sandbox"
             || !component.starts_with(b"\0asm\x0d\0\x01\0")
             || component.len() > 1 << 20
             || self.length != component.len()
             || self.sha256 != <[u8; 32]>::from(Sha256::digest(component))
             || self.offers.len() > 16
+            || self.inventory.as_ref().is_some_and(|i| !i.validate())
         {
             return Err(invalid());
         }

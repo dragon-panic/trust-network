@@ -1,0 +1,11 @@
+[
+  {"key":"feed.choose","other":"Scegli un feed pubblico"},
+  {"key":"feed.home","other":"Feed personale"},
+  {"key":"feed.name","other":"Nome del nuovo feed"},
+  {"key":"feed.create","other":"Crea un feed pubblico"},
+  {"key":"feed.show","other":"Mostra il link al mio feed"},
+  {"key":"feed.address","other":"Link al feed"},
+  {"key":"feed.switch","other":"Cambia feed"},
+  {"key":"feed.check","other":"Verifica lo stato dell’ultimo invio"},
+  {"key":"feed.advanced","other":"Pubblicazione avanzata"}
+]

@@ -30,7 +30,7 @@ impl Context {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Pin {
     pub app: String,
-    publisher: [u8; 32],
+    pub(super) publisher: [u8; 32],
     release: String,
     digest: [u8; 32],
 }
@@ -52,12 +52,20 @@ impl Pin {
     }
 
     pub fn label(&self) -> String {
+        self.identity("publisher")
+    }
+
+    pub(super) fn label_es(&self) -> String {
+        self.identity("editor")
+    }
+
+    fn identity(&self, publisher: &str) -> String {
         let digest = self.digest[..6]
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect::<String>();
         format!(
-            "{} {} {digest} / publisher {:02x}{:02x}{:02x}{:02x}",
+            "{} {} {digest} / {publisher} {:02x}{:02x}{:02x}{:02x}",
             self.app,
             self.release,
             self.publisher[0],

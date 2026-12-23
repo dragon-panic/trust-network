@@ -74,6 +74,7 @@ def css(theme, zoom):
     .brand {{ font-size:1.1em; font-weight:800; color:#145640; }}
     .meta {{ font-size:.88em; color:#43554d; }}
     .toolbar {{ padding:6px 12px; background:#e6eee2; }}
+    .release {{ padding:0 16px 6px; background:#e6eee2; }}
     .toolbar button {{ font-size:.9em; padding:5px 9px; }}
     .toolbar .nav {{ background:transparent; border-color:transparent; font-weight:600; }}
     .toolbar .nav:hover {{ background:#fffefa; }}
@@ -144,7 +145,29 @@ def structure(frame):
             data = (data["id"], data["label"])
         controls.append((kind, data))
     return (frame["kind"], frame["instance"], frame["navigating"], frame["context"],
-            frame["title"], frame["rows"], controls)
+            frame["title"], frame["rows"], controls, frame.get("public_action"),
+            frame.get("public_draft"), frame.get("public_description"), frame.get("language"),
+            frame.get("host_language"), frame.get("translation_source"), frame.get("direction"),
+            frame.get("allow_label"), frame.get("deny_label"), frame.get("max_edit_bytes"))
+
+
+def selection(widget):
+    if isinstance(widget, Gtk.TextView):
+        buf = widget.get_buffer()
+        return tuple(buf.get_iter_at_mark(mark).get_offset()
+                     for mark in (buf.get_insert(), buf.get_selection_bound()))
+    cursor = widget.get_position()
+    bounds = widget.get_selection_bounds()
+    return cursor, next((offset for offset in bounds if offset != cursor), cursor)
+
+
+def restore_selection(widget, positions):
+    cursor, anchor = positions
+    if isinstance(widget, Gtk.TextView):
+        buf = widget.get_buffer()
+        buf.select_range(buf.get_iter_at_offset(cursor), buf.get_iter_at_offset(anchor))
+    else:
+        widget.select_region(anchor, cursor)
 
 
 class Desktop:
@@ -191,6 +214,9 @@ class Desktop:
         bar.append(brand)
         self.identity = label("", "meta")
         bar.append(self.identity)
+        self.language = button("", lambda: self.send("language"))
+        self.language.set_tooltip_text("Language / Idioma · F8")
+        bar.append(self.language)
         self.theme = button("", lambda: self.send("theme"))
         bar.append(self.theme)
         self.root.append(bar)
@@ -202,6 +228,8 @@ class Desktop:
             if action == "nav":
                 self.nav = item
         self.root.append(self.tools)
+        self.release = label("", "meta", "release")
+        self.root.append(self.release)
         self.preview = box("toolbar", row=True)
         self.preview.set_spacing(6)
         self.preview.append(label("Appearance preview", "meta"))
@@ -223,10 +251,14 @@ class Desktop:
             return True
         if key == Gdk.KEY_Escape:
             self.send("deny" if self.protected else "back")
+        elif key == Gdk.KEY_F8 and self.frame["kind"] != "file":
+            self.send("language")
         elif state & Gdk.ModifierType.CONTROL_MASK and key in (Gdk.KEY_plus, Gdk.KEY_equal,
                                                                Gdk.KEY_minus, Gdk.KEY_0):
             self.zoom = 0 if key == Gdk.KEY_0 else max(-2, min(10, self.zoom + (-1 if key == Gdk.KEY_minus else 1)))
             self.style()
+            if self.protected and self.allow is not None:
+                self.build(0)
         elif self.protected and key == Gdk.KEY_F6 and self.terms:
             self.focus_term(0)
         elif self.protected and key in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab) and self.window.get_focus() in self.terms:
@@ -260,6 +292,35 @@ class Desktop:
                 self.send(action, **fields)
         return act
 
+    def language_focus(self, prev, frame):
+        # GTK may put the focus on the GtkText inside a GtkEntry.
+        focused = self.window.get_focus()
+        if (not focused or frame["kind"] not in ("form", "list")
+                or any(prev.get(key) != frame.get(key) for key in
+                       ("kind", "instance", "mode", "context", "navigating", "release_digest"))):
+            return frame["focus"], None
+        for i, widget in self.targets.items():
+            if widget != focused and not focused.is_ancestor(widget):
+                continue
+            if frame["kind"] == "list":
+                # Tab moves locally. Row indices have meaning only in the same list.
+                if prev["title"] == frame["title"] and prev["rows"] == frame["rows"]:
+                    return i, None
+                return frame["focus"], None
+            kind, old = next(iter(prev["controls"][i].items()))
+            for index, control in enumerate(frame["controls"]):
+                new = control.get(kind)
+                if not new:
+                    continue
+                if kind == "Button":
+                    if new[0] == old[0]:
+                        return index, None
+                elif new["id"] == old["id"]:
+                    if kind != "Address" and new["value"] == value(widget):
+                        return index, selection(widget)
+                    return index, None
+        return frame["focus"], None
+
     def display(self, frame):
         prev = self.frame
         self.frame = frame
@@ -267,11 +328,27 @@ class Desktop:
         kind = frame["kind"]
         self.protected = kind in ("review", "file")
         themed = self.pending and self.pending.startswith("theme")
-        same = prev and (themed or self.pending in ("change", "copy", "paste-address")) and (
-            structure(prev) == structure(frame))
+        # Rebuild every review after reflow. This retires callbacks, resets
+        # scroll progress and starts a fresh delay with cancellation focused.
+        same = (prev and not self.protected
+                and (themed or self.pending in ("change", "copy", "paste-address"))
+                and structure(prev) == structure(frame))
         if not prev or prev["theme"] != frame["theme"]:
             self.style()
-        self.identity.set_text(frame["mode"] + "  ·  " + frame["context"])
+        self.host_language = frame.get("host_language", "en")
+        self.actual_language = frame.get("language", "en")
+        self.language.set_visible(kind != "file")
+        self.language.get_child().set_text(frame.get("requested_language", self.host_language).upper() + " · F8")
+        identity = [frame["mode"], frame["context"]]
+        if not self.protected:
+            identity.append(self.actual_language)
+            if self.host_language != self.actual_language:
+                identity.append("Host " + self.host_language)
+            identity.append(frame.get("translation_source"))
+        self.identity.set_text("  ·  ".join(part for part in identity if part))
+        digest = frame.get("release_digest") if kind == "form" else None
+        self.release.set_text("Release  ·  " + digest if digest else "")
+        self.release.set_visible(bool(digest))
         self.nav.get_child().set_text("Return · F2" if frame["navigating"] else "Home · F2")
         self.tools.set_visible(not self.protected)
         self.theme.set_visible(kind != "file")
@@ -284,21 +361,15 @@ class Desktop:
         if same:
             if themed and kind == "form":
                 self.spacing()
-            if themed and kind == "review" and prev["preview"] != frame["preview"]:
-                adj = self.scroll.get_vadjustment()
-                if adj.get_page_size() > 0 and adj.get_value() + adj.get_page_size() >= adj.get_upper() - 1:
-                    # The preview toolbar changes the available height.
-                    # Keep an already reached last line in view.
-                    def follow_end(*_):
-                        adj.disconnect(handler)
-                        adj.set_value(adj.get_upper())
-                    handler = adj.connect("notify::page-size", follow_end)
             for i, control in enumerate(frame["controls"]):
                 field = control.get("Multiline") or control.get("TextField")
                 if field and value(self.targets[i]) != field["value"]:
                     replace(self.targets[i], field["value"])
         else:
             focus = frame["focus"]
+            positions = None
+            if prev and self.pending == "language":
+                focus, positions = self.language_focus(prev, frame)
             if (self.pending == "change" and kind == "form" and prev["instance"] == frame["instance"]
                     and prev["context"] == frame["context"]):
                 # A status can appear or disappear while typing, moving the
@@ -309,6 +380,8 @@ class Desktop:
                         focus = i
                         break
             self.build(focus)
+            if positions is not None:
+                restore_selection(self.targets[focus], positions)
         self.ticket = frame["ticket"]
         self.pending = None
 
@@ -319,6 +392,8 @@ class Desktop:
     def build(self, focus):
         self.generation += 1
         self.targets = {}
+        self.file_choices = {}
+        self.file_entry = None
         self.groups = []
         self.terms = []
         self.cancel = self.allow = None
@@ -326,8 +401,11 @@ class Desktop:
             self.content.remove(child)
         frame = self.frame
         if self.protected:
-            self.content.append(label("Host review  ·  " + frame["context"], "alert"))
+            self.content.append(label("Host review  ·  " + frame["context"] + "  ·  "
+                                      + self.actual_language, "alert"))
         self.scroll = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.scroll.set_direction(Gtk.TextDirection.RTL if frame.get("direction") == "rtl"
+                                  else Gtk.TextDirection.LTR)
         self.content.append(self.scroll)
         body = box("body")
         self.scroll.set_child(body)
@@ -418,13 +496,14 @@ class Desktop:
             body.append(editor)
         name.set_mnemonic_widget(editor)
         editor.update_property([Gtk.AccessibleProperty.LABEL], [field["label"]])
-        if self.frame.get("public_action") and i == 2:
-            controls = self.frame["controls"]
+        if self.frame.get("public_draft") == field["id"]:
             editor.update_property([Gtk.AccessibleProperty.DESCRIPTION],
-                                   [controls[0]["Group"]["label"] + ". " + controls[1]["Label"]])
+                                   [self.frame["public_description"]])
         replace(editor, field["value"])
-        if self.has_copy and not any(isinstance(w, (Gtk.TextView, Gtk.Entry)) for w in self.targets.values()):
-            body.append(button("Paste copied address", self.command("paste-address")))
+        if self.has_copy:
+            paste = button("Paste copied address", self.command("paste-address", id=field["id"]))
+            paste.update_property([Gtk.AccessibleProperty.DESCRIPTION], [field["label"]])
+            body.append(paste)
         self.targets[i] = editor
         generation = self.generation
 
@@ -432,12 +511,13 @@ class Desktop:
             if self.ticket is None or generation != self.generation:
                 return
             text = value(editor)
-            if len(text.encode()) > 4000:
+            limit = self.frame["max_edit_bytes"]
+            if len(text.encode()) > limit:
                 self.ticket, original = None, self.ticket
                 old = next(iter(self.frame["controls"][i].values()))
                 replace(editor, old["value"])
                 self.ticket = original
-                self.message("That edit exceeds 4,000 bytes. The previous text is still here.")
+                self.message(f"That edit exceeds {limit:,} bytes. The previous text is still here.")
                 return
             self.send("change", id=field["id"], value=text)
 
@@ -450,6 +530,37 @@ class Desktop:
             adj = self.scroll.get_vadjustment()
             adj.set_value(0 if index == 0 else term.get_allocation().y + term.get_parent().get_allocation().y)
         else:
+            self.cancel.grab_focus()
+
+    def file_fields(self, body, question):
+        # Choice values come from the host. A literal path or description can
+        # have exactly the same spelling as a command in the line adapter.
+        if question["entry"]:
+            editor = Gtk.Entry()
+            editor.update_property([Gtk.AccessibleProperty.LABEL], [question["label"]])
+            body.append(editor)
+            self.targets[0] = editor
+            generation = self.generation
+
+            def answer():
+                if generation == self.generation:
+                    text = editor.get_text()
+                    limit = question["max_bytes"]
+                    if len(text.encode()) > limit or any(ord(c) < 32 or 127 <= ord(c) < 160 for c in text):
+                        self.message(f"Enter one line of up to {limit:,} bytes.")
+                        return
+                    self.send("answer", answer={"text": text})
+
+            self.file_entry = button(question["entry"], answer, "allow")
+            body.append(self.file_entry)
+            editor.connect("activate", lambda _: answer())
+            editor.grab_focus()
+        for choice, caption in question["choices"]:
+            item = button(caption, self.command("answer", answer=choice))
+            item.update_property([Gtk.AccessibleProperty.DESCRIPTION], [question["label"]])
+            self.file_choices[choice] = item
+            body.append(item)
+        if not question["entry"]:
             self.cancel.grab_focus()
 
     def review(self, body):
@@ -472,39 +583,32 @@ class Desktop:
         decisions = box("decisions", row=True)
         decisions.set_spacing(10)
         self.content.append(decisions)
-        cancel = button("Cancel", self.command("deny"))
+        cancel = button(frame.get("deny_label") or "Cancel", self.command("deny"))
         decisions.append(cancel)
         self.cancel = cancel
         hint = label("", "meta")
         decisions.append(hint)
         if file:
-            body.append(label(frame["question"]))
-        if file and not frame["confirm"]:
-            editor = Gtk.Entry()
-            editor.update_property([Gtk.AccessibleProperty.LABEL], [frame["question"]])
-            body.append(editor)
-            self.targets[0] = editor
-            generation = self.generation
-
-            def answer():
-                if generation == self.generation:
-                    text = editor.get_text()
-                    if len(text.encode()) > 4096 or any(ord(c) < 32 or 127 <= ord(c) < 160 for c in text):
-                        self.message("Enter one line of up to 4,096 bytes.")
-                        return
-                    self.send("answer", value=text)
-            decisions.append(button("Continue", answer, "allow"))
-            editor.connect("activate", lambda _: answer())
-            editor.grab_focus()
-            return
-        if file:
-            cancel = button("No", self.command("answer", value="no"))
+            question = frame["question"]
+            body.append(label(question["label"]))
+            if not question["review"]:
+                self.file_fields(body, question)
+                return
+            captions = dict(question["choices"])
+            cancel = button(captions["decline"], self.command("answer", answer="decline"))
             decisions.append(cancel)
-        positive = self.command("answer", value="yes") if file else self.command("allow")
-        allow = button("Yes" if file else "Allow", lambda: allow.get_sensitive() and positive(), "allow")
+            self.file_choices["decline"] = cancel
+        caption = captions["accept"] if file else frame.get("allow_label")
+        if not caption:
+            cancel.grab_focus()
+            return
+        positive = self.command("answer", answer="accept") if file else self.command("allow")
+        allow = button(caption, lambda: allow.get_sensitive() and positive(), "allow")
         decisions.append(allow)
-        topic = frame["question"] if file else next(iter(frame["rows"]), frame["title"])
-        description = "Host review. " + frame["context"] + ". " + topic
+        if file:
+            self.file_choices["accept"] = allow
+        topic = question["label"] if file else next(iter(frame["rows"]), frame["title"])
+        description = "Host review. " + frame["context"] + ". " + self.actual_language + ". " + topic
         if self.terms:
             description += " Press F6 for the terms. Tab moves to the next line."
         for decision in (cancel, allow):

@@ -1,7 +1,7 @@
 //! One instance proposes a publication operation. Resolve its selections
 //! locally and bind the answer to the exact preview still on screen.
 mod composer;
-pub(super) use composer::Gesture;
+pub(super) use composer::{Gesture, spanish};
 mod decisions;
 mod discovery;
 mod editor;
@@ -91,9 +91,19 @@ pub(super) struct Prompt {
     instance: u64,
     request: Request,
     rows: Vec<String>,
+    spanish: Option<Vec<String>>,
 }
 
 impl Prompt {
+    pub(super) fn localized(&self, language: &str) -> Option<(&[String], &'static str)> {
+        let spanish = self.spanish.as_deref()?;
+        Some(if language == "es" {
+            (spanish, "es")
+        } else {
+            (&self.rows, "en")
+        })
+    }
+
     pub(super) fn directory(&self) -> bool {
         match &self.request {
             Request::Refresh(r) => r.q.public && !r.q.directory.is_empty(),
@@ -210,6 +220,7 @@ impl Desktop {
             instance: self.page.instance,
             request,
             rows,
+            spanish: None,
         });
     }
 
@@ -261,9 +272,10 @@ impl Desktop {
                 r => r,
             };
             let rows = a.preview(&request)?;
-            Ok((request, rows))
+            let spanish = a.spanish_review(&request);
+            Ok((request, rows, spanish))
         };
-        let Ok((request, rows)) = build() else {
+        let Ok((request, rows, spanish)) = build() else {
             trace.finish(Observed::LocalFailure);
             self.refuse("Unavailable");
             self.notice = hint;
@@ -274,6 +286,7 @@ impl Desktop {
             instance: self.page.instance,
             request,
             rows: rows.clone(),
+            spanish,
         };
         self.review_publication(prompt, rows);
     }
@@ -380,7 +393,8 @@ impl Desktop {
             let _lock = a.space.lock()?;
             a.client.signer.check_observed(&trace)?;
             ensure!(
-                a.preview(&prompt.request)? == prompt.rows,
+                a.preview(&prompt.request)? == prompt.rows
+                    && a.spanish_review(&prompt.request) == prompt.spanish,
                 "changed proposal"
             );
             match prompt.request {
@@ -648,4 +662,41 @@ fn now() -> Result<u64> {
     Ok(std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::desktop::{Home, Overlay};
+
+    #[test]
+    fn reflow_restarts_review_of_the_same_disclosure_and_restores_the_original() {
+        let mut desk = Desktop::new(Home::None);
+        desk.graphical = true;
+        let rows = vec!["Original".to_string(); 7];
+        let translated = vec!["Canal personal (predeterminado)".to_string(); 7];
+        let prompt = Prompt {
+            trace: Trace::default(),
+            instance: desk.page.instance,
+            request: Request::Edit(Edit::Disclose("home-link".into())),
+            rows: rows.clone(),
+            spanish: Some(translated.clone()),
+        };
+        desk.review_publication(prompt, rows.clone());
+        let Some(Overlay::Dialog(dialog)) = &mut desk.overlay else {
+            panic!("missing review")
+        };
+        dialog.focus = 6;
+        assert!(dialog.reviewed(7));
+        assert!(dialog.reflow("es", "en-US", true));
+        assert_eq!(dialog.language, "es");
+        assert_eq!(dialog.rows, translated);
+        assert_eq!(dialog.focus, 0);
+        assert!(!dialog.reviewed(7));
+        dialog.focus = 6;
+        assert!(!dialog.reflow("fr", "es-ES", true));
+        assert_eq!(dialog.language, "en");
+        assert_eq!(dialog.rows, rows);
+        assert_eq!(dialog.focus, 0);
+    }
 }

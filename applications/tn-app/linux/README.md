@@ -24,6 +24,8 @@ Try `enter`, `enter`, `change 7 Friday at six` and `quit`. Run the last command 
 
 The [graphical desktop](../../../docs/applications/tn-app.md#open-a-window) needs GTK 4 and PyGObject in the system Python. The Rust build embeds [the renderer](../src/desktop/console/window.py). With `--gui` the host runs it with `/usr/bin/python3 -I -B` on private pipes. The system interpreter, GTK stack, local display and renderer are trusted. The guest remains in its restricted worker. No browser, JavaScript dependency or network listener is required.
 
+The installed host reads [language preferences and signed packs](../../../docs/applications/languages.md) locally. Use the [window protocol](../../../docs/architecture/host-interface.md#linux-window-channel) to test a new display.
+
 The [window channel](../src/desktop/console/window.rs) carries the visible controls or host review with a one-use response number. The renderer receives no guest state, resource handles or service credentials. File choices and private questions use their own numbered responses. The `test-interrupt` build exposes the same messages to a trusted test driver with `--view-stream`. As with line mode that driver can answer reviews. The normal build rejects that option.
 
 ## What has to match

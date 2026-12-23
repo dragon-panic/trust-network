@@ -1752,6 +1752,8 @@ dependencies = [
  "trust-crypto",
  "trust-local-storage",
  "trust-network",
+ "unicode-segmentation",
+ "unicode-width",
 ]
 
 [[package]]

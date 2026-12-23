@@ -42,6 +42,8 @@ impl Guest for Sessions {
         controls.push(Control::Button((3, "Start test job".into())));
         controls.push(Control::Label(status));
         Ok(Frame {
+            messages: Vec::new(),
+            bindings: Vec::new(),
             controls,
             proposal,
             state,

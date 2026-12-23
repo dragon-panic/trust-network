@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-21 following the 2026-12-20 trial.
 
+[ADR 0084](0084-presentation-bindings.md) specifies the live control bindings.
+
 A Home can label and order its buttons differently from another Home. Using a button number to dispatch an application would give a replacement the wrong destination. Supplying page state to draw the sidebar would disclose a draft before the author chose to share it.
 
 ## Decisions

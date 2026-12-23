@@ -61,8 +61,16 @@ Choose the smallest [group or check](applications.py) that covers the change. Gr
 | --- | --- |
 | `apps` or `apps contracts` | `forms`, `player`, `editions` use real signed guests with scripted replies |
 | `apps installed` | `draft`, `images`, `releases`, `desktop`, `preferences`, `roundtrip` cover installation, recovery and the four Home and editor pairs |
-| `apps integration` | `notes`, `orders`, `publications` use local services, scoped agents and interrupted work |
+| `apps integration` | `notes`, `orders`, `publications`, `localization` use local services, scoped agents and interrupted work |
 | `apps presentation` | Compare the window channel with line mode and drive the signed composer, reader, follow and restart through local services |
+| `apps localization` | [Offline language packs](../../docs/applications/languages.md), draft preservation, fallback and stale reviews |
+| `apps frozen` | Install [Seeds](../application-runtime/seeds/README.md), exercise the print display, keyboard, line mode and theme recovery |
+| `apps frozen-gtk`, `apps frozen-js` | Same private save with GTK and JavaScriptCore respectively, with the dependencies of `graphical` and `renderer` |
+| `apps print` | Independently written text display, signed applications and real service scenario |
+| `apps widgets` | Optional GTK memory, startup and reconstruction measurements on the private Broadway display |
+| `apps renderer` | [JavaScript display](../../docs/experiments/presentation-chromium.md) with JavaScriptCore GI 4.1, PyGObject and in-memory elements |
+| `apps chromium` | Same optional display with sandboxed Chromium at `/usr/lib/chromium/chromium`. Requires a working nested browser sandbox |
+| `apps replacement` | [Replace a Linux installation](../../docs/experiments/presentation-replacement.md), restore selected data and compare withdrawal for independent and copied readers |
 | `apps graphical` | [GTK widgets and local services](../application-runtime/README.md#check-the-graphical-desktop) on a private Unix-socket display. Requires GTK 4, PyGObject and gtk4-broadwayd |
 | `apps text-playlist` | Publish three recordings with the text-only host and decline playback before the first delivery |
 | `apps playlist` | Three recordings, named readers, reorder, resume in another player and withdraw while retaining an offline copy |

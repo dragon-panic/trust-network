@@ -100,16 +100,16 @@ def trial(root, graphical=None):
         for sidebar in ("Sidebar", "Shortcuts"):
             with (graphical or Window)(home, "mira", "Files", "--supplier", supplier, "--home", sidebar) as files:
                 files.button("Open library")
-                assert files.view["kind"] == "file" and files.view["confirm"]
-                files.send("answer", value="yes")
+                assert files.view["kind"] == "file" and files.view["question"]["review"]
+                files.send("answer", answer="accept")
                 files.button("Private IDS")
                 files.contains("letter.txt")
                 files.send("activate", id=100)
                 files.save_theme()
                 files.button("Details")
-                assert files.view["kind"] == "file" and not files.view["confirm"]
+                assert files.view["kind"] == "file" and not files.view["question"]["review"]
                 files.contains("letter.txt")
-                files.send("answer", value="")
+                files.send("answer", answer="continue")
                 files.button("Open with")
                 assert files.view["kind"] == "list", files.view
                 files.send("back")
@@ -117,6 +117,26 @@ def trial(root, graphical=None):
                 files.contains("Cancelled")
                 files.button("Refresh")
                 files.contains("letter.txt")
+        # Verify that both optional edits require a real decision. Neither
+        # a translated word nor a replay can silently select the old readers.
+        with (graphical or Window)(home, "mira", "Files", "--supplier", supplier) as files:
+            files.button("Open library")
+            files.send("answer", answer="accept")
+            files.button("Shared by me")
+            files.button("Edit share")
+            for _ in range(3):
+                files.send("answer", answer={"text": ""})
+            stale = files.view["ticket"]
+            files.send("answer", answer="decline")
+            assert files.view["question"]["review"]
+            files.send("answer", answer="accept", ticket=stale)
+            files.contains("cancelled")
+            files.send("answer", answer="continue")
+        with Window(home, "mira", "Files", "--supplier", supplier) as files:
+            files.button("Open library")
+            files.send("answer", answer={"text": "sí"})
+            files.contains("invalid file input")
+            files.send("answer", answer="continue")
         print("Window protocol: Files selection, details and cancelled handoff under both Homes", flush=True)
         if graphical:
             return

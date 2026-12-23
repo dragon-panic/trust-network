@@ -21,6 +21,8 @@ The driver checks each guest observation against the expected outcome and the ot
 
 ## Transfer a feed address
 
+The [message checks](src/messages.rs) cover English constants and a single named text argument. The host checks the raw frame, the protected public group and the resolved defaults in that order. Direction isolates count against the byte limits. A public action on a whitespace-only draft keeps the form open. A work request with an empty entry ID from an unbound button receives a refusal and never reaches a service.
+
 The [headless exercise](src/presentation.rs) opens the signed Publisher and Reader packages against the same WIT. Mira enters a multiline draft and declines the first request to show her feed link. On the next request the host supplies a synthetic address. Copying the read-only address leaves the draft intact. The host refuses activation or editing of the address control. Pasting the complete value into Jo's Reader causes no lookup. Only a current **Read public edition or work** activation proposes the exact address. This case runs in the headless host alone, without a system clipboard, network or publication service.
 
 ## Stop a local watch

@@ -81,11 +81,7 @@ struct Target {
 
 impl Target {
     fn current(desk: &Desktop) -> Self {
-        let page = if desk.navigating {
-            desk.nav.as_ref().unwrap_or(&desk.page)
-        } else {
-            &desk.page
-        };
+        let page = desk.visible_page();
         Self {
             context: desk.context,
             instance: page.instance,
@@ -133,8 +129,43 @@ impl Interaction {
         {
             return Response::Refresh;
         }
+        if !desk.surface().fits()
+            && !matches!(
+                event,
+                Event::Quit | Event::Host | Event::Back | Event::Answer(false)
+            )
+        {
+            return Response::Refresh;
+        }
+        if matches!(event, Event::Language(_) | Event::RemoveTranslation) {
+            let change = match event {
+                Event::Language(list) => {
+                    let next = list.as_deref().unwrap_or(if desk.languages.host() == "es" {
+                        "en"
+                    } else {
+                        "es"
+                    });
+                    desk.languages.change(&desk.profile, Some(next), None)
+                }
+                Event::RemoveTranslation if desk.overlay.is_none() && !desk.navigating => {
+                    let Some(guest) = &desk.page.guest else {
+                        return Response::Refresh;
+                    };
+                    desk.languages.remove(&desk.profile, guest)
+                }
+                _ => return Response::Refresh,
+            };
+            if change.is_ok() {
+                desk.scroll = 0;
+                desk.reflow_review();
+            } else {
+                desk.notice = "Language settings unchanged";
+            }
+            return Response::Refresh;
+        }
         if let Event::Theme(action) = event {
             desk.change_theme(action);
+            desk.reflow_review();
             return Response::Refresh;
         }
         if let Event::SelectRow(index) = event {
@@ -161,7 +192,7 @@ impl Interaction {
             if let Some(value) = desk.address(id).map(str::to_owned) {
                 self.copied = Some(value.clone());
                 desk.notice = if desk.graphical {
-                    "Address copied. Open Reader to paste it."
+                    "Address copied. Paste it into an empty field."
                 } else {
                     "Address copied here. Ctrl-V to paste in an empty field"
                 };
@@ -170,13 +201,13 @@ impl Interaction {
             desk.notice = "No address to copy";
             return Response::Refresh;
         }
-        if matches!(event, Event::PasteAddress) {
-            let field = desk.active_controls().and_then(|controls| {
-                if desk.graphical {
-                    controls.iter().find_map(app_runtime::Control::editable)
-                } else {
-                    controls.get(desk.page.focus)?.editable()
-                }
+        if matches!(event, Event::PasteAddress | Event::PasteInto(_)) {
+            let field = desk.active_controls().and_then(|controls| match event {
+                Event::PasteInto(id) => controls
+                    .iter()
+                    .filter_map(app_runtime::Control::editable)
+                    .find(|field| field.id == id),
+                _ => controls.get(desk.page.focus)?.editable(),
             });
             if let (Some(field), Some(value)) = (field, &self.copied)
                 && field.value.is_empty()
@@ -224,6 +255,14 @@ mod tests {
         let mut interaction = Interaction::default();
         let instance = desk.page.instance;
         desk.overlay = Some(Overlay::Overview { instance });
+        // An incomplete question can still be dismissed, never approved.
+        let empty = interaction.show(&desk, (100, 30));
+        assert!(matches!(
+            interaction.dispatch(&mut desk, empty, Event::Answer(true)),
+            Response::Refresh
+        ));
+        assert!(desk.prompt());
+        desk.page.rows.push("Friday".into());
         let old = interaction.show(&desk, (100, 30));
         let new = interaction.show(&desk, (65, 15));
         assert!(matches!(

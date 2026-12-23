@@ -1,6 +1,6 @@
 # Independent host exercise
 
-Use only the synthetic inputs in this bundle. The host must admit the inspected 1.0.0 packages for Notes, Caller, Resources, Publisher and Reader and the exact `tn:host-trial@0.10.0` sandbox. The bundle contains their WIT, original components, reviewed JSON declarations and signed packages. Compare the supplied pins against a trusted checkout. Anyone can sign with this developer key.
+Use only the synthetic inputs in this bundle. The host must admit the inspected 1.0.0 packages for Notes, Caller, Resources, Publisher and Reader and the exact `tn:host-trial@0.12.0` sandbox. The bundle contains their WIT, original components, reviewed JSON declarations and signed packages. Compare the supplied pins against a trusted checkout. Anyone can sign with this developer key.
 
 A package starts with the Ed25519 signature (64 bytes) and the unsigned little-endian declaration length (4 bytes). The signed message is ASCII `tn-local-fixture-v1`, a zero byte and that many JSON bytes. The declaration file adds a trailing newline. Check the pinned publisher, signature, declaration, release, component length, digest and world. Reject all imports. Bind the single application export. Neither reference host transforms the component before compilation.
 
@@ -10,9 +10,10 @@ Read the signed `permissions` separately from feature support and offered action
 
 Use one private view per instance, fresh empty state on first open and the last validated state on each subsequent turn. Supply no shortcuts. Validate the whole frame before committing state. Reject stale generations and duplicate IDs across fields and buttons. Only a button activation may propose an effect. While it is pending, deliver only its reply. Never send a reply to a replaced or idle instance.
 
-- Accept up to 16 KiB of state and 64 controls in reading order. Count at most 4,096 UTF-8 bytes per control and 32 KiB across the view. For a field count its label and value plus two bytes. For other controls count the displayed text.
+- Accept up to 16 KiB of state and 64 controls in reading order. Count at most 4,096 UTF-8 bytes per string and 32 KiB across the view. Bound a field label and its value separately and count both plus two bytes toward the total. For other controls count the displayed text.
 - A `group` covers the next `count` controls, including nested group headers and their contents. Require a positive count, at most eight levels of nesting and a range within the enclosing group and frame. Groups, headings, labels and status messages have no IDs.
-- A `public-feed` group can occur only as the first control. Require exactly a label, a multiline field and a button in that order. The group carries no publishing authority. This comparison host exercises the selection and address locally.
+- Allow one top-level `public-feed` group anywhere in the view. Require exactly one label, one multiline field and one button in any order. Check the public post binding against the field and button IDs, supply the public terms from the verified destination and reject a substituted work or draft. This exercise uses synthetic replies. The comparison host does not support navigation.
+- Resolve each message against the signed inventory before accepting the frame. The zero-based record index can refer to a caption once. Reject the public group and all children as targets. This host accepts bundled English constants or one named text argument. Decline other inventories before opening. Recheck the whole view after substitution.
 - Deliver a complete `change` value of up to 4,000 bytes only to a current `text-field` or `multiline` control. An `address` field is read-only and requires a nonempty value made entirely of ASCII bytes 0x21 through 0x7e. Copy the intact value locally without calling the guest.
 
 ## Run the editor and caller cases

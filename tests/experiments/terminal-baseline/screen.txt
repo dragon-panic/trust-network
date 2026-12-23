@@ -1,0 +1,124 @@
+[Sidebar]
+  Personal / Local     Private
+  Networks  Ctrl-N
+    * Personal
+
+  In Personal
+    Applications
+  Review
+    Permissions
+  > * Observer
+
+    Library overview
+ Enter Open Ctrl-T Theme
+[Shortcuts]
+  Personal / Local     Private
+  Networks  Ctrl-N
+    * Personal
+
+  In Personal
+    Go to Applications
+  Review
+    Go to Permissions
+  > * Go to Observer
+
+
+ Enter Open Ctrl-T Theme
+[Reordered]
+  Personal / Local     Private
+  Networks  Ctrl-N
+    * Personal
+
+  In Personal
+    * Go to Observer
+    Go to Applications
+  > Go to Permissions
+
+
+
+ Enter Open Ctrl-T Theme
+[Translated]
+  Personal / Local     Private
+  Networks  Ctrl-N
+    * Personal
+
+  In Personal
+    * Observer
+    Ir a Aplicaciones
+    Ir a Permisos
+  > Ir al Observador
+
+
+ Enter Open Ctrl-T Theme
+[Duplicate]
+  Personal / Local     Private
+  Networks  Ctrl-N
+    * Personal
+
+  In Personal
+  Review
+    * Go to Observer
+    Go to Permissions
+
+  > Go to Observer
+
+ Enter Open Ctrl-T Theme
+[Notes / control 7]
+ Notes               Field 1/1
+
+ > Text:   | ...} \u{1f339}_ |
+   [ Save ]
+[Files / control 1]
+ Files              Action 1/2
+
+ > [ Open library ]
+   [ Set up library ]
+[Reader / control 2]
+ Reader             Action 1/1
+
+   Address: |                |
+ > [ Read public edition ... ]
+[Publisher / control 20]
+ Publisher          Action 1/5
+
+   Personal feed
+   Anyone can read and keep th
+   ese posts.
+   Post:   |                 |
+   Post publicly to Person
+ > [ al feed ]
+   [ Show my feed link ]
+   [ Switch feed ]
+[Publisher / control 77]
+ Publisher          Action 1/5
+
+   Personal feed
+   Anyone can read and keep th
+   ese posts.
+   Post:   |                 |
+ > [ Post publicly to Per... ]
+   [ Show my feed link ]
+   [ Switch feed ]
+   [ Check last submission ]
+[Publisher / control 21]
+ Publisher          Action 2/5
+
+   Anyone can read and keep th
+   ese posts.
+   Post:   |                 |
+   Post publicly to Person
+   [ al feed ]
+ > [ Post publicly to Per... ]
+   [ Switch feed ]
+   [ Check last submission ]
+[Publisher / control 21]
+ Publisher          Action 2/5
+
+   Personal feed
+   Anyone can read and keep th
+   ese posts.
+   Post:   |                 |
+   [ Publicar en el canal... ]
+ > [ Publicar en el canal... ]
+   [ Switch feed ]
+   [ Check last submission ]

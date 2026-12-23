@@ -285,6 +285,8 @@ impl Guest for App {
             _ => return Err("unknown event".into()),
         }
         Ok(Frame {
+            messages: Vec::new(),
+            bindings: Vec::new(),
             state,
             controls,
             proposal,

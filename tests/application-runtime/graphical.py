@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -10,13 +11,71 @@ import files
 import presentation
 
 
+def measure():
+    """Measure the widget side separately. No worker, response pipe or service."""
+    from hashlib import sha256
+    import json
+    import statistics
+    from desktop_lab import PACKAGES
+
+    def rss():
+        return int(Path("/proc/self/status").read_text().split("VmRSS:")[1].split()[0])
+
+    initial = rss()
+    start = time.perf_counter()
+    from window import UI, JOURNAL, COMPACT, pump
+
+    sent = []
+    desk = UI["Desktop"](sent.append)
+    desk.window.present()
+    fixture = json.loads(Path(__file__).with_name("publisher-composer.json").read_bytes())
+    frame = dict(kind="form", mode="Simulation", context="Mira", instance=1, navigating=False,
+                 release_digest=sha256((PACKAGES / "publisher.tnapp").read_bytes()).hexdigest(),
+                 notice="", preview=False, focus=2, public_draft=116, public_action=20,
+                 max_edit_bytes=4000, title="Publisher", rows=[], theme=JOURNAL, ticket=1)
+    desk.display(dict(frame, controls=fixture["controls"],
+                      public_description="Personal feed. Anyone can read and keep these posts."))
+    mapped = time.perf_counter()
+    pump(300)
+    assert desk.window.get_mapped()
+    print("GTK import through present and display ms", round((mapped-start)*1000, 2),
+          "idle RSS delta KiB", rss()-initial)
+    for theme in (JOURNAL, COMPACT):
+        for language, controls in (("en", fixture["controls"][:4]), ("es", fixture["spanish"])):
+            frame.update(language=language, host_language=language, theme=theme, controls=controls,
+                         public_description=controls[0]["Group"]["label"] + ". " + controls[1]["Label"])
+            # Time full widget reconstruction, excluding the event loop and paint.
+            samples = []
+            for _ in range(30):
+                frame["ticket"] += 1
+                start = time.perf_counter()
+                desk.display(dict(frame))
+                samples.append(time.perf_counter() - start)
+                pump(5)
+            print("Compact" if theme["compact"] else "Journal", language,
+                  "UTF-8 JSON bytes", len(json.dumps(frame, ensure_ascii=False, separators=(",", ":")).encode()),
+                  "median widget build ms", round(statistics.median(samples)*1000, 3))
+    assert not sent
+    desk.window.destroy()
+
+
 def check():
-    from window import UI, Gtk, pump, click
+    from window import UI, Gtk, Gdk, pump, click, check as check_widgets
+
+    if not sys.argv[1:]:
+        check_widgets()
 
     class Graphical(presentation.Window):
         def __enter__(self):
             self.actions = []
-            self.desk = UI["Desktop"](self.actions.append)
+
+            def submit(reply):
+                self.actions.append(reply)
+                if reply["action"] == "change":
+                    # Like the installed GTK loop, acknowledge deletion before
+                    # insertion when replacing the contents of a native field.
+                    presentation.Window.send(self, **reply)
+            self.desk = UI["Desktop"](submit)
             self.desk.window.present()
             return super().__enter__()
 
@@ -60,13 +119,15 @@ def check():
                 UI["replace"](self.target(fields["id"]), fields["value"])
             elif action == "theme":
                 desk.theme.emit("clicked")
+            elif action == "language":
+                desk.key(None, Gdk.KEY_F8, 0, 0)
             elif action == "theme-save":
                 click(desk.preview, "Save")
             elif action == "deny":
-                click(desk.content, "Cancel")
+                desk.cancel.emit("clicked")
             elif action == "back":
                 click(desk.tools, "Back")
-            elif action == "allow" or (action == "answer" and self.view["confirm"]):
+            elif action == "allow" or (action == "answer" and fields["answer"] == "accept"):
                 pump(520)
                 adj = desk.scroll.get_vadjustment()
                 for _ in range(25):
@@ -78,16 +139,35 @@ def check():
                                                      adj.get_upper(), self.view["rows"][:2])
                 desk.allow.emit("clicked")
             elif action == "answer":
-                click(desk.content, "Continue")
+                answer = fields["answer"]
+                if isinstance(answer, dict):
+                    desk.targets[0].set_text(answer["text"])
+                    desk.file_entry.emit("clicked")
+                else:
+                    desk.file_choices[answer].emit("clicked")
             elif action == "quit":
                 desk.close()
             else:
                 raise AssertionError(action)
             pump(45)
             expected = dict(ticket=self.view["ticket"], action=action, **fields)
+            if action == "change":
+                assert self.actions and self.actions[-1] | {"ticket": self.view["ticket"]} == expected, self.actions
+                assert all(reply["action"] == "change" and reply["id"] == fields["id"]
+                           for reply in self.actions)
+                self.actions.clear()
+                return
             assert self.actions == [expected], (self.actions, expected)
             super().send(**self.actions.pop())
 
+    if sys.argv[1:] == ["--frozen"]:
+        import frozen
+        with tempfile.TemporaryDirectory() as folder:
+            frozen.run(Path(folder), Graphical)
+        return
+    import localization
+    with tempfile.TemporaryDirectory() as folder:
+        presentation.trial(Path(folder), Graphical, scenario=localization.graphical)
     with tempfile.TemporaryDirectory() as folder:
         presentation.trial(Path(folder), Graphical)
     with tempfile.TemporaryDirectory() as folder:
@@ -111,7 +191,10 @@ def main():
                     break
                 time.sleep(.01)
             assert (directory / "display").is_socket()
-            check()
+            if sys.argv[1:] == ["--measure"]:
+                measure()
+            else:
+                check()
         finally:
             daemon.terminate()
             daemon.wait(timeout=5)

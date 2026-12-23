@@ -1,0 +1,13 @@
+{
+  "compact": true,
+  "font": "serif",
+  "size": 20,
+  "spacing": 20,
+  "radius": 8,
+  "ink": "#30201a",
+  "muted": "#60473b",
+  "accent": "#852d10",
+  "paper": "#fcf4e8",
+  "panel": "#fffdf8",
+  "soft": "#f3e1cd"
+}

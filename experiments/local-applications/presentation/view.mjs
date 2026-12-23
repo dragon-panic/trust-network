@@ -31,7 +31,6 @@ const section = z.tuple([
 ]);
 export function composer(controls) {
   const [{Group}, {Label}, {Multiline}, {Button}] = section.parse(controls.slice(0,4));
-  if (bytes(Multiline.label) + 2 + bytes(Multiline.value) > 4096) throw Error('Oversized field');
   return [
     {id:0, kind:'group', children:[1,2,116,20,4]},
     {id:1, kind:'heading', text:Group.label},

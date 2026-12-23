@@ -18,7 +18,7 @@ cp -R applications/guest-kit "$kit"
 )
 ```
 
-Skip the installation and fetch when the toolchain and dependencies are already available. The build itself runs offline. The [packer](../../applications/guest-kit/pack/src/main.rs) checks imports and prints the export, size and digest of each component. Expect `tn:host-trial/application@0.10.0`, zero imports, `target/notes.wasm` (55,945 bytes) and `target/caller.wasm` (57,969 bytes).
+Skip the installation and fetch when the toolchain and dependencies are already available. The build itself runs offline. The [packer](../../applications/guest-kit/pack/src/main.rs) checks imports and prints the export, size and digest of each component. Expect `tn:host-trial/application@0.12.0`, zero imports, `target/notes.wasm` (60,480 bytes) and `target/caller.wasm` (61,771 bytes).
 
 ## Follow one turn
 
@@ -30,9 +30,13 @@ Open [the editor](../../applications/guest-kit/desktop/src/lib.rs) at the `notes
 
 Inspect the [turn rules](../architecture/host-interface.md#one-turn) before adding a control. As a first change, give Save a different label and rebuild with `./build.sh notes`. Keep the ID unique within the frame. The changed bytes need a separate admission decision. The compatibility exercise below uses the reviewed components and a second, read-only declaration over the same Notes bytes.
 
+Use an empty `messages` list for literal controls. See [how to write a message](languages.md#write-an-application-message) before adding a translated label.
+
 ### Keep a feed link intact
 
-In [Publisher](../../applications/guest-kit/desktop/src/editions.rs), look at `feed`. Its first group has `count: 3`. The next three records describe the audience, a multiline draft and the publish button. The host can wrap the audience text over several rows without changing that count. Button 21, **Show my feed link**, sits outside the group.
+In [Publisher](../../applications/guest-kit/desktop/src/editions/feeds.rs), look at `controls` and `bindings`. The public group has `count: 3`. The next three records describe the audience, a multiline draft and the publish button. The host can wrap the audience text over several rows without changing that count. Button 21, **Show my feed link**, sits outside the group. The public post binding names button 20, field 116 and the selected destination. You can move the group and change either ID if you update the corresponding binding and event handler. The host supplies the public terms and checks the proposed work against the displayed draft.
+
+Use an empty `bindings` list for ordinary forms like Notes. A Home pairs each navigation button with a live shortcut. [Shortcuts](../../applications/guest-kit/desktop/src/shortcuts.rs) starts its buttons at 100 and remembers the shortcut ID supplied by the host. The same caption can appear on two buttons without changing either destination.
 
 Activating 21 asks the host to disclose the address to Publisher. If the participant agrees, the host replies with `Outcome::Address(value)`. Publisher adds one control to the view.
 
@@ -90,7 +94,7 @@ With Rust 1.89.0 selected, reproduce the 60,833-byte component and the supplied 
 python3 -B tests/application-runtime/editor.py
 bin="$PWD/target/tn-installed"
 letter=tests/application-runtime/letter.tnapp
-digest=93872fbeec88ff8b6766657a59dbab4a5103f4c72757402e9d1b5b771f10c44c
+digest=029f1cd45d97cee8a201a4ab78d19e0a8a7934c10a30e6022814c53f93d0f79b
 inbox=$(mktemp -d)
 "$bin/tn-app" releases inspect "$letter"
 "$bin/tn-app" releases receive "$letter" "$digest" "$inbox/letter.tnapp"

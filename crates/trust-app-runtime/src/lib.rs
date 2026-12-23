@@ -4,14 +4,22 @@ pub mod admission;
 pub mod child_io;
 pub mod files;
 pub mod helper;
+pub mod messages;
 pub mod publications;
 pub mod selections;
 mod view;
 pub mod worker;
 use admission::{Declaration, Operation, Package};
+use messages::{Message, MessageInventory};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, io};
-pub use view::{Control, Field, Group, GroupKind, validate_controls};
+use std::{
+    collections::{HashMap, HashSet},
+    io,
+};
+pub use view::{
+    Binding, Control, Field, Group, GroupKind, PERSONAL_FEED, PublicPost, prepare_controls,
+    valid_feed_name, validate_controls,
+};
 use worker::Worker;
 
 #[derive(Serialize)]
@@ -97,21 +105,50 @@ pub enum Effect {
 struct Frame {
     state: Vec<u8>,
     controls: Vec<Control>,
+    bindings: Vec<Binding>,
+    messages: Vec<Message>,
     proposal: Option<Effect>,
 }
 
 impl Frame {
-    fn valid(&self, input: &Input) -> bool {
-        self.state.len() <= 16384
-            && (self.proposal.is_none() || matches!(input, Input::Activate(_)))
-            && validate_controls(&self.controls)
-            && match &self.proposal {
-                Some(Effect::SaveText { previous, value }) => {
-                    previous.as_ref().is_none_or(|p| p.schema == "text/plain")
-                        && value.len() <= 4096
-                }
-                _ => true,
+    fn resolve_default(&mut self, inventory: Option<&MessageInventory>) -> bool {
+        self.messages.is_empty()
+            || inventory
+                .is_some_and(|i| i.resolve(&mut self.controls, &self.messages, &[], "en-US"))
+    }
+
+    fn prepare(&mut self, shown: &Frame, input: &Input, shortcuts: &HashSet<u32>) -> bool {
+        if self.state.len() > 16384
+            || !prepare_controls(&mut self.controls, &self.bindings)
+            || self
+                .bindings
+                .iter()
+                .any(|b| matches!(b, Binding::Navigate((_, id)) if !shortcuts.contains(id)))
+        {
+            return false;
+        }
+        let Some(effect) = &self.proposal else {
+            return true;
+        };
+        let Input::Activate(action) = input else {
+            return false;
+        };
+        // A new view cannot supply or change the authority for its own effect.
+        let binding = shown.bindings.iter().find(|b| b.action() == *action);
+        match (binding, effect) {
+            (Some(Binding::Navigate((_, id))), Effect::Navigate(target)) => {
+                target == id && shortcuts.contains(id)
             }
+            (
+                Some(Binding::PublicPost(post)),
+                Effect::Editions(publications::EditionRequest::Work(work)),
+            ) => post.matches(&shown.controls, work),
+            (Some(_), _) | (None, Effect::Navigate(_)) => false,
+            (None, Effect::SaveText { previous, value }) => {
+                previous.as_ref().is_none_or(|p| p.schema == "text/plain") && value.len() <= 4096
+            }
+            _ => true,
+        }
     }
 }
 
@@ -274,6 +311,8 @@ pub struct Instance<P, R> {
     pub pin: P,
     worker: Worker,
     features: Features,
+    shortcuts: HashSet<u32>,
+    inventory: Option<MessageInventory>,
     frame: Frame,
     generation: u64,
     pending: bool,
@@ -290,12 +329,15 @@ impl<P, R> Instance<P, R> {
         shortcuts: Vec<Shortcut>,
         request: Option<(Intent, Option<R>)>,
     ) -> io::Result<Self> {
-        if state.len() > 16384 {
+        let shortcut_ids: HashSet<_> = shortcuts.iter().map(|s| s.id).collect();
+        if state.len() > 16384 || shortcut_ids.len() != shortcuts.len() {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         // Negotiate from the same immutable bytes that the installed worker
         // independently admits. A second declaration cannot widen the release.
-        let features = Features::negotiate(Package::parse(&release)?.declaration, support)?;
+        let mut declaration = Package::parse(&release)?.declaration;
+        let inventory = declaration.inventory.take();
+        let features = Features::negotiate(declaration, support)?;
         let mut references = References::new()?;
         let request = match request {
             Some((mut intent, input)) => {
@@ -314,6 +356,8 @@ impl<P, R> Instance<P, R> {
         let mut app = Self {
             pin,
             features,
+            shortcuts: shortcut_ids,
+            inventory,
             references,
             worker: Worker::spawn(&release)?,
             frame: Frame {
@@ -386,6 +430,15 @@ impl<P, R> Instance<P, R> {
     pub fn controls(&self) -> &[Control] {
         &self.frame.controls
     }
+    pub fn bindings(&self) -> &[Binding] {
+        &self.frame.bindings
+    }
+    pub fn inventory(&self) -> Option<&MessageInventory> {
+        self.inventory.as_ref()
+    }
+    pub fn messages(&self) -> &[Message] {
+        &self.frame.messages
+    }
     pub fn generation(&self) -> u64 {
         self.generation
     }
@@ -413,7 +466,9 @@ impl<P, R> Instance<P, R> {
     fn turn(&mut self, input: Input) -> io::Result<Option<Effect>> {
         let result: Result<Frame, String> = self.worker.call(&(&self.frame.state, &input))?;
         let mut frame = result.map_err(|_| io::ErrorKind::InvalidData)?;
-        if !frame.valid(&input) {
+        if !frame.prepare(&self.frame, &input, &self.shortcuts)
+            || !frame.resolve_default(self.inventory())
+        {
             return Err(io::ErrorKind::InvalidData.into());
         }
         let effect = frame.proposal.take();
@@ -596,7 +651,7 @@ mod tests {
             .kind()
         };
         let mut declaration = admission::tests::fixture();
-        declaration["interface"] = serde_json::json!("tn:host-trial@0.9.0");
+        declaration["interface"] = serde_json::json!("tn:host-trial@0.10.0");
         assert_eq!(open(&declaration), io::ErrorKind::InvalidData);
         let mut declaration = admission::tests::fixture();
         declaration["features"] = serde_json::json!(["editions"]);
@@ -672,19 +727,106 @@ mod tests {
             ..Frame::default()
         };
         let input = Input::Change((7, "Friday".into()));
-        assert!(frame.valid(&input));
+        let valid = |frame: &mut Frame| frame.prepare(&Frame::default(), &input, &HashSet::new());
+        assert!(valid(&mut frame));
         frame.proposal = Some(Effect::Overview);
-        assert!(!frame.valid(&input));
+        assert!(!valid(&mut frame));
         frame.proposal = None;
         frame.controls.push(Control::TextField(Field {
             id: 9,
             label: String::new(),
             value: String::new(),
         }));
-        assert!(!frame.valid(&input));
+        assert!(!valid(&mut frame));
         frame.controls.clear();
         frame.state.resize(16385, 0);
-        assert!(!frame.valid(&input));
+        assert!(!valid(&mut frame));
+    }
+
+    #[test]
+    fn navigation_requires_the_live_shortcut_bound_before_activation() {
+        let shortcuts = HashSet::from([8, 9]);
+        let mut shown = Frame {
+            controls: vec![
+                Control::Button((302, "Abrir".into())),
+                Control::Button((301, "Abrir".into())),
+            ],
+            bindings: vec![Binding::Navigate((302, 8))],
+            ..Frame::default()
+        };
+        let input = Input::Activate(302);
+        assert!(!shown.prepare(&Frame::default(), &input, &HashSet::from([9])));
+        assert!(shown.prepare(&Frame::default(), &input, &shortcuts));
+        let mut next = Frame {
+            controls: vec![Control::Button((302, "Moved".into()))],
+            bindings: vec![Binding::Navigate((302, 9))],
+            proposal: Some(Effect::Navigate(9)),
+            ..Frame::default()
+        };
+        assert!(!next.prepare(&shown, &input, &shortcuts));
+        next.proposal = Some(Effect::Navigate(8));
+        assert!(next.prepare(&shown, &input, &shortcuts));
+        assert!(!next.prepare(&shown, &Input::Activate(301), &shortcuts));
+        assert!(!next.prepare(&shown, &input, &HashSet::from([9])));
+        next.proposal = Some(Effect::Overview);
+        assert!(!next.prepare(&shown, &input, &shortcuts));
+    }
+
+    #[test]
+    fn public_activation_cannot_substitute_a_draft_destination_or_operation() {
+        use publications::{EditionRequest, WorkSource, WriteWork};
+        let mut shown: Frame = serde_json::from_value(serde_json::json!({
+            "state": [], "proposal": null, "messages": [],
+            "bindings": [{"PublicPost":{"action":12,"draft":53,"destination":"home"}}],
+            "controls": [
+                {"Group":{"kind":"PublicFeed","label":"Example","count":3}},
+                {"Label":""}, {"Button":[12,""]},
+                {"Multiline":{"id":53,"label":"","value":"Orchard\n🌹"}}
+            ]
+        }))
+        .unwrap();
+        let input = Input::Activate(12);
+        let shortcuts = HashSet::new();
+        assert!(shown.prepare(&Frame::default(), &input, &shortcuts));
+        let work = || WriteWork {
+            destination: "home".into(),
+            entry_id: String::new(),
+            name: "post".into(),
+            source: WorkSource::Text("Orchard\n🌹".into()),
+            expected: 0,
+            publish: Some(0),
+        };
+        let check = |effect| {
+            Frame {
+                proposal: Some(effect),
+                ..Frame::default()
+            }
+            .prepare(&shown, &input, &shortcuts)
+        };
+        let valid = |work| check(Effect::Editions(EditionRequest::Work(work)));
+        assert!(valid(work()));
+        assert!(!valid(WriteWork {
+            destination: "feed:Orchard".into(),
+            ..work()
+        }));
+        assert!(!valid(WriteWork {
+            source: WorkSource::Text("Orchard".into()),
+            ..work()
+        }));
+        assert!(!valid(WriteWork {
+            publish: None,
+            ..work()
+        }));
+        assert!(!valid(WriteWork {
+            expected: 1,
+            ..work()
+        }));
+        assert!(!valid(WriteWork {
+            entry_id: "existing".into(),
+            ..work()
+        }));
+        assert!(!check(Effect::Editions(EditionRequest::Reconcile)));
+        assert!(!check(Effect::StartJob));
     }
 
     #[test]

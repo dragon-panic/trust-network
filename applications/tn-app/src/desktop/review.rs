@@ -1,6 +1,7 @@
 //! Navigation for the built-in Permissions app. Only actions take focus.
 //! Keep the host settings menu available even without a running Home.
 use super::{Desktop, observe::View};
+use crate::desktop::PageKind;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Section {
@@ -98,7 +99,7 @@ impl Action {
 
 impl Desktop {
     pub(super) fn open_permissions(&mut self, section: Section) {
-        self.open("Permissions", &[]);
+        self.open(PageKind::Permissions, &[]);
         self.page.permissions = Some(section);
         self.refresh_review();
     }

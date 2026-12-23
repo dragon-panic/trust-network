@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "language": "en",
+  "entries": [
+    {
+      "key": "feed.choose",
+      "context": "Heading above the public feed list",
+      "example": [],
+      "required": true,
+      "other": "Choose a public feed"
+    },
+    {
+      "key": "feed.home",
+      "context": "Built-in destination, distinct from named feeds",
+      "example": [],
+      "required": true,
+      "other": "Personal feed"
+    },
+    {
+      "key": "feed.name",
+      "context": "Field for a participant-chosen name",
+      "example": [],
+      "required": true,
+      "other": "New feed name"
+    },
+    {
+      "key": "feed.create",
+      "context": "Start setup, without posting",
+      "example": [],
+      "required": true,
+      "other": "Create public feed"
+    },
+    {
+      "key": "feed.show",
+      "context": "Ask permission to show the address",
+      "example": [],
+      "required": true,
+      "other": "Show my feed link"
+    },
+    {
+      "key": "feed.address",
+      "context": "Read-only address, copy the original bytes",
+      "example": [],
+      "required": true,
+      "other": "Feed link"
+    },
+    {
+      "key": "feed.switch",
+      "context": "Return to the chooser, keeping drafts",
+      "example": [],
+      "required": true,
+      "other": "Switch feed"
+    },
+    {
+      "key": "feed.check",
+      "context": "Reconcile the last submission",
+      "example": [],
+      "required": true,
+      "other": "Check last submission"
+    },
+    {
+      "key": "feed.advanced",
+      "context": "Open the advanced publishing tools",
+      "example": [],
+      "required": true,
+      "other": "Advanced publishing"
+    }
+  ]
+}

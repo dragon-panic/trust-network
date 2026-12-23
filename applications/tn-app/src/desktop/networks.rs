@@ -1,6 +1,7 @@
 //! Network selection belongs to the host. Navigation guests receive shortcuts
 //! only for the open installation and cannot propose switching to another one.
 use super::{App, Desktop, Event, files, work::Work};
+use crate::desktop::PageKind;
 use std::{fs, path::PathBuf};
 
 #[derive(Default)]
@@ -11,6 +12,12 @@ pub(super) struct Networks {
     quota: Option<u64>,
     names: Vec<String>,
     pub focus: Option<usize>,
+}
+
+pub(super) struct NetworkRow<'a> {
+    pub label: &'a str,
+    pub focused: bool,
+    pub current: bool,
 }
 
 // The device has no attachment file. Spaces are invalid in network names.
@@ -81,7 +88,7 @@ impl Networks {
         self.focus = None;
     }
 
-    pub fn rows(&self, work: &Work, height: usize) -> Vec<String> {
+    pub fn rows(&self, work: &Work, height: usize) -> impl Iterator<Item = NetworkRow<'_>> {
         let current = self
             .names
             .iter()
@@ -89,13 +96,16 @@ impl Networks {
             .unwrap_or(0);
         let focus = self.focus.unwrap_or(current);
         let start = (focus + 1).saturating_sub(height);
-        let mut rows = vec!["Networks  Ctrl-N".into()];
-        for (i, name) in self.names.iter().enumerate().skip(start).take(height) {
-            let cursor = if self.focus == Some(i) { ">" } else { " " };
-            let active = if i == current { "*" } else { " " };
-            rows.push(format!("{cursor} {active} {}", label(name)));
-        }
-        rows
+        self.names
+            .iter()
+            .enumerate()
+            .skip(start)
+            .take(height)
+            .map(move |(i, name)| NetworkRow {
+                label: label(name),
+                focused: self.focus == Some(i),
+                current: i == current,
+            })
     }
 
     pub fn selection(&self) -> Option<&str> {
@@ -151,7 +161,7 @@ impl Desktop {
             }
             Event::Back | Event::Navigation => {
                 self.networks.focus = None;
-                self.navigating = self.page.release == "Host";
+                self.navigating = self.page.kind == PageKind::Host;
                 self.collapsed = false;
             }
             Event::Enter => {
@@ -162,7 +172,7 @@ impl Desktop {
                         nav.focus = 0;
                     }
                 } else if self.open_network(&name).is_err() {
-                    self.navigating = self.page.release == "Host";
+                    self.navigating = self.page.kind == PageKind::Host;
                     self.notice = "Could not open network. Kept the current desktop.";
                 }
             }

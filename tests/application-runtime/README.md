@@ -13,9 +13,17 @@ python3 -B tests/sandbox/build_spec.py --apps
 
 The default drives signed Panels, Crop, Square, Player, Screenings and publication components with scripted replies. It needs no supplier or playback delay. Try `apps forms` for just the price and image forms. Choose `apps installed` for desktop and package changes, `apps integration` for note, purchase and publication recovery, or `apps story` for a single two-installation invitation.
 
+The [presentation traces](presentation-traces.json) run in `apps forms`. Each case opens the signed component with the listed features and shortcuts. Each turn pairs one input with the exact proposal or `null`. Replies are scripted. See the [baseline](../../docs/experiments/presentation-and-localization.md) for the corresponding line commands, display observations and service checks.
+
+Run `apps replacement` to [admit the same packages on a fresh installation](replacement.py), restore a theme and note reference and withdraw one reader’s grant. The [replacement trial](../../docs/experiments/presentation-replacement.md) also compares two disposable installations sharing one reader credential.
+
 For the [publishing workflow](../../docs/applications/tn-app.md#publish-a-post-and-a-recording-together), select `apps mixed community` to follow a mixed edition and change community membership. Use `apps text-playlist playlist` for private lists with and without a video player.
 
 The [full list](../sandbox/README.md#check-local-applications) includes explicit real-clock, isolation and economic trials. The commands below reuse the prepared programs. Rebuild with `--apps` after changing compiled inputs or reviewed packages.
+
+For the [frozen installation checks](../../docs/experiments/presentation-and-localization.md#four-changes-to-a-frozen-installation), run `apps frozen print`. Add `apps frozen-gtk widgets` with the graphical dependencies and `apps frozen-js` with JavaScriptCore. The [new guest](seeds/README.md) installs in a disposable copy. The [text display](print_display.py) accepts only window frames.
+
+Run `apps localization` for [signed translations](localization.py), cancellation in a pending review and the [Orchard post](../../docs/experiments/presentation-localization.md#orchard). Both this check and `apps graphical` admit a [translated Home](launcher.py) in a disposable installation. With the [pinned guest toolchain](../../applications/guest-kit/releases.md#rebuild-the-guest), run `python3 -B tests/application-runtime/launcher.py` to reproduce its signed package. The [JavaScript display trial](../../docs/experiments/presentation-chromium.md) uses `apps renderer` for in-memory elements and `apps chromium` for a separate browser attempt.
 
 ## Check the graphical desktop
 
@@ -29,9 +37,9 @@ python3 -I -B tests/application-runtime/window.py
 
 The [first check](presentation.py) uses the test host’s window stream and requires no graphical toolkit. It compares the reported guest, operation, decision and outcome for the same denied and permitted address request in line and window mode. It checks a stale answer, a change of theme during review, a public post left off the feed, resumption without a duplicate, the copied link and Jo’s manual refresh after restart.
 
-The optional [second check](graphical.py) uses GTK 4, PyGObject, installed fonts and `gtk4-broadwayd` from the system. It connects mapped GTK widgets to the test host on the same stream. The disposable display uses a private Unix socket inside the IPC launcher. The test exercises the publication sequence and [Files](files.py) with Sidebar and Shortcuts. It emits widget signals and checks the responses. Agent and operator approvals use finite scripts. No personal desktop or clipboard is involved.
+The optional [second check](graphical.py) uses GTK 4, PyGObject, installed fonts and `gtk4-broadwayd` from the system. It runs the [widget checks](window.py) below and then connects mapped GTK widgets to the test host on the same stream. The disposable display uses a private Unix socket inside the IPC launcher. The test exercises the publication sequence and [Files](files.py) with Sidebar and Shortcuts. It emits widget signals and checks the responses. Agent and operator approvals use finite scripts. No personal desktop or clipboard is involved.
 
-The final command maps [the renderer](../../applications/tn-app/src/desktop/console/window.py) on a local graphical display with synthetic responses and a stub clipboard. It checks two viewport sizes, text selection, zoom, focus restoration, stale callbacks, scrolling and approval gating. It also checks that F6 reaches the review terms and that tabbing past either end returns to Cancel without submitting. Set `TN_WINDOW_SHOTS` to an existing directory to capture only its own test widgets. See [results and limits](../../docs/experiments/application-presentation.md#graphical-desktop).
+The final command maps [the renderer](../../applications/tn-app/src/desktop/console/window.py) on a local graphical display with synthetic responses and a stub clipboard. It checks two viewport sizes, zoom, stale callbacks and approval gating. F8 changes the language. The check moves the draft in the translated form and verifies focus and both selection ends. Changing language during a review must return focus to Cancel and scroll to the top. F6 reaches the review terms and tabbing past either end returns to Cancel without submitting. Set `TN_WINDOW_SHOTS` to an existing directory to capture only its own test widgets. See [results and limits](../../docs/experiments/application-presentation.md#graphical-desktop).
 
 For an optional [screen reader check](../../experiments/local-applications/presentation/accessibility.py), install Xvfb, GTK 4, PyGObject, AT-SPI 2 with its registry and GI bindings, dbus-broker, Orca 51 with its Python modules and GSettings schemas, and python-dasbus. From the repository root run
 
@@ -39,7 +47,7 @@ For an optional [screen reader check](../../experiments/local-applications/prese
 "$HOME/.local/bin/tn-ipc-test" experiment experiments/local-applications/presentation/accessibility.py
 ```
 
-The check starts a private X display and accessibility bus. It asks Orca’s GTK speech generator what it would say for the focused AT-SPI object in each theme. It needs no audio device. It uses the signed composer fixture and a synthetic review.
+The check starts a private X display and accessibility bus. It asks Orca’s GTK speech generator what it would say for the focused AT-SPI object in each theme. It needs no audio device. It checks the draft before and after moving it in the signed composer fixture, the action, a synthetic review, two Files decisions and the Spanish composer and disclosure controls. See the [wording and position trial](../../docs/experiments/presentation-window-baseline.md).
 
 ## Check installed helpers
 

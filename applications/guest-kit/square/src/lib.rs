@@ -58,6 +58,8 @@ impl Guest for Square {
         }
         controls.push(Control::Label(message));
         Ok(Frame {
+            messages: Vec::new(),
+            bindings: Vec::new(),
             state,
             controls,
             proposal: proposal.map(Effect::Image),

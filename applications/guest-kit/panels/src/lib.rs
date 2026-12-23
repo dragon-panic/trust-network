@@ -101,6 +101,8 @@ impl Guest for Panels {
         }
         controls.push(button(7, "Return to estimate"));
         Ok(Frame {
+            messages: Vec::new(),
+            bindings: Vec::new(),
             state,
             controls,
             proposal,

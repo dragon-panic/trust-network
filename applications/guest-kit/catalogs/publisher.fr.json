@@ -1,0 +1,38 @@
+[
+  {
+    "key": "feed.choose",
+    "other": "Choisissez un fil public"
+  },
+  {
+    "key": "feed.home",
+    "other": "Fil personnel (par défaut)"
+  },
+  {
+    "key": "feed.name",
+    "other": "Nom du nouveau fil"
+  },
+  {
+    "key": "feed.create",
+    "other": "Créer un fil public"
+  },
+  {
+    "key": "feed.show",
+    "other": "Afficher le lien de mon fil"
+  },
+  {
+    "key": "feed.address",
+    "other": "Lien du fil"
+  },
+  {
+    "key": "feed.switch",
+    "other": "Changer de fil"
+  },
+  {
+    "key": "feed.check",
+    "other": "Vérifier le dernier envoi"
+  },
+  {
+    "key": "feed.advanced",
+    "other": "Publication avancée"
+  }
+]

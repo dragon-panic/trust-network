@@ -1,0 +1,38 @@
+[
+  {
+    "key": "feed.choose",
+    "other": "Elige un canal público"
+  },
+  {
+    "key": "feed.home",
+    "other": "Canal personal (predeterminado)"
+  },
+  {
+    "key": "feed.name",
+    "other": "Nombre del canal nuevo"
+  },
+  {
+    "key": "feed.create",
+    "other": "Crear canal público"
+  },
+  {
+    "key": "feed.show",
+    "other": "Mostrar el enlace de mi canal"
+  },
+  {
+    "key": "feed.address",
+    "other": "Enlace del canal"
+  },
+  {
+    "key": "feed.switch",
+    "other": "Cambiar de canal"
+  },
+  {
+    "key": "feed.check",
+    "other": "Consultar el último envío"
+  },
+  {
+    "key": "feed.advanced",
+    "other": "Publicación avanzada"
+  }
+]

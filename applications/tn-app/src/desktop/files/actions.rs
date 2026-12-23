@@ -35,13 +35,11 @@ fn choose(entries: &[Entry]) -> Result<Vec<Entry>> {
     Ok(picks.into_iter().map(|i| entries[i].clone()).collect())
 }
 fn audience(desk: &Desk, doc: &mut Description) -> Result<()> {
-    let choice = input(
-        "Up to 8 named reader GUIDs (fixed list), anyone for a forwardable secret link, or community",
-    )?;
-    doc.transferable = choice == "anyone";
+    let choice = Question::Audience.ask()?;
+    doc.transferable = choice == Answer::Anyone;
     doc.readers.clear();
     doc.community = None;
-    if choice == "community" {
+    if choice == Answer::Community {
         let id = input("Community desk GUID")?.parse()?;
         desk.approve(&format!("Disclose your identity to desk {id} to verify authority to publish for the club and check your share placement"))?;
         let account = &desk.account;
@@ -71,10 +69,10 @@ fn audience(desk: &Desk, doc: &mut Description) -> Result<()> {
             .context("missing placement")?
             .locator
             .ids;
-        let history = match input("Back issues for future members (yes/no)")?.as_str() {
-            "yes" => community::History::IncludeEarlier,
-            "no" => community::History::SinceJoining,
-            _ => anyhow::bail!("choose a back issue policy"),
+        let history = if decide("Back issues for future members")? {
+            community::History::IncludeEarlier
+        } else {
+            community::History::SinceJoining
         };
         doc.community = Some(community::Policy {
             club,
@@ -89,6 +87,9 @@ fn audience(desk: &Desk, doc: &mut Description) -> Result<()> {
             "Anyone receiving this file may forward it. Access ends at expiry or withdrawal. Saved keys cannot be recalled."
         );
     } else {
+        let Answer::Text(choice) = choice else {
+            anyhow::bail!("expected named readers")
+        };
         for text in choice.split_whitespace() {
             let id = text.parse()?;
             ensure!(!doc.readers.contains(&id), "duplicate reader");
@@ -473,23 +474,19 @@ impl Desk {
         if !title.is_empty() {
             doc.title = title;
         }
-        let description = input("Description (blank keeps it, - clears it)")?;
-        if !description.is_empty() {
-            doc.description = if description == "-" {
-                String::new()
-            } else {
-                description
-            };
+        match Question::Edit("Description (blank keeps it)").ask()? {
+            Answer::Clear => doc.description.clear(),
+            Answer::Text(text) if !text.is_empty() => doc.description = text,
+            _ => {}
         }
-        let tags = input("Tags separated by spaces (blank keeps them, - clears them)")?;
-        if !tags.is_empty() {
-            doc.tags = if tags == "-" {
-                vec![]
-            } else {
-                tags.split_whitespace().map(String::from).collect()
-            };
+        match Question::Edit("Tags separated by spaces (blank keeps them)").ask()? {
+            Answer::Clear => doc.tags.clear(),
+            Answer::Text(text) if !text.is_empty() => {
+                doc.tags = text.split_whitespace().map(String::from).collect();
+            }
+            _ => {}
         }
-        if prior.is_some() && input("Replace or reorder members [yes/no]")? == "yes" {
+        if prior.is_some() && decide("Replace or reorder members")? {
             let mut all = doc.members.clone();
             for entry in self.available()? {
                 if !all.iter().any(|e| e.id == entry.id && e.data == entry.data) {
@@ -504,7 +501,7 @@ impl Desk {
         );
         let change = prior.is_none()
             || doc.community.is_some()
-            || input("Change readers and rotate the share key [yes/no]")? == "yes";
+            || decide("Change readers and rotate the share key")?;
         if change {
             audience(self, &mut doc)?;
         }
@@ -598,18 +595,15 @@ impl Desk {
             );
             return Ok(());
         }
-        let kind = input("Link type (exact or following)")?;
-        ensure!(
-            matches!(kind.as_str(), "exact" | "following"),
-            "invalid link type"
-        );
+        let exact = Question::LinkKind.ask()? == Answer::Exact;
+        let kind = if exact { "exact" } else { "following" };
         let path = std::path::absolute(input("New owner-only link file")?)?;
         describe(&p.doc);
         self.approve(&format!(
             "Release the key for {} r{} in this private {kind} link",
             p.doc.title, p.pin.revision
         ))?;
-        let link = p.link(self.account.network.issuer.id, kind == "exact")?;
+        let link = p.link(self.account.network.issuer.id, exact)?;
         atomic(&path, &serde_json::to_vec(&link)?, false)?;
         report!("Private link saved");
         report!("Share address for a listing (no key) {}", link.address);
@@ -827,8 +821,8 @@ impl Desk {
             FileAction::Link => self.issue(i)?,
             FileAction::OpenLink => {
                 self.received = None;
-                let path = input("Private link file (or community)")?;
-                let t = if path == "community" {
+                let source = Question::LinkSource.ask()?;
+                let t = if source == Answer::Community {
                     let desk = input("Community desk GUID")?.parse()?;
                     let address = input("Program address")?;
                     let network = &self.account.network;
@@ -845,6 +839,9 @@ impl Desk {
                     ))?;
                     AccessLink::Community(Box::new(issue))
                 } else {
+                    let Answer::Text(path) = source else {
+                        anyhow::bail!("expected link file")
+                    };
                     let ticket = ticket(Path::new(&path))?;
                     self.approve("Open the selected IDS share, without downloading its members")?;
                     AccessLink::Personal(ticket)

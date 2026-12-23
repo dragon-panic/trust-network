@@ -1,6 +1,7 @@
 //! The host alone emits terminal sequences. Measure and clip plain cells first.
 mod form;
-use super::{Desktop, printable, visible};
+use super::{Desktop, RailRole, RailRow, cells, padded, printable, visible};
+use crate::desktop::PageKind;
 use std::{env, fmt::Write};
 
 #[derive(Clone, Copy)]
@@ -116,32 +117,34 @@ impl Canvas {
             (Palette::Mono, _) => write!(self.output, "\x1b[0;{mono}m"),
         }
         .unwrap();
-        let text = printable(text, width);
-        write!(self.output, "{text:width$}").unwrap();
+        self.output.push_str(&padded(text, width));
     }
 
     fn header(&mut self, width: usize, brand: usize, mode: &str, context: &str) {
         let mut room = width;
-        if width >= brand + context.len() + mode.len() + 5 {
+        let context_width = cells(context);
+        let mode_width = cells(mode);
+        if width >= brand + context_width + mode_width + 5 {
             self.span(Brand, "  Trust Network", brand);
             room -= brand;
         }
-        let settings = if room >= context.len() + mode.len() + 17 {
+        let settings = if room >= context_width + mode_width + 17 {
             "    Ctrl-O Host"
         } else {
             ""
         };
         let end = format!(" {mode}{settings} ");
-        let room = room - end.len();
-        let label = if room >= context.len() + 3 {
+        let end_width = cells(&end).min(room);
+        let room = room - end_width;
+        let label = if room >= context_width + 3 {
             format!("  {context}")
-        } else if room + 2 >= context.len() {
+        } else if room + 2 >= context_width {
             context.replace(" / ", "/")
         } else {
             context.rsplit(" / ").next().unwrap().into()
         };
         self.span(Bar, &label, room);
-        self.span(Key, &end, end.len());
+        self.span(Key, &end, end_width);
     }
 
     fn footer(&mut self, width: usize, hints: &str, status: Option<&str>) {
@@ -153,15 +156,16 @@ impl Canvas {
         let pad = if width >= 60 { 2 } else { 1 };
         for hint in hints.split("  ") {
             let (key, action) = hint.split_once(' ').unwrap_or((hint, ""));
-            if hint.len() + pad > left {
+            let used = cells(hint) + pad;
+            if used > left {
                 break;
             }
             self.span(Bar, "", pad);
-            self.span(Key, key, key.len());
+            self.span(Key, key, cells(key));
             if !action.is_empty() {
-                self.span(Bar, &format!(" {action}"), action.len() + 1);
+                self.span(Bar, &format!(" {action}"), cells(action) + 1);
             }
-            left -= hint.len() + pad;
+            left -= used;
         }
         self.span(Bar, "", left);
     }
@@ -170,7 +174,7 @@ impl Canvas {
         let (ink, text) = panel.rows.get(y).copied().unwrap_or((panel.base, ""));
         let inner = panel.width - 2 * panel.margin;
         self.span(panel.base, "", panel.margin);
-        if text.len() < inner && !text.is_empty() {
+        if cells(text) < inner && !text.is_empty() {
             self.span(ink, &format!(" {text}"), inner);
         } else {
             self.span(ink, text, inner);
@@ -187,7 +191,7 @@ struct Panel<'a> {
 }
 
 impl<'a> Panel<'a> {
-    fn navigation(lines: &'a [String], height: usize, width: usize, group: usize) -> Self {
+    fn navigation(lines: &'a [RailRow], height: usize, width: usize, group: usize) -> Self {
         let space = height - lines.len();
         let top = usize::from(space > 0 && height >= 15);
         let mut rows = vec![(Rail, ""); top];
@@ -195,17 +199,13 @@ impl<'a> Panel<'a> {
             if i > 0 && i == group && space > top {
                 rows.push((Rail, ""));
             }
-            let ink = if line.starts_with("> ") {
-                Focus
-            } else if line.starts_with("  * ") {
-                Current
-            } else if line.starts_with("Networks  ") || line.starts_with("In ") || line == "Review"
-            {
-                Key
-            } else {
-                Rail
+            let ink = match line.role {
+                RailRole::Focus => Focus,
+                RailRole::Current => Current,
+                RailRole::Heading => Key,
+                RailRole::Normal => Rail,
             };
-            rows.push((ink, line.as_str()));
+            rows.push((ink, line.text.as_str()));
         }
         Self {
             base: Rail,
@@ -218,7 +218,7 @@ impl<'a> Panel<'a> {
     fn new(lines: &'a [String], height: usize, width: usize, title: Ink, centered: bool) -> Self {
         let base = Body;
         let margin = if centered {
-            let widest = lines.iter().map(String::len).max().unwrap_or(0);
+            let widest = lines.iter().map(|s| cells(s)).max().unwrap_or(0);
             (width.saturating_sub(62.max(widest + 2)) / 2).max(1)
         } else if width < 40 {
             1
@@ -294,7 +294,7 @@ impl Desktop {
         let divider = split && matches!(palette, Palette::Mono);
         let brand = if split { nav } else { 17 };
         if self.overlay.is_none() {
-            if self.page.release == "Host" && nav < width {
+            if self.page.kind == PageKind::Host && nav < width {
                 let subject = self.labels().1;
                 let guide = if self.navigating {
                     [
@@ -321,11 +321,11 @@ impl Desktop {
             view.hints = if self.can_organize() && self.navigating && self.networks.focus.is_none()
             {
                 "Enter Open  Ctrl-T Theme  Ctrl-E Organize sidebar  Tab Move  F2 Navigation  Esc Back"
-            } else if self.page.release == "Organize sidebar" {
+            } else if self.page.kind == PageKind::Organize {
                 "Enter Edit shortcut  Tab Move  Esc Back"
             } else if self.page.permissions.is_some() {
                 "Enter Open  Tab Move  Esc Back  F2 Navigation"
-            } else if self.page.release == "Observer" {
+            } else if self.page.kind == PageKind::Observer {
                 "Enter Details  Tab Move  Esc Back  F2 Navigation"
             } else if width >= 63 {
                 "F2 Navigation  Tab Move  Enter Select  Esc Back  Ctrl-D Exit"
@@ -335,25 +335,19 @@ impl Desktop {
                 "F2 Nav  Enter Select  Esc Back"
             };
         }
-        let rail = (nav > 0).then(|| {
-            let group = if self.library.work.is_some() {
-                view.navigation
-                    .iter()
-                    .position(|l| l.starts_with("In "))
-                    .unwrap_or(0)
-            } else {
-                super::PLACES.len()
-            };
-            Panel::navigation(&view.navigation, h, nav, group)
-        });
-        let form = self.page.guest.as_ref()
+        let rail = (nav > 0).then(|| Panel::navigation(&view.navigation, h, nav, view.rail_break));
+        let rendered = self
+            .page
+            .guest
+            .as_ref()
             .filter(|_| nav < width && self.overlay.is_none())
-            .map(|guest| {
-                let controls = guest.controls();
+            .map(|guest| self.languages.render(guest));
+        let form = rendered.as_ref().map(|rendered| {
+                let controls = rendered.controls.as_ref();
                 if !self.navigating {
                     view.hints = match controls.get(self.page.focus) {
                         Some(app_runtime::Control::Address(_)) => "Ctrl-Y Copy address  PgUp/PgDn Scroll  Tab Next  Esc Back",
-                        Some(app_runtime::Control::Multiline(_)) => "Enter New line  Tab Next  Ctrl-U Clear  PgUp/PgDn Scroll  Ctrl-T Theme",
+                        Some(app_runtime::Control::Multiline(_)) => "Enter New line  Tab Next  Ctrl-U Clear  PgUp/PgDn Scroll  Ctrl-L Language",
                         Some(app_runtime::Control::TextField(_)) => "Type to edit  Ctrl-U Clear  Tab Next  Shift-Tab Previous  Esc Back  F2 Navigation",
                         Some(app_runtime::Control::Button(_)) => "Enter Run  Tab Next  Shift-Tab Previous  Esc Back  F2 Navigation",
                         _ => view.hints,

@@ -1,4 +1,4 @@
-package tn:host-trial@0.10.0;
+package tn:host-trial@0.12.0;
 
 // See docs/architecture/host-interface.md for the rules for a turn.
 // The component exports one interface and imports no system services.
@@ -239,9 +239,28 @@ interface application {
         activate(u32),
         reply(outcome),
     }
+    // IDs refer to controls in this frame. The host supplies public wording
+    // and checks the exact live binding before dispatching any proposal.
+    record public-post {
+        action: u32,
+        draft: u32,
+        destination: string,
+    }
+    variant binding {
+        // (button, shortcut supplied at open)
+        navigate(tuple<u32, u32>),
+        public-post(public-post),
+    }
+    // A reference replaces only the caption of this record in this frame.
+    // Message keys are independent of input IDs and of catalog syntax.
+    variant argument-value { text(string), integer(u64), unix-time(u64) }
+    record argument { name: string, value: argument-value }
+    record message { index: u32, key: string, arguments: list<argument> }
     record frame {
         state: list<u8>,
         controls: list<control>,
+        bindings: list<binding>,
+        messages: list<message>,
         proposal: option<effect>,
     }
     step: func(state: list<u8>, input: event) -> result<frame, string>;

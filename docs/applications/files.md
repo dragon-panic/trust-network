@@ -43,6 +43,8 @@ Use Tab to move between rows and actions, Enter to select, Esc to go back, F2 fo
 
 For a transcript, replace `--tui` with `--line`. Type `enter` to open the shortcut, then `activate 2` for setup or `activate 1` to open. Use `next`, `previous` and `enter` to select controls, or `activate 100` for the first row and `activate 101` for the second. Use `quit` to exit.
 
+For a [GTK window](tn-app.md#open-a-window), use `--gui`. Choose **Yes** or **No** on each question. During **Edit share**, **No** keeps the current members or readers. **Cancel** stops the request. Enter reader GUIDs in the field for named readers or choose the separate **Community** or **Anyone with a forwardable secret link** button. When opening a link, entering a file named `community` and choosing **Use link file** opens that file. The **Community** button asks for a desk GUID.
+
 ## Save without sharing
 
 Choose **Private IDS**, then **Import file**. Enter one file per line and finish with an empty line. For a tree, use **Import folder** and enter its directory once. Review names, skipped entries, count and size. Exclude unwanted row numbers, then rename entries with a row number, space and display name. A blank line finishes each list. Relative folder names in the review become part of the saved name.

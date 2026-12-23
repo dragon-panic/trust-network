@@ -244,7 +244,7 @@ def recovery(app, home, window):
     print("Reconciled a lost release, kept a concurrent entry and resumed without duplicate")
 
 
-def trial(root, window=Window):
+def trial(root, window=Window, *, scenario=exercise, extra_collections=()):
     app = Installation(root, BIN)
     app.tn("init", "--network", "home", "--console-stdin", data=app.password * 2)
     with app.operator(420, "--records"):
@@ -253,13 +253,14 @@ def trial(root, window=Window):
                 app.tn("persona", "create", name)
                 app.tn("network", "enroll", name, "--network", "home")
             app.tn("persona", "use", "mira", "--network", "home")
-            for name, schema in (("tn-publications", "tn/publication/1"), ("tn-works", "tn/work/post/1")):
+            for name, schema in (("tn-publications", "tn/publication/1"),
+                                 ("tn-works", "tn/work/post/1"), *extra_collections):
                 app.tn("collection", "create", name, "--schema", schema)
             app.tn("collections")
             home = app.tn("publication", "home")
             reading = app.tn("--context", "jo@home", "private", "create", "reading")["collection"]
         with app.agent(540, "--desktop", "--publications", "--reading-collection", reading):
-            exercise(app, home, reading, window)
+            scenario(app, home, reading, window)
 
 
 if __name__ == "__main__":

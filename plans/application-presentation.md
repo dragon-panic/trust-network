@@ -8,7 +8,7 @@ Ship that experience in the terminal and a graphical desktop using the same sign
 
 ## Current handoff
 
-The next [presentation and localization plan](presentation-and-localization.md) tests whether applications, renderers, themes and languages can change independently. The [graphics plan](graphical-applications.md) covers optional drawing surfaces and real-time sessions. Both are proposals. The participant check below still belongs to this plan.
+The [presentation and localization plan](presentation-and-localization.md) completed the Linux trials for independent applications, renderers, themes and languages on interface 0.12.0. The [graphics plan](graphical-applications.md) proposes optional drawing surfaces and real-time sessions. The participant check below still belongs to this earlier plan.
 
 Further publishing experiments have a [separate plan](feed-publishing.md). Use the existing workflows as presentation examples. New publishing features can proceed independently.
 

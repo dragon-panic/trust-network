@@ -22,6 +22,15 @@ fn main() -> io::Result<()> {
         );
         return Ok(());
     }
+    if args.next_if(|arg| arg == "catalog").is_some() {
+        let args = args
+            .map(|arg| {
+                arg.into_string()
+                    .map_err(|_| io::Error::other("invalid catalog argument"))
+            })
+            .collect::<io::Result<Vec<_>>>()?;
+        return desktop::language::run(&args).map_err(io::Error::other);
+    }
     if args.next_if(|arg| arg == "rules").is_some() {
         return desktop::manage(&args.collect::<Vec<_>>()).map_err(io::Error::other);
     }
@@ -35,6 +44,7 @@ fn main() -> io::Result<()> {
         return desktop::releases::run(args);
     }
     if args.next_if(|arg| arg == "--help" || arg == "-h").is_some() {
+        println!("{}", desktop::language::USAGE);
         println!(
             "{}\n{}\ntn-app {}\n{}\ntn-app rules PROFILE [block-provider RULE | ask RULE | until RULE SECONDS | preview RULE REPORT]",
             desktop::USAGE,

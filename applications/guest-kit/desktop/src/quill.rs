@@ -73,6 +73,8 @@ impl Guest for App {
             controls.push(Control::Button((43, "Send back".into())));
         }
         Ok(Frame {
+            messages: Vec::new(),
+            bindings: Vec::new(),
             state,
             controls,
             proposal,

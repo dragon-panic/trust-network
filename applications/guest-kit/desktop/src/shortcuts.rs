@@ -19,6 +19,7 @@ impl Guest for App {
             Event::Change(_) => return Err("no fields".into()),
         };
         let mut controls = Vec::new();
+        let mut bindings = Vec::new();
         let mut proposal = None;
         for (n, line) in std::str::from_utf8(&saved)
             .map_err(|_| "state")?
@@ -26,13 +27,17 @@ impl Guest for App {
             .enumerate()
         {
             let (id, name) = line.split_once(' ').ok_or("shortcut")?;
+            let id = id.parse().map_err(|_| "number")?;
             let key = 100 + n as u32;
+            bindings.push(Binding::Navigate((key, id)));
             controls.push(Control::Button((key, format!("Go to {name}"))));
             if button == Some(key) {
-                proposal = Some(Effect::Navigate(id.parse().map_err(|_| "number")?));
+                proposal = Some(Effect::Navigate(id));
             }
         }
         Ok(Frame {
+            messages: Vec::new(),
+            bindings,
             state: saved,
             controls,
             proposal,

@@ -26,6 +26,7 @@ impl Guest for App {
             _ => return Err("unknown event".into()),
         }
         let mut controls = vec![];
+        let mut bindings = vec![];
         let mut data = state.as_slice();
         while !data.is_empty() {
             let id = u32::from_le_bytes(data[..4].try_into().unwrap());
@@ -33,10 +34,13 @@ impl Guest for App {
             let name =
                 String::from_utf8(data[5..5 + length].to_vec()).map_err(|_| "bad shortcut")?;
             data = &data[5 + length..];
+            bindings.push(Binding::Navigate((id, id)));
             controls.push(Control::Button((id, name)));
         }
         controls.push(Control::Button((0, "Library overview".into())));
         Ok(Frame {
+            messages: Vec::new(),
+            bindings,
             state,
             controls,
             proposal,
@@ -109,6 +113,8 @@ impl Guest for App {
         state.extend(token.to_le_bytes());
         state.extend(text.bytes());
         Ok(Frame {
+            messages: Vec::new(),
+            bindings: Vec::new(),
             state,
             controls,
             proposal,

@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-23. Extends [portable application behavior](0058-portable-host-interface.md) and [host authority](0030-local-application-authority.md).
 
+[ADR 0084](0084-presentation-bindings.md) specifies the live control bindings.
+
 ## Problem
 
 Mira sees one feed link. Before interface 0.10.0, [Publisher](../../applications/guest-kit/desktop/src/editions.rs) cut it into labels to fit terminal rows. A phone cannot reliably distinguish those fragments from separate messages. Conversely, the [terminal](../../applications/tn-app/src/desktop/console/style/form.rs) guessed which controls belonged together. An application author needs to describe structure without assuming a device or acquiring control over the participant's approvals.

@@ -9,6 +9,13 @@
     {"Button": [7, "Check last submission"]},
     {"Button": [22, "Advanced publishing"]}
   ],
+  "spanish": [
+    {"Group": {"label": "Canal personal (predeterminado)", "kind": "PublicFeed", "count": 3}},
+    {"Label": "Cualquier persona puede leer y guardar estas publicaciones."},
+    {"Multiline": {"id": 116, "label": "Publicación", "value": ""}},
+    {"Button": [20, "Publicar en el canal personal (predeterminado)"]}
+  ],
+  "bindings": [{"PublicPost": {"action": 20, "draft": 116, "destination": "home"}}],
   "events": [
     {"Change": [116, "The roses are blooming.\nFriday 🌹"]},
     {"Activate": 20}

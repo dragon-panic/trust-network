@@ -75,6 +75,27 @@ def check():
 
     desk = UI["Desktop"](submit)
     window = desk.window
+
+    def allocate():
+        if os.environ.get("GDK_BACKEND") == "broadway":
+            # Without a remote browser Broadway can leave the frame clock
+            # idle. Allocate test widgets explicitly and check their minimum.
+            width, height = desk.root.get_size_request()
+            assert desk.root.measure(Gtk.Orientation.HORIZONTAL, -1).minimum <= width
+            desk.root.allocate(width, height, -1, None)
+
+    def reach_end():
+        # The size of the scrolled child can still change as GTK lays out
+        # wrapped labels. Use the real shortcut again if the end has moved.
+        pump(550)
+        for _ in range(10):
+            desk.key(None, Gdk.KEY_End, 0, 0)
+            pump(60)
+            if desk.allow.get_sensitive():
+                return
+        adj = desk.scroll.get_vadjustment()
+        raise AssertionError((adj.get_page_size(), adj.get_value(), adj.get_upper()))
+
     # Do not take keyboard input from a person using the same display.
     # The test invokes its own widget actions and key handler directly.
     window.set_focusable(False)
@@ -88,7 +109,10 @@ def check():
     try:
         frame = dict(ticket=1, kind="form", title="Publisher", context="Mira",
                      mode="Simulation", instance=1, navigating=False, notice="",
-                     preview=False, theme=JOURNAL, public_action=20, controls=composer["controls"], rows=[], focus=2)
+                     release_digest="ab" * 32,
+                     preview=False, theme=JOURNAL, public_action=20, public_draft=116, max_edit_bytes=4000,
+                     public_description="Personal feed. Anyone can read and keep these posts.",
+                     controls=composer["controls"], rows=[], focus=2)
         desk.display(frame)
         window.present()
         for _ in range(80):
@@ -96,6 +120,8 @@ def check():
             if window.get_mapped() and desk.root.get_width():
                 break
         assert window.get_mapped() and not sent
+        assert desk.release.get_parent() == desk.root and desk.release.get_visible()
+        assert frame["release_digest"] in desk.release.get_text()
         editor = desk.targets[2]
         buf = editor.get_buffer()
         buf.set_text(draft)
@@ -109,6 +135,7 @@ def check():
         desk.key(None, Gdk.KEY_plus, 0, Gdk.ModifierType.CONTROL_MASK)
         desk.root.set_size_request(375, 580)
         pump(300)
+        allocate()
         assert desk.root.get_width() == 375, (desk.root.get_width(), desk.root.get_height())
         assert window.get_focus() == editor and desk.targets[2] == editor
         assert buf.get_text(*buf.get_selection_bounds(), True) == draft[:4]
@@ -123,8 +150,11 @@ def check():
         first.emit("clicked")
         assert sent[3:] == [dict(ticket=4, action="activate", id=20)]
         review = dict(frame, ticket=5, kind="review", controls=[], title="Save this post?",
+                      allow_label="Allow", deny_label="Cancel",
                       rows=["The service can read this text.", draft] + ["Review line"] * 50)
         desk.display(review)
+        assert not desk.release.get_visible() and not desk.release.get_text()
+        allocate()
         pump(600)
         allow = desk.allow
         first.emit("clicked")
@@ -139,15 +169,16 @@ def check():
         assert desk.key(None, Gdk.KEY_Tab, 0, Gdk.ModifierType.SHIFT_MASK)
         assert window.get_focus() == desk.cancel
         assert not allow.get_sensitive()
-        desk.key(None, Gdk.KEY_End, 0, 0)
-        pump()
-        assert allow.get_sensitive()
+        reach_end()
         desk.theme.emit("clicked")
         desk.display(dict(review, ticket=6, preview=True, theme=COMPACT))
+        allocate()
         pump()
-        assert desk.allow == allow
-        assert desk.allow.get_sensitive()
+        assert desk.allow != allow and not desk.allow.get_sensitive()
+        allow.emit("clicked")
         assert len(sent) == 5
+        reach_end()
+        allow = desk.allow
         allow.emit("clicked")
         assert sent[-1] == dict(ticket=6, action="allow")
         desk.display(dict(review, ticket=7, title="Publish this post?",
@@ -185,7 +216,7 @@ def check():
                   dict(Heading="Reading"), dict(Status="<b>Plain text</b>")]
         desk.display(dict(frame, ticket=11, instance=2, public_action=None, title="Reader", controls=reader, focus=0))
         click(desk.content, "Paste copied address")
-        assert sent[-1] == dict(ticket=11, action="paste-address")
+        assert sent[-1] == dict(ticket=11, action="paste-address", id=100)
         reader = copy.deepcopy(reader)
         reader[0]["TextField"]["value"] = address
         desk.display(dict(desk.frame, ticket=12, controls=reader))
@@ -193,15 +224,19 @@ def check():
         desk.key(None, Gdk.KEY_F10, 0, 0)
         assert sent[-1] == dict(ticket=12, action="host")
         prompt = dict(frame, kind="file", title="Files", controls=[], ticket=13,
-                      question="Choose file", rows=["Choose a local file."], confirm=False)
+                      question=dict(label="Choose file", entry="Continue", choices=[],
+                                    review=False, max_bytes=4096), rows=["Choose a local file."])
         desk.display(prompt)
         desk.targets[0].set_text("photo.png")
         desk.targets[0].emit("activate")
-        assert sent[-1] == dict(ticket=13, action="answer", value="photo.png")
-        desk.display(dict(prompt, ticket=14, question="Share photo.png?", confirm=True))
+        assert sent[-1] == dict(ticket=13, action="answer", answer={"text":"photo.png"})
+        desk.display(dict(prompt, ticket=14, question=dict(
+            label="Share photo.png?", entry=None, choices=[["decline", "No"], ["accept", "Yes"]],
+            review=True, max_bytes=4096)))
+        allocate()
         pump(600)
         desk.allow.emit("clicked")
-        assert sent[-1] == dict(ticket=14, action="answer", value="yes")
+        assert sent[-1] == dict(ticket=14, action="answer", answer="accept")
         desk.display(dict(frame, ticket=15, controls=[reader[0]], focus=0))
         old = desk.targets[0]
         old.set_text("Move")
@@ -218,7 +253,79 @@ def check():
         count = len(sent)
         new.set_text("Stale")
         assert desk.frame["kind"] == "list" and len(sent) == count
-        print("GTK window mapped. Draft, selection, theme, reviews, copy, paste and file prompts passed.")
+        # Translation can move the field and replace its widget. Keep both
+        # selection ends with its live ID, even if the frame suggests a button.
+        english = copy.deepcopy(frame)
+        english["controls"][2]["Multiline"]["value"] = draft
+        desk.display(dict(english, ticket=20))
+        editor = desk.targets[2]
+        buf = editor.get_buffer()
+        buf.select_range(buf.get_iter_at_offset(3), buf.get_iter_at_offset(8))
+        assert desk.key(None, Gdk.KEY_F8, 0, 0)
+        assert sent[count:] == [dict(ticket=20, action="language")]
+        spanish = copy.deepcopy(english)
+        spanish["controls"][2]["Multiline"]["label"] = "Mensaje"
+        spanish["controls"].insert(0, dict(Status="Editando"))
+        desk.display(dict(spanish, ticket=21, language="es", host_language="es",
+                          translation_source="Prueba", focus=4))
+        pump()
+        assert window.get_focus() == desk.targets[3]
+        assert UI["selection"](desk.targets[3]) == (3, 8)
+        assert UI["value"](desk.targets[3]) == draft
+        assert "Prueba" in desk.identity.get_text()
+        assert desk.release.get_visible() and frame["release_digest"] in desk.release.get_text()
+        assert len(sent) == count + 1
+        editor.get_buffer().set_text("Stale")
+        assert len(sent) == count + 1
+        desk.display(dict(frame, ticket=22, controls=[reader[0]], focus=0))
+        desk.targets[0].select_region(1, 6)
+        desk.language.emit("clicked")
+        assert sent[-1] == dict(ticket=22, action="language")
+        desk.display(dict(desk.frame, ticket=23, language="es", host_language="es"))
+        assert UI["selection"](desk.targets[0]) == (6, 1)
+        desk.display(dict(review, ticket=24))
+        allocate()
+        reach_end()
+        prior = desk.allow
+        desk.key(None, Gdk.KEY_F8, 0, 0)
+        assert sent[-1] == dict(ticket=24, action="language")
+        desk.display(dict(review, ticket=25, language="es", host_language="es",
+                          allow_label="Permitir", deny_label="Cancelar", rows=["Condiciones"] * 90))
+        allocate()
+        pump(550)
+        assert window.get_focus() == desk.cancel
+        assert desk.scroll.get_vadjustment().get_value() == 0
+        assert desk.cancel.get_child().get_text() == "Cancelar"
+        assert desk.allow.get_child().get_text() == "Permitir" and not desk.allow.get_sensitive()
+        prior.emit("clicked")
+        desk.allow.emit("clicked")
+        assert len(sent) == count + 3
+        desk.display(dict(review, ticket=26, host_language="es", language="en", allow_label=None))
+        assert desk.allow is None and desk.actual_language == "en"
+        desk.key(None, Gdk.KEY_Escape, 0, 0)
+        assert sent[-1] == dict(ticket=26, action="deny")
+        # Tab can move away from the host's initial row without sending a
+        # choice. Keep that row across F8 only while the list is unchanged.
+        menu = dict(frame, kind="list", title="Host settings", controls=[], focus=0,
+                    release_digest=None, rows=["Persona", "Default applications", "Permissions"])
+        desk.display(dict(menu, ticket=27))
+        assert not desk.release.get_visible()
+        old = desk.targets[2]
+        old.grab_focus()
+        count = len(sent)
+        desk.key(None, Gdk.KEY_F8, 0, 0)
+        desk.display(dict(menu, ticket=28, requested_language="es"))
+        assert window.get_focus() == desk.targets[2]
+        old.emit("clicked")
+        assert sent[count:] == [dict(ticket=27, action="language")]
+        desk.targets[2].emit("clicked")
+        assert sent[-1] == dict(ticket=28, action="choose", id=2)
+        desk.display(dict(menu, ticket=29))
+        desk.targets[2].grab_focus()
+        desk.key(None, Gdk.KEY_F8, 0, 0)
+        desk.display(dict(menu, ticket=30, rows=list(reversed(menu["rows"]))))
+        assert window.get_focus() == desk.targets[0]
+        print("GTK window mapped. Draft, selection, language, theme, reviews, copy and Files passed.")
     finally:
         window.destroy()
 

@@ -1,4 +1,5 @@
 """Drive real signed forms with scripted replies. No files, supplier or clock in the guest."""
+import json
 from pathlib import Path
 import sys
 
@@ -13,7 +14,29 @@ def edit(n, text):
     return {"Change": [n, text]}
 
 
+def presentation_traces(home):
+    # The recorded replies are inputs. Compare every resulting proposal, including
+    # silence on an edit or refusal. Never route by visible text.
+    cases = json.loads(Path(__file__).with_name("presentation-traces.json").read_bytes())
+    for name, case in cases.items():
+        events, expected = zip(*case["turns"])
+        frames = list(run(home, name, case["features"], events, packages=home / "packages",
+                          shortcuts=case.get("shortcuts", [])))
+        assert [f["proposal"] for f in frames] == [None, *expected], name
+        for before, event in zip(frames[:-1], events, strict=True):
+            if "Activate" in event:
+                assert any(c.get("Button", [None])[0] == event["Activate"]
+                           for c in before["controls"]), (name, event)
+        fields = {str(field["id"]): field["value"] for c in frames[-1]["controls"]
+                  for kind, field in c.items() if kind in ("TextField", "Multiline")}
+        for key, value in case.get("retained", {}).items():
+            assert fields[key] == value, name
+    print("Presentation traces matched for", ", ".join(cases))
+
+
 def check(home):
+    presentation_traces(home)
+
     def turns(name, features, events):
         return list(run(home, name, features, events, packages=home / "packages"))
 

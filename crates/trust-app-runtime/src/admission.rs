@@ -132,7 +132,7 @@ pub(super) mod tests {
         json!({
             "app":"Editor", "release":"1.0.0", "publisher":vec![0;32],
             "length": WASM.len(), "sha256": hash, "world":"sandbox",
-            "interface":"tn:host-trial@0.10.0", "state":"private-1",
+            "interface":"tn:host-trial@0.12.0", "state":"private-1",
             "features":[], "optional":[], "offers":[]
         })
     }

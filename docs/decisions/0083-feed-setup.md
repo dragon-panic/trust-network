@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-23. Amends the confirmation rules in [local authority](0030-local-application-authority.md), [publication access](0063-publication-access.md) and the [personal feed](0081-personal-feed.md). Keeps [separate release recovery](0067-publication-release-recovery.md) and [host-owned views](0082-application-views.md).
 
+[ADR 0084](0084-presentation-bindings.md) specifies the live control bindings.
+
 ## Problem
 
 Mira posts every morning to the same people. The old composer asked her to approve saving the work, publishing it and adding it to her feed each time. She had to start a post before she could settle where to work. A standing permission for Publisher to release arbitrary records would also let a mistaken or substituted proposal publish a different draft.

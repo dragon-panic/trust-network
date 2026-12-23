@@ -18,6 +18,8 @@ python3 -B applications/tn-app/linux/install.py "$bin"
 
 Press Enter to open Notes, type a line and press Ctrl-D. Run the last command again and reopen Notes. Your [draft](#reopen-a-private-draft) survives the restart. Use a separate profile for these developer packages. For a quick keyboard exercise without installing packages, [try the demo](#try-the-desktop).
 
+For the public composer, [switch languages or install a translation](languages.md).
+
 ## Open a window
 
 The same installation can open the signed applications in a GTK 4 window. Use a Linux graphical session with GTK 4 and the PyGObject bindings available to the system Python. From the terminal where you built the host, try
@@ -383,7 +385,7 @@ Open **Publisher**. Choose **Personal feed** to use your home address. For a sep
 
 Write in **Post**. Choose **Post publicly to Orchard** or the corresponding button for your feed. Anyone can read and keep that text. **Posted to your feed** confirms that both the post and its listing are public. Write again in the same place. With unchanged terms the desktop needs only that one action per post. Your signing agent can still ask independently.
 
-Use **Switch feed** to change destinations. Each feed keeps its own draft, including across restarts. In the terminal Enter adds a line and Tab moves to the button. The terminal preserves UTF-8 input and displays characters of uncertain width as escapes such as `\u{1f339}`. The window supports native text selection.
+Use **Switch feed** to change destinations. Each feed keeps its own draft, including across restarts. In the terminal Enter adds a line and Tab moves to the button. The terminal preserves UTF-8 input. It expects narrow Latin letters and displays unsupported characters as escapes. If a letter or emoji pushes text out of its column, start the desktop with `TN_TERMINAL_ASCII=1` to [show non-ASCII field values as escapes](../experiments/presentation-unicode.md). The window supports native text selection.
 
 Choose **Show my feed link**. Approving lets Publisher see your permanent address. It gives Jo no private access. When **Feed link** has focus, **Ctrl-Y** copies the whole value, including parts wrapped onto other rows. **Page Up** and **Page Down** scroll a long form. If the focus marker moves off the screen, press Tab once to bring it back.
 

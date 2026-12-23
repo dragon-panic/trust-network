@@ -1,0 +1,67 @@
+{
+  "sidebar": {
+    "features": ["Navigation"],
+    "shortcuts": [{"id": 74, "label": "Abrir"}, {"id": 6, "label": "Abrir"}],
+    "turns": [
+      [{"Activate": 6}, {"Navigate": 6}],
+      [{"Reply": {"Completed": null}}, null],
+      [{"Activate": 74}, {"Navigate": 74}],
+      [{"Reply": {"Refused": "Denied"}}, null]
+    ]
+  },
+  "shortcuts": {
+    "features": ["Navigation"],
+    "shortcuts": [{"id": 6, "label": "Abrir"}, {"id": 74, "label": "Abrir"}],
+    "turns": [
+      [{"Activate": 100}, {"Navigate": 6}],
+      [{"Reply": {"Completed": null}}, null],
+      [{"Activate": 101}, {"Navigate": 74}],
+      [{"Reply": {"Refused": "Denied"}}, null]
+    ]
+  },
+  "notes": {
+    "features": ["Text"],
+    "turns": [
+      [{"Change": [7, "Café 🌹"]}, null],
+      [{"Activate": 9}, {"SaveText": {"previous": null, "value": "Café 🌹"}}],
+      [{"Reply": {"Refused": "Denied"}}, null]
+    ],
+    "retained": {"7": "Café 🌹"}
+  },
+  "publisher": {
+    "features": ["Intents", "Text", "Editions"],
+    "turns": [
+      [{"Activate": 26}, null],
+      [{"Change": [118, "Canal personal"]}, null],
+      [{"Activate": 26}, {"Editions": {"SetupFeed": "feed:Canal personal"}}],
+      [{"Reply": {"Completed": null}}, null],
+      [{"Change": [116, "Orchard\nCafé 🌹"]}, null],
+      [{"Activate": 20}, {"Editions": {"Work": {
+        "destination": "feed:Canal personal", "entry_id": "", "name": "post",
+        "source": {"Text": "Orchard\nCafé 🌹"}, "expected": 0, "publish": 0
+      }}}],
+      [{"Reply": {"Refused": "Denied"}}, null]
+    ],
+    "retained": {"116": "Orchard\nCafé 🌹"}
+  },
+  "reader": {
+    "features": ["Reading"],
+    "turns": [
+      [{"Change": [100, "ids://07070707-0707-0707-0707-070707070707/00010203-0405-0607-0809-0a0b0c0d0e0f/cac19624-252d-e6bf-95a7-3663efb6323e/4ea140588150773ce3aace786aeef7f4049ce100fa649c94fbbddb960f1da942?schema=tn/publication/1"]}, null],
+      [{"Activate": 2}, {"Reading": {"Public": {
+        "address": "ids://07070707-0707-0707-0707-070707070707/00010203-0405-0607-0809-0a0b0c0d0e0f/cac19624-252d-e6bf-95a7-3663efb6323e/4ea140588150773ce3aace786aeef7f4049ce100fa649c94fbbddb960f1da942?schema=tn/publication/1",
+        "directory": "", "max_age": 0
+      }}}],
+      [{"Reply": {"Refused": "Cancelled"}}, null]
+    ]
+  },
+  "files": {
+    "features": ["Files", "Organize", "Intents"],
+    "turns": [
+      [{"Activate": 1}, {"Files": {"action": "Unlock", "target": null}}],
+      [{"Reply": {"Refused": "Denied"}}, null],
+      [{"Activate": 1}, {"Files": {"action": "Unlock", "target": null}}],
+      [{"Reply": {"Refused": "Cancelled"}}, null]
+    ]
+  }
+}

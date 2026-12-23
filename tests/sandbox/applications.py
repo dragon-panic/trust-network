@@ -10,7 +10,7 @@ RUNTIME = Path("tests/application-runtime")
 GROUPS = {
     "contracts": ("forms", "player", "editions"),
     "installed": ("draft", "images", "releases", "desktop", "preferences", "roundtrip"),
-    "integration": ("notes", "orders", "publications"),
+    "integration": ("notes", "orders", "publications", "localization"),
 }
 # Group membership is intentionally explicit. The real clock, provider economics
 # and the four full installations are individually selected checks.
@@ -31,8 +31,17 @@ CHECKS = {
     "orders": (RUNTIME / "orders.py", "--smoke"),
     "orders-full": (RUNTIME / "orders.py",),
     "publications": (RUNTIME / "reader_services.py",),
+    "localization": (RUNTIME / "localization.py",),
     "presentation": (RUNTIME / "presentation.py",),
+    "replacement": (RUNTIME / "replacement.py",),
+    "widgets": (RUNTIME / "graphical.py", "--measure"),
     "graphical": (RUNTIME / "graphical.py",),
+    "chromium": (RUNTIME / "chromium.py",),
+    "frozen": (RUNTIME / "frozen.py",),
+    "frozen-gtk": (RUNTIME / "graphical.py", "--frozen"),
+    "frozen-js": (RUNTIME / "frozen.py", "--model"),
+    "print": (RUNTIME / "print_check.py",),
+    "renderer": (RUNTIME / "chromium.py", "--model"),
     "text-playlist": (RUNTIME / "playlist.py", "--text"),
     "playlist": (RUNTIME / "playlist.py",),
     "mixed": (RUNTIME / "mixed.py",),

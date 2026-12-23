@@ -80,6 +80,8 @@ impl Guest for App {
             controls.push(Control::Label(status));
         }
         Ok(Frame {
+            messages: Vec::new(),
+            bindings: Vec::new(),
             controls,
             state,
             proposal,

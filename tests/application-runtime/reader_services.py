@@ -94,8 +94,11 @@ def transfer_link(app, desktop, home):
         t.frame(b"\x14", "Compact", "| É_")
         t.frame(b"\x12", "| É_")
         t.frame(b"\r", "| É ", "| _")
-        t.frame("\x1b[200~Mañana\r\n🌹\x1b[201~".encode(), "| É ", "| Mañana ", r"| \u{1f339}_")
-        # One backspace removes the original scalar, not part of its display escape.
+        t.frame("\x1b[200~Mañana\r\n🌹\x1b[201~".encode(), "| É ", "| Mañana ", "| 🌹_")
+        # One backspace removes a complete grapheme, including composed input.
+        t.frame("\x1b[200~月e\u0301\x1b[201~".encode(), "| 🌹月e\u0301_")
+        t.frame(b"\x7f", "| 🌹月_")
+        t.frame(b"\x7f", "| 🌹_")
         erased = t.frame(b"\x7f", "| Mañana ", "| _")
         assert r"\u{" not in erased
         t.frame(b"\x15", "> Post:", "| _")

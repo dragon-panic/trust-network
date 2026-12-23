@@ -1,5 +1,6 @@
 //! Playback depends on an instance. The test provider owns an accepted job.
 use super::{Context, Desktop, Page};
+use crate::desktop::PageKind;
 use crate::media::{Entry, Player, Recording, Update};
 use std::{
     collections::HashMap,
@@ -384,7 +385,7 @@ impl Desktop {
         if refresh {
             self.page.rows = rows.into_iter().map(str::to_owned).collect();
         } else {
-            self.open("Activity", &rows);
+            self.open(PageKind::Activity, &rows);
         }
     }
 

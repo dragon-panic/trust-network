@@ -1,0 +1,120 @@
+{
+  "sha256": {
+    "package-lock.json": "8b25a70e5f3fbd622ef87fe89e12c5c3b2c43639af66c54a7ecc5690bb3a80e8",
+    "table.mjs": "f09ac4561a25224fcf280fb468f5803d382ee4ab3217f948faae7b6860c2f480",
+    "fluent.mjs": "64fe3f0e939a94ccd61dcea23b3f1945c8ca0c5462367e2d533dc9e0c7ad77ca",
+    "trial.mjs": "6d14d1376eff57f40e7a608ee959de08cc6a3a3a699901b1231a97f9fd92f492",
+    "run.sh": "7a0f4dd890af5af2da323f6890b5f2c0b32039a3779e76439579803b54372805",
+    "en-US.json": "98bbb9cb6a281ddd370399e51245665d206ce286f1279c93cb91b7e8ebad2e33",
+    "en-US.ftl": "bc55c84e29868242b917a5d8fb1fffa60a216229cdc44b1158045463daaba336",
+    "es-ES.json": "bb5563a268747ea290b1b54423527fa52104708ae434e11440bb452506ebcd90",
+    "es-ES.ftl": "59f5d4744677bd90181f1744785c58d682bdda57f427efa49b2a18dd94fcf5bd"
+  },
+  "cpu": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+  "node": "v20.20.0",
+  "icu": "77.1",
+  "locales": [
+    "en-US",
+    "es-ES"
+  ],
+  "fluentVersion": "0.19.1",
+  "packageBytes": 139443,
+  "output": [
+    [
+      "You have \u20680\u2069 unread posts.",
+      "You have \u20681\u2069 unread post.",
+      "You have \u20682\u2069 unread posts.",
+      "You have \u206812,345\u2069 unread posts.",
+      "\u2068Mira\u2069 posted to \u2068Orchard {author} 🌹\u2069.",
+      "Updated on \u2068December 23, 2026 at 3:05 AM\u2069 UTC.",
+      "Copy the address of \u2068Orchard {author} 🌹\u2069 to the clipboard.",
+      "Pay \u2068Harbor\u2069 \u2068USD 12,345.50\u2069?",
+      "Post publicly to \u2068Orchard {author} 🌹\u2069? Anyone can read and keep a copy. Cancel to keep the draft private."
+    ],
+    [
+      "Tienes \u20680\u2069 publicaciones sin leer.",
+      "Tienes \u20681\u2069 publicación sin leer.",
+      "Tienes \u20682\u2069 publicaciones sin leer.",
+      "Tienes \u206812.345\u2069 publicaciones sin leer.",
+      "En \u2068Orchard {author} 🌹\u2069 publicó \u2068Mira\u2069.",
+      "Actualizado el \u206823 de diciembre de 2026, 3:05\u2069 UTC.",
+      "Copiar la dirección de \u2068Orchard {author} 🌹\u2069 al portapapeles.",
+      "¿Pagar \u206812.345,50 USD\u2069 a \u2068Harbor\u2069?",
+      "¿Publicar en \u2068Orchard {author} 🌹\u2069? Cualquiera puede leer y guardar una copia. Cancela para mantener el borrador en privado."
+    ]
+  ],
+  "fluent": {
+    "adapterBytes": 892,
+    "catalogBytes": [
+      479,
+      529
+    ],
+    "failure": {
+      "duplicate": "rejected at load",
+      "damaged": "rejected at load",
+      "unknownSlot": "rejected at lookup",
+      "missingSlot": "accepted",
+      "selfReference": "rejected at lookup",
+      "misleading": "accepted"
+    },
+    "stats": {
+      "coldMs": [
+        17.065,
+        17.538,
+        18.717
+      ],
+      "lookupUs": [
+        1.326,
+        1.356,
+        1.456
+      ],
+      "heapBytes": [
+        496160,
+        496568,
+        670448
+      ],
+      "rssBytes": [
+        17448960,
+        17809408,
+        19136512
+      ]
+    }
+  },
+  "table": {
+    "adapterBytes": 1763,
+    "catalogBytes": [
+      409,
+      459
+    ],
+    "failure": {
+      "duplicate": "rejected at load",
+      "damaged": "rejected at load",
+      "unknownSlot": "rejected at load",
+      "missingSlot": "rejected at load",
+      "selfReference": "rejected at load",
+      "misleading": "accepted"
+    },
+    "stats": {
+      "coldMs": [
+        10.708,
+        11.232,
+        12.284
+      ],
+      "lookupUs": [
+        0.653,
+        0.669,
+        0.694
+      ],
+      "heapBytes": [
+        106864,
+        106864,
+        106864
+      ],
+      "rssBytes": [
+        8298496,
+        8527872,
+        8585216
+      ]
+    }
+  }
+}

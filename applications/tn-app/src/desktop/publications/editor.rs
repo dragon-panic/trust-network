@@ -215,13 +215,14 @@ impl Access<'_> {
                 ));
             }
             Edit::Disclose(address) if composer::reveal(address).is_some() => {
-                rows.insert(0, "Show your permanent feed link in Publisher?".into());
+                let app = &self.page.guest.as_ref().context("inactive")?.pin.app;
+                rows.insert(0, format!("Show your permanent feed link in {app}?"));
                 rows.insert(
                     1,
                     composer::name(&composer::reveal(address).context("unknown feed")?)?.into(),
                 );
                 rows.push(
-                    "Publisher can display the link for this persona. Nothing is sent to other people. Cancelling keeps the link out of this reply.".into(),
+                    format!("{app} can display the link for this persona. Nothing is sent to other people. Cancelling keeps the link out of this reply."),
                 );
             }
             Edit::Disclose(address) => {

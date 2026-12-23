@@ -54,10 +54,13 @@ def exercise():
     sent = []
     desk = UI["Desktop"](sent.append)
     window = desk.window
-    controls = json.loads((TESTS / "publisher-composer.json").read_bytes())["controls"]
+    fixture = json.loads((TESTS / "publisher-composer.json").read_bytes())
+    controls = fixture["controls"]
+    spanish = fixture["spanish"]
     base = dict(kind="form", title="Publisher", context="Mira", mode="Simulation",
                 instance=1, navigating=False, notice="", preview=False,
-                controls=controls, rows=[], focus=2, public_action=20)
+                controls=controls, rows=[], focus=2, public_action=20, public_draft=116, max_edit_bytes=4000,
+                public_description="Personal feed. Anyone can read and keep these posts.")
     terms = ["Set up Personal feed for public posts?",
              "Anyone can read and keep a copy.", "Cancel to stop."]
 
@@ -73,16 +76,23 @@ def exercise():
             assert reader.returncode == 0, phrases
 
     try:
-        for ticket, theme in enumerate((JOURNAL, COMPACT), 1):
-            desk.display(dict(base, ticket=2*ticket, theme=theme))
-            if ticket == 1:
+        for style, theme in enumerate((JOURNAL, COMPACT)):
+            ticket = 7 * style + 1
+            desk.display(dict(base, ticket=ticket, theme=theme))
+            if style == 0:
                 window.present()
             pump(400)
             check("Post", "Personal feed", "Anyone can read and keep these posts.")
             desk.targets[3].grab_focus()
             check("Post publicly to Personal feed", "button")
-            desk.display(dict(base, ticket=2*ticket+1, theme=theme, kind="review",
-                              controls=[], title="Host approval", rows=terms))
+            # Hold the public action fixed to isolate GTK's binding from the
+            # host's separate validation. Record speech after moving the field.
+            moved = [dict(Status="Ready"), *controls]
+            desk.display(dict(base, ticket=ticket+1, theme=theme, controls=moved, focus=3))
+            check("Post", "Personal feed", "Anyone can read and keep these posts.")
+            desk.display(dict(base, ticket=ticket+2, theme=theme, kind="review",
+                              controls=[], title="Host approval", rows=terms,
+                              allow_label="Allow", deny_label="Cancel"))
             pump(600)
             check("Cancel", "Host review", "Mira", terms[0], "F6")
             for index, text in enumerate(terms):
@@ -92,6 +102,29 @@ def exercise():
                 check(text)
             desk.allow.grab_focus()
             check("Allow", "Host review", "Mira", terms[0], "F6")
+            question = dict(label="Replace or reorder members", entry=None, review=True,
+                            choices=[["decline", "No"], ["accept", "Yes"]], max_bytes=4096)
+            file = dict(base, kind="file", title="Files", controls=[], theme=theme,
+                        focus=0, public_action=None)
+            desk.display(dict(file, ticket=ticket+3, question=question))
+            check("No", "Mira", question["label"])
+            publish = dict(question, label="Publish this description and ordered membership")
+            desk.display(dict(file, ticket=ticket+4, question=publish))
+            check("No", "Mira", publish["label"])
+            description = spanish[0]["Group"]["label"] + ". " + spanish[1]["Label"]
+            desk.display(dict(base, ticket=ticket+5, theme=theme, language="es", host_language="es",
+                              controls=spanish, public_description=description))
+            check("Publicación", "Canal personal", "Cualquier persona puede leer")
+            desk.targets[3].grab_focus()
+            check(spanish[3]["Button"][1], "button")
+            question_es = "¿Mostrar el enlace permanente de tu canal en Publisher?"
+            desk.display(dict(base, ticket=ticket+6, theme=theme, language="es", host_language="es",
+                              kind="review", controls=[], rows=[question_es],
+                              title="Aprobación del host", deny_label="Denegar", allow_label="Permitir"))
+            pump(600)
+            check("Denegar", "Mira", "es", question_es)
+            desk.allow.grab_focus()
+            check("Permitir", "Mira", "es", question_es)
             assert not sent
     finally:
         window.destroy()
@@ -161,7 +194,7 @@ def main():
         assert display.is_socket()
         accessibility_bus(start, stack, directory)
         exercise()
-        print("Orca generated speech for all seven focus stops in Journal and Compact.")
+        print("Orca generated speech for all fourteen focus stops in Journal and Compact.")
 
 
 if __name__ == "__main__":

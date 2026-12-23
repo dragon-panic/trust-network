@@ -96,6 +96,8 @@ impl Guest for App {
         }
         controls.push(Control::Label(status));
         Ok(Frame {
+            messages: Vec::new(),
+            bindings: Vec::new(),
             state,
             controls,
             proposal,

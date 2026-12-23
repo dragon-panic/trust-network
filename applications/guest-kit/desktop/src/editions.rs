@@ -283,6 +283,8 @@ pub fn step(state: Vec<u8>, input: Event) -> Result<Frame, String> {
         }
         Event::Activate(19) => {
             return Ok(Frame {
+                messages: Vec::new(),
+                bindings: Vec::new(),
                 state,
                 controls: vec![
                     Control::Label("Public server locations".into()),
@@ -312,6 +314,8 @@ pub fn step(state: Vec<u8>, input: Event) -> Result<Frame, String> {
         // No input is accepted until the host answers. Do not rebuild the
         // entire editing surface while lowering a large streamed selection.
         return Ok(Frame {
+            messages: Vec::new(),
+            bindings: Vec::new(),
             state: if feeds.page != Page::Advanced {
                 feeds.save(&f)?
             } else {
@@ -330,9 +334,13 @@ pub fn step(state: Vec<u8>, input: Event) -> Result<Frame, String> {
         }
     };
     if feeds.page != Page::Advanced {
+        let mut messages = Vec::new();
+        let controls = feeds.controls(message, address, &mut messages)?;
         return Ok(Frame {
+            messages,
+            bindings: feeds.bindings(),
             state: saved,
-            controls: feeds.controls(message, address)?,
+            controls,
             proposal,
         });
     }
@@ -389,6 +397,8 @@ pub fn step(state: Vec<u8>, input: Event) -> Result<Frame, String> {
         );
     }
     Ok(Frame {
+        messages: Vec::new(),
+        bindings: Vec::new(),
         state: saved,
         controls,
         proposal,

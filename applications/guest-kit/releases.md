@@ -15,6 +15,8 @@ applications/guest-kit/rebuild-desktop.sh
 
 [rebuild-desktop.sh](rebuild-desktop.sh) compares the [portable releases](fixtures/), including [Player and Screenings](desktop/src/player.rs), byte for byte. The [packer](pack/src/main.rs) rejects imports. See [release declarations](#reproduce-the-portable-guests) and [installation review](../tn-app/linux/#release-admission) before replacing a fixture.
 
+The current world is `tn:host-trial@0.12.0`. All frames carry bindings and messages, even when both lists are empty. [Publisher](catalogs/publisher.json) signs its English inventory. The Spanish, French and Italian translation files stay outside the package. See [how to use them](../../docs/applications/languages.md).
+
 ## Check the signed fixture
 
 With OpenSSL 3 and `bin` pointing to a [text installation](../../docs/applications/tn-app.md#take-a-seat), run

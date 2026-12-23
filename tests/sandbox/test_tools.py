@@ -135,7 +135,7 @@ class ProgramTests(unittest.TestCase):
     def test_app_default_and_overlapping_selections(self):
         self.assertEqual(applications.selection([]), ["forms", "player", "editions"])
         checks = applications.selection(["story", "forms", "integration", "matrix", "forms", "orders-full"])
-        self.assertEqual(checks, ["forms", "notes", "publications", "matrix", "orders-full"])
+        self.assertEqual(checks, ["forms", "notes", "publications", "localization", "matrix", "orders-full"])
         self.assertEqual(applications.selection(["offline", "offline-full"]), ["offline-full"])
         self.assertEqual(applications.selection(["offline-full", "offline"]), ["offline-full"])
         root = Path(__file__).resolve().parents[2]

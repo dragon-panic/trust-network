@@ -1,6 +1,6 @@
 # Change the desktop theme
 
-Open a draft in Notes. Try **Journal** for a light page with room around each section, then **Compact** for a dark, denser list. The choice belongs to this desktop profile. Switch Home or open another application and the same choice follows you. A preview changes neither the draft nor your permissions.
+Open a draft in Notes. Try **Journal** for a light page with room around each section, then **Compact** for a dark, denser list. You can also [choose the display language](languages.md) independently. The choice of theme belongs to this desktop profile. Switch Home or open another application and the same choice follows you. A preview changes neither the draft nor your permissions.
 
 ## Preview, save and recover
 
@@ -24,6 +24,8 @@ Preview the [Indigo example](../../applications/tn-app/themes/indigo.json) with 
 "$bin/tn-app" --profile "$work/profile" --shortcut Notes \
   --theme applications/tn-app/themes/indigo.json --tui
 ```
+
+The [Chestnut example](../../applications/tn-app/themes/chestnut.json) uses compact layout, cream paper, serif type and wider spacing. Use its path in the same command.
 
 Or write a UTF-8 JSON object like this in a local file. Preview it with `--theme` followed by its path. Apply changes through the host. Once saved, the desktop can reopen without the source file.
 

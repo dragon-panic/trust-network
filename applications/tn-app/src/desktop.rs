@@ -8,6 +8,7 @@ mod distribution;
 mod files;
 mod images;
 mod inspect;
+pub mod language;
 mod library;
 mod networks;
 mod observe;
@@ -94,14 +95,33 @@ impl Home {
 }
 
 const PLACES: [&str; 4] = ["Personal", "Networks", "Jazz Club", "Workshop"];
-const SECTIONS: [&str; 7] = [
-    "Resources",
-    "Applications",
-    "Services",
-    "People",
-    "Publications",
-    "Access",
-    "Activity",
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PageKind {
+    Host,
+    Navigation,
+    Installed,
+    Resources,
+    Applications,
+    Services,
+    People,
+    Publications,
+    Access,
+    Membership,
+    Activity,
+    Permissions,
+    Observer,
+    Organize,
+    Viewer,
+}
+
+const SECTIONS: [PageKind; 7] = [
+    PageKind::Resources,
+    PageKind::Applications,
+    PageKind::Services,
+    PageKind::People,
+    PageKind::Publications,
+    PageKind::Access,
+    PageKind::Activity,
 ];
 const PERSONAS: [&str; 2] = ["Dragon", "Nightingale"];
 
@@ -112,9 +132,9 @@ struct Context {
 }
 
 impl Context {
-    fn section(self, index: usize) -> &'static str {
-        if index == 5 && self.place >= 2 {
-            "Membership"
+    fn section(self, index: usize) -> PageKind {
+        if SECTIONS[index] == PageKind::Access && self.place >= 2 {
+            PageKind::Membership
         } else {
             SECTIONS[index]
         }
@@ -138,7 +158,10 @@ enum Event {
     Clear,
     Copy(Option<u32>),
     PasteAddress,
+    PasteInto(u32),
     Scroll(bool),
+    Language(Option<String>),
+    RemoveTranslation,
     Theme(console::ThemeAction),
     SelectRow(usize),
     Change(u32, String),
@@ -153,6 +176,7 @@ enum Event {
 }
 
 struct Page {
+    kind: PageKind,
     release: String,
     launches: Vec<App>,
     permissions: Option<review::Section>,
@@ -168,7 +192,39 @@ struct Page {
     accepted: Option<Revision>,
 }
 
+impl PageKind {
+    fn title(self) -> &'static str {
+        match self {
+            Self::Host => "Host",
+            Self::Resources => "Resources",
+            Self::Applications => "Applications",
+            Self::Services => "Services",
+            Self::People => "People",
+            Self::Publications => "Publications",
+            Self::Access => "Access",
+            Self::Membership => "Membership",
+            Self::Activity => "Activity",
+            Self::Permissions => "Permissions",
+            Self::Observer => "Observer",
+            Self::Organize => "Organize sidebar",
+            Self::Viewer => "Viewer",
+            Self::Navigation => "Navigation",
+            Self::Installed => "Application",
+        }
+    }
+}
+
 impl Page {
+    fn shortcut(&self) -> Option<App> {
+        match self.kind {
+            PageKind::Applications => Some(App::Applications),
+            PageKind::Resources => Some(App::Resources),
+            PageKind::Permissions => Some(App::Permissions),
+            PageKind::Observer => Some(App::Observer),
+            _ => self.guest.as_ref().map(|g| App::Installed(g.pin.clone())),
+        }
+    }
+
     fn move_by(&mut self, forward: bool) {
         for _ in 0..self.rows.len() {
             self.focus = cycle(self.focus, self.rows.len(), forward);
@@ -274,6 +330,7 @@ struct Desktop {
     next_invocation: u64,
     profile: Profile,
     themes: theme::Preferences,
+    languages: language::Languages,
     graphical: bool,
     library: Library,
     activity: activity::Activity,
@@ -328,6 +385,7 @@ impl Desktop {
             next_invocation: 1 << 32,
             profile: Profile::default(),
             themes: theme::Preferences::default(),
+            languages: language::Languages::default(),
             graphical: false,
             library: Library::open(work),
             shortcuts: Vec::new(),
@@ -342,6 +400,7 @@ impl Desktop {
             navigating: false,
             collapsed: false,
             page: Page {
+                kind: PageKind::Host,
                 release: "Host".into(),
                 launches: vec![],
                 permissions: None,
@@ -370,11 +429,12 @@ impl Desktop {
         desk
     }
 
-    fn build(&mut self, release: &str, rows: Vec<String>) -> Page {
+    fn build(&mut self, kind: PageKind, rows: Vec<String>) -> Page {
         let instance = self.next_id;
         self.next_id += 1;
         Page {
-            release: release.into(),
+            kind,
+            release: kind.title().into(),
             launches: vec![],
             permissions: None,
             instance,
@@ -458,7 +518,7 @@ impl Desktop {
             rows.extend(self.shortcuts.iter().map(|app| app.name().to_owned()));
         } else {
             rows.extend(PLACES.iter().map(|x| x.to_string()));
-            rows.extend((0..SECTIONS.len()).map(|i| self.context.section(i).to_owned()));
+            rows.extend((0..SECTIONS.len()).map(|i| self.context.section(i).title().to_owned()));
         }
         if let Home::Installed(pin) = &home {
             let Some(dir) = self.packages.as_deref() else {
@@ -479,7 +539,8 @@ impl Desktop {
                 app.open(vec![], shortcuts, None, &self.features())
             }) {
                 Ok(guest) => {
-                    let mut nav = self.build(name, vec![]);
+                    let mut nav = self.build(PageKind::Navigation, vec![]);
+                    nav.release = name.into();
                     nav.guest = Some(guest);
                     nav.refresh();
                     self.nav = Some(nav);
@@ -493,7 +554,9 @@ impl Desktop {
         if matches!(home, Home::Demo(_)) && self.packages.is_none() {
             rows.push("Library overview".into());
         }
-        self.nav = Some(self.build(name, rows));
+        let mut nav = self.build(PageKind::Navigation, rows);
+        nav.release = name.into();
+        self.nav = Some(nav);
         self.navigating = matches!(home, Home::Demo(_)) && self.packages.is_none();
         self.collapsed = !self.navigating;
     }
@@ -507,17 +570,23 @@ impl Desktop {
         self.library.reset_capture();
         self.last_permission = None;
         self.history.clear();
-        self.page = self.build("Host", vec![]);
+        self.page = self.build(PageKind::Host, vec![]);
         self.start_home(self.home.clone());
         if let Some(nav) = &mut self.nav {
             nav.focus = if let Some(g) = &nav.guest {
-                g.controls()
+                // A replacement Home can reorder or omit sections.
+                let first_section = PLACES.len() as u32 + 1;
+                g.bindings()
                     .iter()
-                    .enumerate()
-                    .filter(|(_, c)| c.id().is_some())
-                    .nth(PLACES.len())
-                    .map(|(i, _)| i)
-                    .unwrap_or(0)
+                    .find_map(|b| match b {
+                        app_runtime::Binding::Navigate((button, target))
+                            if *target == first_section =>
+                        {
+                            g.controls().iter().position(|c| c.id() == Some(*button))
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or(nav.focus)
             } else {
                 PLACES.len()
             };
@@ -526,8 +595,8 @@ impl Desktop {
         }
     }
 
-    fn open(&mut self, release: &str, rows: &[&str]) {
-        let page = self.build(release, rows.iter().map(|s| s.to_string()).collect());
+    fn open(&mut self, kind: PageKind, rows: &[&str]) {
+        let page = self.build(kind, rows.iter().map(|s| s.to_string()).collect());
         if self.history.len() == 16 {
             self.history.remove(0);
         }
@@ -573,13 +642,13 @@ impl Desktop {
         self.section(self.context.section(index - PLACES.len()));
     }
 
-    fn section(&mut self, section: &str) {
+    fn section(&mut self, section: PageKind) {
         let rows: &[&str] = match section {
-            "Activity" if self.activity.provider.is_some() => {
+            PageKind::Activity if self.activity.provider.is_some() => {
                 return self.activity_page(false, false);
             }
-            "Resources" | "Publications" if self.text => {
-                let kind = if section == "Resources" {
+            PageKind::Resources | PageKind::Publications if self.text => {
+                let kind = if section == PageKind::Resources {
                     Kind::Resources
                 } else {
                     Kind::Publications
@@ -589,13 +658,13 @@ impl Desktop {
                         .into_iter()
                         .find(|app| app.kind == kind)
                 }) {
-                    self.launch(app.pin);
+                    self.launch(app.pin, section);
                 } else {
                     self.notice = "Package unavailable";
                 }
                 return;
             }
-            "Applications" if self.packages.is_some() => {
+            PageKind::Applications if self.packages.is_some() => {
                 let apps = self.available_apps();
                 self.open(section, &[]);
                 self.page.rows = apps.iter().map(|app| app.name().to_owned()).collect();
@@ -605,13 +674,13 @@ impl Desktop {
                 self.page.launches = apps;
                 return;
             }
-            "Resources" => &["Friday note", "Trio recording", "Hall photograph"],
-            "Applications" => &["Notes", "Publisher"],
-            "Services" => &["Identity Data Service", "Archive"],
-            "People" => &["Jo", "Mira"],
-            "Publications" => &["Friday invitation"],
-            "Membership" => &["Member list", "Projectionist"],
-            "Access" => &["Private library"],
+            PageKind::Resources => &["Friday note", "Trio recording", "Hall photograph"],
+            PageKind::Applications => &["Notes", "Publisher"],
+            PageKind::Services => &["Identity Data Service", "Archive"],
+            PageKind::People => &["Jo", "Mira"],
+            PageKind::Publications => &["Friday invitation"],
+            PageKind::Membership => &["Member list", "Projectionist"],
+            PageKind::Access => &["Private library"],
             _ => &["No running jobs"],
         };
         self.open(section, rows);
@@ -622,9 +691,9 @@ impl Desktop {
             if let Some(nav) = &self.nav {
                 self.select(nav.focus);
             }
-        } else if self.page.release == "Host" {
+        } else if self.page.kind == PageKind::Host {
             self.overlay = Some(Overlay::Menu(Menu::Host, 0));
-        } else if self.page.release == "Applications" && self.packages.is_some() {
+        } else if self.page.kind == PageKind::Applications && self.packages.is_some() {
             if let Some(app) = self.page.launches.get(self.page.focus) {
                 self.open_app(app.clone());
             } else if self.can_organize() {
@@ -632,17 +701,17 @@ impl Desktop {
             } else {
                 self.notice = "No applications installed";
             }
-        } else if self.page.release == "Organize sidebar" && self.page.guest.is_none() {
+        } else if self.page.kind == PageKind::Organize && self.page.guest.is_none() {
             self.sidebar_options();
         } else if let Some(section) = self.page.permissions {
             if let Some(action) = section.actions(self).get(self.page.focus) {
                 self.permission_selection(*action);
             }
-        } else if self.page.release == "Observer" && self.page.guest.is_none() {
+        } else if self.page.kind == PageKind::Observer && self.page.guest.is_none() {
             self.observer_detail();
-        } else if self.page.release == "Activity" && self.activity.provider.is_some() {
+        } else if self.page.kind == PageKind::Activity && self.activity.provider.is_some() {
             self.activity_page(true, self.page.focus == 1);
-        } else if self.page.release == "Resources" {
+        } else if self.page.kind == PageKind::Resources {
             self.overlay = Some(Overlay::Overview {
                 instance: self.page.instance,
             });
@@ -651,7 +720,7 @@ impl Desktop {
         }
     }
 
-    fn launch(&mut self, pin: Pin) {
+    fn launch(&mut self, pin: Pin, kind: PageKind) {
         let Some(dir) = &self.packages else { return };
         let Ok(state) = self.draft(&pin, None) else {
             self.notice = "Private draft unavailable";
@@ -661,7 +730,8 @@ impl Desktop {
             .and_then(|app| app.open(state, vec![], None, &self.features()))
         {
             Ok(guest) => {
-                self.open(&pin.app, &[]);
+                self.open(kind, &[]);
+                self.page.release = pin.app;
                 self.library.admission(&guest);
                 self.page.guest = Some(guest);
                 self.page.refresh();
@@ -737,7 +807,12 @@ impl Desktop {
         };
         let guest = page.guest.as_mut()?;
         let draft = !nav && matches!(input, Input::Change(_));
-        let was_composing = !nav && publications::Gesture::shown(guest.controls());
+        let composing = app_runtime::PublicPost::find(guest.bindings()).is_some();
+        let focused = match &input {
+            Input::Change((id, _)) => Some(*id),
+            _ => None,
+        };
+        let entries = matches!(input, Input::Reply(Outcome::Entries(_)));
         let address = !nav && matches!(input, Input::Reply(Outcome::Address(_)));
         match guest.send(guest.generation(), input) {
             Ok(effect) => {
@@ -765,10 +840,26 @@ impl Desktop {
                     self.library.refused(guest, operation);
                     self.notice = reason;
                 }
-                // A picker row and a publish button can share a numeric
-                // position. Enter a new surface on its first live control.
-                if !nav && was_composing != publications::Gesture::shown(guest.controls()) {
+                // Keep the edited field through a reorder. A fresh result
+                // list starts at its first selectable item. Entering a
+                // composer always starts on the draft, even if the action
+                // comes first or reuses an ID from another surface.
+                let post = app_runtime::PublicPost::find(guest.bindings());
+                if !nav && composing != post.is_some() {
+                    page.focus = post
+                        .and_then(|p| {
+                            guest
+                                .controls()
+                                .iter()
+                                .position(|c| c.id() == Some(p.draft))
+                        })
+                        .unwrap_or(0);
+                } else if entries {
                     page.focus = 0;
+                } else if let Some(id) = focused
+                    && let Some(index) = guest.controls().iter().position(|c| c.id() == Some(id))
+                {
+                    page.focus = index;
                 }
                 if address
                     && let Some(index) = guest
@@ -834,18 +925,31 @@ impl Desktop {
                 } else if matches!(event, Event::Clear) {
                     value.clear();
                 } else {
-                    value.pop();
+                    console::erase_grapheme(&mut value);
                 }
                 Input::Change((f.id, value))
             }
             (Event::Enter, _) => return true,
             _ => return false,
         };
-        let gesture = if !nav && matches!(input, Input::Activate(20)) {
-            publications::Gesture::capture(guest.controls())
+        let gesture = if !nav && let Input::Activate(id) = input {
+            publications::Gesture::capture(guest.controls(), guest.bindings(), id)
         } else {
             None
         };
+        // The public binding rejects Unicode whitespace alone. Keep the form
+        // live even if the guest's own blank check only recognizes ASCII.
+        if gesture
+            .as_ref()
+            .is_some_and(publications::Gesture::is_blank)
+        {
+            self.notice = if self.languages.host() == "es" {
+                "Escribe una publicación primero."
+            } else {
+                "Write a post first."
+            };
+            return true;
+        }
         if let Input::Activate(id) = input
             && let Some(index) = guest
                 .controls()
@@ -980,7 +1084,7 @@ impl Desktop {
         if let Some(page) = self.history.pop() {
             self.page = page;
             self.refresh_review();
-            self.navigating = self.page.release == "Host" && !self.collapsed;
+            self.navigating = self.page.kind == PageKind::Host && !self.collapsed;
         } else {
             self.navigating = !self.collapsed;
         }
@@ -1028,7 +1132,7 @@ impl Desktop {
                 Answer(true)
                     if instance == self.page.instance && self.page.context == self.context =>
                 {
-                    self.open("Viewer", &["Read-only preview"]);
+                    self.open(PageKind::Viewer, &["Read-only preview"]);
                 }
                 Answer(true)
                     if self

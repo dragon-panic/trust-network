@@ -29,19 +29,26 @@ Repeat the [IPC checks](../tests/sandbox/README.md) after `python3 -B tests/sand
 
 [Jump to the implementation and results](#phase-2-implementation-and-exit-checks).
 
-Start with one editor and two recipients. Mira sends Jo a copy on a USB stick. Lee finds it in a photographer's catalog. Jo wants to work offline. Lee wants to see what the photographer reviewed and follow Mira's corrections. Work through the following choices in the trusted host before fixing the wire format or CLI.
+Start with one editor and two recipients. Mira emails Jo an exact link to Notes. Lee finds it in a photographer's catalog. Jo installs before leaving home and wants to work offline. Lee wants to see what the photographer reviewed and hear about new releases directly from Notes.
+
+### Who supplies the resources?
+
+Enroll Notes as an ordinary identity. Its network and GUID identify the application. Use the [IRS](../docs/decisions/0005-collection-resolution.md) for signing credentials and collection assignments. Give Notes a canonical application descriptor in IDS that points to its own [release feed](../docs/decisions/0046-publications.md). Define how to locate the descriptor without requiring a service endpoint or taking over the optional home publication.
+
+Leave funding to the parties. Exercise a move from donated storage to dedicated capacity under the application's own agreement. Other arrangements, including delegated resources, can use the same addresses. Verify that a change of provider or sponsor leaves the application identity, installed digest, subscriptions and participant permissions intact. Supplying capacity alone must confer no signing or publishing rights.
 
 ### What does the link promise?
 
 | Starting point | What opens | What can change |
 | --- | --- | --- |
 | Publication entry | The curator's description and a separately verifiable target | The curator can edit the listing. This grants no authority over installed software. |
-| Stable IDS address | The current signed release record under a chosen network, publisher, item and schema | The publisher can issue another revision. Offer **Pin this release** and **Follow latest**. |
+| Stable IDS address | The current signed record under a chosen network, publisher, item and schema | Offer **Install this release** and **Subscribe to feed** independently. A later revision leaves the installed pin intact. |
 | Exact IDS address | One signed record revision and digest | The lookup can fail if the provider drops that revision. Keep the bundle and evidence for offline use. |
-| Content address | Immutable bytes verified against the address | Fetching bytes may be necessary to identify the application. An update source requires a separate choice. |
-| Email attachment or USB file | A complete signed bundle, inspectable offline | Import a successor manually or explicitly attach a verified source. |
+| Content address | Immutable bytes verified against the address | Resolve the signed release and its recognition evidence before first use. An update source requires a separate choice. |
 
-Reuse [IDS addresses](../crates/trust-protocol/src/resources/address.rs), [publication entries and reviews](../src/publications.rs) and [public proofs](../docs/protocols/publications.md). Work out how to replace the [trial catalog](../runtime/tn-app/src/garden.rs). Give publishers **Copy this release**, **Copy latest link** where available and **Export bundle**. Verify immutable delivery before advancing a stable item. Recover interrupted submission, public release and listing separately.
+Reuse [IDS addresses](../crates/trust-protocol/src/resources/address.rs), [publication entries and reviews](../src/publications.rs) and [public proofs](../docs/protocols/publications.md). Work out how to replace the trial catalog with [ordinary publication references](../runtime/tn-app/src/garden.rs). Give publishers **Copy this release** and **Copy latest link** where available. Verify immutable delivery before advancing a stable item. Recover interrupted submission, public release and listing separately.
+
+For the first milestone, verify new releases online before first execution or installation. Defer standalone bundle export and participant sideloading. Later, a USB copy could supply blocks that the host verifies during online admission. Keep operator installation of reviewed packages working throughout.
 
 ### What does the participant see?
 
@@ -50,21 +57,43 @@ Show the verified signer, version, size, compatibility, requested access and cur
 | Action | What survives |
 | --- | --- |
 | **Inspect** | No application execution or installation. A network lookup can disclose interest. |
-| **Run once** | Verified bytes may stay in an evictable cache. Use a fresh instance and temporary state even if the application is installed. An explicitly approved service write survives exit. |
-| **Install** | Retain the exact release and evidence, make it available in the chooser and allow private drafts. Choose defaults and grant access separately. |
-| **Remove** | Stop instances and update checks, retire defaults and grants, offer to keep or delete drafts and retain evidence needed to reconcile dispatched work. |
+| **Run once** | Use temporary state even for an installed app. Archive can evict the blocks after use. An explicitly approved service write survives exit. |
+| **Install** | Keep a complete offline copy, evidence and reader material. All personas in the local participant profile can launch that release. Each keeps separate drafts and permissions. |
+| **Offload** | Release local pins and stop automatic installation. Keep the exact release selection and private data. Warn that a later restore depends on availability. |
+| **Delete** | Confirm the scope before deleting private data across personas. Remove the installation, grants and defaults. Preserve service documents, independent subscriptions and recovery evidence for dispatched work. |
 
-Design one flow for the CLI, terminal and window. Decide how to move [native program preferences](../docs/applications/tn.md#remember-services-and-programs) and [agent bindings](../docs/applications/signing-agent.md) to `tn program` before assigning `tn app` to bundle management.
+### How does storage work?
+
+Reuse the [Archive client](../crates/trust-archive-client/) and [local pins](../crates/trust-local-storage/src/cache.rs). Keep the release selection in the host. Give the profile a host-controlled pin independent of guest private storage. The current saved metadata requires an exact IDS revision. For content links, specify how to obtain that evidence or extend the general pin format. Exercise cache pressure, shared blocks, interrupted installation and insufficient space. A failed install must leave the previous pin intact.
+
+Use [sandbox storage](../docs/decisions/0034-sandbox-storage.md) per application identity, profile, persona and network. Open Notes under two personas and verify that neither sees the other's private drafts or handles. Offload and restore the same release, then delete it. Verify that service documents and another profile's installation survive. Decide how a participant recovers drafts if an offloaded release disappears.
+
+### Applications on the desktop
+
+Build [Applications](../docs/decisions/0086-application-releases.md#applications-on-the-desktop) as a reference Wasm app. Use the existing [sidebar entry](../runtime/tn-app/src/desktop/sidebar.rs) and preserve quick launch and sidebar organization. Keep a minimal trusted chooser available without the app. Move [native program preferences](../docs/applications/tn.md#remember-services-and-programs) and [agent bindings](../docs/applications/signing-agent.md) to `tn program` before assigning `tn app` to bundle management.
+
+Give the desktop and CLI equivalent information and actions for the same authorized context.
+
+| View | What the participant can see and do |
+| --- | --- |
+| Installed | Launch an app, open a release link or inspect the installed version, identity, digest and offline availability. |
+| Updates | Compare installed and announced releases, recommendations, key history and permission changes. Manage subscriptions and check timing independently of installation. |
+| Permissions | Compare declared requests with effective grants and blocks for the selected persona. Open the trusted permission controls. |
+| Storage | Review download size, local retention and private data usage. Offload, restore or delete with a clear account of what survives. |
+
+Compare the CLI and desktop reports for Notes under the same persona. Deny inventory access, switch personas and change the selected release during review. Verify that no stale request can install different bytes. Offload Applications itself and restore it through host recovery with no Home installed.
 
 ### What does an update authorize?
 
-Keep three choices independent. Start with pinned, manual checks and review before switching.
+Every installation pins an exact signed bundle. Keep three choices independent.
 
-- **Version.** Pin an exact release or follow a stable source. A pinned participant can still ask about updates and switch explicitly.
+- **Sources.** Subscribe to any number of application or curator feeds, with or without an installation. Merge duplicate announcements by application identity and digest while preserving each recommendation. Allow direct release links without a subscription.
 - **Timing.** Use the same check on demand and optionally at startup. Show who will receive the lookup. Keep the host usable during outages.
-- **Activation.** Offer review or automatic activation for compatible successors when following. Compare signer, application ID, interface, state and effective access. A newer IDS revision can name older code. Track source history separately from the signer's release sequence. Stop on conflict, missing evidence, suspension, signer change or broader access.
+- **Activation.** Default to explicit installation. A separate participant rule may allow automatic activation of compatible successors. A newer IDS revision can name older code. Check feed history separately from the application's release sequence. Stop automatic updates on conflict, missing continuity evidence, suspension, incompatible state or broader access.
 
-Walk through a compatible correction, a new write request and an incompatible draft format. Decide how a participant carries drafts forward, handles a signing key change and recovers after rollback. Preserve blocks. Never silently transfer grants, handler defaults or pending work. Stage verified bytes before an atomic switch between sessions. Keep the previous working release and its drafts.
+Walk through [rotation and recovery](../features/network/key_recognition.feature). Specify how the host verifies application key lineage and retains evidence for offline launch. Change the current [release-bound rules](../docs/decisions/0079-participant-rules.md) so remembered permissions persist within their original scope across verified successors. Preserve blocks. Highlight added, changed and removed permissions. Test a refused request for broader access and a conflicting key history.
+
+Decide how to handle an incompatible draft format, handler defaults and rollback. Stage verified bytes before an atomic switch between sessions. Keep the previous working release and its drafts. Leave pending work paused for review.
 
 **Design review.** Draw the inspection screen and the update comparison for Jo and Lee. For each action, list the network requests, whose signature is checked, what is saved locally and what happens if the user declines. Use those examples to settle the open choices in [ADR 0086](../docs/decisions/0086-application-releases.md) and write the acceptance scenarios.
 
@@ -74,7 +103,7 @@ Walk through a compatible correction, a new write request and an incompatible dr
 - Extend [admission](../crates/trust-app-runtime/src/admission.rs) and [release management](../runtime/tn-app/src/desktop/releases.rs) for single-use launch approval, participant installations and independent worker validation. Extend [signed operations](../crates/trust-app-runtime/src/admission/declaration.rs) using the [permission inventory](../docs/protocols/permission-inventory.md). Test substitution, replay, two signers with identical titles, denied disclosure, persona changes, interrupted updates and disk exhaustion. Preserve the [third-party admission criteria](local-applications.md#safety-criteria-before-running-third-party-bundles).
 - Extend [Merkle releases](../features/applications/merkle_releases.feature), [knowledge gardens](../features/applications/knowledge_gardens.feature), [publications](../features/applications/publications.feature) and [resource actions](../features/applications/resource_actions.feature). Run focused tests, independent vectors and the Phase 1 regression suites. Update participant and publisher guides alongside working commands. Record accepted decisions and retain historical measurements.
 
-**Phase 2 exit check.** Run both installations with [restricted workers](../tests/application-runtime/). Jo runs the detached editor once, installs it pinned and reopens a draft offline. Lee follows Mira through IDS and accepts a compatible startup update. Both decline a later request for wider access. Change the catalog target, interrupt a switch and take the publisher offline. Verify the active release, drafts, grants and recovery choices independently on each machine.
+**Phase 2 exit check.** Run both installations with [restricted workers](../tests/application-runtime/). Jo opens an exact link, runs Notes once and installs it. Evict unpinned blocks, disconnect the device and reopen a private draft after restart. Lee subscribes to Notes and the photographer. After Notes rotates its key, a startup check shows a correction. Verify Lee's pin stays put until Lee accepts. The existing permission to edit one letter survives. Both decline a later request for wider access. Change the catalog target, interrupt a switch and take the publisher offline. Verify the active release, drafts, grants and recovery choices independently on each machine.
 
 ### Phase 2 implementation and exit checks
 

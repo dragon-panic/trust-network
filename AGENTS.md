@@ -2,6 +2,8 @@
 
 Ground changes in [the design and companion documents](docs/README.md#read-the-design) in `docs/trust-network-*.md`. Follow [CONTRIBUTING.md](CONTRIBUTING.md) for the workspace, testing and documentation practices shared with contributors.
 
+Use subagents to manage context, making sure each has the right context from above to complete their task.
+
 Always leave main self-contained. Keep current behavior in code and guides, plans and migrations separate, and [record architectural decisions](CONTRIBUTING.md#record-architecture-decisions) after reading the relevant ADRs. Follow the [documentation map](docs/README.md) and verify affected instructions, examples and links against the current tree.
 
 ## Running tests

@@ -1,12 +1,15 @@
 //! Catalog delivery and live orders use separate providers and permissions.
+mod catalog;
 mod live;
 use crate::{
     World,
+    application_bundles::{self as bundles, Release},
     archive_trade::start,
     block_market::provision_role,
     resource_operators::{FIRST, Operators},
 };
 use anyhow::{Result, ensure};
+use catalog::Group;
 use cucumber::then;
 use serde_json::json;
 use std::{
@@ -18,8 +21,8 @@ use std::{
     time::Instant,
 };
 use tn_app::{
-    estimate::{self, Catalog, Fields, Group, View, Window},
-    kit::{self, Release},
+    estimate::{self, Catalog, Fields, View, Window},
+    kit,
 };
 use trust_network::{
     Address, Id, Wallet,
@@ -106,11 +109,10 @@ fn installed(home: &Path, fields: &[Fields]) -> Result<Vec<View>> {
         frames.len()
     );
     let results = &frames[frames.len() - fields.len() * 3..];
-    for (edits, view) in results.chunks_exact(3).zip(&expected) {
+    for ([_, _, total], view) in results.as_chunks::<3>().0.iter().zip(&expected) {
         ensure!(
-            edits[2].contains(&format!("Total {} credits", view.total)),
-            "wrong total: {}",
-            edits[2]
+            total.contains(&format!("Total {} credits", view.total)),
+            "wrong total: {total}"
         );
     }
     if fields.iter().any(|f| f.inquire || f.available.is_some()) {
@@ -187,7 +189,7 @@ fn trial(w: &mut World) -> Result<()> {
     let apps = Collection::named(ops.mira.id(), "applications");
     ops.define(&ops.mira, apps, vec![kit::SCHEMA.into()], FIRST)?;
     let app = apps.item(Address::of(b"panels"));
-    let bundle = kit::Project::estimator()?.build(&ops.mira, app, "1.0", None, hint.clone())?;
+    let bundle = bundles::Project::estimator()?.build(&ops.mira, app, "1.0", None, hint.clone())?;
     let app_pin = submit(&ops, &bundle)?;
     let deposit = |release: &Release| -> Result<()> {
         archive::open(&ops.authority, &ops.mira, archive.credential())?.deposit(
@@ -211,7 +213,7 @@ fn trial(w: &mut World) -> Result<()> {
     ops.define(&ops.mira, catalog, vec![estimate::SCHEMA.into()], FIRST)?;
     let item = catalog.item(Address::of(b"catalog"));
     let groups = [group(0, 0)?, group(1, 0)?, group(2, 0)?];
-    let r = estimate::publish(
+    let r = catalog::publish(
         &ops.mira,
         item,
         None,
@@ -260,7 +262,7 @@ fn trial(w: &mut World) -> Result<()> {
     assert_eq!(saved.total, 123);
     store::save(&home.join("work"), &saved)?;
     let correction = group(0, 6)?;
-    let next = estimate::publish(
+    let next = catalog::publish(
         &ops.mira,
         item,
         Some(&pin),

@@ -1,0 +1,45 @@
+{
+  "app": "Notes",
+  "features": [],
+  "interface": "tn:host-trial@0.12.0",
+  "offers": [
+    [
+      "create",
+      null,
+      "text/plain"
+    ],
+    [
+      "edit",
+      "text/plain",
+      "text/plain"
+    ]
+  ],
+  "optional": [
+    "text"
+  ],
+  "permissions": {
+    "optional": [
+      [
+        "read-text",
+        "selected"
+      ],
+      [
+        "create-text",
+        "collection"
+      ],
+      [
+        "revise-text",
+        "selected"
+      ],
+      [
+        "return-reference",
+        "result"
+      ]
+    ],
+    "profile": "application-runtime/1",
+    "required": []
+  },
+  "release": "1.0.0",
+  "state": "private-1",
+  "world": "sandbox"
+}

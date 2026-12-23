@@ -8,7 +8,7 @@ Mira wants to send Jo one link and keep posting. Her home can also be a concert 
 
 ## Decision
 
-Use the existing stable home address for the personal feed. The [composer](../../applications/guest-kit/desktop/src/editions.rs) supplies the text. The [desktop](../../applications/tn-app/src/desktop/publications/feed.rs) chooses a fresh entry ID and checks the owner's current home. Create a feed for an empty home. Extend an existing feed only when the current signed version matches the public one and the references are pinned posts by the same author. Keep the previous entries in order and prepend the new one. Leave other selections to the full editor.
+Use the existing stable home address for the personal feed. The [composer](../../applications/publisher/src/editions.rs) supplies the text. The [desktop](../../runtime/tn-app/src/desktop/publications/feed.rs) chooses a fresh entry ID and checks the owner's current home. Create a feed for an empty home. Extend an existing feed only when the current signed version matches the public one and the references are pinned posts by the same author. Keep the previous entries in order and prepend the new one. Leave other selections to the full editor.
 
 Keep each post independently addressable. Ask separately about sharing locations, making the post public and putting it on the feed. Approval to add the post covers the new feed record and public release of that same accepted revision at the reviewed assignment and sequence. Check the feed again before writing. A changed list needs a new review.
 

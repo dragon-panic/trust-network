@@ -4,6 +4,8 @@ use std::{cell::Cell, fmt, fs, io::Write, path::PathBuf, process::Command, rc::R
 use trust_tests::{crypto::Id, lab::Lab};
 
 mod accounts;
+#[path = "../fixtures/application_bundles.rs"]
+mod application_bundles;
 mod archive;
 mod archive_distribution;
 mod archive_groups;

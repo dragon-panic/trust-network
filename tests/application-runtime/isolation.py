@@ -15,7 +15,7 @@ def check_policy(tmp, media):
     probe = Path(tmp) / "probe"
     subprocess.run(["cc", "-Wall", "-Wextra", "-Werror", *(["-DTN_MEDIA"] if media else []),
                     ROOT / "tests/application-runtime/probe.c",
-                    ROOT / "applications/tn-app/linux/policy.c", "-lseccomp", "-o", probe], check=True)
+                    ROOT / "runtime/tn-app/linux/policy.c", "-lseccomp", "-o", probe], check=True)
     canary = Path(tmp) / "private"
     canary.write_bytes(b"AA")
     with canary.open("rb") as inherited:

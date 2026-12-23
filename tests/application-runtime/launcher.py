@@ -1,23 +1,19 @@
-"""Reproduce the localized navigation fixture from the kit's Shortcuts example."""
+"""Reproduce the localized navigation fixture from the reference Shortcuts application."""
 from hashlib import sha256
-import os
 from pathlib import Path
-import shutil
-import subprocess
 import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-KIT = ROOT / "applications/guest-kit"
-sys.path.insert(0, str(KIT))
+sys.path.insert(0, str(ROOT / "tests/fixtures/applications"))
+from build import component, copy_sources
 from sign import package
 
 
 def build():
     with tempfile.TemporaryDirectory() as tmp:
-        kit = Path(tmp) / "guest-kit"
-        shutil.copytree(KIT, kit, ignore=shutil.ignore_patterns("target", "fixtures"))
-        source = kit / "desktop/src/shortcuts.rs"
+        applications = copy_sources(Path(tmp))
+        source = applications / "shortcuts/src/lib.rs"
         text = source.read_text()
         # Reverse the shortcuts. Both raw captions are deliberately identical.
         old = 'controls.push(Control::Button((key, format!("Go to {name}"))));'
@@ -35,13 +31,10 @@ def build():
         source.write_text(text.replace(".lines()", ".lines().rev()")
                           .replace("let mut controls", "let mut messages = vec![]; let mut controls")
                           .replace("messages: Vec::new(),", "messages,").replace(old, new))
-        target = kit / "target"
-        subprocess.run([kit / "build.sh", "shortcuts"], cwd=kit, check=True,
-                       env={**os.environ, "CARGO_TARGET_DIR": str(target)})
         entry = dict(key="shortcut.open", context="Open the application named by the host",
                      example=[dict(name="app", value=dict(Text="Notes"))], required=True,
                      other="Go to {app}")
-        return package((target / "shortcuts.wasm").read_bytes(), "Launcher",
+        return package(component(applications, "shortcuts"), "Launcher",
                        interface="tn:host-trial@0.12.0", world="sandbox", state="private-1",
                        release="1.0", features=["navigation"], optional=[], offers=[],
                        inventory=dict(language="en", version=1, entries=[entry]))

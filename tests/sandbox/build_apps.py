@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "applications/tn-app/linux"))
+sys.path.insert(0, str(ROOT / "runtime/tn-app/linux"))
 import install
 
 # Kept in sync with the launcher's fixed, owner-checked file list.

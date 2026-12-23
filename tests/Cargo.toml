@@ -64,7 +64,7 @@ transfer.workspace = true
 
 [dev-dependencies]
 tn-node = { path = "../tools/tn-node" }
-tn-app = { path = "../applications/tn-app" }
+tn-app = { path = "../runtime/tn-app" }
 local-storage.workspace = true
 client.workspace = true
 cucumber.workspace = true

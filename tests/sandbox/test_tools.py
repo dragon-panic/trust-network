@@ -84,6 +84,21 @@ class ProgramTests(unittest.TestCase):
             self.assertTrue((home / "tn-worker").stat().st_mode & 0o100)
             self.assertFalse((home / "tn-present").exists())
 
+    def test_empty_install_needs_neither_reviewed_inventory_nor_guest_packages(self):
+        installer = build_apps.install
+        with tempfile.TemporaryDirectory() as root:
+            out = Path(root)
+            for program in ("tn-app", "tn-worker"):
+                (out / program).write_bytes(program.encode())
+            home = out / "empty"
+            with patch.object(installer, "build", return_value=out), \
+                    patch.object(installer, "LINUX", out), patch.object(installer, "FIXTURES", None):
+                installer.install(home, out, None, empty=True)
+            inventory = home / "admissions.json"
+            self.assertEqual(json.loads(inventory.read_bytes()), [])
+            self.assertFalse(inventory.stat().st_mode & 0o222)
+            self.assertEqual(list((home / "packages").iterdir()), [])
+
     def test_playback_install_leaves_operator_adapters_in_the_lab(self):
         installer = build_apps.install
         with tempfile.TemporaryDirectory() as root:

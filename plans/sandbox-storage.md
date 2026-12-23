@@ -20,7 +20,7 @@ A save to a private IDS collection makes a result portable without adding a read
 
 ### 1. Prove local storage without a network
 
-- [x] Implement host-owned storage behind the [restricted runner](../applications/tn-app/src/desktop.rs). Offer private file space only to applications that need it. Scope it to the installed app, network and persona. Protect private metadata at rest. Invalidate handles on lock, context change, worker loss or restart.
+- [x] Implement host-owned storage behind the [restricted runner](../runtime/tn-app/src/desktop.rs). Offer private file space only to applications that need it. Scope it to the installed app, network and persona. Protect private metadata at rest. Invalidate handles on lock, context change, worker loss or restart.
 - [x] Keep private files outside the service cache. Block direct sandbox handoffs, shared paths, transferable handles, raw hash lookups and automatic uploads. A service write serializes a selected value under explicit authority. It never mounts or exposes the source workspace.
 - [x] Deduplicate verified service blocks by stored hash inside the host. Reuse [CAS traversal](../crates/trust-cas/src/read.rs) through injected block I/O. Keep physical storage accounting, eviction and synchronization inside the host. Expose no inventory, hit flag or storage savings to a guest.
 
@@ -28,7 +28,7 @@ A save to a private IDS collection makes a result portable without adding a read
 
 ### Import selected files or a directory tree
 
-The [host](../applications/tn-app/src/desktop/files/actions.rs) offers a terminal picker for `import` and `folder`. The [picker](../crates/trust-local-storage/src/picker.rs) confines traversal and snapshots the approved subset.
+The [host](../runtime/tn-app/src/desktop/files/actions.rs) offers a terminal picker for `import` and `folder`. The [picker](../crates/trust-local-storage/src/picker.rs) confines traversal and snapshots the approved subset.
 
 - [x] Offer **Choose files** for one or more files and **Choose folder** for a recursive selection. The host shows which application and persona are asking. Only the user selects the source. The component cannot supply a path or open a filesystem mount.
 - [x] For a folder, show the proposed tree, file count, byte total and skipped entries. Allow exclusions before confirming. Bound traversal and staging space. Read regular files only. Stay within the selected tree, skip links and special files, and exclude protected host and sandbox directories. Refuse a selection that cannot be confined safely.

@@ -174,7 +174,7 @@ fn shared_install(w: &mut World) -> Result<()> {
     enroll_supplier(ops)?;
     let (_service, credential) = start(ops)?;
     let mut seed = archive::open(&ops.authority, &ops.mira, credential)?;
-    let library = include_bytes!("../../../../applications/guest-kit/wit-host/host.wit");
+    let library = include_bytes!("../../../../guest-kit/wit-host/host.wit");
     let mut common = Objects::new();
     let share = part(library, &mut common)?;
     let (lib_pin, lib_record) = publish(ops, "interface", share.root, library, None)?;
@@ -193,11 +193,11 @@ fn shared_install(w: &mut World) -> Result<()> {
     for (name, package) in [
         (
             "files",
-            include_bytes!("../../../../applications/guest-kit/fixtures/files.tnapp").as_slice(),
+            include_bytes!("../../../../applications/fixtures/files.tnapp").as_slice(),
         ),
         (
             "viewer",
-            include_bytes!("../../../../applications/guest-kit/fixtures/viewer.tnapp").as_slice(),
+            include_bytes!("../../../../applications/fixtures/viewer.tnapp").as_slice(),
         ),
     ] {
         let mut objects = Objects::new();
@@ -283,7 +283,7 @@ fn shared_install(w: &mut World) -> Result<()> {
     assert_eq!(fs::read(home.join("interface"))?, library);
     assert_eq!(
         fs::read(home.join("viewer"))?,
-        include_bytes!("../../../../applications/guest-kit/fixtures/viewer.tnapp")
+        include_bytes!("../../../../applications/fixtures/viewer.tnapp")
     );
     Ok(())
 }

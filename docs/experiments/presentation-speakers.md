@@ -16,8 +16,8 @@ package="$bin/packages/publisher.tnapp"
 openssl genpkey -algorithm ED25519 -out "$work/key"
 for tag in es fr it
 do
-    key=$(python3 -B applications/guest-kit/translate.py "$work/inventory.json" \
-      "applications/guest-kit/catalogs/publisher.$tag.json" "$tag" 1 "$work/key" \
+    key=$(python3 -B guest-kit/translate.py "$work/inventory.json" \
+      "applications/catalogs/publisher.$tag.json" "$tag" 1 "$work/key" \
       "$work/$tag.pack" --host "$bin/tn-app") || exit 1
     "$bin/tn-app" catalog install "$work/profile" "$package" "$work/$tag.pack" "$key" || exit 1
 done

@@ -4,39 +4,41 @@ Notes can write an invitation. Caller needs a reference to the accepted revision
 
 ## Build outside the checkout
 
-Use the official Linux x86-64 Rust 1.89.0 toolchain with the `wasm32-unknown-unknown` standard library. The [guest kit](../../applications/guest-kit/) has its own Cargo workspace and lockfile. Copy it to a new location. These commands assume rustup and start at the repository root.
+Use Linux x86-64 with Rust 1.89.0 and the `wasm32-unknown-unknown` standard library. The [guest kit](../../guest-kit/) builds a minimal example on its own. The [reference applications](../../applications/) use the kit from a sibling directory and have a separate lockfile. Copy both to try Notes and Caller. These commands start at the repository root.
 
 ```sh
 rustup toolchain install 1.89.0 --profile minimal --target wasm32-unknown-unknown
-kit=$(mktemp -d)/guest-kit
-cp -R applications/guest-kit "$kit"
+work=$(mktemp -d)
+tar --exclude=target -cf - guest-kit applications | tar -C "$work" -xf -
 (
-  cd "$kit"
+  cd "$work"
   export RUSTUP_TOOLCHAIN=1.89.0
-  cargo fetch --locked
-  ./build.sh
+  cargo fetch --locked --manifest-path guest-kit/Cargo.toml
+  cargo fetch --locked --manifest-path applications/Cargo.toml
+  guest-kit/build.sh
+  applications/build.sh notes caller
 )
 ```
 
-Skip the installation and fetch when the toolchain and dependencies are already available. The build itself runs offline. The [packer](../../applications/guest-kit/pack/src/main.rs) checks imports and prints the export, size and digest of each component. Expect `tn:host-trial/application@0.12.0`, zero imports, `target/notes.wasm` (60,480 bytes) and `target/caller.wasm` (61,771 bytes).
+Skip installation and fetching if you already have the toolchain and dependencies. Both builds run offline. The [packer](../../guest-kit/pack/src/main.rs) checks for zero imports and the `tn:host-trial/application@0.12.0` export. Look for `guest-kit/target/hello.wasm`, `applications/target/notes.wasm` and `applications/target/caller.wasm` under `$work`.
 
 ## Follow one turn
 
-Open [the editor](../../applications/guest-kit/desktop/src/lib.rs) at the `notes` feature. The [WIT](../../applications/guest-kit/wit-host/host.wit) generates the Rust types and the `Guest` trait. The host supplies private state and one event to `step`. The result holds new private state, controls and at most one proposed effect.
+Open [the editor](../../applications/notes/src/lib.rs) in the Notes package. The [WIT](../../guest-kit/wit-host/host.wit) generates the Rust types and the `Guest` trait. The host supplies private state and one event to `step`. The result holds new private state, controls and at most one proposed effect.
 
 1. Open without an input. Notes draws text field 7 and Save button 9. A change to field 7 edits the private draft. Drawing the frame again costs zero service writes.
 2. Activate 9. Notes proposes `save-text` with the current text. A refusal keeps the text in the field. A successful reply carries a reference and makes Return button 10 available.
-3. Activate 10 inside a Create invocation. The host checks that the revision belongs to this request. [Caller](../../applications/guest-kit/desktop/src/publisher.rs) receives a fresh token and can ask to read using button 5. Refuse that read. The service still holds the revision.
+3. Activate 10 inside a Create invocation. The host checks that the revision belongs to this request. [Caller](../../applications/caller/src/lib.rs) receives a fresh token and can ask to read using button 5. Refuse that read. The service still holds the revision.
 
-Inspect the [turn rules](../architecture/host-interface.md#one-turn) before adding a control. As a first change, give Save a different label and rebuild with `./build.sh notes`. Keep the ID unique within the frame. The changed bytes need a separate admission decision. The compatibility exercise below uses the reviewed components and a second, read-only declaration over the same Notes bytes.
+Inspect the [turn rules](../architecture/host-interface.md#one-turn) before adding a control. As a first change, give Save a different label and rebuild with `"$work/applications/build.sh" notes`. Keep the ID unique within the frame. The changed bytes need a separate admission decision. The compatibility exercise below uses the reviewed components and a second, read-only declaration over the same Notes bytes.
 
 Use an empty `messages` list for literal controls. See [how to write a message](languages.md#write-an-application-message) before adding a translated label.
 
 ### Keep a feed link intact
 
-In [Publisher](../../applications/guest-kit/desktop/src/editions/feeds.rs), look at `controls` and `bindings`. The public group has `count: 3`. The next three records describe the audience, a multiline draft and the publish button. The host can wrap the audience text over several rows without changing that count. Button 21, **Show my feed link**, sits outside the group. The public post binding names button 20, field 116 and the selected destination. You can move the group and change either ID if you update the corresponding binding and event handler. The host supplies the public terms and checks the proposed work against the displayed draft.
+In [Publisher](../../applications/publisher/src/editions/feeds.rs), look at `controls` and `bindings`. The public group has `count: 3`. The next three records describe the audience, a multiline draft and the publish button. The host can wrap the audience text over several rows without changing that count. Button 21, **Show my feed link**, sits outside the group. The public post binding names button 20, field 116 and the selected destination. You can move the group and change either ID if you update the corresponding binding and event handler. The host supplies the public terms and checks the proposed work against the displayed draft.
 
-Use an empty `bindings` list for ordinary forms like Notes. A Home pairs each navigation button with a live shortcut. [Shortcuts](../../applications/guest-kit/desktop/src/shortcuts.rs) starts its buttons at 100 and remembers the shortcut ID supplied by the host. The same caption can appear on two buttons without changing either destination.
+Use an empty `bindings` list for ordinary forms like Notes. A Home pairs each navigation button with a live shortcut. [Shortcuts](../../applications/shortcuts/src/lib.rs) starts its buttons at 100 and remembers the shortcut ID supplied by the host. The same caption can appear on two buttons without changing either destination.
 
 Activating 21 asks the host to disclose the address to Publisher. If the participant agrees, the host replies with `Outcome::Address(value)`. Publisher adds one control to the view.
 
@@ -48,33 +50,33 @@ controls.push(Control::Address(Field {
 }));
 ```
 
-Keep the whole value in that field. The host handles focus, wrapping and copying. Copying sends no event to Publisher. Pasting the value into [Reader](../../applications/guest-kit/desktop/src/reader.rs) changes field 100. Only activating **Read public edition or work** proposes a public lookup. See [views and limits](../architecture/host-interface.md#views-and-limits) for the byte budgets and group rules.
+Keep the whole value in that field. The host handles focus, wrapping and copying. Copying sends no event to Publisher. Pasting the value into [Reader](../../applications/shared/reader.rs) changes field 100. Only activating **Read public edition or work** proposes a public lookup. See [views and limits](../architecture/host-interface.md#views-and-limits) for the byte budgets and group rules.
 
 ## Try the same components on both hosts
 
-Use Linux with libseccomp headers, Python 3.11 or later and the native build tools for [tn-app](tn-app.md#install-the-restricted-desktop-fixtures). Cache the main, [worker](../../applications/tn-app/linux/worker/Cargo.toml) and [comparison host](../../tests/architecture/compat/Cargo.toml) workspaces first. Run from the checkout with the unmodified kit build and the same `kit` variable.
+Use Linux with libseccomp headers, Python 3.11 or later and the native build tools for [tn-app](tn-app.md#install-the-restricted-desktop-fixtures). Cache the main, [worker](../../runtime/tn-app/linux/worker/Cargo.toml) and [comparison host](../../tests/architecture/compat/Cargo.toml) workspaces first. Run from the checkout with the unmodified application build and the same `work` variable.
 
 ```sh
 compat=tests/architecture/compat
-python3 -B applications/tn-app/linux/install.py --target-dir target/tn-desktop --build-only
+python3 -B runtime/tn-app/linux/install.py --target-dir target/tn-desktop --build-only
 cargo build --locked --offline --release --target-dir target/tn-desktop \
   --manifest-path "$compat/Cargo.toml" -p tn-compat
-python3 -B "$compat/compare.py" target/tn-desktop/release --rebuilt "$kit/target"
+python3 -B "$compat/compare.py" target/tn-desktop/release --rebuilt "$work/applications/target"
 ```
 
-The driver compares the rebuilt editor and caller against the entire reviewed payload, attaches the [signed declaration](../architecture/host-interface.md#signed-text-permissions) for each case and supplies the resulting package to both hosts. Each host checks admission independently. The [cases](../../applications/guest-kit/compat/cases.json) report outcome, accepted writes, content reads and whether Caller received a reference. Look for `withhold denied 1 0 True` and `roundtrip content 1 1 True`. Two additional cases use the read-only Notes package and the kit’s Resources component without a list request. Both should report `denied 0 0 False` without a prompt.
+The driver compares the rebuilt editor and caller against the entire reviewed payload, attaches the [signed declaration](../architecture/host-interface.md#signed-text-permissions) for each case and supplies the resulting package to both hosts. Each host checks admission independently. The [cases](../../guest-kit/compat/cases.json) report outcome, accepted writes, content reads and whether Caller received a reference. Look for `withhold denied 1 0 True` and `roundtrip content 1 1 True`. Two additional cases use the read-only Notes package and the Resources component without a list request. Both should report `denied 0 0 False` without a prompt.
 
-The headless host also runs the [feed address exercise](../../applications/guest-kit/compat/README.md#transfer-a-feed-address) with the supplied signed Publisher and Reader packages. Look for `headless feed address 205 bytes`. This checks the exact link in Reader’s proposal without contacting a service.
+The headless host also runs the [feed address exercise](../../guest-kit/compat/README.md#transfer-a-feed-address) with the supplied signed Publisher and Reader packages. Look for `headless feed address 205 bytes`. This checks the exact link in Reader’s proposal without contacting a service.
 
 Both implementations use Wasmtime with synthetic service data. The terminal host starts a separate restricted process. The comparison host runs in process. See the [Linux sandbox decision](../decisions/0060-application-sandbox.md) for the isolation requirements of a participant installation.
 
 ## Compare permissions before approving a release
 
-With a [text installation](../../applications/tn-app/linux/) in `target/tn-installed`, compare two signed releases of Notes without launching either one.
+With a [text installation](../../runtime/tn-app/linux/) in `target/tn-installed`, compare two signed releases of Notes without launching either one.
 
 ```sh
 bin="$PWD/target/tn-installed"
-fixtures=applications/guest-kit/fixtures
+fixtures=applications/fixtures
 review=$(mktemp -d)
 "$bin/tn-app" releases inspect "$fixtures/notes-readonly.tnapp" > "$review/previous.json"
 "$bin/tn-app" releases inspect "$fixtures/notes.tnapp" "$review/previous.json"
@@ -86,15 +88,15 @@ Save a report before updating the host as well. Changes in recipients, helper ca
 
 ## Install another editor
 
-Use a disposable [text installation](../../applications/tn-app/linux/) and keep its directory under the installer’s control. [Letter](../../tests/application-runtime/editor.py) builds in a temporary copy of the kit with a line count beside its draft. It has the same Create and Edit offers as Notes, a different component and a separate private state. Its test signing key is public. Only the installer can approve a package.
+Use a disposable [text installation](../../runtime/tn-app/linux/) and keep its directory under the installer’s control. The [Letter build script](../../tests/application-runtime/editor.py) copies Notes and the kit into a temporary directory, then adds a line count beside the draft. Letter has the same Create and Edit offers as Notes, a different component and separate private state. Its test signing key is public. Only the installer can approve a package.
 
-With Rust 1.89.0 selected, reproduce the 60,833-byte component and the supplied signed package. The test compares every byte. The digest below identifies this exact reviewed example. Never use a digest supplied by an unknown attachment as an approval.
+With Rust 1.89.0 selected, reproduce the Letter component and the supplied signed package. The test compares every byte. The digest below identifies this exact reviewed example. Never use a digest supplied by an unknown attachment as an approval.
 
 ```sh
 python3 -B tests/application-runtime/editor.py
 bin="$PWD/target/tn-installed"
 letter=tests/application-runtime/letter.tnapp
-digest=029f1cd45d97cee8a201a4ab78d19e0a8a7934c10a30e6022814c53f93d0f79b
+digest=bd4498c708c8e2492ccb51b753fe1521a847df06fbf578729b2db4ca30745745
 inbox=$(mktemp -d)
 "$bin/tn-app" releases inspect "$letter"
 "$bin/tn-app" releases receive "$letter" "$digest" "$inbox/letter.tnapp"

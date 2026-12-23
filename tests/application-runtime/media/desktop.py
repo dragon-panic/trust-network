@@ -178,4 +178,4 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         film = Path(folder) / "trial"
         subprocess.run(["sh", here.parents[2] / "tests/media/short.sh", film], check=True)
-        local(Path(sys.argv[1]).resolve(), here.parents[2] / "applications/guest-kit/fixtures", film / "film.webm")
+        local(Path(sys.argv[1]).resolve(), here.parents[2] / "applications/fixtures", film / "film.webm")

@@ -10,13 +10,31 @@ The `--publications` check derives home and refreshes a signed selection twice u
 
 The metadata rules also run in `cargo test --test architecture`. The [migration inventory](../../docs/architecture/migration.md#data-compatibility) covers comparisons between releases.
 
+## Build each side in isolation
+
+The [separate builds](separate_builds.py) copy selected source trees into fresh directories under `target/`. First cache the [native dependencies](../../GETTING_STARTED.md#build-on-linux) and [worker dependencies](../../runtime/tn-app/linux/). With the system Rust toolchain, run
+
+```sh
+python3 -B tests/architecture/separate_builds.py native
+```
+
+The native installation includes the CLI, host, agent, worker and personal network operator. Only the WIT comes from the guest kit. The check omits the starter inventory, every application and all signed packages. It verifies an empty installation. Use the [IPC launcher](../sandbox/README.md#check-local-applications) with `apps releases` to exercise later approval, restart, removal and recovery.
+
+For the other direction, follow the [guest build setup](../../applications/releases.md#rebuild-the-guest). With Rust 1.89.0 and the Wasm target selected, run
+
+```sh
+python3 -B tests/architecture/separate_builds.py applications
+```
+
+The kit builds its example. The reference applications rebuild and compare the component and signed release bytes using the kit and test signer. No native runtime or service sources are present.
+
 ## Local connections
 
 The [connection scan](connections.py) runs with the metadata checks. The [adapter](../../crates/trust-transport/src/endpoint.rs) opens a FIFO only after [route selection](../../crates/trust-transport/src/routes.rs) or an explicit local request. An IRS or IDS reader can use QUIC. Keep the signed placement separate from the contact chosen at each installation. The [device scenarios](../../features/network/devices.feature) cover wrong profiles, unavailable endpoints, refused operations and a changed next hop.
 
 | Caller and receiving end | Exposure and check |
 | --- | --- |
-| SDK agent client in `src/agent.rs` to `tn-agent` main and policy, [task parent liveness](../../tools/tn-agent/src/task.rs), external signer socket pair in `sign.rs` | Local Unix peers with process and executable checks. [Agent trials](agent.py) exercise the policy and external signer. |
+| SDK agent client in `src/agent.rs` to `tn-agent` main and policy, [task parent liveness](../../runtime/tn-agent/src/task.rs), external signer socket pair in `sign.rs` | Local Unix peers with process and executable checks. [Agent trials](agent.py) exercise the policy and external signer. |
 | `trust-client/local_operator` to `tn-node` requests, node stop client to the node console | Local `apply` and shutdown sockets. The operator decides permissions. The [LAN reader](../netlab/workloads/reader.rs) must fail to request operator authorization, invoke a provider callback or write a definition. [Personal network tests](../../features/applications/personal_network.feature) stop the node. |
 | Client bootstrap, invitation and local route installation, node setup, provider and request validation | Validate trusted paths before starting or registering a service. [Devices](../../features/network/devices.feature) and [private collections](../../features/applications/private_collections.feature) use independent operators. |
 | Node directory and data FIFO listeners and the LAN reader | Both hand streams to [Service Host dispatch](../../services/service-host/src/directory_host.rs). The remote reader permits a subset of IRS and IDS operations. The [shared case](../netlab/README.md#read-a-note) exercises both. |

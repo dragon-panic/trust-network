@@ -22,7 +22,7 @@ log=$(mktemp)
 python3 -B tests/sandbox/timings.py --limit 13 "$log"
 ```
 
-A first application build took 150.2 s. The final acceptance harness edit took 9.0 s to prepare and an unchanged rebuild took 0.781 s with identical program IDs. Host compiler output occupied 2.9 GiB after several profile changes. Published application files occupied 204 MiB. The [installer](../../applications/tn-app/linux/install.py) and [application harness](../../tests/sandbox/applications.py) share the same package selection by digest.
+A first application build took 150.2 s. The final acceptance harness edit took 9.0 s to prepare and an unchanged rebuild took 0.781 s with identical program IDs. Host compiler output occupied 2.9 GiB after several profile changes. Published application files occupied 204 MiB. The [installer](../../runtime/tn-app/linux/install.py) and [application harness](../../tests/sandbox/applications.py) share the same package selection by digest.
 
 Prebuilding alone left six installed checks at 74.0 s. Each launch reads and hashes the approved helper. Optimizing the hash dependencies in the IPC profile brought a repeat to 12.8 s while keeping the digest checks. On application build `07dbb2a0565068d0`, separate invocations including overhead took 3.302 s, 13.160 s, 9.392 s and 9.958 s respectively. The full four-pair service trial took 88.955 s, Files 58.763 s and offline playback 75.091 s. That playback workload is available as `apps offline-full`. The [shorter offline check](local-applications.md#offline-screening) took 7.894 s on build `a9fee1f2365e75a3`. These are individual measurements, some concurrent with other work. The earlier source runs below cover a larger workload.
 
@@ -138,7 +138,7 @@ A fresh Linux x86-64 release build with the Files feature produced these executa
 | `trust-share` | 21,645,544 | 15,506,120 |
 | `kerux` | 19,753,664 | 14,351,496 |
 
-Cargo stores dependencies, debug symbols and incremental state separately. Scripts that select their own `--target-dir` create additional Cargo trees, each with its own profiles. For example, the [desktop installer](../../applications/tn-app/linux/install.py) can build separate text and playback installations. A directory listing of the checkout's entire `target/` counts these and can include temporary checkouts with their own complete build trees.
+Cargo stores dependencies, debug symbols and incremental state separately. Scripts that select their own `--target-dir` create additional Cargo trees, each with its own profiles. For example, the [desktop installer](../../runtime/tn-app/linux/install.py) can build separate text and playback installations. A directory listing of the checkout's entire `target/` counts these and can include temporary checkouts with their own complete build trees.
 
 ## What takes time
 

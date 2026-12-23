@@ -12,11 +12,11 @@ from unittest.mock import patch
 from desktop_lab import BIN, PACKAGES, ROOT, require_offline
 from presentation import Window, trial
 
-sys.path.insert(0, str(ROOT / "applications/tn-app/tests"))
+sys.path.insert(0, str(ROOT / "runtime/tn-app/tests"))
 from terminal import Terminal
 
-KIT = PACKAGES.parent
-sys.path.insert(0, str(KIT))
+CATALOGS = PACKAGES.parent / "catalogs"
+sys.path.insert(0, str(ROOT / "tests/fixtures/applications"))
 from sign import package as sign_fixture
 
 PACKAGE = PACKAGES / "publisher.tnapp"
@@ -60,22 +60,22 @@ def packs(app):
 
     export = json.loads(catalog("export", PACKAGE))
     inventory = write("inventory.json", export)
-    spanish = json.loads((KIT / "catalogs/publisher.es.json").read_bytes())
+    spanish = json.loads((CATALOGS / "publisher.es.json").read_bytes())
     for bad in [spanish[:-1], [spanish[1], *spanish[1:]],
                 [dict(spanish[0], key="host.post"), *spanish[1:]],
                 *([dict(spanish[0], other=value), *spanish[1:]]
                   for value in ("Canal {secret}", "<script>save()</script>", "Canal\u202e"))]:
         catalog("check", inventory, write("invalid.json", bad), ok=False)
     version = dict(export, inventory=dict(export["inventory"], version=2))
-    catalog("check", write("version.json", version), KIT / "catalogs/publisher.es.json", ok=False)
+    catalog("check", write("version.json", version), CATALOGS / "publisher.es.json", ok=False)
 
     for name in ("one", "two"):
         tool("openssl", "genpkey", "-algorithm", "ED25519", "-out", name)
 
     def sign(name, language="es", revision=1, entries=None, source=inventory, key="one"):
         output = directory / name
-        public = tool(sys.executable, "-B", KIT / "translate.py", source,
-                      entries or KIT / f"catalogs/publisher.{language}.json",
+        public = tool(sys.executable, "-B", ROOT / "guest-kit/translate.py", source,
+                      entries or CATALOGS / f"publisher.{language}.json",
                       language, str(revision), key, output, "--host", BIN / "tn-app")
         return output, public
 
@@ -93,7 +93,7 @@ def packs(app):
     unrelated = sign("wrong-publisher", revision=3, source=publisher)
     export["inventory"]["entries"][0]["context"] += " in an earlier release"
     older = write("older.json", export)
-    export["digest"] = catalog("check", older, KIT / "catalogs/publisher.es.json")
+    export["digest"] = catalog("check", older, CATALOGS / "publisher.es.json")
     obsolete = sign("obsolete", revision=3, source=write("older.json", export))
     tampered = directory / "tampered"
     newer = sign("newer", revision=3)
@@ -132,7 +132,7 @@ def translated_home(root, window):
     # all say "Open". The signed message takes the host shortcut as literal data.
     root.mkdir()
     package = Path(__file__).with_name("launcher.tnapp")
-    digest = "e4f384bc264c756a44ef9f244d955e683e5703f88117002cf762b836684b8f32"
+    digest = "ae6ece4efa2fac4cb9fa3d49f699f3d3a87db38631e37a39c95015f06fac6c1d"
     assert sha256(package.read_bytes()).hexdigest() == digest
     for name in ("tn-app", "tn-worker", "admissions.json"):
         shutil.copy(BIN / name, root)
@@ -150,7 +150,7 @@ def translated_home(root, window):
     entries = root / "es.json"
     entries.write_text(json.dumps([dict(key="shortcut.open", other="Abrir {app}")]))
     run("openssl", "genpkey", "-algorithm", "ED25519", "-out", "key")
-    key = run(sys.executable, "-B", KIT / "translate.py", inventory, entries,
+    key = run(sys.executable, "-B", ROOT / "guest-kit/translate.py", inventory, entries,
               "es", "1", "key", "es.pack", "--host", host)
     run(host, "catalog", "install", profile, package, "es.pack", key)
     args = [host, "--profile", profile, "--home", "Launcher", "--shortcut", "Notes"]

@@ -120,7 +120,7 @@ mod tests {
     #[test]
     fn missing_text_policy_cannot_grant_a_read() {
         let mut declaration: Declaration = serde_json::from_str(include_str!(
-            "../../../../applications/guest-kit/fixtures/reader.json"
+            "../../../../applications/fixtures/reader.json"
         ))
         .unwrap();
         let limits = Limits::inspect(&declaration, &[Feature::Reading]).unwrap();
@@ -137,7 +137,7 @@ mod tests {
 
     #[test]
     fn unknown_optional_is_invalid_but_known_optional_can_be_unavailable() {
-        let json = include_str!("../../../../applications/guest-kit/fixtures/notes.json");
+        let json = include_str!("../../../../applications/fixtures/notes.json");
         let declaration = serde_json::from_str(json).unwrap();
         let limits = Limits::inspect(&declaration, &[]).unwrap();
         assert_eq!(
@@ -148,7 +148,7 @@ mod tests {
             serde_json::from_str::<Declaration>(&json.replace("read-text", "send-text")).is_err()
         );
         let snapshot = serde_json::from_str(include_str!(
-            "../../../../applications/guest-kit/fixtures/observe.json"
+            "../../../../applications/fixtures/observe.json"
         ))
         .unwrap();
         assert!(matches!(
@@ -162,7 +162,7 @@ mod tests {
     #[test]
     fn stale_or_foreign_references_are_denied_even_with_read_support() {
         let declaration = serde_json::from_str(include_str!(
-            "../../../../applications/guest-kit/fixtures/caller.json"
+            "../../../../applications/fixtures/caller.json"
         ))
         .unwrap();
         let limits = Limits::inspect(&declaration, &[Feature::Text, Feature::Intents]).unwrap();

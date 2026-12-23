@@ -1,0 +1,25 @@
+{
+  "app": "Publisher",
+  "features": [
+    "intents"
+  ],
+  "interface": "tn:host-trial@0.12.0",
+  "offers": [],
+  "optional": [
+    "text",
+    "editions"
+  ],
+  "permissions": {
+    "optional": [
+      [
+        "read-text",
+        "selected"
+      ]
+    ],
+    "profile": "application-runtime/1",
+    "required": []
+  },
+  "release": "1.0.0",
+  "state": "private-1",
+  "world": "sandbox"
+}

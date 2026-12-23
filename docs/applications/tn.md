@@ -16,6 +16,8 @@ Use `tn -o json status` for scripts and `tn -o json identity show NAME` for a co
 
 ## Remember services and applications
 
+Here `tn app` manages native client choices and signing access. For signed Wasm applications, use the [host installation controls](portable-guest.md#install-another-editor).
+
 Continue from [Mira's note](../../GETTING_STARTED.md#start-a-personal-network) with both consoles running. To choose the local IDS, [save it as desk](../../GETTING_STARTED.md#remember-your-storage-service). For any other provider, use `tn service add NAME GUID --profile PROFILE` with the specific service and versioned profile you intend to trust. The client verifies the signed [IRS registration](../services/directory.md#look-up-a-key-or-a-route) and saves the credential and profile. Add `--pin-descriptor` to also verify and save the digest of a detailed service statement in a public IDS collection. Refreshing that pin needs both services. An ordinary refresh verifies the current registration even when the provider is offline.
 
 ```sh
@@ -395,7 +397,7 @@ Omit `--browse` from the launcher to run the checks unattended. The archive and 
 
 `tn actions --schema archive/inventory/1` shows local matches without opening a circuit. `tn actions ADDRESS` first reads the signed item. The menu shows required and optional schemas, output types, permissions and the installed command, if any. Matching a profile grants no authority. The photo editor is an external application. The built-in `audit` command runs `audit/1`'s `SampleInventory`.
 
-For the [archive lab](../../applications/trust-share/README.md#audit-without-the-private-ticket), use the inventory file, trusted attachment and auditor's wallet from the preparation step. Keep the same shell variables. Use a running agent as above, with the same `TN_HOME` as the client. Run the preview first.
+For the [archive lab](../../tools/trust-share/README.md#audit-without-the-private-ticket), use the inventory file, trusted attachment and auditor's wallet from the preparation step. Keep the same shell variables. Use a running agent as above, with the same `TN_HOME` as the client. Run the preview first.
 
 ```sh
 tn=target/debug/tn

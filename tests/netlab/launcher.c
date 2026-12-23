@@ -96,7 +96,7 @@ int main(int argc, char **argv) {
         workload(9, ROOT "/target/release/admissions.json", S_IRUSR);
         workload(10, ROOT "/target/debug/examples/desktop-link", S_IXUSR);
         workload(11, ROOT "/tests/netlab/workloads/desktops.py", S_IRUSR);
-#define PACKAGE(n, name) workload(n, ROOT "/applications/guest-kit/fixtures/" name ".tnapp", S_IRUSR)
+#define PACKAGE(n, name) workload(n, ROOT "/applications/fixtures/" name ".tnapp", S_IRUSR)
         PACKAGE(12, "sidebar");
         PACKAGE(13, "shortcuts");
         PACKAGE(14, "notes");

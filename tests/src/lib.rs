@@ -1,4 +1,7 @@
 //! Imports shared by the cross-package scenarios, scoped to this test package.
+#[cfg(test)]
+#[path = "../fixtures/application_bundles.rs"]
+pub mod application_bundles;
 pub mod household;
 pub mod media;
 #[cfg(feature = "service-fixtures")]

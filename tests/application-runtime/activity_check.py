@@ -8,11 +8,11 @@ import tempfile
 
 here = Path(__file__).resolve().parent
 root = here.parents[1]
-sys.path.insert(0, str(root / "applications/tn-app/tests"))
+sys.path.insert(0, str(root / "runtime/tn-app/tests"))
 from terminal import Terminal
 
 app = Path(sys.argv[1]).resolve() / "tn-app"
-base = [app, "--demo", "--packages", here.parents[1] / "applications/guest-kit/fixtures", "--library"]
+base = [app, "--demo", "--packages", here.parents[1] / "applications/fixtures", "--library"]
 sessions = ["enter", "next", "enter", *(["next"] * 4), "enter"]
 job = sessions + ["activate 3", "yes"]
 activity = ["nav", "activate 11"]

@@ -35,9 +35,9 @@ def check():
         "crates": {"crates"},
         "services": {"crates", "services", "capabilities"},
         "capabilities": {"crates", "services", "capabilities"},
-        "applications": {"crates", "services", "capabilities", "sdk"},
-        "tools": {"crates", "services", "capabilities", "applications", "tools", "sdk"},
-        "tests": {"crates", "services", "capabilities", "applications", "tools", "sdk", "tests"},
+        "runtime": {"crates", "sdk"},
+        "tools": {"crates", "services", "capabilities", "tools", "sdk"},
+        "tests": {"crates", "services", "capabilities", "runtime", "tools", "sdk", "tests"},
     }
     failures = check_connections(ROOT)
     names = {p["name"] for p in local.values()}
@@ -48,8 +48,15 @@ def check():
                 "trust-circuit", "trust-swarm", "trust-share", "trust-calculator", "tn", "tn-agent", "tn-node", "trust-backup", "trust-recovery"}
     if required - names:
         failures.append(f"missing packages {sorted(required - names)}")
+    locations = {"tn": "runtime", "tn-app": "runtime", "tn-agent": "runtime",
+                 "trust-calculator": "services", "trust-share": "tools"}
     for key, pkg in local.items():
         name = pkg["name"]
+        if name in locations and layers[key] != locations[name]:
+            failures.append(f"{name} belongs under {locations[name]}/")
+        if layers[key] not in allowed:
+            failures.append(f"unexpected native workspace member {paths[key]}")
+            continue
         if not (ROOT / paths[key] / "README.md").is_file():
             failures.append(f"missing README for {name}")
         for target in pkg["targets"]:
@@ -77,15 +84,13 @@ def check():
                     denied = True
                 if name == "tn":
                     denied |= (len(chain) == 2 and dest != "trust-network") or layers[dep] not in {"sdk", "crates"}
-                if name == "tn-node":
-                    denied |= layers[dep] in {"applications", "tools", "tests"}
+                if name in {"tn-node", "trust-share"}:
+                    denied |= layers[dep] in {"runtime", "tools", "tests"}
                 if name in {"trust-network", "trust-recovery"} and dest == "trust-backup":
                     denied = True
                 if name in {"tn-app", "trust-app-runtime", "trust-network"} and dest in providers:
                     denied = True
                 if name == "trust-network" and dest in {"trust-store", "trust-local-storage", "trust-app-runtime"}:
-                    denied = True
-                if name == "tn-app" and layers[dep] not in {"sdk", "crates"}:
                     denied = True
                 if denied:
                     failures.append("forbidden dependency " + " -> ".join(chain))

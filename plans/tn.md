@@ -8,7 +8,7 @@ This completed plan records the implementation scope. The [participant guide](..
 
 ## Boundaries and sequence
 
-Build a participant application in `applications/tn` against the [public SDK](../src/lib.rs). Extend the SDK for capabilities another independent client would need. Keep command parsing, local preferences, display and navigation in the application. Enforce the dependency boundary in the [architecture checks](../tests/architecture/check.py), including transitive dependencies on providers, provisioning and other applications.
+Build a participant application in `runtime/tn` against the [public SDK](../src/lib.rs). Extend the SDK for capabilities another independent client would need. Keep command parsing, local preferences, display and navigation in the application. Enforce the dependency boundary in the [architecture checks](../tests/architecture/check.py), including transitive dependencies on providers, provisioning and other applications.
 
 Follow the decisions on [workspace boundaries](../docs/decisions/0001-workspace.md), [service decisions and replay](../docs/decisions/0002-ddd-cqrs-event-sourcing.md), [authorization](../docs/decisions/0003-authorization-intent.md), [records](../docs/decisions/0004-profile-resources.md), [placement](../docs/decisions/0005-collection-resolution.md), [compatibility](../docs/decisions/0006-pre-release-compatibility.md) and [withdrawal](../docs/decisions/0007-service-revocation.md). Before changing a lasting boundary or signed contract, record the proposal, alternatives and consequences. Link any superseded decisions. Update both ends of each contract and its independent vectors together.
 

@@ -8,9 +8,9 @@ Jo stops halfway through the second film of a program. The curator puts it first
 
 ## Decision
 
-The trusted host keeps the last presented whole second of an approved sealed recording in [encrypted local storage](../../applications/tn-app/src/position.rs). Scope it to the installation, network credential, persona and digest of the original signed stream record. The digest distinguishes signed revisions even if their media bytes match. Clear the position on completion. Keep it separate from delivery, receipts and the authority to keep an offline copy.
+The trusted host keeps the last presented whole second of an approved sealed recording in [encrypted local storage](../../runtime/tn-app/src/position.rs). Scope it to the installation, network credential, persona and digest of the original signed stream record. The digest distinguishes signed revisions even if their media bytes match. Clear the position on completion. Keep it separate from delivery, receipts and the authority to keep an offline copy.
 
-Check the authenticated file description and installed helpers before requesting bytes. Ask for an independent read, even on a warm cache. Measure duration in the [restricted decoder](../../applications/tn-app/linux/media/src/main.rs) and show the resume point in the trusted playback prompt. The [host](../../applications/tn-app/src/desktop/activity.rs) owns the presentation and its position. Neither guest receives viewing history.
+Check the authenticated file description and installed helpers before requesting bytes. Ask for an independent read, even on a warm cache. Measure duration in the [restricted decoder](../../runtime/tn-app/linux/media/src/main.rs) and show the resume point in the trusted playback prompt. The [host](../../runtime/tn-app/src/desktop/activity.rs) owns the presentation and its position. Neither guest receives viewing history.
 
 ## Rationale and consequences
 

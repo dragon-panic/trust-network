@@ -1,7 +1,7 @@
 //! Count seed packets in private state. Only Save locally changes a stored count.
-wit_bindgen::generate!({ path: "../wit-host", world: "sandbox" });
-use exports::tn::host_trial::application::*;
-#[path = "../../desktop/src/fields.rs"]
+include!("../../../guest-kit/bindings.rs");
+sandbox!(Seeds, "../../guest-kit/wit-host");
+#[path = "../../shared/fields.rs"]
 mod fields;
 use fields::button;
 
@@ -113,5 +113,3 @@ impl Guest for Seeds {
         })
     }
 }
-
-export!(Seeds);

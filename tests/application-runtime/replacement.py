@@ -48,7 +48,7 @@ def install_desktop(site):
         return result.stdout
 
     assert not release("list")
-    reviewed = json.loads((ROOT / "applications/tn-app/linux/reviewed.json").read_bytes())
+    reviewed = json.loads((ROOT / "runtime/tn-app/linux/reviewed.json").read_bytes())
     for name in ("Sidebar", "Notes"):
         record, = [r for r in reviewed if r["app"] == name]
         source = PACKAGES / (name.lower() + ".tnapp")

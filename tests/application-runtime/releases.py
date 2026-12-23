@@ -9,13 +9,60 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1] / "applications/guest-kit"))
+sys.path.insert(0, str(HERE.parent / "fixtures/applications"))
 from desktop_packages import EDITOR
 from sign import FIXTURES, package
-sys.path.insert(0, str(HERE.parents[1] / "applications/tn-app/tests"))
+sys.path.insert(0, str(HERE.parents[1] / "runtime/tn-app/tests"))
 from terminal import Terminal
+sys.path.insert(0, str(HERE.parents[1] / "runtime/tn-app/linux"))
+import install
 
-LETTER = "029f1cd45d97cee8a201a4ab78d19e0a8a7934c10a30e6022814c53f93d0f79b"
+LETTER = "bd4498c708c8e2492ccb51b753fe1521a847df06fbf578729b2db4ca30745745"
+
+
+def test_empty(starter, home):
+    """An empty installation can receive its first Home and editor independently."""
+    home.mkdir()
+    programs = ("tn-app", "tn-worker")
+    for program in programs:
+        shutil.copy(starter / program, home)
+    install.provision(home, empty=True)
+    profile = home.parent / "empty-profile"
+
+    def run(*args, events=(), ok=True):
+        reply = subprocess.run([home / "tn-app", *args], cwd=home.parent, env={},
+                               input="\n".join(events), capture_output=True, text=True, timeout=15)
+        assert (reply.returncode == 0) == ok, reply
+        return reply.stdout
+
+    def recovery():
+        assert not run("releases", "list")
+        assert not any((home / "packages").iterdir())
+        assert json.loads((home / "admissions.json").read_bytes()) == []
+        view = run("--profile", profile, "--line", events=("host", "quit", ""))
+        assert "No Home" in view and "Host settings" in view, view
+
+    recovery()
+    inventory = json.loads((starter / "admissions.json").read_bytes())
+    sidebar = next(item for item in inventory if item["app"] == "Sidebar")
+    for package, digest, role in [
+        (starter / "packages/sidebar.tnapp", sidebar["sha256"], "home"),
+        (HERE / "letter.tnapp", LETTER, "application"),
+    ]:
+        assert json.loads(run("releases", "inspect", package))["sha256"] == digest
+        run("releases", "install", package, ok=False)
+        run("releases", "approve", package, digest, role)
+        run("releases", "install", package)
+    args = ("--profile", profile, "--shortcut", "Letter", "--line")
+    run(*args, events=("enter", "change 7 First draft", "quit", ""))
+    view = run(*args, events=("enter", "quit", ""))
+    assert "Letter (1 lines): First draft" in view, view
+    for name in ("Letter", "Sidebar"):
+        run("releases", "remove", name)
+    recovery()
+    for program in programs:
+        assert install.sha256(home / program) == install.sha256(starter / program)
+    print("Empty host installed Sidebar and Letter, reopened the draft and recovered after removal")
 
 
 def test(home):
@@ -212,7 +259,7 @@ def test(home):
     assert row["required"] and "network_adapter" not in row
     release("preview-snapshot", observe, ok=False)
     release("preview-snapshot", packages / "notes.tnapp", ok=False)
-    pin = "71ab7e68903abe025c77d900df5185270efe6441239afd269c294a759cbd0421"
+    pin = "a6532050f68b6cfdc644ab580c0091f3aca3e036d9dfe7843527abe003317ad4"
     release("approve", observe, pin, "application")
     release("preview", observe, ok=False)
     assert json.loads(release("preview-snapshot", observe)) == {
@@ -228,4 +275,5 @@ def test(home):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
+        test_empty(Path(sys.argv[1]).resolve(), Path(tmp) / "empty")
         test(Path(shutil.copytree(sys.argv[1], Path(tmp) / "installation")))

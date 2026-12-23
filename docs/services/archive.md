@@ -122,11 +122,11 @@ The standalone operator keeps the final verified fragment of the current read on
 
 ## Audit a selected inventory
 
-An `archive/inventory/1` receipt binds the quote reference, inventory and total bytes. Its inventory identifies the customer, agreement, blocks and deadline. An auditor can select a signed receipt from a file or an authorized IDS item and buy the chosen samples by hash. The [audit example](../../applications/trust-share/README.md#audit-without-the-private-ticket) checks the holder signature, distinct samples and deadline. A matching report speaks only for the sampled blocks.
+An `archive/inventory/1` receipt binds the quote reference, inventory and total bytes. Its inventory identifies the customer, agreement, blocks and deadline. An auditor can select a signed receipt from a file or an authorized IDS item and buy the chosen samples by hash. The [audit example](../../tools/trust-share/README.md#audit-without-the-private-ticket) checks the holder signature, distinct samples and deadline. A matching report speaks only for the sampled blocks.
 
 ## Independent custody
 
-A second operator can retain the same ciphertext under its own terms. Verify both hosts independently. Neither needs to know the original application ticket. The [file exit walkthrough](../../applications/trust-share/README.md#change-archive-hosts) takes the first host offline and reconstructs the file from the second with the original key.
+A second operator can retain the same ciphertext under its own terms. Verify both hosts independently. Neither needs to know the original application ticket. The [file exit walkthrough](../../tools/trust-share/README.md#change-archive-hosts) takes the first host offline and reconstructs the file from the second with the original key.
 
 ## Run the conformance kit
 

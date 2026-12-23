@@ -1,5 +1,6 @@
 use super::releases::{follow, publish_release};
 use super::*;
+use crate::application_bundles as bundles;
 use std::collections::BTreeSet;
 use tn_app::{
     garden::{self, Entry, Review},
@@ -18,7 +19,7 @@ fn browse(w: &mut World) -> Result<()> {
     let publisher = ops.mira.credential();
     let item = Collection::named(publisher.id, "applications").item(Address::of(b"crop"));
     ops.define(&ops.mira, item.collection, vec![kit::SCHEMA.into()], FIRST)?;
-    let project = kit::Project::sample()?;
+    let project = bundles::Project::sample()?;
     let tracker = TrackerHint {
         primary: Id::new()?,
         busy: None,
@@ -99,7 +100,7 @@ fn browse(w: &mut World) -> Result<()> {
             .open_collection(&ops.jo, item.collection)
             .is_err()
     );
-    let issuer_header = serde_json::to_vec(&kit::inspect(&first.file, publisher)?.signed)?;
+    let issuer_header = serde_json::to_vec(&bundles::inspect(&first.file, publisher)?.signed)?;
     let manifest: trust_network::Signed<kit::Manifest> = serde_json::from_slice(&issuer_header)?;
     manifest.verify(publisher)?;
     assert_eq!(
@@ -128,7 +129,7 @@ fn browse(w: &mut World) -> Result<()> {
     let file = first
         .link
         .recover(publisher, item, |hash| pool.fetch(chosen.id(), hash))?;
-    let inspected = kit::inspect(&file, publisher)?;
+    let inspected = bundles::inspect(&file, publisher)?;
     assert_eq!(inspected.signed, manifest);
     assert!(inspected.approve(&[]).is_err());
     let installed = inspected.approve(&manifest.body.capabilities)?;
@@ -165,6 +166,6 @@ fn browse(w: &mut World) -> Result<()> {
         .client()
         .grant(target, grant)?;
     follow(&ops, &next)?;
-    assert!(!kit::inspect(&next.file, publisher)?.authorized(&installed));
+    assert!(!bundles::inspect(&next.file, publisher)?.authorized(&installed));
     Ok(())
 }

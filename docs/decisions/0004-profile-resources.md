@@ -102,7 +102,7 @@ The [profile catalog](../../crates/trust-protocol/src/profiles.rs) illustrates w
 | `content-archive/1` · `Inventory` | Root | Root address | Signed `cas/retention/1` |
 | `audit/1` · `SampleInventory` | Inventory | Signed `cas/retention/1` | Signed `cas/audit-sample/1` |
 
-Match compatible handlers locally before disclosing the item. The [file-sharing command](../../applications/trust-share/src/sharing.rs) loads a private ticket containing the decryption key. An independent [audit client](../../services/audit/src/lib.rs) can receive just the selected inventory. It still needs a recognized host, sample count, deadline and authorized access to ciphertext. An application can offer an action that coordinates several operations. Each service checks its own terms.
+Match compatible handlers locally before disclosing the item. The [file-sharing command](../../tools/trust-share/src/sharing.rs) loads a private ticket containing the decryption key. An independent [audit client](../../services/audit/src/lib.rs) can receive just the selected inventory. It still needs a recognized host, sample count, deadline and authorized access to ciphertext. An application can offer an action that coordinates several operations. Each service checks its own terms.
 
 An app can declare required inputs, optional extensions and outputs alongside the permission vocabulary. For example, the photography profile declares this operation.
 

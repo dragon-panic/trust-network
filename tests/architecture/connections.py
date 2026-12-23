@@ -6,11 +6,11 @@ import re
 # Count sites, not just files. An existing listener is no license to dial.
 REVIEWED = {
     "src/agent.rs": "UnixStream connect",
-    "tools/tn-agent/src/main.rs": "UnixStream UnixListener bind",
-    "tools/tn-agent/src/policy.rs": "UnixStream",
-    "tools/tn-agent/src/sign.rs": "UnixStream pair",
-    "tools/tn-agent/src/task.rs": "UnixStream",
-    "tools/tn-agent/src/recovery/restore.rs": "local_path",
+    "runtime/tn-agent/src/main.rs": "UnixStream UnixListener bind",
+    "runtime/tn-agent/src/policy.rs": "UnixStream",
+    "runtime/tn-agent/src/sign.rs": "UnixStream pair",
+    "runtime/tn-agent/src/task.rs": "UnixStream",
+    "runtime/tn-agent/src/recovery/restore.rs": "local_path",
     "tools/tn-node/src/main.rs": "UnixStream UnixListener bind connect pipe listen local_path local_path",
     "tools/tn-node/src/requests.rs": "UnixStream local_path local_path",
     "tools/tn-node/src/setup.rs": "local_path local_path",
@@ -56,7 +56,7 @@ def sites(source):
 
 def check_connections(root):
     failures = []
-    for tree in ("src", "crates", "services", "capabilities", "applications", "tools", "tests", "experiments"):
+    for tree in ("src", "crates", "services", "capabilities", "runtime", "guest-kit", "applications", "tools", "tests", "experiments"):
         for path in (root / tree).rglob("*.rs"):
             relative = path.relative_to(root)
             name = relative.as_posix()

@@ -8,7 +8,7 @@ A developer preparing a desktop installation could remove old benchmark results 
 
 ## Decision
 
-The root workspace, installation, offline acceptance and application checks must work with the top-level `experiments/` directory absent. Keep [guest reproduction](../../applications/guest-kit/releases.md) with the portable kit. Keep [desktop checks](../../tests/application-runtime/), [disposable participants and suppliers](../../tests/fixtures/), [network workloads](../../tests/netlab/) and the [independent comparison host](../../tests/architecture/compat/) under tests. The comparison host keeps a separate Cargo workspace and lockfile so its engine dependencies stay out of the SDK.
+The root workspace, installation, offline acceptance and application checks must work with the top-level `experiments/` directory absent. Keep [guest reproduction](../../applications/releases.md) with the portable kit. Keep [desktop checks](../../tests/application-runtime/), [disposable participants and suppliers](../../tests/fixtures/), [network workloads](../../tests/netlab/) and the [independent comparison host](../../tests/architecture/compat/) under tests. The comparison host keeps a separate Cargo workspace and lockfile so its engine dependencies stay out of the SDK.
 
 An experiment may reuse a test fixture. For example, the [personal network exercise](../../experiments/network/personal.py) uses the same participant setup as the recovery drill. Measurements, saved reports and optional workloads selected through their own experiment features can remain under experiments.
 

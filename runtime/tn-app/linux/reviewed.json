@@ -1,0 +1,20 @@
+[
+  {"app": "Sidebar", "kind": "home", "sha256": "d6ff0c0b77edda22d95f39aa9103fa8761ce072cbbffda36cda745a07901f3da"},
+  {"app": "Shortcuts", "kind": "home", "sha256": "b37af30f2d85cc46880b2064371e761afcce6611131232191019fa4fcfdb9d6d"},
+  {"app": "Notes", "kind": "application", "sha256": "73c01934156baab52276be299407e8ab0256b83f76656634c79871530d2bdd17"},
+  {"app": "Publisher", "kind": "publications", "sha256": "1a99e0ecc6bacf2092ac847e733ee65a1611f465080f64f05319bbbbc5ca06a1"},
+  {"app": "Quill", "kind": "application", "sha256": "92496ada3c32252259268db5b8f1f32efdfa430e2a0497ce5c2eeb64bb4c61ec"},
+  {"app": "Caller", "kind": "application", "sha256": "51bed08c40be9ffcf8cffc38de1bdb8c7223677451ee4b3c1bf73fbcfd66aa18"},
+  {"app": "Sessions", "kind": "application", "sha256": "c58fb383335d00061951f96e7c4a38c46680bb89c38092cf52b6ac836ed8f6f6"},
+  {"app": "Resources", "kind": "resources", "sha256": "4925b8d09c60a0a88a2f390a7be3180be078d1f3f9b91945a27c405910cdc8d9"},
+  {"app": "Files", "kind": "application", "sha256": "fb07df8109a0232db8ea0b9149dd175dd0cb13691c68b5b6e4d4965fcde178fc"},
+  {"app": "Viewer", "kind": "application", "sha256": "a36d564ed02ca4a9d41480080ad3155189fec1370132a3db0e83a5ebc1795bb6"},
+  {"app": "Wave", "kind": "application", "sha256": "2762b6c9d3ed4aa946021ff2c9c0733d8fe226dd4409a69da590dc1818c74414"},
+  {"app": "Player", "kind": "application", "sha256": "73799dff02a9c44e38e0fe17307c55adf18f4590e5e5fd8ca5759a9da36cb26f"},
+  {"app": "Screenings", "kind": "application", "sha256": "a727daf17a13fa4ce231d95cf495c64e240038865b5060aa2345ae9103e2b2e1"},
+  {"app": "Reader", "kind": "application", "sha256": "c2ec8ef6ace6980ce5a0c90a774f8e75f227df94eaf5909971ccc3f95e306311"},
+  {"app": "Gazette", "kind": "application", "sha256": "53a88c87a4b961b23548a2cc86d8812247655bb307f8fa805ff6a05ba64c0bdc"},
+  {"app": "Crop", "kind": "application", "sha256": "b9cfcf721233278ff45a635814b696d1a2ef02171a81e42361e8ed3560cd977e"},
+  {"app": "Square", "kind": "application", "sha256": "da9c62608cc4539aeb7d86284865d5baba89b4bd2fad9714b9cac732c204364c"},
+  {"app": "Panels", "kind": "application", "sha256": "9233adc7efee47195a1ae309d0c6860eb680897521f06da4f506688d454b3e32"}
+]

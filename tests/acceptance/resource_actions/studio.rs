@@ -2,6 +2,7 @@
 //! component experiment. Only the origin of the proposed rectangle differs.
 use crate::{
     World,
+    application_bundles::{self as bundles, Project},
     resource_operators::{FIRST, Operators},
     tn::tn,
 };
@@ -10,7 +11,7 @@ use cucumber::then;
 use serde_json::json;
 use std::fs;
 use tn_app::{
-    kit::{self, Project, Rectangle, Selection},
+    kit::{self, Rectangle, Selection},
     studio::{DEFINITION, Handler, PHOTO, Photo, RECIPE, Save, Studio},
 };
 use trust_network::{
@@ -24,7 +25,7 @@ use trust_network::{
 fn write_original(ops: &Operators, item: Item, revision: u64) -> Result<()> {
     let mut route = ops.authority.open_collection(&ops.jo, item.collection)?;
     let assignment = route.revision();
-    let mut pixels = kit::private_fixture()
+    let mut pixels = bundles::private_fixture()
         .as_chunks::<128>()
         .0
         .iter()
@@ -72,7 +73,7 @@ fn install(ops: &Operators, name: &str, project: Project, version: &str) -> Resu
         std::env::var("TN_PHOTO_TRIAL").as_deref() == Ok("1"),
         true,
     )?;
-    let pkg = kit::inspect(&r.file, developer.credential())?;
+    let pkg = bundles::inspect(&r.file, developer.credential())?;
     let approval = store::load(&home.join("approval"))?;
     assert!(Handler::find(&pkg, &approval, &[RECIPE]).is_none());
     Handler::find(&pkg, &approval, &[PHOTO]).ok_or_else(|| anyhow::anyhow!("missing photo handler"))

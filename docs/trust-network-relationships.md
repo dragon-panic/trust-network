@@ -52,7 +52,7 @@ A playlist is itself a signed, versioned publication. It can contain works, anno
 
 For ordinary reading, your device or IDS can periodically check for a newer signed version. Caches and peers can pass along updates. A signature establishes who signed a version, while the publisher’s IDS can help settle whether a newer one exists. Small lists may be cheapest to fetch directly. A popular catalog can spread among its readers. When minutes matter, as they might for a work crew changing tomorrow’s meeting place, participants can request notifications over an authorized circuit.
 
-A local application can assemble a video feed from those lists. You could give a local AI or a paid service a summary of selected subscriptions and ask for twenty minutes of material on drainage in volcanic soil. Its answer can be another playlist, yours to edit and pass along.
+Your application can assemble a video feed from those lists on your device. You could give a local AI or a paid service a summary of selected subscriptions and ask for twenty minutes of material on drainage in volcanic soil. Its answer can be another playlist, yours to edit and pass along.
 
 A global search engine earns its keep when it finds a useful paper nobody in your circle has read. It can offer that result in the same form as María. Neither provider needs custody of your subscriptions to compete for your attention.
 

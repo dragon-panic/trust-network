@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-FIXTURES = Path(__file__).resolve().parents[2] / "applications/guest-kit/fixtures"
+FIXTURES = Path(__file__).resolve().parents[2] / "applications/fixtures"
 
 
 def check(binary):

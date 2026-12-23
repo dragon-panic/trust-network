@@ -7,7 +7,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 OUT = ROOT / "target/tn-media"
-sys.path.insert(0, str(ROOT / "applications/tn-app/linux"))
+sys.path.insert(0, str(ROOT / "runtime/tn-app/linux"))
 import install
 
 
@@ -19,7 +19,7 @@ if __name__ == "__main__":
         install.cargo(desktop, media, "--bin", "tn-present", "--features", "display",
                       pins={"TN_DECODER_SHA256": install.sha256(desktop / "release/tn-decode")})
         install.cargo(OUT / "compare", media, "--features", "compare")
-        install.build(OUT, playback="headless")
+        install.seed_inventory(install.build(OUT, playback="headless"))
         # The malformed-output checks substitute a script for the decoder.
         install.cargo(OUT / "faults", media, "--features", "headless,test-helpers")
     for script in ["verify.py", "presentation.py"]:

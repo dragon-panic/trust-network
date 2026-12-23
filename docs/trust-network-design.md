@@ -1,6 +1,6 @@
 # The Trust Internet
 
-This document describes the design and its open questions. For the Rust implementation, start with the [Linux build](../GETTING_STARTED.md#build-on-linux), [file transfer](../applications/trust-share/README.md#run-a-transfer) and [workspace boundaries](architecture/workspace.md). The [service profile guide](protocols/service-profiles.md) describes what callers and providers agree on. [Service composition](architecture/service-composition.md) follows a file inspection from Mira’s order to the runner’s payment.
+This document describes the design and its open questions. For the Rust implementation, start with the [Linux build](../GETTING_STARTED.md#build-on-linux), [file transfer](../tools/trust-share/README.md#run-a-transfer) and [workspace boundaries](architecture/workspace.md). The [service profile guide](protocols/service-profiles.md) describes what callers and providers agree on. [Service composition](architecture/service-composition.md) follows a file inspection from Mira’s order to the runner’s payment.
 
 [Documentation map](README.md) · [Architecture decisions](decisions/) · [Experiment guide](../experiments) · [Verified milestones](../MILESTONES.md)
 
@@ -14,7 +14,9 @@ The architecture separates identity from credentials, authority from connectivit
 
 The objective is to minimize the total cost of justified trust and cooperation, including the cost of being wrong, while preserving autonomy, competition, continuity and meaningful exit.
 
-That includes the freedom to replace the software through which I participate. The [personal desktop proposal](trust-network-desktop.md#choose-your-own-home) applies the same sandbox rules to a reference desktop and its competitors. I can choose an application to handle a kind of work without granting it permanent access to the work itself. A [common application interface](trust-network-desktop.md#choose-your-own-host) would let me change the host that runs those applications as well.
+That includes the freedom to replace the software through which I participate. A [Trust Network application](decisions/0087-application-builds.md) is a signed WebAssembly bundle. It runs in a sandbox on my side of the relationship. Every request for a device, private resource or service goes through my chosen runtime. The [desktop](trust-network-desktop.md#choose-your-own-home) follows the same rules as an editor. A [common interface](architecture/host-interface.md) lets an independent host run either one.
+
+I install the [native participant programs](../runtime/) separately. The host enforces my choices for each application. The signing agent recognizes the program that asks it to sign. A service operator chooses its own identities, implementation, connectivity and terms, subject to the profiles and networks it joins. An IDS on my laptop still answers under its own authority.
 
 ## 1. Institutional and economic architecture
 
@@ -69,7 +71,7 @@ GUIDs are intended to be globally unique, but their authority and discoverabilit
 
 [Scoped federation](applications/federation.md) lets one operator disclose a single credential or placement to another pinned authority. Only locally issued records qualify. The recipient decides whether to rely on that revision through its deadline. Neither the agreement nor the receipt changes admission, private lookup permissions or service grants.
 
-A participant can [choose a separate persona](applications/tn.md#choose-a-persona) for each application. A persona names an independent identity locally. The [signing agent](applications/signing-agent.md) keeps the mapping private and grants an application access to the chosen credential under local policy. A network sees ordinary subjects and makes its own admission, recovery and authority decisions. Sharing an identity or a public relationship can make the parties recognizable. No parent identity or proof of common control is part of the network contract.
+A participant can [choose a separate persona](applications/tn.md#choose-a-persona) for each native client. A persona names an independent identity locally. The [signing agent](applications/signing-agent.md) keeps the mapping private and grants a native client access to the chosen credential under local policy. A network sees ordinary subjects and makes its own admission, recovery and authority decisions. Sharing an identity or a public relationship can make the parties recognizable. No parent identity or proof of common control is part of the network contract.
 
 Conflicting recognized keys block fresh authentication of the subject. Conflicting collection assignments stop lookup of the disputed collection alone. A GUID can be deliberately reproduced elsewhere. Two networks may recognize incompatible claims to the same GUID, and absent a mutually recognized rule, no mathematical property of the GUID establishes which network's recognition is legitimate. Signed records and historical evidence can inform the dispute; institutional conflict-resolution mechanisms and relying parties' trust policies determine its outcome.
 
@@ -130,7 +132,7 @@ Three architectural roles compose these objects:
 | Service | Offers and fulfills interactions through a defined interface under an identity. |
 | Network | An independently governed domain of trust and cooperation that provides or arranges identity resolution and circuit establishment. |
 
-These are compositional roles rather than subtypes of identity. A service can act as an actor when consuming another service. A network has an identity and descriptor and can expose its own services. An application, community, institution or infrastructure provider can assume the network role by establishing its own domain of recognition and governance and providing or procuring the requisite service profiles. Not every application or service needs to assume this role. A node is a resource-bearing execution, storage or communication environment that may host many actors, identities or services. A device or disposable workload need not possess its own persistent identity if it operates under delegated authority.
+These are compositional roles rather than subtypes of identity. A service can act as an actor when consuming another service. A network has an identity and descriptor and can expose its own services. An application provider, community, institution or infrastructure provider can assume the network role by establishing its own domain of recognition and governance and providing or procuring the requisite service profiles. A service can also participate in an existing network. A node is a resource-bearing execution, storage or communication environment that may host many actors, identities or services. A device or disposable workload need not possess its own persistent identity if it operates under delegated authority.
 
 Nodes, addresses, ports, routes, packets and physical topology belong to the realization of connectivity. They may be standardized where useful without becoming mandatory objects in the logical communication protocol.
 
@@ -226,15 +228,15 @@ The purpose of the protocol is to make useful infrastructure available as indepe
 
 Consider a ledger sold to a grower. The author could distribute a signed application and publish the record format. The grower could choose an Identity Data Service (IDS) to hold the books and hire a different provider to keep a recoverable copy. The author would still have to get the accounting right. Running a permanent account service for every customer would become a separate business choice. The test comes when the author closes shop. Can the grower still obtain the application, read the records, verify their meaning and hand them to another bookkeeper?
 
-An application may initially operate as a service within an existing network, consuming its resolution, identity and circuit services. As its relationships grow, it may establish its own trust domain, publish its own registration and recognition policies, admit other service providers and federate with other networks. It can assume the network role without replacing the underlying communication protocol. The decision to establish a separate network is institutional and economic rather than a necessary stage of application development.
+A group can start by offering a service within an existing network. As its relationships grow, it may publish its own recognition policies, admit other providers and federate with neighboring networks. The group can assume the network role while users keep running the same application.
 
 For example, a developer might build a marketplace service within a village's network. If neighboring communities begin using the marketplace, the developer and its participants could establish a marketplace network with its own governance, while procuring infrastructure from existing providers and federating with the village networks. Conversely, an application network could outsource infrastructure or operate its application services within another network where the terms permit, without necessarily losing its established relationships.
 
 This creates an incremental path to adoption: the Trust Internet need not exist at global scale before useful applications can be built. Applications and communities can themselves give rise to networks, and the wider Trust Internet can emerge from their interoperation.
 
-Signal, Tailscale and BitTorrent provide three complementary reference applications:
+Three existing systems illustrate different demands on the protocol.
 
-| Reference application | Reusable capabilities | Application-specific work |
+| System | Reusable capabilities | Application-specific work |
 | --- | --- | --- |
 | Signal | Identity, device delegation, key distribution, asynchronous circuits, message queues | Conversation semantics, device synchronization, end-to-end encryption protocols and messaging-specific privacy guarantees |
 | Tailscale | Identity, membership, authorization, circuit establishment, direct and relayed connectivity | Private-network governance, access policies and connectivity experience |

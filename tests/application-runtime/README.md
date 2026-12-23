@@ -1,6 +1,6 @@
 # Application runtime checks
 
-The [guest kit](../../applications/guest-kit/) builds signed examples for the [portable host](../../docs/architecture/host-interface.md). The [Linux installation](../../applications/tn-app/linux/) runs reviewed components in restricted workers. A separate [comparison host](../architecture/compat/README.md#compare-two-hosts) uses independent bindings. The checks use reviewed components, so you can run them without a Wasm compilation target. See [reproducing desktop packages](../../applications/guest-kit/releases.md) to rebuild the components.
+The [reference application workspace](../../applications/) builds signed examples for the [portable host](../../docs/architecture/host-interface.md). The [Linux installation](../../runtime/tn-app/linux/) runs reviewed components in restricted workers. A separate [comparison host](../architecture/compat/README.md#compare-two-hosts) uses independent bindings. The checks use reviewed components, so you can run them without a Wasm compilation target. See [reproducing desktop packages](../../applications/releases.md) to rebuild the components.
 
 ## Run a focused check
 
@@ -23,7 +23,7 @@ The [full list](../sandbox/README.md#check-local-applications) includes explicit
 
 For the [frozen installation checks](../../docs/experiments/presentation-and-localization.md#four-changes-to-a-frozen-installation), run `apps frozen print`. Add `apps frozen-gtk widgets` with the graphical dependencies and `apps frozen-js` with JavaScriptCore. The [new guest](seeds/README.md) installs in a disposable copy. The [text display](print_display.py) accepts only window frames.
 
-Run `apps localization` for [signed translations](localization.py), cancellation in a pending review and the [Orchard post](../../docs/experiments/presentation-localization.md#orchard). Both this check and `apps graphical` admit a [translated Home](launcher.py) in a disposable installation. With the [pinned guest toolchain](../../applications/guest-kit/releases.md#rebuild-the-guest), run `python3 -B tests/application-runtime/launcher.py` to reproduce its signed package. The [JavaScript display trial](../../docs/experiments/presentation-chromium.md) uses `apps renderer` for in-memory elements and `apps chromium` for a separate browser attempt.
+Run `apps localization` for [signed translations](localization.py), cancellation in a pending review and the [Orchard post](../../docs/experiments/presentation-localization.md#orchard). Both this check and `apps graphical` admit a [translated Home](launcher.py) in a disposable installation. With the [pinned guest toolchain](../../applications/releases.md#rebuild-the-guest), run `python3 -B tests/application-runtime/launcher.py` to reproduce its signed package. The [JavaScript display trial](../../docs/experiments/presentation-chromium.md) uses `apps renderer` for in-memory elements and `apps chromium` for a separate browser attempt.
 
 ## Check the graphical desktop
 
@@ -39,7 +39,7 @@ The [first check](presentation.py) uses the test host’s window stream and requ
 
 The optional [second check](graphical.py) uses GTK 4, PyGObject, installed fonts and `gtk4-broadwayd` from the system. It runs the [widget checks](window.py) below and then connects mapped GTK widgets to the test host on the same stream. The disposable display uses a private Unix socket inside the IPC launcher. The test exercises the publication sequence and [Files](files.py) with Sidebar and Shortcuts. It emits widget signals and checks the responses. Agent and operator approvals use finite scripts. No personal desktop or clipboard is involved.
 
-The final command maps [the renderer](../../applications/tn-app/src/desktop/console/window.py) on a local graphical display with synthetic responses and a stub clipboard. It checks two viewport sizes, zoom, stale callbacks and approval gating. F8 changes the language. The check moves the draft in the translated form and verifies focus and both selection ends. Changing language during a review must return focus to Cancel and scroll to the top. F6 reaches the review terms and tabbing past either end returns to Cancel without submitting. Set `TN_WINDOW_SHOTS` to an existing directory to capture only its own test widgets. See [results and limits](../../docs/experiments/application-presentation.md#graphical-desktop).
+The final command maps [the renderer](../../runtime/tn-app/src/desktop/console/window.py) on a local graphical display with synthetic responses and a stub clipboard. It checks two viewport sizes, zoom, stale callbacks and approval gating. F8 changes the language. The check moves the draft in the translated form and verifies focus and both selection ends. Changing language during a review must return focus to Cancel and scroll to the top. F6 reaches the review terms and tabbing past either end returns to Cancel without submitting. Set `TN_WINDOW_SHOTS` to an existing directory to capture only its own test widgets. See [results and limits](../../docs/experiments/application-presentation.md#graphical-desktop).
 
 For an optional [screen reader check](../../experiments/local-applications/presentation/accessibility.py), install Xvfb, GTK 4, PyGObject, AT-SPI 2 with its registry and GI bindings, dbus-broker, Orca 51 with its Python modules and GSettings schemas, and python-dasbus. From the repository root run
 
@@ -53,12 +53,12 @@ The check starts a private X display and accessibility bus. It asks Orca’s GTK
 
 For repeated tests [prepare the application programs](../sandbox/README.md#check-local-applications) and run `apps` for the worker contracts, `apps installed` for desktop state or `apps helpers` for the installation boundary. The commands below also check the standalone installer.
 
-Use the [Linux prerequisites](../../applications/tn-app/linux/) including playback dependencies. Run from the repository root. The second installation uses SDL virtual devices.
+Use the [Linux prerequisites](../../runtime/tn-app/linux/) including playback dependencies. Run from the repository root. The second installation uses SDL virtual devices.
 
 ```sh
 work=$(mktemp -d)
-python3 -B applications/tn-app/linux/install.py "$work/text"
-python3 -B applications/tn-app/linux/install.py "$work/player" --test-devices
+python3 -B runtime/tn-app/linux/install.py "$work/text"
+python3 -B runtime/tn-app/linux/install.py "$work/player" --test-devices
 python3 -B tests/application-runtime/contracts.py "$work/text"
 python3 -B tests/application-runtime/restart.py "$work/text"
 python3 -B tests/application-runtime/images.py "$work/text"
@@ -102,10 +102,10 @@ Use the [offline launcher](../sandbox/README.md) with a C compiler and libseccom
 
 ```sh
 "$HOME/.local/bin/tn-ipc-test" apps isolation
-cargo test --manifest-path applications/tn-app/linux/worker/Cargo.toml --locked --offline --release -p tn-worker -- --nocapture
+cargo test --manifest-path runtime/tn-app/linux/worker/Cargo.toml --locked --offline --release -p tn-worker -- --nocapture
 ```
 
-The [driver](isolation.py) runs the [probe](probe.c) under the application and media policies and checks the running Wasmtime worker. The worker requires Linux, anonymous pipes and a working seccomp filter. It exits if setup fails. The [engine tests](../../applications/tn-app/linux/worker/src/component.rs) measure fuel, force a trap and test memory limits independently. See [worker limits](../../docs/experiments/local-applications.md#worker-limits).
+The [driver](isolation.py) runs the [probe](probe.c) under the application and media policies and checks the running Wasmtime worker. The worker requires Linux, anonymous pipes and a working seccomp filter. It exits if setup fails. The [engine tests](../../runtime/tn-app/linux/worker/src/component.rs) measure fuel, force a trap and test memory limits independently. See [worker limits](../../docs/experiments/local-applications.md#worker-limits).
 
 The [CLI check](cli_isolation.py) runs the actual `tn get --confined` worker with a private node and signing agent. It checks local refusals, an out-of-scope IDS read, the agent's introduction count, output to a terminal and pipes, loss of either process and timeout. It also compares the same signed note across three read modes and prints median launch and command times.
 
@@ -139,7 +139,7 @@ The first screening checks catalog disclosure, admission and the archive allowan
 
 ## Verify Files and Viewer
 
-Follow the [installation and walkthrough](../../docs/applications/files.md). With the [guest toolchain](../../applications/guest-kit/releases.md#rebuild-the-guest), run `applications/guest-kit/rebuild-desktop.sh` to compare the Files and Viewer components and signed packages alongside the other desktop applications. The test developer key is public.
+Follow the [installation and walkthrough](../../docs/applications/files.md). With the [guest toolchain](../../applications/releases.md#rebuild-the-guest), run `applications/rebuild-desktop.sh` to compare the Files and Viewer components and signed packages alongside the other desktop applications. The test developer key is public.
 
 ```sh
 "$HOME/.local/bin/tn-ipc-test" apps files
@@ -161,7 +161,7 @@ Use `apps editions` for the [signed composer](publications.py) with scripted rep
 
 ## Check Panels and the simulated parts desk
 
-The [guest build](../../applications/guest-kit/rebuild-desktop.sh) also checks the [Panels estimator](../../applications/guest-kit/panels/) and the shared [WIT](../../applications/guest-kit/wit-host/host.wit). The release contains the interface, a CSV of part names, a guide and a sample estimate alongside the executable. Unit prices come from a separate supplier publication. Run the [driver](economics.py) after caching both Rust workspaces and installing the [offline launcher](../sandbox/README.md).
+The [guest build](../../applications/rebuild-desktop.sh) also checks the [Panels estimator](../../applications/panels/) and the shared [WIT](../../guest-kit/wit-host/host.wit). The release contains the interface, a CSV of part names, a guide and a sample estimate alongside the executable. Unit prices come from a separate supplier publication. Run the [driver](economics.py) after caching both Rust workspaces and installing the [offline launcher](../sandbox/README.md).
 
 ```sh
 "$HOME/.local/bin/tn-ipc-test" apps economics orders-full

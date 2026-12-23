@@ -92,7 +92,7 @@ Pass the selected schema names to [`profiles::actions`](../../crates/trust-proto
 
 Each row from `tn actions` includes `definition`, the SHA-256 of the compact JSON encoding of the recognized `ServiceProfile` in declaration order. The [local photo adapter](../applications/tn-app.md#choose-an-editor-and-share-a-result) checks this digest, the command permission and input and output schemas. A local installation cannot substitute a different definition under the same profile name. A separate signed profile still requires its own authority check.
 
-The signed inventory can feed the audit operation. After selection the auditor needs the recognized archive credential, a count, a deadline and approval of delivery terms. [Try both sources](../../applications/trust-share/README.md#audit-without-the-private-ticket).
+The signed inventory can feed the audit operation. After selection the auditor needs the recognized archive credential, a count, a deadline and approval of delivery terms. [Try both sources](../../tools/trust-share/README.md#audit-without-the-private-ticket).
 
 ## Link an extension
 
@@ -100,7 +100,7 @@ In a [signed record](authorization.md#signed-bytes-and-references), `Content::Li
 
 * Jo's `reviews/rating/1` encodes one through five stars as JSON. Its `{"Address":{"item":item,"schema":"media/photo/1"}}` follows the photo across compatible revisions.
 * Mira's `photography/development/1` encodes a pixel crop as JSON with fields `left, top, width, height`. Its `{"Revision":exact}` pins the complete signed photo. An editor skips the crop after a new revision.
-* The [photo example](../../applications/trust-share/src/photo.rs) encodes `width, height, pixels, inline` as JSON. Each row contains one grayscale byte per pixel. The reserved inline map associates namespaced, versioned schema names with byte arrays. The same signature, audience and removal cover the entire photo. A viewer can ignore the map. The crop editor declines to rewrite pixels when it cannot preserve the meaning of an inline mask.
+* The [photo example](../../tools/trust-share/src/photo.rs) encodes `width, height, pixels, inline` as JSON. Each row contains one grayscale byte per pixel. The reserved inline map associates namespaced, versioned schema names with byte arrays. The same signature, audience and removal cover the entire photo. A viewer can ignore the map. The crop editor declines to rewrite pixels when it cannot preserve the meaning of an inline mask.
 
 The IDS indexes links by target within each authorized collection. Query the extension owner's selected collection with `linked_to: Some(item)` and the extension schema. `Target::links(collection, item, schema)` filters snapshots and notices under that collection's permissions. A filter cannot serve as a grant scope. The link stays fixed for the life of the extension key, including the feed that carries its removal. [Run the resource examples](../../features/applications/resource_actions.feature).
 

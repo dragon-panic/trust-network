@@ -6,6 +6,8 @@ You'll play both people on one Linux account. The operator runs the network and 
 
 Use invented details and a fresh private home. This reference implementation can change storage formats between builds. Keep anything you need elsewhere. If someone already operates your network, you can [join by invitation](docs/applications/invitations.md) after building.
 
+The [Application Host](runtime/tn-app/) runs signed applications in restricted workers. Install the [reviewed starter set](docs/applications/tn-app.md#take-a-seat) or [start with no applications](runtime/tn-app/linux/README.md#start-without-applications). This walkthrough uses the native CLI and signing agent.
+
 For mixed posts, photographs, recordings and downloads, continue after the exercise with [Publisher and Reader](docs/applications/tn-app.md#publish-a-post-and-a-recording-together). The optional playback helpers need [additional libraries](tests/application-runtime/media/README.md).
 
 ## Build on Linux
@@ -106,7 +108,7 @@ tn service preview notes --schema personal/note/1
 tn context show
 ```
 
-You can also [remember applications and export preferences](docs/applications/tn.md#remember-services-and-applications).
+You can also [remember native programs and export preferences](docs/applications/tn.md#remember-services-and-applications).
 
 ## Publish a Friday invitation
 

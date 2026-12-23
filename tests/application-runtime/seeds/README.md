@@ -19,7 +19,7 @@ The host controls whether it retains that state between sessions.
 ## Reproduce the package
 
 Use Linux x86-64 Rust 1.89.0 with the wasm32-unknown-unknown target, cached
-[guest kit](../../../applications/guest-kit/) dependencies, Python 3 and
+[guest kit](../../../guest-kit/) dependencies, Python 3 and
 OpenSSL 3. From the repository root run
 
 ```sh

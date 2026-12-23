@@ -27,7 +27,7 @@ The grower saves a four-minute video. Jo can open it from a direct link before s
 | Follow and organize sources | Reader checks for changes and assembles personal feeds | Private subscriptions, saved views and reading state |
 | Open a selected target | The host offers an authorized viewer, player or application | Optional private pins, saved copies and annotations |
 
-These are roles. Start with one editor and one reader using the [participant SDK](../src/lib.rs), [Files and Viewer](../docs/applications/files.md) and the [garden trial](../applications/tn-app/src/garden.rs). The editor can publish a reference to an application without building it. A homepage application is optional. Keep signing, disclosure, installation, execution and spending with the [trusted host](../docs/decisions/0030-local-application-authority.md).
+These are roles. Start with one editor and one reader using the [participant SDK](../src/lib.rs), [Files and Viewer](../docs/applications/files.md) and the [garden trial](../runtime/tn-app/src/garden.rs). The editor can publish a reference to an application without building it. A homepage application is optional. Keep signing, disclosure, installation, execution and spending with the [trusted host](../docs/decisions/0030-local-application-authority.md).
 
 Use named IDS collections where placement, permissions or key custody differ. Several publications can share one collection. One publication can reference works held by many identities and providers. An owner can still authorize a library manager to list a collection. A visitor gets only the published selections and whatever direct access the visitor independently holds.
 

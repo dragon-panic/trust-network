@@ -8,7 +8,7 @@ downloads = site / "sources"
 downloads.mkdir(exist_ok=True)
 paths = [
     "Cargo.toml", "Cargo.lock", "README.md", "GETTING_STARTED.md", "CONTRIBUTING.md",
-    "AGENTS.md", "MILESTONES.md", "applications",
+    "AGENTS.md", "MILESTONES.md", "runtime", "guest-kit", "applications",
     "capabilities", "crates", "docs", "experiments", "features", "interop",
     "services", "src", "tests", "tools", "site/desktop", "site/assets",
     # Follow the plan references in the research, decision and trial documents.
@@ -24,7 +24,7 @@ paths.extend(subprocess.check_output(
     ["git", "ls-tree", "--name-only", revision, "--",
      "plans/desktop.md", "plans/application-platform.md", "plans/application-baseline.md",
      "plans/application-consolidation.md", "plans/application-presentation.md",
-     "plans/content-publishing.md"],
+     "plans/application-releases.md", "plans/content-publishing.md"],
     cwd=site.parent, text=True,
 ).splitlines())
 citations = {

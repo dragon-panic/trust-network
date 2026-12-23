@@ -20,4 +20,4 @@ Isolate component compilation and execution from the host. Keep native media par
 
 [The signed fixture](../applications/tn-app.md#open-a-signed-developer-fixture) requires a restricted worker. Losing the worker can leave a list visible, but the host must invalidate its references and stop dependent sessions. Isolation failure prevents startup. The host, its policy, runtime updates and the installed executables remain operator responsibilities.
 
-The original List world has been retired. The [portable WIT](../../applications/guest-kit/wit-host/host.wit), pipe framing, engine choice and developer package remain experimental. This decision establishes no public ABI, protocol record, publication service or compatibility commitment.
+The original List world has been retired. The [portable WIT](../../guest-kit/wit-host/host.wit), pipe framing, engine choice and developer package remain experimental. This decision establishes no public ABI, protocol record, publication service or compatibility commitment.

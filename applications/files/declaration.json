@@ -1,0 +1,20 @@
+{
+  "app": "Files",
+  "features": [
+    "files",
+    "organize",
+    "intents"
+  ],
+  "interface": "tn:host-trial@0.12.0",
+  "offers": [
+    [
+      "pick",
+      null,
+      "tn/sealed-file"
+    ]
+  ],
+  "optional": [],
+  "release": "1.0.0",
+  "state": "private-1",
+  "world": "sandbox"
+}

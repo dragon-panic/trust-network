@@ -1,18 +1,20 @@
-# Try the local application runner
+# Use the Application Host
 
 The Linux desktop opens Home, where you can choose an application. Start with a private draft. You can also [save a note on a network](#save-a-note-on-a-network), [open Files and Viewer](files.md), [publish or follow an edition](#publish-and-read-an-edition), [play a local recording](#play-a-trusted-local-film) or [watch a cached film](#play-a-saved-recording-offline).
 
 To write a post as Mira and read it as Jo or Lee, [start three live desktops](../../tests/netlab/README.md#try-three-live-desktops) with `tests/netlab/desktops`. Each run starts with fresh keys and empty collections.
 
+The [native programs](../../runtime/) and [reference applications](../../applications/) build independently. The installer below includes the reviewed starter set. To choose every package yourself, [start with no applications](../../runtime/tn-app/linux/README.md#start-without-applications).
+
 ## Take a seat
 
-Follow the [Linux setup](../../GETTING_STARTED.md#build-on-linux). You need Python 3.11 or newer, a C compiler and libseccomp headers. Cache the worker dependencies once with network access. Then build the [installation](../../applications/tn-app/linux/) offline from the repository root.
+Follow the [Linux setup](../../GETTING_STARTED.md#build-on-linux). You need Python 3.11 or newer, a C compiler and libseccomp headers. Cache the worker dependencies once with network access. Then build the [installation](../../runtime/tn-app/linux/) offline from the repository root.
 
 ```sh
-cargo fetch --locked --manifest-path applications/tn-app/linux/worker/Cargo.toml
+cargo fetch --locked --manifest-path runtime/tn-app/linux/worker/Cargo.toml
 work=$(mktemp -d)
 bin="$work/bin"
-python3 -B applications/tn-app/linux/install.py "$bin"
+python3 -B runtime/tn-app/linux/install.py "$bin"
 "$bin/tn-app" --profile "$work/profile" --shortcut Notes --tui
 ```
 
@@ -80,9 +82,9 @@ The installed Notes example already uses a restricted Wasm worker. The [worker c
 
 ## Open a signed developer fixture
 
-Use the [installation above](#take-a-seat). Inspect the applications with `"$bin/tn-app" releases list`. The desktop and worker independently check the exact signed package against their [approval records](../../applications/tn-app/linux/#release-admission). The test key is public. Use only reviewed developer packages. Signing grants no permission to read, spend or play.
+Use the [installation above](#take-a-seat). Inspect the applications with `"$bin/tn-app" releases list`. The desktop and worker independently check the exact signed package against their [approval records](../../runtime/tn-app/linux/#release-admission). The test key is public. Use only reviewed developer packages. Signing grants no permission to read, spend or play.
 
-The host gives the worker two seconds to start and compile and 250 ms per interaction. Losing a worker invalidates its references and stops its playback. Open the application again to start a fresh instance. See the [refusal tests](../../applications/guest-kit/releases.md#check-the-signed-fixture) and [authority boundary](../decisions/0030-local-application-authority.md).
+The host gives the worker two seconds to start and compile and 250 ms per interaction. Losing a worker invalidates its references and stops its playback. Open the application again to start a fresh instance. See the [refusal tests](../../applications/releases.md#check-the-signed-fixture) and [authority boundary](../decisions/0030-local-application-authority.md).
 
 ## Play a trusted local film
 
@@ -102,13 +104,13 @@ Select the verified copy, choose **Play** and approve opening the saved revision
 
 ## Check the behavior
 
-Run `cargo test --locked --offline -p tn-app` from the repository root. The [pseudo-terminal test](../../applications/tn-app/tests/terminal.py) uses Python 3.11 or newer. The [acceptance scenarios](../../features/applications/local_applications.feature) run the binary with an empty environment in a fresh directory. With the [offline launcher](../../tests/sandbox/README.md) installed, use `~/.local/bin/tn-ipc-test spec features/applications/local_applications.feature`.
+Run `cargo test --locked --offline -p tn-app` from the repository root. The [pseudo-terminal test](../../runtime/tn-app/tests/terminal.py) uses Python 3.11 or newer. The [acceptance scenarios](../../features/applications/local_applications.feature) run the binary with an empty environment in a fresh directory. With the [offline launcher](../../tests/sandbox/README.md) installed, use `~/.local/bin/tn-ipc-test spec features/applications/local_applications.feature`.
 
-Use `cargo test --locked --offline -p tn-app --all-features` for the [worker failure tests](../../applications/tn-app/tests/failure.py). The [restricted trial](../../tests/application-runtime/README.md#test-a-restricted-worker) checks the actual worker separately. The [offline screening test](../../tests/application-runtime/README.md#check-the-offline-screening) runs both guests on both sources with a locked agent and virtual devices.
+Use `cargo test --locked --offline -p tn-app --all-features` for the [worker failure tests](../../runtime/tn-app/tests/failure.py). The [restricted trial](../../tests/application-runtime/README.md#test-a-restricted-worker) checks the actual worker separately. The [offline screening test](../../tests/application-runtime/README.md#check-the-offline-screening) runs both guests on both sources with a locked agent and virtual devices.
 
 ## Inspect and install the Crop trial
 
-Use the [installation above](#take-a-seat). It includes [Crop](../../applications/guest-kit/crop/src/lib.rs) 1.4 and [Square](../../applications/guest-kit/square/src/lib.rs) 1.0. Check a signed release with `"$bin/tn-app" releases inspect "$bin/packages/crop.tnapp"`. Follow the [release procedure](portable-guest.md#install-another-editor) for a new installation. The [standalone editor kit](../../applications/guest-kit/releases.md#export-a-standalone-editor-kit) reproduces both editors and the earlier Crop release.
+Use the [installation above](#take-a-seat). It includes [Crop](../../applications/crop/src/lib.rs) 1.4 and [Square](../../applications/square/src/lib.rs) 1.0. Check a signed release with `"$bin/tn-app" releases inspect "$bin/packages/crop.tnapp"`. Follow the [release procedure](portable-guest.md#install-another-editor) for a new installation. The [standalone editor kit](../../applications/releases.md#export-a-standalone-editor-kit) reproduces both editors and the earlier Crop release.
 
 Try a grayscale ramp with a private metadata field. The JSON file holds a positive width and height, one byte per pixel in row order and an inline map. The desktop accepts a regular file up to the release input limit. Use a new output path.
 
@@ -133,9 +135,9 @@ printf '%s\n' enter 'activate 1' yes 'activate 2' yes quit |
   "$bin/tn-app" --profile "$work/profile" --shortcut Square --line --import "$work/source"
 ```
 
-The [directory reader](../../applications/tn-app/src/garden.rs) checks the curator signature on an IDS document and the reviewer's signature on each review. A directory contains notes and links. It holds no application data. Two entries with the same review digest point to one signed review. A stable recommendation can lead to a release its reviewer has never used. Check the exact reviewed edition and verify the new publisher signature independently. Choosing a supplier and approving installation remain separate actions.
+The [directory reader](../../runtime/tn-app/src/garden.rs) checks the curator signature on an IDS document and the reviewer's signature on each review. A directory contains notes and links. It holds no application data. Two entries with the same review digest point to one signed review. A stable recommendation can lead to a release its reviewer has never used. Check the exact reviewed edition and verify the new publisher signature independently. Choosing a supplier and approving installation remain separate actions.
 
-`tn actions --schema media/photo/1` lists local possibilities without opening a photo. The [trial host](../../applications/tn-app/src/studio.rs) matches the recognized profile definition, the Develop command and the input and output schemas to the approved handler. Selecting an installed app alone opens no item. A preference remembers a handler for one persona. Each new session requires a fresh selection. The picker takes an IDS item, so another application's sandbox files cannot be selected.
+`tn actions --schema media/photo/1` lists local possibilities without opening a photo. The [trial host](../../runtime/tn-app/src/studio.rs) matches the recognized profile definition, the Develop command and the input and output schemas to the approved handler. Selecting an installed app alone opens no item. A preference remembers a handler for one persona. Each new session requires a fresh selection. The picker takes an IDS item, so another application's sandbox files cannot be selected.
 
 The [IDS exercise](../../tests/acceptance/resource_actions/studio.rs) drives the picker and save prompts programmatically. The trusted adapter supplies the selected photo and prior recipe as a private input to the installed desktop. Only dimensions and the previous rectangle reach the component. The user may also edit Crop's coordinate field. The host checks bounds and renders the crop. Changing personas or applications, cancelling and closing invalidate the selection.
 
@@ -143,7 +145,7 @@ A recipe links to the exact source revision. Saving requires approval and a fres
 
 ## Estimate with a downloaded price catalog
 
-Open [Panels](../../applications/guest-kit/panels/src/lib.rs) on the [installed desktop](#take-a-seat). Enter part 7, quantity 3 and unit price 41. The total is 123 credits. No supplier sees these edits.
+Open [Panels](../../applications/panels/src/lib.rs) on the [installed desktop](#take-a-seat). Enter part 7, quantity 3 and unit price 41. The total is 123 credits. No supplier sees these edits.
 
 ```sh
 printf '%s\n' enter 'change 100 7' 'change 101 3' 'change 102 41' quit |
@@ -188,12 +190,12 @@ Pass `--home none` or `--home failed` after `--demo` to try recovery. Open **Hos
 
 ### Install the restricted desktop fixtures
 
-On Linux with the [worker prerequisites](#take-a-seat), run the following from the repository root. Choose a new directory for the [installation](../../applications/tn-app/linux/). Keep the installed host and its helpers together. The default installation works without playback libraries.
+On Linux with the [worker prerequisites](#take-a-seat), run the following from the repository root. Choose a new directory for the [installation](../../runtime/tn-app/linux/). Keep the installed host and its helpers together. The default installation works without playback libraries.
 
 ```sh
 trial="$PWD/tests/application-runtime"
 bin="$PWD/target/tn-text"
-python3 -B applications/tn-app/linux/install.py "$bin"
+python3 -B runtime/tn-app/linux/install.py "$bin"
 python3 -B "$trial/desktop_check.py" "$bin"
 work=$(mktemp -d)
 (cd "$work" && "$bin/tn-app" --demo --packages "$bin/packages" --tui)
@@ -206,7 +208,7 @@ printf '%s\n' enter next enter enter 'change 7 Friday at six' 'activate 9' quit 
   (cd "$work" && "$bin/tn-app" --demo --packages "$bin/packages" --line)
 ```
 
-Line mode prints the focused instance and frame number. For a delayed activation use `button INSTANCE FRAME ID`. The shorter `activate ID` selects a button on the current frame. Host prompts never accept guest control IDs. Keep these developer packages separate from private data. Anyone can use the test signing key. See the [inspected declarations and rebuild instructions](../../applications/guest-kit/releases.md#reproduce-the-portable-guests).
+Line mode prints the focused instance and frame number. For a delayed activation use `button INSTANCE FRAME ID`. The shorter `activate ID` selects a button on the current frame. Host prompts never accept guest control IDs. Keep these developer packages separate from private data. Anyone can use the test signing key. See the [inspected declarations and rebuild instructions](../../applications/releases.md#reproduce-the-portable-guests).
 
 Use the [Letter exercise](portable-guest.md#install-another-editor) to inspect, approve and update an editor without changing the installed host or worker.
 
@@ -230,7 +232,7 @@ Install the participant programs alongside the host in a new directory.
 
 ```sh
 bin="$PWD/target/tn-personal"
-python3 -B applications/tn-app/linux/install.py "$bin" --participant
+python3 -B runtime/tn-app/linux/install.py "$bin" --participant
 ```
 
 Follow [Start a personal network](../../GETTING_STARTED.md#start-a-personal-network) through creation and discovery of the notes collection (`tn collections`). In each terminal put `$PWD/target/tn-personal` first on PATH. In terminal 2 run `tn-agent serve --desktop` when starting the agent. In the participant terminal run the following.
@@ -483,12 +485,12 @@ Jo needs the private Files link to obtain the recording. He downloads a copy in 
 
 ### Play a selection in the desktop
 
-Use a [playback installation](../../applications/tn-app/linux/) with its sibling helpers and inspected packages. Start with a trusted four-second film in a fresh directory. Use the same path for `bin` as in the installer.
+Use a [playback installation](../../runtime/tn-app/linux/) with its sibling helpers and inspected packages. Start with a trusted four-second film in a fresh directory. Use the same path for `bin` as in the installer.
 
 ```sh
 work=$(mktemp -d)
 bin="$work/bin"
-python3 -B applications/tn-app/linux/install.py "$bin" --playback
+python3 -B runtime/tn-app/linux/install.py "$bin" --playback
 sh tests/media/short.sh "$work/film"
 "$bin/tn-app" --profile "$work/profile" --shortcut Player \
   --film "$work/film/film.webm" 4 --tui
@@ -507,7 +509,7 @@ Use [the live service exercise](../../tests/application-runtime/README.md#check-
 Use the [restricted host](#install-the-restricted-desktop-fixtures), [media build prerequisites](#play-a-trusted-local-film) and FFmpeg. Build the presenter with virtual outputs for this unattended exercise.
 
 ```sh
-python3 -B applications/tn-app/linux/install.py "$PWD/target/tn-virtual" --test-devices
+python3 -B runtime/tn-app/linux/install.py "$PWD/target/tn-virtual" --test-devices
 python3 -B tests/application-runtime/activity_check.py target/tn-virtual
 python3 -B tests/application-runtime/installed.py "$bin" target/tn-virtual
 ```
@@ -516,7 +518,7 @@ For a visible window install the playback helpers with real devices. Supply one 
 
 ```sh
 bin="$PWD/target/tn-display"
-python3 -B applications/tn-app/linux/install.py "$bin" --playback
+python3 -B runtime/tn-app/linux/install.py "$bin" --playback
 sh tests/media/short.sh "$work/film"
 "$bin/tn-app" --demo --packages "$bin/packages" --library \
   --film "$work/film/film.webm" 4 --test-provider --tui

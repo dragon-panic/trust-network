@@ -1,6 +1,6 @@
 # When to synchronize an edit
 
-On 23 December 2026 the [local editing trial](../../experiments/local-applications/presentation/editing.py) drove the Linux host and signed Notes over the [window channel](../../applications/tn-app/src/desktop/console/window.rs). On the optimized 0.11.0 build a 65-edit burst took 12 ms with a round trip for each edit. Holding up to eight edits in the display saved about 10 ms across that entire burst. Losing the display just before synchronization could also lose all eight edits.
+On 23 December 2026 the [local editing trial](../../experiments/local-applications/presentation/editing.py) drove the Linux host and signed Notes over the [window channel](../../runtime/tn-app/src/desktop/console/window.rs). On the optimized 0.11.0 build a 65-edit burst took 12 ms with a round trip for each edit. Holding up to eight edits in the display saved about 10 ms across that entire burst. Losing the display just before synchronization could also lose all eight edits.
 
 **Keep the current per-edit exchange.** The median turn took 0.18 ms with the optimized host and 2.96 ms with the later 0.12.0 test host on this machine. The host preserves an accepted draft after each turn. If a particular device routinely stalls, measure its storage and worker time before trading away that recovery point. A delayed display would need to tell Mira what remains local, flush pending edits before changing focus or activating a control and refuse an action whose terms changed during synchronization.
 
@@ -27,14 +27,14 @@ Each row gives medians across five runs, alternating strategies. Burst time incl
 
 ## Repeat the trial
 
-Use a Linux machine with [worker build dependencies](../../applications/tn-app/linux/), libxkbcommon, the en_US.UTF-8 Compose table and Python with Linux pidfd support. Run from the repository root. Use the test build only in the disposable trial directory. Its view stream can answer reviews.
+Use a Linux machine with [worker build dependencies](../../runtime/tn-app/linux/), libxkbcommon, the en_US.UTF-8 Compose table and Python with Linux pidfd support. Run from the repository root. Use the test build only in the disposable trial directory. Its view stream can answer reviews.
 
 ```sh
 build=$(mktemp -d target/editing.XXXXXX)
 cargo build --release --locked --offline --target-dir "$build" \
-  --manifest-path applications/tn-app/linux/worker/Cargo.toml --bin tn-worker
+  --manifest-path runtime/tn-app/linux/worker/Cargo.toml --bin tn-worker
 bin="$build/release"
-install -m 0444 applications/tn-app/linux/reviewed.json "$bin/admissions.json"
+install -m 0444 runtime/tn-app/linux/reviewed.json "$bin/admissions.json"
 TN_WORKER_SHA256=$(sha256sum "$bin/tn-worker" | cut -d' ' -f1) \
   cargo build --release --locked --offline --target-dir "$build" \
     -p tn-app --bin tn-app --features test-interrupt

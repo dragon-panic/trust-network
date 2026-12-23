@@ -8,11 +8,11 @@ import subprocess
 import shutil
 import tempfile
 
-kit = Path(__file__).resolve().parents[3] / "applications/guest-kit"
+kit = Path(__file__).resolve().parents[3] / "guest-kit"
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("binaries", type=Path)
 parser.add_argument("--subscriptions", action="store_true", help="also run the test-interrupt host's IDS trial")
-parser.add_argument("--rebuilt", type=Path, help="directory containing the kit's Notes and Caller components")
+parser.add_argument("--rebuilt", type=Path, help="directory containing rebuilt Notes and Caller components")
 args = parser.parse_args()
 bin_dir = args.binaries.resolve()
 bundle = json.loads((kit / "compat/cases.json").read_text())
@@ -97,7 +97,7 @@ def terminal(case, fixtures, programs):
 
 with tempfile.TemporaryDirectory() as tmp:
     fixtures = Path(tmp)
-    originals = kit / "fixtures"
+    originals = kit.parent / "applications/fixtures"
     shutil.copyfile(originals / "sidebar.tnapp", fixtures / "sidebar.tnapp")
     # Keep the existing terminal menu in the text-only cases. Publisher and
     # Reader are exercised separately in the synthetic comparison host.

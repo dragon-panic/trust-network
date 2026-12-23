@@ -110,6 +110,10 @@ fn each_bundled_service_has_a_permission_vocabulary() -> Result<()> {
                 assert!(profiles::find(profiles::ARCHIVE).is_some());
                 continue;
             }
+            "calculator" => {
+                assert_eq!(profiles::for_role(service).unwrap().name, "addition/1");
+                "addition"
+            }
             "circuit" => "ncs",
             "directory" => "identity-directory",
             "record-directory" => "directory",

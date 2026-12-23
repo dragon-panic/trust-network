@@ -12,7 +12,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 from media.reads import watch_reads
 
-sys.path.insert(0, str(ROOT / "applications/tn-app/tests"))
+sys.path.insert(0, str(ROOT / "runtime/tn-app/tests"))
 from terminal import Terminal
 
 

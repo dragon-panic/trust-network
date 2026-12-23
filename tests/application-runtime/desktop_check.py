@@ -9,11 +9,11 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1] / "applications/tn-app/tests"))
+sys.path.insert(0, str(HERE.parents[1] / "runtime/tn-app/tests"))
 from terminal import Terminal
 
 app = Path(sys.argv[1]).resolve() / "tn-app"
-packages = HERE.parents[1] / "applications/guest-kit/fixtures"
+packages = HERE.parents[1] / "applications/fixtures"
 switch = "host\nnext\nnext\nnext\nnext\nenter\nnext\nenter\n"
 open_notes = "enter\nnext\nenter\nenter\n"
 

@@ -18,14 +18,14 @@ The host saves the resolved values in `theme-v1.json` under the [desktop profile
 
 ## Make a local theme
 
-Preview the [Indigo example](../../applications/tn-app/themes/indigo.json) with a larger monospace font and a warm accent.
+Preview the [Indigo example](../../runtime/tn-app/themes/indigo.json) with a larger monospace font and a warm accent.
 
 ```sh
 "$bin/tn-app" --profile "$work/profile" --shortcut Notes \
-  --theme applications/tn-app/themes/indigo.json --tui
+  --theme runtime/tn-app/themes/indigo.json --tui
 ```
 
-The [Chestnut example](../../applications/tn-app/themes/chestnut.json) uses compact layout, cream paper, serif type and wider spacing. Use its path in the same command.
+The [Chestnut example](../../runtime/tn-app/themes/chestnut.json) uses compact layout, cream paper, serif type and wider spacing. Use its path in the same command.
 
 Or write a UTF-8 JSON object like this in a local file. Preview it with `--theme` followed by its path. Apply changes through the host. Once saved, the desktop can reopen without the source file.
 
@@ -54,7 +54,7 @@ Choose the base with `compact`. Omitted fields inherit the base values. Use a re
 | `panel` | #fffefa | #1d2c38 | Panel background |
 | `soft` | #e6eee2 | #284038 | Tinted background |
 
-Write colours as `#RRGGBB`. The [host](../../applications/tn-app/src/desktop/theme.rs) checks each of the three text colours against all three backgrounds. Each pair needs at least 4.5 to 1 contrast.
+Write colours as `#RRGGBB`. The [host](../../runtime/tn-app/src/desktop/theme.rs) checks each of the three text colours against all three backgrounds. Each pair needs at least 4.5 to 1 contrast.
 
 The terminal uses your terminal emulator's font and cell size. It uses the theme colours in true colour mode, a built-in palette on 256-colour terminals and plain emphasis with `NO_COLOR=1`. When at least 16 rows are available, spacing of 18 or more adds space after headings and group labels. Pixel sizes and rounded corners belong to the graphical desktop.
 

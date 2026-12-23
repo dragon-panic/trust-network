@@ -11,13 +11,13 @@ from desktop_lab import BIN, ROOT, require_offline
 from print_check import Transcript
 from presentation import Window
 
-sys.path.insert(0, str(ROOT / "applications/tn-app/tests"))
+sys.path.insert(0, str(ROOT / "runtime/tn-app/tests"))
 from terminal import Terminal
 
 HERE = Path(__file__).resolve().parent
-THEME = ROOT / "applications/tn-app/themes/chestnut.json"
+THEME = ROOT / "runtime/tn-app/themes/chestnut.json"
 SEEDS = HERE / "seeds/seeds.tnapp"
-HASH = "801a8b00bccc25f4a7015deb97742fb765dc5ecc5132662bbcb542caf6f428c8"
+HASH = "3462627d89890f31e993449f8bf24ba50c539d3e62695f12c3dd76a930711e8c"
 
 
 def digest(path):

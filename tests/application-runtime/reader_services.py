@@ -13,7 +13,7 @@ import tempfile
 from desktop_lab import BIN, PACKAGES, ROOT, Installation, require_offline
 from media.host import until
 
-sys.path.insert(0, str(ROOT / "applications/tn-app/tests"))
+sys.path.insert(0, str(ROOT / "runtime/tn-app/tests"))
 from terminal import Terminal
 
 

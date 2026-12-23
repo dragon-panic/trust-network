@@ -102,9 +102,9 @@ The last line is where a local application can fit. A photographer could choose 
 
 The runner can read the input and output declarations from the selected profile. The app need not repeat them. A binding to an independently published profile should pin the definition or its accepted issuer so a matching name cannot substitute another contract. [Current profile records](../../crates/trust-protocol/src/authorization.rs) reject unknown fields. The separate declaration also lets several developers compete without asking the profile author to list them.
 
-1. **Discover.** Match the selected schema against profiles and then actions against locally accepted declarations. The [current matcher](../../crates/trust-protocol/src/profiles.rs) uses built-in profiles. The [menu](../../applications/tn/src/actions.rs) knows its adapters in code. A local registry could supply additional handlers. Preserve [discovery without execution](../decisions/0012-action-execution.md). No candidate gets to inspect the photo while the user is choosing.
+1. **Discover.** Match the selected schema against profiles and then actions against locally accepted declarations. The [current matcher](../../crates/trust-protocol/src/profiles.rs) uses built-in profiles. The [menu](../../runtime/tn/src/actions.rs) knows its adapters in code. A local registry could supply additional handlers. Preserve [discovery without execution](../decisions/0012-action-execution.md). No candidate gets to inspect the photo while the user is choosing.
 2. **Run.** After selection, give the editor read access to the chosen photo revision and, if selected, its prior recipe. It returns a proposed crop. No access to the album, signing agent or network is necessary.
-3. **Commit.** The trusted host checks the proposed crop against the actual image bounds, pins the source revision and lets the user choose where to save the [linked recipe](../../applications/trust-share/src/photo.rs). Saving a signed IDS record is a separate authorized action. Another editor can open the same photo and recipe later.
+3. **Commit.** The trusted host checks the proposed crop against the actual image bounds, pins the source revision and lets the user choose where to save the [linked recipe](../../tools/trust-share/src/photo.rs). Saving a signed IDS record is a separate authorized action. Another editor can open the same photo and recipe later.
 
 The same mechanism can offer a viewer for query results or a dashboard for subscription events. The host opens an authorized subscription, checks the declared event type and passes selected events to the app. A command prepared by the app still goes to the authority responsible for accepting it. For example, a local client can compose a reservation request. It cannot reserve someone else's inventory by returning a well-formed receipt.
 
@@ -112,7 +112,7 @@ The same mechanism can offer a viewer for query results or a dashboard for subsc
 
 ## How to build an app
 
-Use the [WebAssembly Component Model and WIT](https://component-model.bytecodealliance.org/design/wit.html) to describe the local interface. A WIT **world** names the functions a component imports and exports. The following illustrative world explores a specialized estimator. For the portable text and intent trial, use the [shared world](../../applications/guest-kit/wit-host/host.wit) and [turn rules](../architecture/host-interface.md#one-turn).
+Use the [WebAssembly Component Model and WIT](https://component-model.bytecodealliance.org/design/wit.html) to describe the local interface. A WIT **world** names the functions a component imports and exports. The following illustrative world explores a specialized estimator. For the portable text and intent trial, use the [shared world](../../guest-kit/wit-host/host.wit) and [turn rules](../architecture/host-interface.md#one-turn).
 
 ```wit
 package example:local-app@0.1.0;

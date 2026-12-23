@@ -50,7 +50,7 @@ If a reply is missing, choose **Check last submission** before retrying. Open **
 
 ### Check the desktop lab
 
-With the [reviewed launcher installed](#install) and the programs already built, `tests/netlab/desktops --installed` skips the build. Changes to an installed launcher or build apply to a new session. Older sessions that show **Package or restricted worker unavailable** after a build need a fresh launch. Starting a second session keeps the first available until you end it.
+With the [reviewed launcher installed](#install) and the programs already built, `tests/netlab/desktops --installed` skips the build. The lab loads seven [reference applications](../../applications/fixtures/) alongside the native programs and the [reviewed inventory](../../runtime/tn-app/linux/reviewed.json). Changes to an installed launcher or build apply to a new session. Older sessions that show **Package or restricted worker unavailable** after a build need a fresh launch. Starting a second session keeps the first available until you end it.
 
 ```sh
 "$HOME/.local/bin/tn-net-test" desktops-check veth

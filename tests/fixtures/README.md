@@ -1,4 +1,6 @@
-# Service fixtures
+# Test fixtures
+
+The [test signer](applications/sign.py) uses a public seed to [reproduce the reviewed packages](../../applications/releases.md). The [sample bundle builders](application_bundles.rs) prepare editor releases and Archive material for acceptance tests. Neither belongs in a participant program.
 
 The [desktop](../../docs/applications/tn-app.md#publish-a-post-and-a-recording-together) publishes posts and recordings. These fixtures provision disposable homes for testing delivery, accounting, delegation, resource moves and recovery. Keep their wallets and private shares inside the lab.
 

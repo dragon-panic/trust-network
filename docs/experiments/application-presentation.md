@@ -40,9 +40,9 @@ Read each row from left to right. Tab visits interactive controls in reading ord
 
 | Screen | Reading order | Who supplies the information |
 | --- | --- | --- |
-| Publisher | Choose or create feed → audience → draft → publish or resume → result → show link → copy | [Publisher](../../applications/guest-kit/desktop/src/editions.rs) owns the draft. The [host](../../applications/tn-app/src/desktop/publications/feed.rs) checks the audience and revision and [supplies the address](../../applications/tn-app/src/desktop/publications/editor.rs). |
-| Reader | Address → open → entries → text → save or refresh → settings | [Reader](../../applications/guest-kit/desktop/src/reader.rs) chooses controls. The [host](../../applications/tn-app/src/desktop/publications/reader.rs) verifies the work. A saved follow needs manual refresh. |
-| Files | List → selected revision → details → handoff or share | [Files](../../applications/guest-kit/desktop/src/files.rs) shows rows. The [host](../decisions/0061-desktop-file-access.md) checks the selected reference. |
+| Publisher | Choose or create feed → audience → draft → publish or resume → result → show link → copy | [Publisher](../../applications/publisher/src/editions.rs) owns the draft. The [host](../../runtime/tn-app/src/desktop/publications/feed.rs) checks the audience and revision and [supplies the address](../../runtime/tn-app/src/desktop/publications/editor.rs). |
+| Reader | Address → open → entries → text → save or refresh → settings | [Reader](../../applications/shared/reader.rs) chooses controls. The [host](../../runtime/tn-app/src/desktop/publications/reader.rs) verifies the work. A saved follow needs manual refresh. |
+| Files | List → selected revision → details → handoff or share | [Files](../../applications/shared/files.rs) shows rows. The [host](../decisions/0061-desktop-file-access.md) checks the selected reference. |
 | Review | Persona → requesting app → effect and recipient → consequence of stopping → cancel or approve | The [host](../decisions/0057-desktop-intents.md) owns the live request and decision. It cannot establish who kept a copy. |
 
 The design study simulates a private grant to Jo. The [actual Files exercise](../applications/files.md#give-jo-a-link) separates publishing a share, granting access and sending the protected link. File import lies outside the three-desktop lab.
@@ -80,7 +80,7 @@ These are browser interactions with simulated replies. The separate [terminal](#
 
 ## One composer through two renderers
 
-On 23 December 2026 we rendered [Publisher’s first section](../../applications/guest-kit/desktop/src/editions.rs) in Chromium with a [typed DOM view](../../experiments/local-applications/presentation/view.mjs) and the independent A2UI Lit renderer. Both preserved the audience, the multiline draft and the publish action. Chromium exposed **Personal feed** as a heading only in the typed view.
+On 23 December 2026 we rendered [Publisher’s first section](../../applications/publisher/src/editions.rs) in Chromium with a [typed DOM view](../../experiments/local-applications/presentation/view.mjs) and the independent A2UI Lit renderer. Both preserved the audience, the multiline draft and the publish action. Chromium exposed **Personal feed** as a heading only in the typed view.
 
 The [replay](../../tests/application-runtime/publisher-composer.json) connects two checks. The [current comparison](presentation-and-localization.md#verification) repeats them on 0.12.0 with Spanish controls. The [worker check](../../tests/application-runtime/publications.py) loads the signed Publisher package for the installed interface and completes simulated setup and compares all eight composer controls. The [browser check](../../experiments/local-applications/presentation/check.mjs) renders the first four records, a section containing the audience label, field 116 and button 20. The four buttons outside the section stay outside this comparison. A separate eleven-node synthetic example exercises a list and a complete feed address.
 
@@ -138,7 +138,7 @@ The separate [GTK check](../../experiments/local-applications/presentation/windo
 
 ## Graphical desktop
 
-On 23 December 2026 the Linux [GTK renderer](../../applications/tn-app/src/desktop/console/window.py) used the same host and signed components as the terminal. The following pictures show the real widgets with a scripted draft. The selection is still active after changing appearance and zoom.
+On 23 December 2026 the Linux [GTK renderer](../../runtime/tn-app/src/desktop/console/window.py) used the same host and signed components as the terminal. The following pictures show the real widgets with a scripted draft. The selection is still active after changing appearance and zoom.
 
 | [Journal at 820 × 710](presentation/gtk-journal.png) | [Compact at 375 × 580](presentation/gtk-compact.png) |
 | --- | --- |
@@ -146,7 +146,7 @@ On 23 December 2026 the Linux [GTK renderer](../../applications/tn-app/src/deskt
 
 ### Automated results
 
-Follow [the check instructions](../../tests/application-runtime/README.md#check-the-graphical-desktop) to repeat the exercise. The host used the [installation inventory](../../applications/tn-app/linux/reviewed.json) and the restricted Wasmtime worker. The release package SHA-256 prefixes were `f28cae06a90a` for Publisher, `a66418d7aa2c` for Reader and `1821d575821c` for Files.
+Follow [the check instructions](../../tests/application-runtime/README.md#check-the-graphical-desktop) to repeat the exercise. The host used the [installation inventory](../../runtime/tn-app/linux/reviewed.json) and the restricted Wasmtime worker. The release package SHA-256 prefixes were `f28cae06a90a` for Publisher, `a66418d7aa2c` for Reader and `1821d575821c` for Files.
 
 - The [local display test](../../tests/application-runtime/window.py) supplied signed composer fixture data and synthetic responses. It mapped the widgets, edited a multiline draft, changed theme and zoom, kept the native selection, reordered a field and refused stale callbacks. Allow stayed disabled until the review reached its last line. A second click on the old control could not accept the next review. Clipboard writes used a test double.
 - The [service test](../../tests/application-runtime/graphical.py) used a separate GTK 4 Broadway display on a Unix socket inside the IPC sandbox. It drove GTK signals, passed the resulting messages to a test build of the host and displayed its responses. No external browser or personal display participated. The terminal and window runs used the same profile and release for an address refusal, approval and copy. The guest, operation and decision records matched, as did the exact copied address.

@@ -14,7 +14,7 @@ You can try Spanish host wording without installing anything else. The English a
 
 ## Write an application message
 
-Start from the [guest kit](portable-guest.md). Add an inventory to the signed declaration. The fixture builder reads `catalogs/<fixture>.json`. See the [Publisher inventory](../../applications/guest-kit/catalogs/publisher.json) and its [message references](../../applications/guest-kit/desktop/src/editions/feeds.rs). New messages need context, an example for each argument and a complete default phrase. For example, this entry could go inside a version 1 inventory with language `en`.
+Start from the [guest kit](portable-guest.md). Add an inventory to the signed declaration. The fixture builder reads `catalogs/<fixture>.json`. See the [Publisher inventory](../../applications/catalogs/publisher.json) and its [message references](../../applications/publisher/src/editions/feeds.rs). New messages need context, an example for each argument and a complete default phrase. For example, this entry could go inside a version 1 inventory with language `en`.
 
 ```json
 {
@@ -41,13 +41,13 @@ package="$bin/packages/publisher.tnapp"
 "$bin/tn-app" catalog export "$package" > "$work/inventory.json"
 ```
 
-A translator needs the exported inventory, the validation command, [pack tool](../../applications/guest-kit/translate.py), Python and OpenSSL 3. Use a JSON list of translations. Each entry supplies `key` and `other`, plus `one` if present in the original. Use every named argument exactly once in each form, in any order. Include all required entries. The [Spanish example](../../applications/guest-kit/catalogs/publisher.es.json) changes “Show my feed link” to “Mostrar el enlace de mi canal”.
+A translator needs the exported inventory, the validation command, [pack tool](../../guest-kit/translate.py), Python and OpenSSL 3. Use a JSON list of translations. Each entry supplies `key` and `other`, plus `one` if present in the original. Use every named argument exactly once in each form, in any order. Include all required entries. The [Spanish example](../../applications/catalogs/publisher.es.json) changes “Show my feed link” to “Mostrar el enlace de mi canal”.
 
 ```sh
-entries=applications/guest-kit/catalogs/publisher.es.json
+entries=applications/catalogs/publisher.es.json
 "$bin/tn-app" catalog check "$work/inventory.json" "$entries"
 openssl genpkey -algorithm Ed25519 -out "$work/translator.pem"
-key=$(python3 -B applications/guest-kit/translate.py "$work/inventory.json" \
+key=$(python3 -B guest-kit/translate.py "$work/inventory.json" \
   "$entries" es 1 "$work/translator.pem" "$work/es.pack" --host "$bin/tn-app")
 ```
 

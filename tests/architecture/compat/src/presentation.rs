@@ -399,7 +399,7 @@ mod tests {
 
     fn publisher_catalog() -> messages::Catalog {
         let declaration: Declaration = serde_json::from_str(include_str!(
-            "../../../../applications/guest-kit/fixtures/publisher.json"
+            "../../../../applications/fixtures/publisher.json"
         ))
         .unwrap();
         let catalog = declaration.inventory.unwrap();
@@ -526,8 +526,7 @@ mod tests {
     }
 
     fn publisher() -> Installed {
-        let root =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../applications/guest-kit/fixtures");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../applications/fixtures");
         let mut config = Config::new();
         config.consume_fuel(true).wasm_component_model(true);
         let engine = Engine::new(&config).unwrap();
@@ -623,7 +622,7 @@ mod tests {
     #[test]
     fn reject_older_world_or_missing_required_feature_before_opening() {
         let mut d: Declaration = serde_json::from_str(include_str!(
-            "../../../../applications/guest-kit/fixtures/reader.json"
+            "../../../../applications/fixtures/reader.json"
         ))
         .unwrap();
         assert!(matches!(negotiate(&d, true), Err("incompatible")));

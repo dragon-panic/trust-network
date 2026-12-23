@@ -7,7 +7,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "applications/guest-kit"))
+sys.path.insert(0, str(ROOT / "tests/fixtures/applications"))
 from sign import FIXTURES, package
 
 

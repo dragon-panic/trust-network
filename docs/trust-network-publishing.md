@@ -16,7 +16,7 @@ The Coasean question is which of those jobs become cheap enough for strangers to
 
 - **Give every reader the means to publish.** The same runtime that opens a book can publish an annotated reading list, accept patronage and serve copies under the reader’s resource policy.
 - **Separate authorship from delivery.** The publisher signs a statement about the work. Anyone with the right bytes can deliver it. Anyone can compose public references into a new work.
-- **Execute locally where practical.** Reserve remote services for work that benefits from shared state, privileged information, durable availability or specialized capital.
+- **Run applications on the participant’s side.** A [signed Wasm application](decisions/0087-application-builds.md) can ask its host to use a service for shared state, privileged information, durable availability or specialized capital. The service operator chooses how to fulfill the request.
 - **Let people delegate narrowly.** A reader can trust a curator on economics, a peer to supply bytes and an agent to spend five dollars. Each relationship has its own scope and terms.
 - **Measure the cost of exit.** Changing hosts, players, payment providers or curators should preserve as much of the participant’s work, audience and history as possible.
 
@@ -33,7 +33,7 @@ The Trust Network already gives independently governed networks a way to coopera
 | Publication | Bind a publisher, resource name and version to a manifest in a signed record. A previous-version reference lets readers follow revisions. |
 | Identity Data Service (IDS) | Maintain the publisher’s catalog, announce updates, retain a complete copy and introduce peers. These publishing functions extend the IDS’s existing role of serving identity data and claims. |
 | Swarm and caches | Exchange verified chunks through BitTorrent-style transfers. A distributed hash table (DHT) offers another way to find peers. |
-| WASM runtime | Retrieve bundles, verify them and run applications with explicit access to display, storage, identities, services and spending authority. |
+| Application Host | Verify signed bundles, run admitted applications in a sandbox and mediate access to display, storage, identities, services and spending authority. |
 | Services and circuits | Carry authorized requests, responses and subscriptions, including membership checks, key delivery and settlement. |
 | Contracts and budgets | Describe terms of exchange and limit what an agent may commit on a participant’s behalf. |
 

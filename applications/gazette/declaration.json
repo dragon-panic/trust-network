@@ -1,0 +1,12 @@
+{
+  "app": "Gazette",
+  "features": [
+    "reading"
+  ],
+  "interface": "tn:host-trial@0.12.0",
+  "offers": [],
+  "optional": [],
+  "release": "1.0.0",
+  "state": "private-1",
+  "world": "sandbox"
+}

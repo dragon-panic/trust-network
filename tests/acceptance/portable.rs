@@ -1,6 +1,6 @@
 //! Install the actual portable release recovered from the signed distribution.
 //! Protocol-only runs verify both layers without requiring a Wasmtime worker.
-use crate::binary;
+use crate::{application_bundles as bundles, binary};
 use anyhow::{Result, ensure};
 use std::{
     fs,
@@ -9,10 +9,7 @@ use std::{
     path::Path,
     process::{Command, Stdio},
 };
-use tn_app::{
-    kit::{self, Rectangle},
-    studio::Photo,
-};
+use tn_app::{kit::Rectangle, studio::Photo};
 use trust_network::{Address, Credential};
 
 pub fn install(
@@ -22,7 +19,7 @@ pub fn install(
     worker: bool,
     allow: bool,
 ) -> Result<()> {
-    let bundle = kit::inspect(file, publisher)?;
+    let bundle = bundles::inspect(file, publisher)?;
     let temp = home
         .parent()
         .unwrap()
@@ -64,7 +61,7 @@ pub fn install(
     fs::set_permissions(inventory, fs::Permissions::from_mode(0o444))?;
     for (bytes, kind) in [
         (
-            include_bytes!("../../applications/guest-kit/fixtures/sidebar.tnapp").as_slice(),
+            include_bytes!("../../applications/fixtures/sidebar.tnapp").as_slice(),
             "home",
         ),
         (bundle.release, "application"),

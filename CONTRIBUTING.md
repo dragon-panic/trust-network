@@ -2,7 +2,7 @@
 
 Start with a decision someone needs to make. When two groups ask for the last seats, who can promise them? When a payment reply goes missing, who knows whether the money moved? Follow that decision through a test, the service that owns it and the evidence its caller gets back.
 
-To build your own application, [try the standalone SDK](docs/applications/first-application.md). To operate the software, [run a personal network](GETTING_STARTED.md). This guide covers changes to the reference implementation.
+To build an application, [start with the Wasm guest kit](docs/applications/portable-guest.md). To write a native client, [try the standalone SDK](docs/applications/first-application.md). To operate the software, [run a personal network](GETTING_STARTED.md). This guide covers changes to the reference implementation.
 
 ## Prepare the workspace
 
@@ -28,7 +28,9 @@ Read [The Trust Internet](docs/trust-network-design.md) for the economic objecti
 | [Shared crates](crates) | Define a signed receipt that a reader can verify independently. |
 | [Services](services) | A clearinghouse determines earnings. Only a custodian can post payment. |
 | [Capabilities](capabilities) | Reuse the operations for collecting encrypted blocks from several suppliers. |
-| [Applications](applications) | Decide when a reader has enough evidence to acknowledge a file. |
+| [Runtime](runtime) | Run participant commands, host applications and protect keys. |
+| [Guest kit](guest-kit) | Define the portable interface, bindings and component packer. |
+| [Applications](applications) | Build signed Wasm packages such as Notes and Reader. |
 | [Tools](tools) | Provision lab wallets or expose a command. The `trust-cli` package builds the `trust-share` executable. |
 | [Features](features), [tests](tests) and [experiments](experiments) | Describe behavior, check it and measure its costs. |
 
@@ -36,7 +38,7 @@ Follow the [inspection order](docs/architecture/service-composition.md) for a wo
 
 ## Make a small change
 
-Can a reader still collect a file after Mira spends bandwidth auditing the archive? [Run the transfer](applications/trust-share/README.md#run-a-transfer) to see what is at stake. The archive accounts for delivery, while the inspection reservation belongs to a different order.
+Can a reader still collect a file after Mira spends bandwidth auditing the archive? [Run the transfer](tools/trust-share/README.md#run-a-transfer) to see what is at stake. The archive accounts for delivery, while the inspection reservation belongs to a different order.
 
 Write a regression scenario using the [existing steps](tests/acceptance/file_sharing.rs). Try it in a temporary directory before adding it to [the feature](features/applications/file_sharing.feature). The direct Cargo harness below uses a subprocess for this file transfer.
 
@@ -59,7 +61,7 @@ cargo test --locked --offline --test spec -- --input "$trial/audit.feature"
 
 Look for **one scenario and seven passing steps**. A mistyped path can select zero scenarios and still exit successfully. If you prefer the launcher, put the trial under `features/applications/` instead and pass its repository-relative path after `spec`. The launcher sees only files under `features/` for this command.
 
-The [Cucumber harness](tests/acceptance/main.rs) creates a fresh world per scenario. Each Given, When and Then matches a Rust function. Follow the pickup from [reader verification](applications/trust-share/src/reader.rs) to the [accounting checks](features/services/accounts.feature). If an audit consumes the inspection reservation, trace which order the caller supplied before changing the custodian. Keep the regression beside the behavior it protects. To add a step and a client together, try the [seating exercise](docs/applications/first-application.md#add-the-client-to-the-workspace).
+The [Cucumber harness](tests/acceptance/main.rs) creates a fresh world per scenario. Each Given, When and Then matches a Rust function. Follow the pickup from [reader verification](tools/trust-share/src/reader.rs) to the [accounting checks](features/services/accounts.feature). If an audit consumes the inspection reservation, trace which order the caller supplied before changing the custodian. Keep the regression beside the behavior it protects. To add a step and a client together, try the [seating exercise](docs/applications/first-application.md#add-the-client-to-the-workspace).
 
 ## Choose checks
 
@@ -87,9 +89,9 @@ The launcher checks the program manifest. It cannot detect source edits. Reuse t
 | `experiment experiments/network/local.py` | Unattended script with a fresh workspace build |
 | `workspace` | Independent source build, Cargo tests and doctests |
 
-Keep workspace targets and required checks [independent of experiments](docs/decisions/0071-ordinary-checks.md). Put reusable participant setups in [fixtures](tests/fixtures/), desktop regressions in [runtime checks](tests/application-runtime/) and package reproduction in the [guest kit](applications/guest-kit/releases.md). Only the launcher's `experiment` command mounts the top-level `experiments/` directory.
+Run the [separate build checks](tests/architecture/README.md#build-each-side-in-isolation) when changing the boundary between the runtime, kit and applications. Keep workspace targets and required checks [independent of experiments](docs/decisions/0071-ordinary-checks.md). Put reusable participant setups in [fixtures](tests/fixtures/), desktop regressions in [runtime checks](tests/application-runtime/) and package reproduction in the [guest kit](applications/releases.md). Only the launcher's `experiment` command mounts the top-level `experiments/` directory.
 
-For [local applications](tests/sandbox/README.md#check-local-applications), prepare both sets with `python3 -B tests/sandbox/build_spec.py --apps`. The application groups are independent. Use individual checks such as `apps orders` for a single change. See [timing reports](tests/sandbox/README.md#measure-a-run) for measuring a run. For UDP and QUIC use the [network launcher](tests/netlab/README.md). The `probe mixed` command checks TAP, veth and TUN wiring. Run the relevant workload for a protocol change.
+For [application checks](tests/sandbox/README.md#check-local-applications), prepare both sets with `python3 -B tests/sandbox/build_spec.py --apps`. The application groups are independent. Use individual checks such as `apps orders` for a single change. See [timing reports](tests/sandbox/README.md#measure-a-run) for measuring a run. For UDP and QUIC use the [network launcher](tests/netlab/README.md). The `probe mixed` command checks TAP, veth and TUN wiring. Run the relevant workload for a protocol change.
 
 ## Keep the project self-contained
 

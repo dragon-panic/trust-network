@@ -186,7 +186,7 @@ fn orders(w: &mut World) -> Result<()> {
     let host = open()?;
     let offer = |h: &Host, action, price, hold| h.offer(action, 7, price, price, 300, hold);
     let item = Collection::named(ops.mira.id(), "applications").item(Address::of(b"panels"));
-    let bundle = kit::Project::estimator()?.build(
+    let bundle = bundles::Project::estimator()?.build(
         &ops.mira,
         item,
         "1.0",

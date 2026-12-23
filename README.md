@@ -8,9 +8,9 @@ The jazz club knows the musicians. The film society has a room and a projector. 
 
 Trust Network explores how people can find an audience, earn a living and work together while keeping a say in who runs the services they rely on. The aim is to bring down the cost of cooperation far enough that a musician, a neighborhood association or a small business can afford to choose its own arrangements.
 
-This repository contains a Rust reference implementation, a public client library, services, example applications and a lab you can run on one Linux machine.
+This repository contains a Rust reference implementation, a public client library, services, [native participant programs](runtime/), [signed Wasm applications](applications/) and a lab you can run on one Linux machine.
 
-[Run your own network](GETTING_STARTED.md) · [Build an application](docs/applications/first-application.md) · [Contribute](CONTRIBUTING.md) · [Read the design](docs/trust-network-design.md) · [Browse the docs](docs/README.md)
+[Run your own network](GETTING_STARTED.md) · [Build an application](docs/applications/portable-guest.md) · [Contribute](CONTRIBUTING.md) · [Read the design](docs/trust-network-design.md) · [Browse the docs](docs/README.md)
 
 ## Who gets to decide?
 
@@ -55,9 +55,9 @@ The software is pre-release. Use disposable data. [Storage and protocol formats 
 [Explore the proposed desktop](site/desktop/index.html) in a browser. Play the trio, compare two personas at the club, then try sharing the bridge picture with Jo. The [design companion](docs/trust-network-desktop.md) explains how places, personas and applications fit together. This prototype runs offline with sample data. For the Rust implementation, choose an exercise below.
 
 - **Run a personal network.** [Invite Jo to a screening](GETTING_STARTED.md). Sign a note, publish a link and see what Jo can read before and after you grant access.
-- **Hire a service.** [Share a rough cut](applications/trust-share/README.md#run-a-transfer), verify the inspection fee and repeat pickup. Then [change archive hosts](applications/trust-share/README.md#change-archive-hosts) and keep the same ticket.
+- **Hire a service.** [Share a rough cut](tools/trust-share/README.md#run-a-transfer), verify the inspection fee and repeat pickup. Then [change archive hosts](tools/trust-share/README.md#change-archive-hosts) and keep the same ticket.
 - **Share a recording.** [Send a private playlist](docs/applications/files.md), [publish a post with a recording](docs/applications/tn-app.md#publish-a-post-and-a-recording-together) or [share with a changing club](docs/applications/communities.md).
-- **Build a client.** [Check whether everyone fits](docs/applications/first-application.md) in a 42-seat room. The calculator adds the group sizes. Your Rust application owns the seating rule.
+- **Build a native client.** [Check whether everyone fits](docs/applications/first-application.md) in a 42-seat room. The calculator adds the group sizes. Your Rust application owns the seating rule.
 - **Change the implementation.** [Write a scenario and run the tests](CONTRIBUTING.md). The [workspace map](docs/architecture/workspace.md) shows which package owns each decision.
 
 ## Explore the design

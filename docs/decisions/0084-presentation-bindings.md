@@ -8,7 +8,7 @@ Two feeds can read “Canal personal”. Changing the English heading in the [co
 
 ## Decision
 
-Carry the relationships in the [versioned guest frame](../../applications/guest-kit/wit-host/host.wit). A navigation binding pairs a live button with a shortcut from this instance. A public post binding pairs a button and a multiline field with a destination. The operation fixes the audience to everyone. Check the whole view, supply protected text in the host and compare the proposal with the binding in the frame that the participant activated. Preserve the independent authority and recovery checks in [ADR 0083](0083-feed-setup.md). Reject conflicting relationships or a substituted operation. A local edit or redraw confers no authority.
+Carry the relationships in the [versioned guest frame](../../guest-kit/wit-host/host.wit). A navigation binding pairs a live button with a shortcut from this instance. A public post binding pairs a button and a multiline field with a destination. The operation fixes the audience to everyone. Check the whole view, supply protected text in the host and compare the proposal with the binding in the frame that the participant activated. Preserve the independent authority and recovery checks in [ADR 0083](0083-feed-setup.md). Reject conflicting relationships or a substituted operation. A local edit or redraw confers no authority.
 
 Keep the original destination discriminant and exact name bytes. Give labels and field values independent byte limits under one aggregate limit. Render accessible relationships from the verified field ID and host explanation. Keep Files questions and decisions typed through the window channel. Translate line commands at the console boundary.
 

@@ -6,7 +6,7 @@ The missing fact is whether the reader received the file the runner inspected. T
 
 ## Run the example
 
-After [building the workspace](../../GETTING_STARTED.md#build-on-linux), follow [Run a transfer](../../applications/trust-share/README.md#run-a-transfer) to inspect the balances before and after pickup. To exercise the same handoffs and the cases below, run this from the repository root.
+After [building the workspace](../../GETTING_STARTED.md#build-on-linux), follow [Run a transfer](../../tools/trust-share/README.md#run-a-transfer) to inspect the balances before and after pickup. To exercise the same handoffs and the cases below, run this from the repository root.
 
 ```sh
 cargo test --locked --test spec -- --name 'Publish today and collect|The Friday editor|Eligible work and matching pickup|Redelivery cannot post'
@@ -18,7 +18,7 @@ Expect four scenarios and 28 passing steps. The [file-sharing scenario](../../fe
 
 ### 1. Mira prepares the file and terms
 
-The [publisher](../../applications/trust-share/src/sharing.rs) divides the file into encrypted blocks. Each block's address is a hash of its stored bytes. A private share contains the root address and decryption key. The archive can retain and serve the ciphertext while the runner and reader use the share to recover the plaintext.
+The [publisher](../../tools/trust-share/src/sharing.rs) divides the file into encrypted blocks. Each block's address is a hash of its stored bytes. A private share contains the root address and decryption key. The archive can retain and serve the ciphertext while the runner and reader use the share to recover the plaintext.
 
 The runner signs an [offer](../../crates/trust-orders/src/lib.rs) naming the order, collection, input root, collector, price, deadlines and providers. Mira signs a purchase grant for Jo. Jo signs an acceptance that references the exact offer. The publisher saves the draft in its outbox before contacting the providers to commit the order. After an interruption, the same ticket path lets it recover the same input, terms and order reference.
 
@@ -38,7 +38,7 @@ The runner retrieves and decrypts the file, then signs its length, digest and el
 
 ### 4. The reader checks the result
 
-The [reader](../../applications/trust-share/src/reader.rs) verifies the ticket and queries the runner for the signed completion. The runner checks the collector's credential and pickup deadline. The reader reconstructs the file, checks its length and digest against the completion and signs a pickup acknowledgment.
+The [reader](../../tools/trust-share/src/reader.rs) verifies the ticket and queries the runner for the signed completion. The runner checks the collector's credential and pickup deadline. The reader reconstructs the file, checks its length and digest against the completion and signs a pickup acknowledgment.
 
 The archive can attest that it dispatched blocks. Only the reader can report what arrived at its end of the connection. A copied ticket alone gives an observer no authority to claim the named reader's inspection fee. Anyone who obtains both the private share and a copy of the ciphertext can decrypt it.
 
@@ -53,7 +53,7 @@ The reader sends the order record, reservation, completion and acknowledgment to
 | Clearinghouse recognizes 45 × 2 credits earned | 120 | 0 | Signed calculation and instruction |
 | Custodian posts the fee and releases 30 credits | 0 | 90 | Signed posting receipt |
 
-The [settlement handler](../../applications/trust-share/src/sharing.rs) submits the instruction to the custodian. The instruction identifies the order, reservation, payee, unit and amount. The custodian can act without seeing the file. It checks the selected clearer, funding limits, holds and prior disposition. Repeating the same instruction returns the original receipt. The reader keeps the evidence, calculation, instruction and posting together for [offline verification](../../features/services/accounts.feature).
+The [settlement handler](../../tools/trust-share/src/sharing.rs) submits the instruction to the custodian. The instruction identifies the order, reservation, payee, unit and amount. The custodian can act without seeing the file. It checks the selected clearer, funding limits, holds and prior disposition. Repeating the same instruction returns the original receipt. The reader keeps the evidence, calculation, instruction and posting together for [offline verification](../../features/services/accounts.feature).
 
 ## What survives a change of editor?
 
@@ -65,7 +65,7 @@ Mira publishes cut 8. The named reader can still collect the inspection of cut 7
 
 ## What survives a change of provider?
 
-An [archive replacement](../../applications/trust-share/README.md#change-archive-hosts) can verify the encrypted inventory, choose a retention term and issue a new receipt. The reader keeps the same private ticket. The reader chooses whether to accept the new host’s delivery terms.
+An [archive replacement](../../tools/trust-share/README.md#change-archive-hosts) can verify the encrypted inventory, choose a retention term and issue a new receipt. The reader keeps the same private ticket. The reader chooses whether to accept the new host’s delivery terms.
 
 A replacement custodian cannot spend a reservation held by the original one. Even a different clearinghouse that produces a correctly formatted instruction cannot charge it. The funding terms select the parties for this particular obligation. Mira can choose different providers for her next order while keeping the signed records needed to review the first one.
 

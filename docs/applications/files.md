@@ -10,9 +10,9 @@ Follow [Linux setup](../../GETTING_STARTED.md#build-on-linux) and [media depende
 
 ```sh
 cargo fetch --locked
-cargo fetch --locked --manifest-path applications/tn-app/linux/worker/Cargo.toml
-cargo fetch --locked --manifest-path applications/tn-app/linux/media/Cargo.toml
-python3 -B applications/tn-app/linux/install.py "$PWD/target/tn-files" --participant --playback
+cargo fetch --locked --manifest-path runtime/tn-app/linux/worker/Cargo.toml
+cargo fetch --locked --manifest-path runtime/tn-app/linux/media/Cargo.toml
+python3 -B runtime/tn-app/linux/install.py "$PWD/target/tn-files" --participant --playback
 ```
 
 In each of three terminals at that root set the same paths.
@@ -83,9 +83,9 @@ If you stop partway through, the host remembers the [last presented second](../d
 
 Open **Resources** in the sidebar. Choose **List my files** and a revision, or **Choose a file** and select Files as the picker. In the picker open the library, select the recording and choose **Return selected file**. Approve the reference, choose **View selected file** and select Viewer. You can also use **Open with** on a private entry in Files. Viewer asks independently before opening the selected revision and reading the stream.
 
-The [library adapter](../../applications/tn-app/src/desktop/files/library.rs) defines the data a compatible client needs. Resolve the owner's `personal/library-keys/1` and `personal/library/1` collections. Obtain independent approval to open the protected `personal/library-key/1` value. Use that secret to open a `personal/file-entry/1` description. It contains the display name, a stable member ID, the exact IDS data address, the author's signed record, a file key and an optional retained CAS root.
+The [library adapter](../../runtime/tn-app/src/desktop/files/library.rs) defines the data a compatible client needs. Resolve the owner's `personal/library-keys/1` and `personal/library/1` collections. Obtain independent approval to open the protected `personal/library-key/1` value. Use that secret to open a `personal/file-entry/1` description. It contains the display name, a stable member ID, the exact IDS data address, the author's signed record, a file key and an optional retained CAS root.
 
-Open the exact item with the SDK. Check the revision and signed payload against the author evidence. Verify the complete sealed data before decrypting with the file key and schema as associated data. The supported schemas are `personal/sealed-webm/1`, `personal/sealed-pdf/1`, `personal/sealed-text/1` and `personal/sealed-file/1`. A schema states the author's intended type. The decoder still checks the media. The [publications](../../applications/tn-app/src/desktop/files/shares.rs) in `personal/shares/1` use `personal/share/1` and a separate key per publication. Viewer needs no access to that collection to play the owner's private recording.
+Open the exact item with the SDK. Check the revision and signed payload against the author evidence. Verify the complete sealed data before decrypting with the file key and schema as associated data. The supported schemas are `personal/sealed-webm/1`, `personal/sealed-pdf/1`, `personal/sealed-text/1` and `personal/sealed-file/1`. A schema states the author's intended type. The decoder still checks the media. The [publications](../../runtime/tn-app/src/desktop/files/shares.rs) in `personal/shares/1` use `personal/share/1` and a separate key per publication. Viewer needs no access to that collection to play the owner's private recording.
 
 ## Give Jo a link
 

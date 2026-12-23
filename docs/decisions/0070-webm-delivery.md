@@ -20,6 +20,6 @@ Preserve the [CAS associated data](../protocols/merkle-archives.md#check-a-path)
 
 ## Consequences
 
-The [test package](../../tests/fixtures) owns the process fixture, catalog, watchlist example and two source adapters. Enable `service-fixtures` explicitly to run independent operators. Neither normal workspace builds nor participant installations produce a media service executable. Keep the reviewed [desktop packages](../../applications/guest-kit/fixtures) with the guest kit. The installer can operate without the experiment tree.
+The [test package](../../tests/fixtures) owns the process fixture, catalog, watchlist example and two source adapters. Enable `service-fixtures` explicitly to run independent operators. Neither normal workspace builds nor participant installations produce a media service executable. Keep the reviewed [desktop packages](../../applications/fixtures) with the guest kit. The installer can operate without the experiment tree.
 
 The [indexed scenarios](../../tests/acceptance/media/indexed.rs) publish a cut list and exercise cache and output directly. The [paid cases](../../tests/acceptance/media/purchase.rs) buy an edition, force uncertain outcomes and compare the signed statement and balances. The [network lab](../../tests/netlab/README.md) uses the same WebM reader with a different supplier policy. These exercises can change service arrangements without changing the cut format.

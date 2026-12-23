@@ -6,7 +6,7 @@ import sys
 import tempfile
 
 app = Path(sys.argv[1]).resolve() / "tn-app"
-packages = Path(__file__).resolve().parents[2] / "applications/guest-kit/fixtures"
+packages = Path(__file__).resolve().parents[2] / "applications/fixtures"
 
 
 def session(profile, events):

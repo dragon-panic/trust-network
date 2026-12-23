@@ -1,6 +1,6 @@
 # Desktop measurements
 
-The [runtime checks](../../tests/application-runtime/), [guest builds](../../applications/guest-kit/releases.md) and [host comparison](../../tests/architecture/compat/) run independently of these measurements. The JSON files here preserve the results for the builds described in the [experiment report](../../docs/experiments/local-applications.md).
+The [runtime checks](../../tests/application-runtime/), [guest builds](../../applications/releases.md) and [host comparison](../../tests/architecture/compat/) run independently of these measurements. The JSON files here preserve the results for the builds described in the [experiment report](../../docs/experiments/local-applications.md).
 
 For the independent A2UI renderer, typed composer and GTK window, see [One composer through two renderers](../../docs/experiments/application-presentation.md#one-composer-through-two-renderers).
 

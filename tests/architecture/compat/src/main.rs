@@ -17,7 +17,7 @@ use wasmtime::{
     component::{Component, Linker},
 };
 
-wasmtime::component::bindgen!({path:"../../../applications/guest-kit/wit-host",world:"sandbox"});
+wasmtime::component::bindgen!({path:"../../../guest-kit/wit-host",world:"sandbox"});
 use exports::tn::host_trial::application::*;
 
 #[derive(Deserialize)]
@@ -54,27 +54,27 @@ fn inspect(
     let (name, expected) = match stem {
         "notes" => (
             "Notes",
-            include_str!("../../../../applications/guest-kit/fixtures/notes.json"),
+            include_str!("../../../../applications/fixtures/notes.json"),
         ),
         "notes-readonly" => (
             "Notes",
-            include_str!("../../../../applications/guest-kit/fixtures/notes-readonly.json"),
+            include_str!("../../../../applications/fixtures/notes-readonly.json"),
         ),
         "resources-nolist" => (
             "Resources",
-            include_str!("../../../../applications/guest-kit/fixtures/resources-nolist.json"),
+            include_str!("../../../../applications/fixtures/resources-nolist.json"),
         ),
         "caller" => (
             "Caller",
-            include_str!("../../../../applications/guest-kit/fixtures/caller.json"),
+            include_str!("../../../../applications/fixtures/caller.json"),
         ),
         "publisher" => (
             "Publisher",
-            include_str!("../../../../applications/guest-kit/fixtures/publisher.json"),
+            include_str!("../../../../applications/fixtures/publisher.json"),
         ),
         "reader" => (
             "Reader",
-            include_str!("../../../../applications/guest-kit/fixtures/reader.json"),
+            include_str!("../../../../applications/fixtures/reader.json"),
         ),
         _ => return Err("unknown package"),
     };
@@ -348,12 +348,10 @@ fn main() {
 
 #[test]
 fn exercise_pinned_releases() {
-    let kit = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../applications/guest-kit");
-    let bundle = serde_json::from_str(include_str!(
-        "../../../../applications/guest-kit/compat/cases.json"
-    ))
-    .unwrap();
-    exercise(&kit.join("fixtures"), bundle);
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../applications/fixtures");
+    let bundle =
+        serde_json::from_str(include_str!("../../../../guest-kit/compat/cases.json")).unwrap();
+    exercise(&fixtures, bundle);
 }
 
 fn exercise(root: &Path, bundle: Bundle) {

@@ -47,7 +47,7 @@ From the repository root run `tests/sandbox/retention-full.sh`. This socket-free
 
 ## Check local applications
 
-Use the [Linux worker](../../applications/tn-app/linux/) and [media prerequisites](../application-runtime/media/README.md). Cache the [comparison host](../architecture/compat/) dependencies with `cargo fetch --locked --manifest-path tests/architecture/compat/Cargo.toml`. Install the current launcher after reviewing its fixed file list. Prepare both sets once from the repository root.
+Use the [Linux worker](../../runtime/tn-app/linux/) and [media prerequisites](../application-runtime/media/README.md). Cache the [comparison host](../architecture/compat/) dependencies with `cargo fetch --locked --manifest-path tests/architecture/compat/Cargo.toml`. Install the current launcher after reviewing its fixed file list. Prepare both sets once from the repository root.
 
 ```sh
 python3 -B tests/sandbox/build_spec.py --apps
@@ -61,6 +61,7 @@ Choose the smallest [group or check](applications.py) that covers the change. Gr
 | --- | --- |
 | `apps` or `apps contracts` | `forms`, `player`, `editions` use real signed guests with scripted replies |
 | `apps installed` | `draft`, `images`, `releases`, `desktop`, `preferences`, `roundtrip` cover installation, recovery and the four Home and editor pairs |
+| `apps releases` | Start with an [empty installation](../../runtime/tn-app/linux/#start-without-applications), install Sidebar and Letter, reopen a private draft, remove the applications and return to host settings. Also check updates, stale approvals and recovery with the starter set. |
 | `apps integration` | `notes`, `orders`, `publications`, `localization` use local services, scoped agents and interrupted work |
 | `apps presentation` | Compare the window channel with line mode and drive the signed composer, reader, follow and restart through local services |
 | `apps localization` | [Offline language packs](../../docs/applications/languages.md), draft preservation, fallback and stale reviews |
@@ -151,5 +152,5 @@ When using Codex with restricted networking, give recurring approval only to the
 
 - The launcher starts a fresh network and PID namespace, clears the environment, closes extra descriptors and disconnects stdin. A [seccomp filter](https://man7.org/linux/man-pages/man3/seccomp_rule_add.3.html) permits only Unix socket creation and blocks io_uring. Even loopback TCP and UDP are unavailable.
 - Only `experiment` mounts the top-level `experiments/` directory. The [workspace and application checks](../../docs/decisions/0071-ordinary-checks.md) run without it.
-- The source trees, manifests and `/usr` are read-only. From `target/`, `spec` gets ten executables and a manifest. The separate `apps` set has seventeen executables, an approval file and a manifest. Other checks receive the read-only Cargo registry. The host home, Git metadata, agent settings, host `/tmp` and runtime directory are absent. Keep private files and live host sockets out of mounted trees. Read-only mounts can still expose existing contents.
+- The source trees, including `runtime/`, `guest-kit/` and `applications/`, the manifests and `/usr` are read-only. From `target/`, `spec` gets ten executables and a manifest. The separate `apps` set has seventeen executables, an approval file and a manifest. Other checks receive the read-only Cargo registry. The host home, Git metadata, agent settings, host `/tmp` and personal runtime directory are absent. Keep private files and live host sockets out of mounted trees. Read-only mounts can still expose existing contents.
 - The test workspace is `/work`. A private tmpfs at `/work/target` holds temporary files, homes and sockets. Both `TMPDIR` and the guest `/tmp` point into that tree. The tests use real processes, executable files and `/proc` inside this namespace. They cannot contact another installation through the host's abstract socket namespace.

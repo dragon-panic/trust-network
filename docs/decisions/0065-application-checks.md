@@ -14,4 +14,4 @@ The [selector](../../tests/sandbox/applications.py) defaults to signed guests wi
 
 ## Consequences
 
-The host retains compiler output. A build ID covers the published files. Rebuild explicitly for changed sources and reviewed packages. The application build includes interruption hooks and virtual devices. Use the [installer](../../applications/tn-app/linux/) for deployment. The [tool tests](../../tests/sandbox/test_tools.py) check the inventories, selection, cache isolation, publication and timing reports.
+The host retains compiler output. A build ID covers the published files. Rebuild explicitly for changed sources and reviewed packages. The application build includes interruption hooks and virtual devices. Use the [installer](../../runtime/tn-app/linux/) for deployment. The [tool tests](../../tests/sandbox/test_tools.py) check the inventories, selection, cache isolation, publication and timing reports.

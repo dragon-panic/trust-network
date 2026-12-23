@@ -4,11 +4,11 @@ Use the [prebuilt application checks](../../sandbox/README.md#check-local-applic
 
 ## Compare two hosts
 
-The [handoff notes](../../../applications/guest-kit/compat/README.md) describe the [cases and synthetic responses](../../../applications/guest-kit/compat/cases.json). Run from the repository root after caching the desktop dependencies and running `cargo fetch --locked --manifest-path tests/architecture/compat/Cargo.toml`. The independent [headless host](src/main.rs) has its own generated binding, admission checks, state transitions and policy. It loads the same pinned bytes in-process. The Linux desktop runs its guests in restricted processes. Both use Wasmtime.
+The [handoff notes](../../../guest-kit/compat/README.md) describe the [cases and synthetic responses](../../../guest-kit/compat/cases.json). Run from the repository root after caching the desktop dependencies and running `cargo fetch --locked --manifest-path tests/architecture/compat/Cargo.toml`. The independent [headless host](src/main.rs) has its own generated binding, admission checks, state transitions and policy. It loads the same pinned bytes in-process. The Linux desktop runs its guests in restricted processes. Both use Wasmtime.
 
 ```sh
 compat=tests/architecture/compat
-python3 -B applications/tn-app/linux/install.py --target-dir target/tn-desktop --build-only
+python3 -B runtime/tn-app/linux/install.py --target-dir target/tn-desktop --build-only
 cargo build --locked --offline --release --target-dir target/tn-desktop \
   --manifest-path "$compat/Cargo.toml" -p tn-compat
 python3 -B "$compat/compare.py" target/tn-desktop/release
@@ -27,6 +27,6 @@ The [headless exercise](src/presentation.rs) opens the signed Publisher and Read
 
 ## Stop a local watch
 
-Run `apps compat` for the additional [host-only subscription comparison](../../../applications/guest-kit/compat/README.md#host-only-subscription). The launcher passes `--subscriptions` to the driver with a `test-interrupt` desktop. The normal desktop build above omits that test entry point. The [desktop trial](../../../applications/tn-app/src/subscription_trial.rs) uses SDK polls with synthetic IDS replies. The [headless host](src/main.rs) tracks its own sessions. Both check the notices handed to a local sink, the actual polls and the last delivered cursor. Neither adds a guest operation.
+Run `apps compat` for the additional [host-only subscription comparison](../../../guest-kit/compat/README.md#host-only-subscription). The launcher passes `--subscriptions` to the driver with a `test-interrupt` desktop. The normal desktop build above omits that test entry point. The [desktop trial](../../../runtime/tn-app/src/subscription_trial.rs) uses SDK polls with synthetic IDS replies. The [headless host](src/main.rs) tracks its own sessions. Both check the notices handed to a local sink, the actual polls and the last delivered cursor. Neither adds a guest operation.
 
 Run `spec features/services/resource_access.feature` to check the [same stop](../../acceptance/resource_access.rs) against the IDS. A notice already in the host stays out of the sink. A fresh watch on the same circuit obtains it again under the original service grant.

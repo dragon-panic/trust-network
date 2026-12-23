@@ -8,11 +8,11 @@ Mira wants Notes to read one letter without asking every time. Quill uses the sa
 
 ## Decision
 
-The [host](../../applications/tn-app/src/desktop/rules.rs) can answer a routine read or revision question for the session or from private storage. Match the pinned network, subject, signed release, service profile, operation, item and provider credential. A rule follows the item across revisions. The live request must still name a verified revision. Use wider matches only to block. Keep handler defaults, permission rules and [activity](../protocols/activity.md) independent.
+The [host](../../runtime/tn-app/src/desktop/rules.rs) can answer a routine read or revision question for the session or from private storage. Match the pinned network, subject, signed release, service profile, operation, item and provider credential. A rule follows the item across revisions. The live request must still name a verified revision. Use wider matches only to block. Keep handler defaults, permission rules and [activity](../protocols/activity.md) independent.
 
 Resolve competing decisions in order of block, ask and allow. If a saved allow expires, ask again. A saved decision cannot supply missing authority. Carry the original local decision through dispatch. Recheck its session generation, stored revision, deadline and destination at the relevant boundaries. A concurrent policy change can stop a delivery even after the IDS served a record. It cannot retract earlier disclosure. Permit independent inspection of uncertain writes at the original provider.
 
-The [agent](../../tools/tn-agent/src/policy/controls.rs) first checks its existing allowlist. An operation with configured controls also requires a matching live control. Keep the highest priority matching decision. Session answers belong to the authenticated program, credential and typed scope. Neither a remembered persona nor a host decision can skip mandatory signature confirmation. The agent cannot distinguish guests of the same executable.
+The [agent](../../runtime/tn-agent/src/policy/controls.rs) first checks its existing allowlist. An operation with configured controls also requires a matching live control. Keep the highest priority matching decision. Session answers belong to the authenticated program, credential and typed scope. Neither a remembered persona nor a host decision can skip mandatory signature confirmation. The agent cannot distinguish guests of the same executable.
 
 Record which local decision permitted or prevented a request. Keep signing, service acceptance and delivery as separate observations. An offline match against partial evidence cannot authorize a request.
 

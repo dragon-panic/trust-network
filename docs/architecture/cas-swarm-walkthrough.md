@@ -4,7 +4,7 @@ Three independent households retained different parts of a 32 MiB file. With the
 
 ## A verified indexed read
 
-Run from the checkout with a fresh working directory. The private share file contains the root and its decryption key. Give a storage provider only the ciphertext and its chosen inventory. The [file-sharing ticket](../../applications/trust-share) uses a separate encrypted manifest. Use `cas pack` for the indexed share below.
+Run from the checkout with a fresh working directory. The private share file contains the root and its decryption key. Give a storage provider only the ciphertext and its chosen inventory. The [file-sharing ticket](../../tools/trust-share) uses a separate encrypted manifest. Use `cas pack` for the indexed share below.
 
 ```sh
 set -eu

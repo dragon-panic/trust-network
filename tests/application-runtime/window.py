@@ -8,7 +8,7 @@ import time
 from unittest.mock import Mock, patch
 
 HERE = Path(__file__).resolve().parent
-UI = runpy.run_path(HERE.parents[1] / "applications/tn-app/src/desktop/console/window.py")
+UI = runpy.run_path(HERE.parents[1] / "runtime/tn-app/src/desktop/console/window.py")
 Gtk, Gdk, GLib = (UI[key] for key in ("Gtk", "Gdk", "GLib"))
 if not Gdk.Display.get_default():
     raise SystemExit("A local GTK display is required")

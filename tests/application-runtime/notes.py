@@ -18,7 +18,7 @@ from monthly_review import compare_month
 from participants import install, note
 from read_task import friday_task
 
-sys.path.insert(0, str(ROOT / "applications/tn-app/tests"))
+sys.path.insert(0, str(ROOT / "runtime/tn-app/tests"))
 from terminal import Terminal
 
 RECONCILE = ["host", *(["next"] * 7), "enter"]
@@ -75,7 +75,7 @@ def offline_review(app, first, second, revisions):
     if len(revisions) == 2:
         observe = PACKAGES / "observe.tnapp"
         run("tn-app", "releases", "approve", observe,
-            "71ab7e68903abe025c77d900df5185270efe6441239afd269c294a759cbd0421", "application")
+            "a6532050f68b6cfdc644ab580c0091f3aca3e036d9dfe7843527abe003317ad4", "application")
         try:
             preview = ["releases", "preview-snapshot"]
             assert run("tn-app", *preview, observe, network, subject, first) == {

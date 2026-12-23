@@ -1,0 +1,15 @@
+{
+  "app": "Sessions",
+  "features": [
+    "intents"
+  ],
+  "interface": "tn:host-trial@0.12.0",
+  "offers": [],
+  "optional": [
+    "presentation",
+    "jobs"
+  ],
+  "release": "1.0.0",
+  "state": "private-1",
+  "world": "sandbox"
+}

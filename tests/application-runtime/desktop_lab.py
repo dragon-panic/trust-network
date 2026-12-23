@@ -11,7 +11,7 @@ from participants import Installation, require_offline
 if "TN_APP_BIN" not in os.environ:
     raise SystemExit("Run this check with tn-ipc-test apps")
 BIN = Path(os.environ["TN_APP_BIN"])
-PACKAGES = ROOT / "applications/guest-kit/fixtures"
+PACKAGES = ROOT / "applications/fixtures"
 
 
 def run_features(flag, *features):

@@ -13,8 +13,8 @@ Each age measures time since the local observation when you opened the review. A
 From a checkout with the [desktop built](../../GETTING_STARTED.md#build-on-linux), inspect these signed packages without opening a guest.
 
 ```sh
-target/debug/tn-app releases inspect applications/guest-kit/fixtures/notes.tnapp
-target/debug/tn-app releases inspect applications/guest-kit/fixtures/observe.tnapp
+target/debug/tn-app releases inspect applications/fixtures/notes.tnapp
+target/debug/tn-app releases inspect applications/fixtures/observe.tnapp
 ```
 
 Read the signed `declaration` for offers and required and optional features. The host lists `broad_features` separately. A broad feature cannot identify each possible request. For text, `host_support` names the applicable desktop or preview and `decision` explains which approvals remain. The `network_adapter` lists possible calls. Look in [Last text request](tn-app.md#inspect-this-session) for what happened on this desktop.

@@ -32,7 +32,7 @@ At the modeled $0.01/GB delivery and $0.01/GB-month retention prices, keeping on
 
 ## What the departing studio needs to leave behind
 
-A file-sharing ticket includes the secret. The membership path gives the catalog a publisher-signed root and the viewer a publisher-signed Grant limited to one member GUID, key service, release and expiry. The key service checks the presented Grant against the authenticated caller and returns the share over its encrypted circuit. The metered screening checks its own delivery allowance. Ordinary Archive purchases use a hash and a separate order. A publisher that wants members to survive its departure has to deposit the share with a surviving issuer as well as arrange retention. The fresh-client test removes the first catalog and the publisher's private signing wallet before retrieval. A second catalog holds the same public signed bytes, and an observer cannot use the copied membership. In this experiment the catalogs distribute listing files and the surviving collection service hosts the key desk. [Key issuance](../../services/keydesk/src/lib.rs) · [Membership access](../../applications/trust-share/src/access.rs)
+A file-sharing ticket includes the secret. The membership path gives the catalog a publisher-signed root and the viewer a publisher-signed Grant limited to one member GUID, key service, release and expiry. The key service checks the presented Grant against the authenticated caller and returns the share over its encrypted circuit. The metered screening checks its own delivery allowance. Ordinary Archive purchases use a hash and a separate order. A publisher that wants members to survive its departure has to deposit the share with a surviving issuer as well as arrange retention. The fresh-client test removes the first catalog and the publisher's private signing wallet before retrieval. A second catalog holds the same public signed bytes, and an observer cannot use the copied membership. In this experiment the catalogs distribute listing files and the surviving collection service hosts the key desk. [Key issuance](../../services/keydesk/src/lib.rs) · [Membership access](../../tools/trust-share/src/access.rs)
 
 ## What the viewer can see on the bill
 
@@ -58,7 +58,7 @@ cargo run --release --locked --offline --example screening_cost
 python3 tests/fixtures/season.py --seed 2718
 ```
 
-Run the following after the [file transfer](../../applications/trust-share/README.md#run-a-transfer) in the same shell, using the same wallet folder and ticket. A fresh client needs the signed listing, its membership, its own wallet and the public attachment. The publishing-side ticket stays with Mira.
+Run the following after the [file transfer](../../tools/trust-share/README.md#run-a-transfer) in the same shell, using the same wallet folder and ticket. A fresh client needs the signed listing, its membership, its own wallet and the public attachment. The publishing-side ticket stays with Mira.
 
 ```sh
 "$bin" member-pass "$work/village" "$work/ticket.json" "$work/release" "$work/member-pass"

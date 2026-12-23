@@ -1,8 +1,8 @@
 [workspace]
-exclude = ["applications/guest-kit"]
+exclude = ["applications", "guest-kit"]
 resolver = "3"
-members = ["crates/*", "services/*", "capabilities/*", "applications/*", "tools/*", "tests"]
-default-members = [".", "crates/*", "services/*", "capabilities/*", "applications/*", "tools/*", "tests"]
+members = ["crates/*", "services/*", "capabilities/*", "runtime/*", "tools/*", "tests"]
+default-members = [".", "crates/*", "services/*", "capabilities/*", "runtime/*", "tools/*", "tests"]
 
 [workspace.package]
 version = "0.1.0"
@@ -39,7 +39,7 @@ archive = { package = "trust-archive", path = "services/archive" }
 market = { package = "trust-archive-client", path = "crates/trust-archive-client" }
 audit = { package = "trust-audit", path = "services/audit" }
 backup = { package = "trust-backup", path = "crates/trust-backup" }
-calculator = { package = "trust-calculator", path = "applications/calculator" }
+calculator = { package = "trust-calculator", path = "services/calculator" }
 layout = { package = "trust-cas", path = "crates/trust-cas" }
 local-storage = { package = "trust-local-storage", path = "crates/trust-local-storage" }
 cas = { package = "trust-content-addressing", path = "capabilities/content-addressing" }
@@ -53,7 +53,7 @@ custody = { package = "trust-custody", path = "crates/trust-custody" }
 delivery = { package = "trust-media-delivery", path = "capabilities/media-delivery" }
 directory = { package = "trust-directory", path = "services/directory" }
 discovery = { package = "trust-discovery", path = "services/discovery" }
-files = { package = "trust-share", path = "applications/trust-share" }
+files = { package = "trust-share", path = "tools/trust-share" }
 funding = { package = "trust-payment-contracts", path = "crates/trust-payment-contracts" }
 identity = { package = "trust-identity", path = "services/identity" }
 insurance = { package = "trust-insurance", path = "services/insurance" }

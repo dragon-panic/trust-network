@@ -10,9 +10,9 @@ An IDS can refuse Saturday on a circuit for Friday. Code that can contact the si
 
 ## Decision
 
-For [`tn get --confined`](../applications/tn.md#limit-a-read-to-one-item), the trusted parent admits the lookup, item read and stdout operation before contacting the network. It uses the [public SDK](../../crates/trust-client/src/routing.rs) and the [agent](0013-participant-signing-agent.md) to establish the two local circuits in sequence. It releases the signer before launching a fresh copy of the running executable. The [launcher](../../applications/tn/src/confined.rs) keeps the IDS channel and the expected item and schema.
+For [`tn get --confined`](../applications/tn.md#limit-a-read-to-one-item), the trusted parent admits the lookup, item read and stdout operation before contacting the network. It uses the [public SDK](../../crates/trust-client/src/routing.rs) and the [agent](0013-participant-signing-agent.md) to establish the two local circuits in sequence. It releases the signer before launching a fresh copy of the running executable. The [launcher](../../runtime/tn/src/confined.rs) keeps the IDS channel and the expected item and schema.
 
-Install the [Linux filter](../../applications/tn-app/linux/policy.c) before accepting input. The worker gets an empty environment and two pipes. Permit a single item request on the existing channel. Check the result against the original selection in the parent before returning the inline bytes and verified summary to the worker. Accept one bounded result for the original stdout destination after successful worker exit.
+Install the [Linux filter](../../runtime/tn-app/linux/policy.c) before accepting input. The worker gets an empty environment and two pipes. Permit a single item request on the existing channel. Check the result against the original selection in the parent before returning the inline bytes and verified summary to the worker. Accept one bounded result for the original stdout destination after successful worker exit.
 
 ## Consequences
 

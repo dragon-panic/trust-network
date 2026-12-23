@@ -1,13 +1,14 @@
 //! Only service operators have prearranged circuits. Each reading process
 //! receives the link, an independent publisher credential and a broker pipe.
 use super::*;
+use crate::application_bundles::{self as bundles, Project, Release};
 use crate::binary;
 use std::{
     io::{BufRead, BufReader, Write},
     path::PathBuf,
     process::Stdio,
 };
-use tn_app::kit::{self, Project, Release};
+use tn_app::kit;
 use trust_network::{
     archive::{Pool, RootOffer},
     data::Blocks,
@@ -139,7 +140,7 @@ impl Home {
         let source = tn_app::studio::Photo {
             width: 128,
             height: 96,
-            pixels: kit::private_fixture(),
+            pixels: bundles::private_fixture(),
             inline: Default::default(),
         };
         let manual = kit::Rectangle {
@@ -350,8 +351,8 @@ fn release_trial(w: &mut World) -> Result<()> {
     let next = project.build(&ops.mira, item, "1.4", Some(&pin), hint)?;
     publish_release(&ops, &next)?;
     follow(&ops, &next)?;
-    let old = kit::inspect(&first.file, publisher)?;
-    let update = kit::inspect(&next.file, publisher)?;
+    let old = bundles::inspect(&first.file, publisher)?;
+    let update = bundles::inspect(&next.file, publisher)?;
     assert_eq!(
         update.signed.body.additions(&old.signed.body),
         ["propose-save"]

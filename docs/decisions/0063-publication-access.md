@@ -8,7 +8,7 @@ Jo can follow a publisher without ever writing an edition. He may replace his re
 
 ## Decision
 
-Use the [selected persona](0014-personas.md) and [publication SDK](../../src/publications/operations.rs) in the trusted host. Give the sibling desktop independent [agent options](../../tools/tn-agent/src/policy.rs) for publication signatures and access to one dedicated private reading collection. Keep both outside the default notes policy. The credential, collection keys and management operations stay with the agent.
+Use the [selected persona](0014-personas.md) and [publication SDK](../../src/publications/operations.rs) in the trusted host. Give the sibling desktop independent [agent options](../../runtime/tn-agent/src/policy.rs) for publication signatures and access to one dedicated private reading collection. Keep both outside the default notes policy. The credential, collection keys and management operations stay with the agent.
 
 Permit the publication option to request signatures for the publication schema in the subject's own collections and the review schema in the subject's review collection. Bind approval to the network credential and the exact record, including the digest and length of a stream. Bind placement disclosure to its own assignment. Require a distinct decision for each public release, suspension, restoration, seed or further selection. A link to a [private recording](0061-desktop-file-access.md) discloses a relationship and grants no reader rights.
 

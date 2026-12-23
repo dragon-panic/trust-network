@@ -25,10 +25,10 @@ def build(installed):
     if installed:
         return Path.home() / ".local/bin/tn-net-test"
     sys.dont_write_bytecode = True
-    sys.path.insert(0, str(ROOT / "applications/tn-app/linux"))
+    sys.path.insert(0, str(ROOT / "runtime/tn-app/linux"))
     import install
 
-    install.build(ROOT / "target")
+    install.seed_inventory(install.build(ROOT / "target"))
     install.cargo(ROOT / "target", ROOT, "-p", "tn", "-p", "tn-agent", "-p", "tn-node")
     subprocess.run(["cargo", "build", "--locked", "--offline", "-p", "trust-tests",
                     "--example", "desktop-link"], cwd=ROOT, check=True)

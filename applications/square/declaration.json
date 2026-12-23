@@ -1,0 +1,13 @@
+{
+  "app": "Square",
+  "features": [
+    "images",
+    "recipes"
+  ],
+  "interface": "tn:host-trial@0.12.0",
+  "offers": [],
+  "optional": [],
+  "release": "1.0",
+  "state": "private-1",
+  "world": "sandbox"
+}

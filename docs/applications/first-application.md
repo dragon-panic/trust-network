@@ -1,8 +1,10 @@
-# Build a screening room client
+# Build a native screening room client
 
-A film society has a room with 42 seats. Two groups want to attend. The network’s calculator adds the group sizes. Your application decides whether the total fits. This is a query about capacity. It reserves no seats.
+This tutorial builds a native executable with the Rust SDK. To write a sandboxed Trust Network application, [build a portable editor](portable-guest.md).
 
-You can build the client in its own directory with one dependency, the [public Rust SDK](../../src/lib.rs). The lab provides a calculator, two callers and disposable wallets. Your application needs no provider code and can keep its own release schedule. Work from the Trust Network source root in one Bash session after [Linux setup](../../GETTING_STARTED.md#build-on-linux).
+A film society has a room with 42 seats. Two groups want to attend. The network’s calculator adds the group sizes. Your client decides whether the total fits. This is a query about capacity. It reserves no seats.
+
+You can build the client in its own directory with one dependency, the [public Rust SDK](../../src/lib.rs). The lab provides a calculator, two callers and disposable wallets. Your client needs no provider code and can keep its own release schedule. Work from the Trust Network source root in one Bash session after [Linux setup](../../GETTING_STARTED.md#build-on-linux).
 
 ## Create a standalone client
 
@@ -66,7 +68,7 @@ fn main() -> Result<()> {
 }
 ```
 
-The [calculator handler](../../applications/calculator/src/lib.rs) accepts a pair of signed 64-bit integers on a query circuit. Parsing the group sizes as unsigned counts rejects negative attendance. A refused circuit or a failed calculation stops the program before it prints a seating decision.
+The [calculator handler](../../services/calculator/src/lib.rs) accepts a pair of signed 64-bit integers on a query circuit. Parsing the group sizes as unsigned counts rejects negative attendance. A refused circuit or a failed calculation stops the program before it prints a seating decision.
 
 ## Try the boundary
 
@@ -89,7 +91,7 @@ Expect one direct dependency, `trust-network`, then `42 people, fits` and `43 pe
 
 ## Use a participant's identity
 
-The direct wallet belongs to this lab. For a participant application, [configure an agent policy](signing-agent.md#specify-applications-and-targets) for the executable and its intended providers. Use the [outside client](../../tests/architecture/consumer/README.md) to see how `Agent::persona` supplies a signing handle. For a routed service use `Authority::channel` with the trusted network attachment. The [SDK examples](../../src/lib.rs) show how to resolve a collection and handle unavailable providers. Generate local API documentation with `cargo doc --locked --offline -p trust-network --no-deps` and open `target/doc/trust_network/index.html`.
+The direct wallet belongs to this lab. For a native participant client, [configure an agent policy](signing-agent.md#specify-applications-and-targets) for the executable and its intended providers. Use the [outside client](../../tests/architecture/consumer/README.md) to see how `Agent::persona` supplies a signing handle. For a routed service use `Authority::channel` with the trusted network attachment. The [SDK examples](../../src/lib.rs) show how to resolve a collection and handle unavailable providers. Generate local API documentation with `cargo doc --locked --offline -p trust-network --no-deps` and open `target/doc/trust_network/index.html`.
 
 For a reader, start with [signed publications](publications.md#implement-a-reader) and the [public reader API](../../src/publications/reader.rs). To add your program to this repository, see the [workspace exercise](#add-the-client-to-the-workspace) and [contributor guide](../../CONTRIBUTING.md).
 
@@ -164,9 +166,9 @@ cargo test --locked --offline --test spec -- --input features/services/resource_
 
 ## Add the client to the workspace
 
-Optional contributor exercise. Use a scratch checkout with no existing `applications/seating` package. Copy the client source above into `applications/seating/src/main.rs`. Use the package manifest below so Cargo can inherit the workspace settings.
+Optional contributor exercise. Use a scratch checkout with no existing `tools/seating` package. Copy the client source above into `tools/seating/src/main.rs`. Use the package manifest below so Cargo can inherit the workspace settings.
 
-The [workspace manifest](../../Cargo.toml) includes `applications/*`. Create `applications/seating/src` and put this in `applications/seating/Cargo.toml`.
+The [workspace manifest](../../Cargo.toml) includes `tools/*`. Create `tools/seating/src` and put this in `tools/seating/Cargo.toml`.
 
 ```toml
 [package]
@@ -179,7 +181,7 @@ rust-version.workspace = true
 trust-network = { path = "../.." }
 ```
 
-Add `applications/seating/README.md`. The [architecture check](../../tests/architecture/check.py) expects each package to have a guide. A short one will do.
+Add `tools/seating/README.md`. The [architecture check](../../tests/architecture/check.py) expects each package to have a guide. A short one will do.
 
 ```md
 # trust-seating
@@ -194,7 +196,7 @@ The command connects to the calculator over standard input and output.
 
 Run `cargo build --offline -p trust-seating` once so Cargo updates the root lockfile. Repeat the [boundary checks](#try-the-boundary) with `target/debug/trust-seating` as the client.
 
-### Give the application a scenario
+### Give the client a scenario
 
 Create `features/applications/seating.feature`. The first step already exists in [network.rs](../../tests/acceptance/network.rs). It provisions a fresh calculator village for each scenario.
 

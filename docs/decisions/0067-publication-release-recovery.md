@@ -8,11 +8,11 @@ A publisher has a signed list too large for an inline document. The IDS can deli
 
 ## Decision
 
-With an explicitly selected supplier, the [host](../../applications/tn-app/src/desktop/publications/streams.rs) prepares fresh ciphertext for the selection alone. The publisher approves the exact record, including root, predecessor when applicable, length and digest. Keep the objects and root-bound key in the encrypted publisher profile before submitting the signed record. An IDS can independently arrange storage for its own copy.
+With an explicitly selected supplier, the [host](../../runtime/tn-app/src/desktop/publications/streams.rs) prepares fresh ciphertext for the selection alone. The publisher approves the exact record, including root, predecessor when applicable, length and digest. Keep the objects and root-bound key in the encrypted publisher profile before submitting the signed record. An IDS can independently arrange storage for its own copy.
 
 Show the Archive, inventory size, price and term separately from the public release. Save the agreement before retention and reuse it while valid at the same provider. Check receipts. Show the exact selection again before releasing the key. A public read or follow checks [the observation](0047-public-mirrors.md) before requesting any selection blocks. Resolve no targets as part of that read.
 
-Journal the [public change](../../applications/tn-app/src/desktop/publications/decisions.rs) independently, including the previous sequence and exact release or suspension. Reconciliation requests a fresh observation. Confirm success only for the next sequence and identical decision. Preserve conflicting evidence. A newly approved retry uses the service's conditional operation. A missing answer leaves the outcome uncertain.
+Journal the [public change](../../runtime/tn-app/src/desktop/publications/decisions.rs) independently, including the previous sequence and exact release or suspension. Reconciliation requests a fresh observation. Confirm success only for the next sequence and identical decision. Preserve conflicting evidence. A newly approved retry uses the service's conditional operation. A missing answer leaves the outcome uncertain.
 
 ## Rationale and consequences
 

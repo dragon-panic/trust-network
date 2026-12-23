@@ -11,6 +11,8 @@ tags: [trust-network, applications, permissions, services, disclosure]
 
 I spent the afternoon writing a letter. Did my editor talk to anyone?
 
+On the [reference desktop](decisions/0087-application-builds.md), Notes runs in a sandbox. The native host can tell which editor proposed a save. The signing agent sees the host. The storage service sees a request under the selected identity. Each one can answer a different part of my question.
+
 I'd like to be able to ask that question after I finish the letter. I don't want to spend the afternoon answering it.
 
 Suppose the editor saved three drafts here, sent the finished letter to my own Identity Data Service (IDS) and asked a spelling service about a word. Which word? Did it send the sentence? Did it send the entire letter? I might be happy to pay for a good dictionary and rather particular about who reads my mail.
@@ -55,7 +57,7 @@ Include purely local capabilities. An application might keep private drafts, ope
 
 ## What the application declares
 
-The [portable host contract](architecture/host-interface.md) already distinguishes required and optional features, actions offered to other applications and permission at use. The [Notes declaration](../applications/guest-kit/fixtures/notes.json) offers to create and edit text and makes the `text` feature optional. The [runtime](../crates/trust-app-runtime/src/lib.rs) checks both reading and saving against that feature. Today's [Permissions dialog](../applications/tn-app/src/desktop/dispatch.rs) can show the last library request in the current context. The rest of this design is proposed.
+The [portable host contract](architecture/host-interface.md) already distinguishes required and optional features, actions offered to other applications and permission at use. The [Notes declaration](../applications/fixtures/notes.json) offers to create and edit text and makes the `text` feature optional. The [runtime](../crates/trust-app-runtime/src/lib.rs) checks both reading and saving against that feature. Today's [Permissions dialog](../runtime/tn-app/src/desktop/dispatch.rs) can show the last library request in the current context. The rest of this design is proposed.
 
 Extend the signed manifest to say which operations the release may request. An editor could offer to edit a selected document, request a read of that revision and optionally request a conditional save. Listing every document in the collection would be a separate request. A calculator can require none of them. Inspect the declaration without launching the program.
 
@@ -242,7 +244,7 @@ The same model covers a native program talking directly to the agent. Show the v
 
 ### One action, several decisions
 
-Consider [saving an edit](../applications/tn-app/src/desktop/work.rs). I allow Notes to propose the revision and then decline to sign it.
+Consider [saving an edit](../runtime/tn-app/src/desktop/work.rs). I allow Notes to propose the revision and then decline to sign it.
 
 ~~~text
 Save letter · Notes via tn-app · Dragon
@@ -256,7 +258,7 @@ If I block the save in the host first, none of those lookups should occur for th
 
 Apply **Could**, **May**, **Has** and **Active** to agent operations too. Include introductions, record signatures, access to private values and reader changes. Keep a live persona handle distinct from a remembered choice of persona. Remembering Dragon answers *who*. It leaves the decision about signing this letter open.
 
-An agent rule can authorize several programs' requests through the same host. Every necessary check must pass. A wildcard in the host can't expand the agent's [typed policy](../tools/tn-agent/src/policy.rs). A portable record carries no network or destination, so only the host can enforce a restriction on where it submits that record. If the agent needs a field it can't verify, the rule can't authorize the request.
+An agent rule can authorize several programs' requests through the same host. Every necessary check must pass. A wildcard in the host can't expand the agent's [typed policy](../runtime/tn-agent/src/policy.rs). A portable record carries no network or destination, so only the host can enforce a restriction on where it submits that record. If the agent needs a field it can't verify, the rule can't authorize the request.
 
 Offer the same rule editor at the agent. For example, I might allow a calendar program to request introductions to a named provider, ask before each introduction elsewhere and block one provider entirely. Apply these choices within the executable's configured permissions. Use **Once**, **This session** and **From now on** where the agent permits remembering that decision. Show which programs a pattern would affect before saving it.
 
@@ -288,7 +290,7 @@ When I [recover my records](applications/recovery.md), let me choose the work th
 
 I saved a letter in Notes this morning. This afternoon I corrected the address with `tn put`. From the letter I want to see both revisions. From the IDS I want to see both clients. And if I ask what Notes did, it deserves no credit for my spelling correction.
 
-Use one vocabulary for local events across [tn](../applications/tn/src/edit.rs), [tn-app](../applications/tn-app/src/desktop/work.rs), [tn-agent](../tools/tn-agent/src/main.rs) and other participating clients. Give the trusted command line and desktop the same way to inspect the facts available to them. Each program contributes what it can observe.
+Use one vocabulary for local events across [tn](../runtime/tn/src/edit.rs), [tn-app](../runtime/tn-app/src/desktop/work.rs), [tn-agent](../runtime/tn-agent/src/main.rs) and other participating clients. Give the trusted command line and desktop the same way to inspect the facts available to them. Each program contributes what it can observe.
 
 | Question | Example event | Who can report it? |
 | --- | --- | --- |
@@ -306,7 +308,7 @@ An entry in the agent's audit belongs to the agent. An application can report re
 
 ## Follow one refresh
 
-Reader's [refresh operation](../applications/tn-app/src/desktop/publications/reader.rs) is a good reason to look beneath the button. I follow a publication privately. I ask for the latest edition through Valley.
+Reader's [refresh operation](../runtime/tn-app/src/desktop/publications/reader.rs) is a good reason to look beneath the button. I follow a publication privately. I ask for the latest edition through Valley.
 
 ~~~text
 Refresh Friday Club

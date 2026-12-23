@@ -15,7 +15,7 @@ The [client](../crates/trust-client/src/routing.rs) resolves the assignment and 
 
 | Existing path | Disposition to verify |
 | --- | --- |
-| [Signing agent](../tools/tn-agent/src/policy.rs), [operator requests](../crates/trust-client/src/local_operator.rs), node shutdown | Keep Unix sockets local. Preserve [process identity and custody](../docs/decisions/0013-participant-signing-agent.md). Test that a reader cannot invoke operator commands. |
+| [Signing agent](../runtime/tn-agent/src/policy.rs), [operator requests](../crates/trust-client/src/local_operator.rs), node shutdown | Keep Unix sockets local. Preserve [process identity and custody](../docs/decisions/0013-participant-signing-agent.md). Test that a reader cannot invoke operator commands. |
 | [Service listeners](../tools/tn-node/src/standalone.rs), [provider setup](../tools/tn-node/src/provider.rs), [Kerux operators](../tests/src/operators/mod.rs) | Keep trusted path checks at local setup. Identify which handlers already accept a stream and which profiles have a remote listener. |
 | [Service Host relay](../services/service-host/src/lib.rs) used by [Kerux](../tests/fixtures/services/operator.rs) | Trace the subprocess-to-FIFO bridge. Keep it local if that is its contract. If callers require routed delivery, test a policy-selected stream with the original signed introduction. Keep [live transit](../docs/decisions/0053-transit-authority.md) separate. |
 | [Recovery client](../crates/trust-client/src/recovery.rs) and [provider](../services/recovery/src/main.rs) | Local bootstrap by [ADR 0027](../docs/decisions/0027-recovery-service.md). Defer remote recovery to a separate decision covering bootstrap without the lost directory, service pins and admission limits. |

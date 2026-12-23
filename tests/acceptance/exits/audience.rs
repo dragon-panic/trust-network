@@ -45,7 +45,7 @@ fn install(
         Ok(data)
     })?;
     assert_eq!(bytes, r.file);
-    let pkg = kit::inspect(&bytes, who)?;
+    let pkg = bundles::inspect(&bytes, who)?;
     let approval = pkg.approve(&pkg.signed.body.capabilities)?;
     assert!(pkg.authorized(&approval));
     peer.extend(cache.clone());
@@ -151,7 +151,7 @@ fn audience(w: &mut World) -> Result<()> {
             u.cache.insert(h, peer[&h].clone());
             Ok(peer[&h].clone())
         })?;
-        let pkg = kit::inspect(&bytes, who)?;
+        let pkg = bundles::inspect(&bytes, who)?;
         u.approval = Some(pkg.approve(&pkg.signed.body.capabilities)?);
         Ok(())
     })?;
@@ -222,7 +222,7 @@ fn audience(w: &mut World) -> Result<()> {
     let approval = install(&new, who, &mut reader.cache, &mut peers, &mut traffic)?;
     let incremental = peers.values().map(Vec::len).sum::<usize>() - before;
     reader.installed = true;
-    assert!(kit::inspect(&new.file, who)?.authorized(&approval));
+    assert!(bundles::inspect(&new.file, who)?.authorized(&approval));
     parallel(&mut users, |u| {
         if u.follow.is_some() && u.approve && !u.installed {
             let bytes = new.link.recover(who, item, |h| {
@@ -231,7 +231,7 @@ fn audience(w: &mut World) -> Result<()> {
                     .or_insert_with(|| peers[&h].clone())
                     .clone())
             })?;
-            let pkg = kit::inspect(&bytes, who)?;
+            let pkg = bundles::inspect(&bytes, who)?;
             assert!(!pkg.authorized(u.approval.as_ref().unwrap()));
             u.installed = pkg.authorized(&pkg.approve(&pkg.signed.body.capabilities)?);
         }
@@ -240,7 +240,7 @@ fn audience(w: &mut World) -> Result<()> {
             let bytes = old
                 .link
                 .recover(who, pin.item, |h| Ok(u.cache[&h].clone()))?;
-            assert!(kit::inspect(&bytes, who)?.authorized(u.approval.as_ref().unwrap()));
+            assert!(bundles::inspect(&bytes, who)?.authorized(u.approval.as_ref().unwrap()));
         }
         assert_eq!(u.installed, u.follow.is_some() && u.approve);
         Ok(())

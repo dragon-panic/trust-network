@@ -172,7 +172,7 @@ total=$(target/debug/trust-share calc "$work/village" 19 23) &amp;&amp;
   fi</code></pre>
       <p>Expect <strong>42 people, fits</strong>. Change 23 to 24 and repeat the calculation to get <strong>43 people, too many</strong>. Only make the seating decision after a successful request. No seats have been reserved. The client asks as Mira. The network checks whether she can reach the calculator, then the endpoints open an authenticated, encrypted connection called a circuit. The calculator answers over that circuit.</p>
       <p>Registration alone doesn’t give everyone the same access. In the project’s architecture test, a registered observer asks for a circuit to the same calculator and gets a refusal.</p>
-      <p>To build a standalone Rust client with the SDK as its only direct dependency, follow <a href="sources/first-application.txt">Build a screening room client</a> in <code>docs/applications/first-application.md</code>. Try the observer’s wallet. The shared client code handles the connection. Your application owns the seating rule.</p>
+      <p>To build a standalone Rust client with the SDK as its only direct dependency, follow <a href="sources/first-application.txt">Build a screening room client</a> in <code>docs/applications/first-application.md</code>. Try the observer’s wallet. The shared client code handles the connection. Your native client owns the seating rule. For a sandboxed Wasm application, see <code>docs/applications/portable-guest.md</code>.</p>
     </section>
     <section id="transfer">
       <h2>Share a rough cut</h2>
@@ -213,7 +213,7 @@ done</code></pre>
     </section>
     <section>
       <h2>Explore the checkout</h2>
-      <p>Start with <code>README.md</code> for the project, <code>GETTING_STARTED.md</code> for the operator walkthrough or <code>applications/trust-share/README.md</code> to repeat a transfer. See <code>CONTRIBUTING.md</code> to write a scenario and run the tests. For the <a href="index.html#examples">film society experiment</a>, see <code>docs/experiments/kerux-exit.md</code> for the <a href="sources/kerux-exit-measurements.json">recorded measurements</a>, the verifier and <a href="sources/kerux-exit.txt">reproduction instructions</a>. The media format has changed since those runs, so new delivery costs can differ. The full documentation map is in <code>docs/README.md</code>.</p>
+      <p>Start with <code>README.md</code> for the project, <code>GETTING_STARTED.md</code> for the operator walkthrough or follow the file transfer link in the project overview to repeat a transfer. See <code>CONTRIBUTING.md</code> to write a scenario and run the tests. For the <a href="index.html#examples">film society experiment</a>, see <code>docs/experiments/kerux-exit.md</code> for the <a href="sources/kerux-exit-measurements.json">recorded measurements</a>, the verifier and <a href="sources/kerux-exit.txt">reproduction instructions</a>. The media format has changed since those runs, so new delivery costs can differ. The full documentation map is in <code>docs/README.md</code>.</p>
     </section>
   </main>
   <footer class="wrap">

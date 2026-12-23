@@ -5,6 +5,7 @@ mod delivery;
 mod support;
 use crate::{
     World,
+    application_bundles::{self as bundles, Project, Release},
     archive_trade::start,
     block_market::provision_role,
     resource_operators::{FIRST, Operators, SECOND},
@@ -16,7 +17,7 @@ use serde_json::json;
 use std::{fs, path::Path, time::Instant};
 use tn_app::{
     garden::{self, Entry, Review},
-    kit::{self, Project, Release},
+    kit,
     studio::{Handler, PHOTO, Photo, RECIPE, Studio},
 };
 use trust_network::{
@@ -137,7 +138,7 @@ impl Fixture {
         let photo = Photo {
             width: 64,
             height: 48,
-            pixels: kit::private_fixture()[..64 * 48].to_vec(),
+            pixels: bundles::private_fixture()[..64 * 48].to_vec(),
             inline: Default::default(),
         };
         let image = submit(
@@ -196,7 +197,7 @@ impl Fixture {
         for (h, b) in &crop.objects {
             fs::write(local.join("objects").join(h.to_string()), b)?;
         }
-        let checked = kit::inspect(&crop.file, who)?;
+        let checked = bundles::inspect(&crop.file, who)?;
         store::save(
             &local.join("approval"),
             &checked.approve(&checked.signed.body.capabilities)?,
@@ -226,7 +227,7 @@ impl Fixture {
             Ok(fs::read(path.join("objects").join(h.to_string()))?)
         })?;
         assert_eq!(bytes, self.crop.file);
-        assert!(kit::inspect(&bytes, who)?.authorized(&store::load(&path.join("approval"))?));
+        assert!(bundles::inspect(&bytes, who)?.authorized(&store::load(&path.join("approval"))?));
         Ok(())
     }
     fn browse(&self, ops: &Operators, replaced: bool) -> Result<Vec<garden::Path>> {
@@ -245,7 +246,7 @@ impl Fixture {
     }
     fn open_project(&self, ops: &Operators, replaced: bool) -> Result<String> {
         let app = if replaced { &self.square } else { &self.crop };
-        let pkg = kit::inspect(&app.file, ops.mira.credential())?;
+        let pkg = bundles::inspect(&app.file, ops.mira.credential())?;
         let file = if replaced {
             "square-approval"
         } else {
@@ -408,7 +409,7 @@ fn handler(ops: &Operators, f: &Fixture, move_it: bool, m: &mut Measure) -> Resu
     let expected = f.open_project(ops, false)?;
     if move_it {
         let p = ops.root.join("reader");
-        let pkg = kit::inspect(&f.square.file, ops.mira.credential())?;
+        let pkg = bundles::inspect(&f.square.file, ops.mira.credential())?;
         store::save(
             &p.join("square-approval"),
             &pkg.approve(&pkg.signed.body.capabilities)?,

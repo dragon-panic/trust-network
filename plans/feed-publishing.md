@@ -8,7 +8,7 @@ The feed settles where Mira is working and who can read the result. The action s
 
 ## Starting point
 
-[Dragon’s feedback](../docs/experiments/application-presentation.md#feed-selection-and-feedback) establishes the intended ordinary interaction. The working tree already contains a [feed chooser and separate drafts](../applications/guest-kit/desktop/src/editions/feeds.rs), [host checks](../applications/tn-app/src/desktop/publications/composer.rs) and [posting and recovery](../applications/tn-app/src/desktop/publications/feed.rs). Start by evaluating that implementation. Keep the existing advanced editor available for individual releases, mixed selections and storage decisions.
+[Dragon’s feedback](../docs/experiments/application-presentation.md#feed-selection-and-feedback) establishes the intended ordinary interaction. The working tree already contains a [feed chooser and separate drafts](../applications/publisher/src/editions/feeds.rs), [host checks](../runtime/tn-app/src/desktop/publications/composer.rs) and [posting and recovery](../runtime/tn-app/src/desktop/publications/feed.rs). Start by evaluating that implementation. Keep the existing advanced editor available for individual releases, mixed selections and storage decisions.
 
 The current composer offers public feeds. Setup can disclose the server locations of whole collections. The first post creates the public list. A saved follow is private and Jo refreshes it manually. These facts matter when interpreting a trial.
 
@@ -51,8 +51,8 @@ The [work](../docs/decisions/0068-individual-works.md) and its listing each have
 ## 4. Test the ninth post and the cost of a routine post
 
 - [ ] Publish eight short entries, then attempt a ninth. Record the first point at which an inline list no longer fits. Verify that refusing additional storage leaves the earlier eight readable, the draft recoverable and the bill unchanged.
-- [ ] Try continuing at the same address through the [existing streamed publication path](../applications/tn-app/src/desktop/publications/streams.rs). Show provider, cost and duration before commitment. Compare the steps with opening the advanced editor manually. Verify Jo’s saved link and an old exact reference after the transition.
-- [ ] Measure assignment lookups, public checks, signatures, writes, elapsed time and bytes on the first, second and eighth posts. Inspect [discovery](../applications/tn-app/src/desktop/publications/discovery.rs) for repeated checks within one action. Only combine checks if the changed-provider and interrupted-write trials still pass.
+- [ ] Try continuing at the same address through the [existing streamed publication path](../runtime/tn-app/src/desktop/publications/streams.rs). Show provider, cost and duration before commitment. Compare the steps with opening the advanced editor manually. Verify Jo’s saved link and an old exact reference after the transition.
+- [ ] Measure assignment lookups, public checks, signatures, writes, elapsed time and bytes on the first, second and eighth posts. Inspect [discovery](../runtime/tn-app/src/desktop/publications/discovery.rs) for repeated checks within one action. Only combine checks if the changed-provider and interrupted-write trials still pass.
 
 **Decision.** Keep the explicit limit until the same address, earlier entries and independent storage consent survive the transition. Record measured savings before adopting any lookup shortcut.
 

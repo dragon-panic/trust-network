@@ -15,11 +15,11 @@ python3 -B tests/sandbox/build_spec.py --apps
 "$HOME/.local/bin/tn-ipc-test" apps localization
 ```
 
-The launcher verifies the executable manifest and denies IPv4 and IPv6. Mira and Jo use local services through Unix sockets. The test creates an isolated temporary installation, exports Publisher’s signed inventory and runs the [pack tool](../../applications/guest-kit/translate.py) in a translator directory. The tool receives an inventory, translated rows, language, revision, disposable translator key and the validation program. The test never rebuilds the guest or asks the publisher to sign anything.
+The launcher verifies the executable manifest and denies IPv4 and IPv6. Mira and Jo use local services through Unix sockets. The test creates an isolated temporary installation, exports Publisher’s signed inventory and runs the [pack tool](../../guest-kit/translate.py) in a translator directory. The tool receives an inventory, translated rows, language, revision, disposable translator key and the validation program. The test never rebuilds the guest or asks the publisher to sign anything.
 
 The first exercise passed on application build `7290ef50e7b03743`. The [replay](presentation-and-localization.md#replay-after-review) on `7c882e94da54ea02` added the named post, translated Home and Italian removal cases. Publisher’s SHA-256 was `07b8bb7a6f1a105263a89ee56612dd48b767e6eb6539f95f9f4a1af928830436` before and after both runs. The exported inventory digest was `3b3938a9248e7f7e5ed68a9a67ae1c2dc1e41991704d9f9d904fb9a0269852fb`.
 
-For a separate handoff, a fresh agent saw only the exported inventory and translation tools. It wrote the [Italian entries](../../applications/guest-kit/catalogs/publisher.it.json), SHA-256 `7c909c4b50390dd01921d7015f16018d0ae93c87dcaefd9d9b4833412c8a6332`. The test signs these with a second disposable key and checks that the host identifies that key. The agent worked on the same machine. The [wording review](presentation-and-localization.md#language-presentation-review) records the limits of the trial.
+For a separate handoff, a fresh agent saw only the exported inventory and translation tools. It wrote the [Italian entries](../../applications/catalogs/publisher.it.json), SHA-256 `7c909c4b50390dd01921d7015f16018d0ae93c87dcaefd9d9b4833412c8a6332`. The test signs these with a second disposable key and checks that the host identifies that key. The agent worked on the same machine. The [wording review](presentation-and-localization.md#language-presentation-review) records the limits of the trial.
 
 ## What the exercise checks
 

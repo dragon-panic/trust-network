@@ -98,6 +98,11 @@ def check(work):
             os.write(fd, b"\x02" + key.encode())
             expect(fd, f"received-{len(expected)}!".encode())
             assert (work / "keys").read_bytes() == expected, key
+        # Ctrl-L belongs to the desktop. Only the prefixed L pastes Lee's link.
+        os.write(fd, b"\x0c")
+        expected += b"\x0c"
+        expect(fd, f"received-{len(expected)}!".encode())
+        assert (work / "keys").read_bytes() == expected
         os.write(fd, b"\x02q")
         with os.fdopen(os.pidfd_open(pid)) as child:
             if not select.select([child], [], [], 5)[0]:
@@ -109,7 +114,7 @@ def check(work):
         status = os.waitpid(pid, 0)[1]
         os.close(fd)
     assert status == 0, status
-    print("Verified private Ctrl-Y transfer to Jo, Help, shortcuts and copy mode")
+    print("Verified private Ctrl-Y transfer to Jo, Ctrl-L, Help, shortcuts and copy mode")
 
 
 if __name__ == "__main__":

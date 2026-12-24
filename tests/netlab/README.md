@@ -36,6 +36,8 @@ Press **F2** to reach the sidebar. Under **Review**, **Observer** shows the work
 
 Within a desktop use Tab or the vertical arrows to move, Enter to open, Ctrl-U to clear a field and F2 to return to navigation. Ctrl-D restarts just that desktop with the same private profile. To start detached use `tests/netlab/desktops --no-attach`.
 
+Press **Ctrl-L** directly in Mira, Jo or Lee to switch that desktop between English and Spanish. Look for **EN** or **ES** in the top bar. In Spanish, Home shows **Redes** and, in a wide terminal, **Elige una aplicación.** The lab starts each profile without [application translation packs](../../docs/applications/languages.md). The Publisher chooser and most application labels stay in English. On a fresh desktop choose **Publisher → Personal feed** to see the setup question in Spanish. Press **Esc** to cancel. The Help window and tmux controls stay in English.
+
 ### Send your first post
 
 1. **Choose Mira’s feed.** Press Ctrl-b then 1 and open **Publisher** on Home. Choose **Personal feed**. Use Down to read each prompt, then y to allow or n to stop. Allow setup and let people find the servers for your feed and works. Setup alone publishes no posts.

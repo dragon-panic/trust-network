@@ -120,16 +120,29 @@ impl Canvas {
         self.output.push_str(&padded(text, width));
     }
 
-    fn header(&mut self, width: usize, brand: usize, mode: &str, context: &str) {
+    fn header(&mut self, width: usize, brand: usize, mode: &str, context: &str, spanish: bool) {
         let mut room = width;
         let context_width = cells(context);
-        let mode_width = cells(mode);
+        // The host preference remains visible even on a guest without a pack.
+        // Drop decoration before sacrificing space for the active identity.
+        let language = if spanish { "ES" } else { "EN" };
+        let mode = if width >= context_width + cells(mode) + cells("  Ctrl-L ES") + 5 {
+            format!("{mode}  Ctrl-L {language}")
+        } else {
+            format!("{mode} {language}")
+        };
+        let mode_width = cells(&mode);
         if width >= brand + context_width + mode_width + 5 {
             self.span(Brand, "  Trust Network", brand);
             room -= brand;
         }
-        let settings = if room >= context_width + mode_width + 17 {
-            "    Ctrl-O Host"
+        let settings = if spanish {
+            "  Ctrl-O Ajustes"
+        } else {
+            "  Ctrl-O Host"
+        };
+        let settings = if room >= context_width + mode_width + cells(settings) + 5 {
+            settings
         } else {
             ""
         };
@@ -282,6 +295,7 @@ impl Desktop {
             return canvas.output;
         }
         let mut view = self.layout(size, false);
+        let spanish = self.languages.host() == "es";
         let h = height - 2;
         let nav = if view.navigation.is_empty() {
             0
@@ -296,7 +310,25 @@ impl Desktop {
         if self.overlay.is_none() {
             if self.page.kind == PageKind::Host && nav < width {
                 let subject = self.labels().1;
-                let guide = if self.navigating {
+                let guide = if spanish && self.navigating {
+                    [
+                        if self.library.work.is_some() {
+                            "Elige una aplicación."
+                        } else {
+                            "Elige un lugar o una sección."
+                        },
+                        "",
+                        "Arriba / Abajo   Moverse por la lista",
+                        "Enter            Abrir la selección",
+                    ]
+                } else if spanish {
+                    [
+                        "Pulsa F2 para abrir la navegación.",
+                        "",
+                        "Ctrl-O  Ajustes",
+                        "Ctrl-D  Salir",
+                    ]
+                } else if self.navigating {
                     [
                         if self.library.work.is_some() {
                             "Choose an application."
@@ -315,12 +347,19 @@ impl Desktop {
                         "Ctrl-D  Exit",
                     ]
                 };
-                view.page = vec![format!("Welcome, {subject}")];
+                let greeting = if spanish { "Hola" } else { "Welcome" };
+                view.page = vec![format!("{greeting}, {subject}")];
                 view.page.extend(guide.map(String::from));
             }
             view.hints = if self.can_organize() && self.navigating && self.networks.focus.is_none()
             {
-                "Enter Open  Ctrl-T Theme  Ctrl-E Organize sidebar  Tab Move  F2 Navigation  Esc Back"
+                if spanish {
+                    "Enter Abrir  Ctrl-T Tema  Ctrl-E Organizar barra  Tab Mover  F2 Navegación  Esc Volver"
+                } else {
+                    "Enter Open  Ctrl-T Theme  Ctrl-E Organize sidebar  Tab Move  F2 Navigation  Esc Back"
+                }
+            } else if spanish && self.page.kind == PageKind::Host {
+                "F2 Menú  Enter Elegir  Esc Volver  Tab Mover  Ctrl-D Salir"
             } else if self.page.kind == PageKind::Organize {
                 "Enter Edit shortcut  Tab Move  Esc Back"
             } else if self.page.permissions.is_some() {
@@ -346,6 +385,10 @@ impl Desktop {
                 let controls = rendered.controls.as_ref();
                 if !self.navigating {
                     view.hints = match controls.get(self.page.focus) {
+                        Some(app_runtime::Control::Address(_)) if spanish => "Ctrl-Y Copiar dirección  PgUp/PgDn Desplazar  Tab Siguiente  Esc Volver",
+                        Some(app_runtime::Control::Multiline(_)) if spanish => "Enter Nueva línea  Tab Siguiente  Ctrl-U Borrar  PgUp/PgDn Desplazar  Ctrl-L Idioma",
+                        Some(app_runtime::Control::TextField(_)) if spanish => "Escribe para editar  Ctrl-U Borrar  Tab Siguiente  Shift-Tab Anterior  Esc Volver",
+                        Some(app_runtime::Control::Button(_)) if spanish => "Enter Activar  Tab Siguiente  Shift-Tab Anterior  Esc Volver  F2 Navegación",
                         Some(app_runtime::Control::Address(_)) => "Ctrl-Y Copy address  PgUp/PgDn Scroll  Tab Next  Esc Back",
                         Some(app_runtime::Control::Multiline(_)) => "Enter New line  Tab Next  Ctrl-U Clear  PgUp/PgDn Scroll  Ctrl-L Language",
                         Some(app_runtime::Control::TextField(_)) => "Type to edit  Ctrl-U Clear  Tab Next  Shift-Tab Previous  Esc Back  F2 Navigation",
@@ -387,7 +430,7 @@ impl Desktop {
         for i in 0..height {
             write!(canvas.output, "\x1b[{};1H", i + 1).unwrap();
             if i == 0 {
-                canvas.header(width, brand, view.mode, &view.context);
+                canvas.header(width, brand, view.mode, &view.context, spanish);
             } else if i == height - 1 {
                 canvas.footer(width, view.hints, view.status.as_deref());
             } else {
@@ -413,6 +456,25 @@ impl Desktop {
 mod tests {
     use super::*;
     use crate::desktop::{Event, Home};
+
+    #[test]
+    fn language_toggle_is_visible_even_without_a_guest_translation() {
+        use super::super::turn::Interaction;
+        let mut desk = Desktop::new(Home::Demo("Sidebar".into()));
+        let mut interaction = Interaction::default();
+        for (spanish, tag) in [(true, "ES"), (false, "EN")] {
+            let ticket = interaction.show(&desk, (110, 30));
+            interaction.dispatch(&mut desk, ticket, Event::Language(None));
+            for size in [(32, 7), (60, 7), (110, 30)] {
+                let frame = desk.render(size, Palette::Mono);
+                assert!(frame.contains(&format!(" {tag} ")), "{frame}");
+                if size.0 == 110 {
+                    assert!(frame.contains(&format!("Ctrl-L {tag}")));
+                    assert!(frame.contains(if spanish { "Hola," } else { "Welcome," }));
+                }
+            }
+        }
+    }
 
     #[test]
     fn only_the_focused_pane_gets_a_highlight_and_text_cannot_style_it() {

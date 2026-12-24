@@ -1113,7 +1113,12 @@ impl Desktop {
                     && (width >= SPLIT || self.navigating)
                 {
                     if let Some(work) = &self.library.work {
-                        navigation.push(RailRow::heading("Networks  Ctrl-N"));
+                        let spanish = !transcript && self.languages.host() == "es";
+                        navigation.push(RailRow::heading(if spanish {
+                            "Redes  Ctrl-N"
+                        } else {
+                            "Networks  Ctrl-N"
+                        }));
                         for network in self.networks.rows(work, (h / 3).max(1)) {
                             let mut row =
                                 RailRow::item(network.label, network.focused, network.current);
@@ -1123,7 +1128,11 @@ impl Desktop {
                             navigation.push(row);
                         }
                         rail_break = navigation.len();
-                        navigation.push(RailRow::heading(format!("In {place}")));
+                        navigation.push(RailRow::heading(if spanish {
+                            format!("En {place}")
+                        } else {
+                            format!("In {place}")
+                        }));
                     }
                     let current = self
                         .library

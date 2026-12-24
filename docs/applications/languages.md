@@ -10,7 +10,7 @@ Use the [installed desktop](tn-app.md#take-a-seat). Add `--language es-MX,en --r
 
 Use **F8** in a GTK form or review and **Ctrl-L** in the terminal to switch between Spanish and English. In line mode use `language` to switch or `language es-MX,en` to set the list. A change replaces the list. Review the terms again after a change. A previous window ticket has expired. The command verbs stay the same. In GTK the release digest above the form identifies the installed package. Changing language can change the translator shown there while leaving that digest intact.
 
-You can try Spanish host wording without installing anything else. The English application labels remain until you choose a compatible translation. Only the public composer and a subset of host reviews have Spanish wording. The other applications, signing agent, Files questions, help and most status messages still use English. When a review uses the English fallback, the host identifies it in the title.
+You can try Spanish host wording without installing anything else. The English application labels remain until you choose a compatible translation. The terminal shows **EN** or **ES** in its header for the host language, even when an application still displays English. The welcome panel, network headings, common keyboard hints, public composer and a subset of host reviews have Spanish wording. The other applications, signing agent, Files questions, help and most status messages still use English. When a review uses the English fallback, the host identifies it in the title.
 
 ## Write an application message
 

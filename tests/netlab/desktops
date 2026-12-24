@@ -127,6 +127,7 @@ def help_screen(people, size, offset):
         "Press F2 for the sidebar. Observer shows all work this desktop saw.",
         "Open Permissions, then By application. Compare Publisher on Mira",
         "with Reader and Gazette on Jo.",
+        "Ctrl-L switches EN/ES on this desktop. Some labels stay in English.",
         "Ctrl-E organizes the sidebar. Ctrl-b then Shift-H opens settings.",
         "",
         "Keys   /   Press Ctrl-b, release it, then press the next key",

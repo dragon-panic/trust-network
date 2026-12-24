@@ -249,7 +249,9 @@ def terminal_review(app):
     terminal = Terminal(BIN / "tn-app", "--network", "home", "--packages", PACKAGES,
                         "--profile", app.root / "mira", "--shortcut", "Publisher", *SPANISH)
     with patch.dict(os.environ, app.env, clear=True), terminal as t:
-        t.frame(None, "> Publisher")
+        t.frame(None, "> Publisher", "Ctrl-L ES", "Redes  Ctrl-N", "Elige una aplicación.")
+        t.frame(b"\x0c", "> Publisher", "Ctrl-L EN", "Networks  Ctrl-N", "Choose an application.")
+        t.frame(b"\x0c", "> Publisher", "Ctrl-L ES", "Elige una aplicación.")
         t.resize(40, 68)
         t.frame(None, "> Publisher")
         t.frame(b"\r", "Elige un canal público", "Canal personal (predeterminado)")

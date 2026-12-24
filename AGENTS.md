@@ -1,6 +1,6 @@
 # Trust Network
 
-Ground changes in [the design and companion documents](docs/README.md#read-the-design) in `docs/trust-network-*.md`. Follow [CONTRIBUTING.md](CONTRIBUTING.md) for the workspace, testing and documentation practices shared with contributors.
+Ground changes in [the design and companion documents](docs/README.md#read-the-design) in `docs/design/trust-network-*.md`. Follow [CONTRIBUTING.md](CONTRIBUTING.md) for the workspace, testing and documentation practices shared with contributors.
 
 Use subagents to manage context, making sure each has the right context from above to complete their task.
 

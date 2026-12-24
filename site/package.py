@@ -30,8 +30,8 @@ paths.extend(subprocess.check_output(
 citations = {
     "getting-started.txt": "GETTING_STARTED.md",
     "contributing.txt": "CONTRIBUTING.md",
-    "trust-internet-design.txt": "docs/trust-network-design.md",
-    "trust-internet-publishing.txt": "docs/trust-network-publishing.md",
+    "trust-internet-design.txt": "docs/design/trust-network-design.md",
+    "trust-internet-publishing.txt": "docs/design/trust-network-publishing.md",
     "kerux-exit.txt": "docs/experiments/kerux-exit.md",
     "kerux-exit-measurements.json": "experiments/media/kerux-exit-measurements.json",
     "identity-resources.txt": "docs/experiments/identity-resources.md",

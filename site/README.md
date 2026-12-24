@@ -2,11 +2,11 @@
 
 Open [index.html](index.html) locally or serve this directory as a static document root. Ship the HTML, stylesheets, scripts, PDFs, `assets/`, `desktop/` and `sources/` together. No build, server code, external fonts or analytics are needed. The story, evidence, essays and guide remain readable offline without JavaScript. The first Cargo dependency fetch for the lab needs a connection.
 
-The valley follows a recommendation from a jazz listener into a joint screening. The feed, concert and personal budget illustrate the [network design](../docs/trust-network-design.md) and [publishing proposal](../docs/trust-network-publishing.md). They use fictional people and prices. The page neither publishes to a network nor handles money. The [reader trials](../docs/experiments/publications.md), [recorded screening](../docs/experiments/kerux-exit.md) and [watchlist move](../docs/experiments/identity-resources.md) show what the Linux lab actually exercised.
+The valley follows a recommendation from a jazz listener into a joint screening. The feed, concert and personal budget illustrate the [network design](../docs/design/trust-network-design.md) and [publishing proposal](../docs/design/trust-network-publishing.md). They use fictional people and prices. The page neither publishes to a network nor handles money. The [reader trials](../docs/experiments/publications.md), [recorded screening](../docs/experiments/kerux-exit.md) and [watchlist move](../docs/experiments/identity-resources.md) show what the Linux lab actually exercised.
 
 ## Desktop prototype
 
-Open [desktop/index.html](desktop/index.html) with JavaScript enabled. Keep the sibling `assets/` directory in place. No server or installation is needed. The desktop uses the same valley illustrations and audio as the story, with its own [record sleeve](desktop/bridge.svg) and [icons](desktop/art.js). The [desktop proposal](../docs/trust-network-desktop.md) explains the decisions behind the [walkthroughs](../plans/desktop.md).
+Open [desktop/index.html](desktop/index.html) with JavaScript enabled. Keep the sibling `assets/` directory in place. No server or installation is needed. The desktop uses the same valley illustrations and audio as the story, with its own [record sleeve](desktop/bridge.svg) and [icons](desktop/art.js). The [desktop proposal](../docs/design/trust-network-desktop.md) explains the decisions behind the [walkthroughs](../plans/desktop.md).
 
 Choose **Personal** or a network in the sidebar. **Networks** lists connections and invitations. The sections below reflect the active place. Open an application in the main view, then use Back or pick another section. The button beside Trust Network collapses the sidebar to icons. On a phone, open it with the menu at the top left.
 

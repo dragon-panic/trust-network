@@ -1,6 +1,6 @@
 # Personal desktop prototype
 
-[Design companion](../docs/trust-network-desktop.md) · [Open the prototype](../site/desktop/index.html) · [Application host research](../docs/research/README.md)
+[Design companion](../docs/design/trust-network-desktop.md) · [Open the prototype](../site/desktop/index.html) · [Application host research](../docs/research/README.md)
 
 ## Question
 
@@ -20,14 +20,14 @@ Open [site/desktop/index.html](../site/desktop/index.html) in a browser with Jav
 
 | Design question | Try it | Watch for |
 | --- | --- | --- |
-| [Where am I?](../docs/trust-network-desktop.md#one-screen-two-choices) | Compare Resources, Applications and Services in Personal, Jazz Club and Workshop. Collapse the sidebar and repeat. On a phone open the menu, dismiss it, then select a place. | One active page. The place and persona remain visible. Workshop offers equipment, the club offers its program and personal storage controls stay in Personal. |
-| [What keeps playing?](../docs/trust-network-desktop.md#what-keeps-running) | Play Under the Bridge. Visit Jazz Club, tap the track, then go back to Personal and stop it with the small player's close button. | The track keeps playing under its original identity until paused, finished or stopped. |
-| [Who signs?](../docs/trust-network-desktop.md#who-is-acting-here) | In Jazz Club choose Nightingale using the name at the top. Review a submission, visit Workshop and return to Jazz Club. | Dragon can recommend a loan at Workshop. Nightingale remains the artist at the club. Switching personas starts at Home. |
-| [What did I join?](../docs/trust-network-desktop.md#places-i-keep-and-places-i-visit) | Open Networks and inspect the library invitation. Cancel, then accept. Visit Jo and follow his list. | Attachment grants no membership. Following does not grant Jo access to anything. |
-| [Who gets my work?](../docs/trust-network-desktop.md#the-browser-manages-resources) | Edit the Friday note, visit Jazz Club, return to the draft in Personal and save. Cancel a publication, then publish its link. Open the item via another view. | A changed draft, saved revision and public announcement are different decisions. |
-| [What can Jo keep?](../docs/trust-network-desktop.md#one-photograph-three-different-decisions) | Preview sharing the bridge picture. Cancel. Send a link, try Jo's read, grant access, save a copy as Jo, then withdraw. | Only one selected resource opens. A subsequent checked read fails. A delivered copy survives. |
-| [Who does the work?](../docs/trust-network-desktop.md#what-keeps-running) | Give Jo a read grant. In Services compare hosts, start a library move and visit Workshop. Return to Personal → Activity. | The job continues. Costs are visible, addresses and revisions stay put and the new provider requires a new grant. |
-| [What travels?](../docs/trust-network-desktop.md#can-i-take-my-desk-with-me) | In Personal → Access use Prototype guide → Save place. Change access, visit Workshop and use the guide to return. | Access opens with current grants. Drafts and progress on a running job survive. |
+| [Where am I?](../docs/design/trust-network-desktop.md#one-screen-two-choices) | Compare Resources, Applications and Services in Personal, Jazz Club and Workshop. Collapse the sidebar and repeat. On a phone open the menu, dismiss it, then select a place. | One active page. The place and persona remain visible. Workshop offers equipment, the club offers its program and personal storage controls stay in Personal. |
+| [What keeps playing?](../docs/design/trust-network-desktop.md#what-keeps-running) | Play Under the Bridge. Visit Jazz Club, tap the track, then go back to Personal and stop it with the small player's close button. | The track keeps playing under its original identity until paused, finished or stopped. |
+| [Who signs?](../docs/design/trust-network-desktop.md#who-is-acting-here) | In Jazz Club choose Nightingale using the name at the top. Review a submission, visit Workshop and return to Jazz Club. | Dragon can recommend a loan at Workshop. Nightingale remains the artist at the club. Switching personas starts at Home. |
+| [What did I join?](../docs/design/trust-network-desktop.md#places-i-keep-and-places-i-visit) | Open Networks and inspect the library invitation. Cancel, then accept. Visit Jo and follow his list. | Attachment grants no membership. Following does not grant Jo access to anything. |
+| [Who gets my work?](../docs/design/trust-network-desktop.md#the-browser-manages-resources) | Edit the Friday note, visit Jazz Club, return to the draft in Personal and save. Cancel a publication, then publish its link. Open the item via another view. | A changed draft, saved revision and public announcement are different decisions. |
+| [What can Jo keep?](../docs/design/trust-network-desktop.md#one-photograph-three-different-decisions) | Preview sharing the bridge picture. Cancel. Send a link, try Jo's read, grant access, save a copy as Jo, then withdraw. | Only one selected resource opens. A subsequent checked read fails. A delivered copy survives. |
+| [Who does the work?](../docs/design/trust-network-desktop.md#what-keeps-running) | Give Jo a read grant. In Services compare hosts, start a library move and visit Workshop. Return to Personal → Activity. | The job continues. Costs are visible, addresses and revisions stay put and the new provider requires a new grant. |
+| [What travels?](../docs/design/trust-network-desktop.md#can-i-take-my-desk-with-me) | In Personal → Access use Prototype guide → Save place. Change access, visit Workshop and use the guide to return. | Access opens with current grants. Drafts and progress on a running job survive. |
 
 ## Review loop
 

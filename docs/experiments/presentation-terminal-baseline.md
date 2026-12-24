@@ -1,6 +1,6 @@
 # What a caption could change on a narrow terminal
 
-23 December 2026 · [Presentation trial](application-presentation.md) · [Home and the host](../trust-network-desktop.md#choose-your-own-home)
+23 December 2026 · [Presentation trial](application-presentation.md) · [Home and the host](../design/trust-network-desktop.md#choose-your-own-home)
 
 With Observer open, put “Go to Observer” on both the Applications shortcut and the Observer shortcut. At 32 columns the host put its star beside Applications. Keyboard focus stayed on Observer. Changing all three captions to Spanish moved the star to a separate English row and removed the Review heading. Separating the two review tools also removed the heading.
 

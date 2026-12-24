@@ -15,7 +15,7 @@ A few years of using computers have taught us to expect this sort of thing. Imag
 
 You'd like to keep listening, open the seating plan for Friday, send Jo the photograph of the bridge where the musicians should turn left and check whether the workshop can lend the club a projector. Half a dozen people and institutions may be involved. How much of their internal organization should you have to learn to get through the afternoon?
 
-[Try the desktop](../site/desktop/index.html) from a checkout. Open the file in a browser and choose **Prototype guide** for the exercises. The people, permissions, providers and transactions live in the page. The music plays locally. The [prototype plan](../plans/desktop.md) pairs each exercise with a design question.
+[Try the desktop](../../site/desktop/index.html) from a checkout. Open the file in a browser and choose **Prototype guide** for the exercises. The people, permissions, providers and transactions live in the page. The music plays locally. The [prototype plan](../../plans/desktop.md) pairs each exercise with a design question.
 
 ## Where the operating system ends
 
@@ -53,23 +53,23 @@ Choosing Home answers one question. Which application should the host show first
 
 The **host** is the trusted program that runs those applications. It draws the active application's verified identity and the participant's chosen context, routes input and owns the controls for choosing, approving, stopping and replacing software. The sidebar can stay visible beside an editor without seeing a single keystroke typed into the editor. The host draws both views separately. I need a way to reach its settings even if Home freezes, lies to me or refuses to leave.
 
-The **application** supplies behavior. Each [reference application](../applications/) ships as a signed bundle, independently of the [native host](../runtime/tn-app/). Given its own state and an event, a sandboxed WebAssembly component can return updated state, a description of its view and a request. A terminal host might render a list with a selection marker. A phone might show the same choices as large touch targets. In either case the component can ask to open an item. The host decides whether it may do so and the service still enforces its own rules.
+The **application** supplies behavior. Each [reference application](../../applications/) ships as a signed bundle, independently of the [native host](../../runtime/tn-app/). Given its own state and an event, a sandboxed WebAssembly component can return updated state, a description of its view and a request. A terminal host might render a list with a selection marker. A phone might show the same choices as large touch targets. In either case the component can ask to open an item. The host decides whether it may do so and the service still enforces its own rules.
 
-I'd judge the [boundary](decisions/0057-desktop-intents.md) by a simple experiment. Remove our desktop, choose someone else's and finish Friday's invitation with the same tools. What breaks? If the new desktop needs a secret call to our program, we owe its author a better interface.
+I'd judge the [boundary](../decisions/0057-desktop-intents.md) by a simple experiment. Remove our desktop, choose someone else's and finish Friday's invitation with the same tools. What breaks? If the new desktop needs a secret call to our program, we owe its author a better interface.
 
 ## Choose your own host
 
-Now replace the program that runs the desktop. A developer should be able to build a host for Electron, a browser, iOS or Android from the [same published interface](architecture/host-interface.md) and run the same compatible applications. I'd like to choose my editor once and have it work with a keyboard on the laptop and a touch screen on the train.
+Now replace the program that runs the desktop. A developer should be able to build a host for Electron, a browser, iOS or Android from the [same published interface](../architecture/host-interface.md) and run the same compatible applications. I'd like to choose my editor once and have it work with a keyboard on the laptop and a touch screen on the train.
 
 Take **Save**. In a command-line interface I might type the number beside it. In a full-screen terminal I press Enter. On the phone I tap. Notes receives the same event. It proposes saving the same text. If the service accepts revision 8, each host can report that result. If the connection drops before the answer arrives, each owes me an honest “Still checking” and a way to find out.
 
-Jo can [install Notes](applications/application-releases.md) before boarding a train. The host keeps the exact signed bundle and the evidence it checked. A photographer can replace a recommendation while Jo is writing. When the train gets a signal the host can show the new target. Jo still has the editor and the unfinished letter.
+Jo can [install Notes](../applications/application-releases.md) before boarding a train. The host keeps the exact signed bundle and the evidence it checked. A photographer can replace a recommendation while Jo is writing. When the train gets a signal the host can show the new target. Jo still has the editor and the unfinished letter.
 
 The choice of host matters. I trust it with the words I type and the decisions I make. I can ask which functions it supports, which applications it admits and how it keeps them apart. A host can offer text editing while lacking playback. A host that supports playback still needs my permission to open a private recording. A new installation can request my saved work through a service. It inherits no authority from the old one.
 
 On the phone, a survey application might ask for one photograph. The host could offer the camera or let me choose a picture I already have. The camera driver, the system picker and the way the phone isolates programs belong to that installation. The application needs to know what it received and how long it can use it. If the survey requires a fresh photograph, the host must say when it cannot supply one. Sending it to the surveyor takes another decision.
 
-The current [line interface, terminal UI and GTK window](applications/tn-app.md#open-a-window) share a Linux runner. The [portable interface](decisions/0058-portable-host-interface.md) gives another host author an editor package and a set of expected results. An [independent headless host](experiments/local-applications.md#portable-desktop-trial) ran the same editor and caller. The [Linux sandbox](decisions/0060-application-sandbox.md) also isolates guest code and media decoding in separate processes. A second operating system would have to demonstrate its own confinement and trusted input path.
+The current [line interface, terminal UI and GTK window](../applications/tn-app.md#open-a-window) share a Linux runner. The [portable interface](../decisions/0058-portable-host-interface.md) gives another host author an editor package and a set of expected results. An [independent headless host](../experiments/local-applications.md#portable-desktop-trial) ran the same editor and caller. The [Linux sandbox](../decisions/0060-application-sandbox.md) also isolates guest code and media decoding in separate processes. A second operating system would have to demonstrate its own confinement and trusted input path.
 
 ## Places I keep and places I visit
 
@@ -79,7 +79,7 @@ A **workspace** is a local arrangement for an activity. Friday's screening might
 
 A **community** decides whom to admit, what membership means and who can act for it. A **network** supplies a context for recognizing authorities and reaching services. A club can operate a network, hire infrastructure, or accept particular decisions from other networks. My workspace may include several such arrangements. Counting icons tells me little about how many institutions I depend on.
 
-Consider what “join” could mean. [Inspect the library invitation](../site/desktop/index.html?try=membership) and see what you still lack after accepting it.
+Consider what “join” could mean. [Inspect the library invitation](../../site/desktop/index.html?try=membership) and see what you still lack after accepting it.
 
 | What I did | What changed | What remains to decide |
 | --- | --- | --- |
@@ -94,15 +94,15 @@ A community can publish a suggested workspace. I'd like to preview the applicati
 
 ## Who is acting here?
 
-[Switch personas at the jazz club](../site/desktop/index.html?try=identities). Dragon listens to jazz. Nightingale performs. The same person controls both identities. The club may have good reason to recognize both and no reason to learn they belong to one person.
+[Switch personas at the jazz club](../../site/desktop/index.html?try=identities). Dragon listens to jazz. Nightingale performs. The same person controls both identities. The club may have good reason to recognize both and no reason to learn they belong to one person.
 
-Each operation needs a durable answer to four questions. Which application and instance is this? Which persona has the participant chosen? Which network recognizes the credential for this operation? Whose authority is being exercised? The last question matters when [Dragon acts for the workshop](../site/desktop/index.html?try=workshop). A loan receipt can identify Dragon and the workshop's delegation without handing over the workshop's signing key.
+Each operation needs a durable answer to four questions. Which application and instance is this? Which persona has the participant chosen? Which network recognizes the credential for this operation? Whose authority is being exercised? The last question matters when [Dragon acts for the workshop](../../site/desktop/index.html?try=workshop). A loan receipt can identify Dragon and the workshop's delegation without handing over the workshop's signing key.
 
 An application may need no identity at all to do its work. Give it only the context its authorized task requires. The participant's private list of identities belongs in the trusted chooser. A malicious page can paint a convincing imitation of the identity selector. A colored badge in a prototype proves nothing about the isolation of a future host.
 
 Choose Nightingale at the club and then visit Workshop. Dragon still has the projector request there. Return to the club and Nightingale is waiting. Each place remembers the last persona chosen there. A change of persona opens Home and starts a fresh navigation history. Drafts, searches and follows stay with their author. Back must never lead Nightingale into Dragon's notes.
 
-The host can remember which persona to suggest. The [signing agent](decisions/0014-personas.md) identifies the installed executable. If one host runs six packages, the agent sees the host. The host must track which package and instance requested an operation and reconcile that choice with the agent before acting. It must never retarget a pending signature. Recheck the instance, intended subject, issuer, operation and exact input at approval. If the choice or input changes, expire the proposal and ask again.
+The host can remember which persona to suggest. The [signing agent](../decisions/0014-personas.md) identifies the installed executable. If one host runs six packages, the agent sees the host. The host must track which package and instance requested an operation and reconcile that choice with the agent before acting. It must never retarget a pending signature. Recheck the instance, intended subject, issuer, operation and exact input at approval. If the choice or input changes, expire the proposal and ask again.
 
 ## The browser manages resources
 
@@ -110,10 +110,10 @@ A recording may turn up in my history, in Jo's column, in a club playlist and be
 
 The browser can combine several kinds of information.
 
-- The issuer supplies a signed record with a type and revision. A [stable address](decisions/0011-resource-links.md) can follow changes. An exact reference identifies a particular revision. Keeping the bytes available is a separate undertaking.
+- The issuer supplies a signed record with a type and revision. A [stable address](../decisions/0011-resource-links.md) can follow changes. An exact reference identifies a particular revision. Keeping the bytes available is a separate undertaking.
 - A publisher selects, describes and links works. The publisher's description belongs to that publisher. My bookmark, annotation and reading history belong to me.
 - A provider supplies evidence about acceptance, placement or delivery. An unreachable provider leaves a gap in a search. Show the gap and the last successful check.
-- The host matches a type and an intended action to candidate applications. [Discovering a handler](decisions/0012-action-execution.md) spends no allowance and executes no code.
+- The host matches a type and an intended action to candidate applications. [Discovering a handler](../decisions/0012-action-execution.md) spends no allowance and executes no code.
 
 A context menu is a small vocabulary we can teach once. **Open with** chooses a handler. **Add to** saves a reference in a collection. **Publish Version** releases a particular edition. **Send Link**, **Grant Read Access** and **Send Copy** tell me what the recipient will get. **Inspect** explains origin, history, access and cost. Some types have much better verbs. A recording deserves **Play**.
 
@@ -143,7 +143,7 @@ The return from an editor is a result for one waiting caller. A late response af
 
 ### One photograph, three different decisions
 
-[Try the bridge photograph](../site/desktop/index.html?try=sharing). The prototype calls the menu **Share**. I know who should get the picture. The host still needs to ask what should travel.
+[Try the bridge photograph](../../site/desktop/index.html?try=sharing). The prototype calls the menu **Share**. I know who should get the picture. The host still needs to ask what should travel.
 
 1. A link gives Jo an address. Even the title and the fact that I sent it can disclose something.
 2. A read grant can allow Jo to ask the provider for this one item. He may still need permission to reach the service and find the collection. Encrypted material may also require a separate key.
@@ -153,7 +153,7 @@ Withdrawing permission stops a future checked read once the provider has accepte
 
 The [permissions proposal](trust-network-permissions.md) follows the picture through delivery, later updates and withdrawal. It also asks which applications could send it and which services actually received it.
 
-Now [publish the screening note](../site/desktop/index.html?try=publication). The announcement can disclose that the note exists. Jo may still find himself standing at the wrong end of the bridge. A link to directions is a poor invitation if the guest lacks permission to read them.
+Now [publish the screening note](../../site/desktop/index.html?try=publication). The announcement can disclose that the note exists. Jo may still find himself standing at the wrong end of the bridge. A link to directions is a poor invitation if the guest lacks permission to read them.
 
 ## Several applications, one job
 
@@ -163,9 +163,9 @@ They can cooperate if the estimate, cutting list and quotation are understandabl
 
 A proposed application contract would let the author describe inputs, outputs, supported representations and optional requests. The runtime supplies presentation, cancellation, private working state and a way to ask for a selected resource or a service operation. The user can refuse the price lookup and finish with a price typed by hand. Preparing an order and placing it are distinct operations.
 
-A shared result becomes a service resource through an approved write. A second application asks for that resource under its own authorization. [Application storage](decisions/0034-sandbox-storage.md) stays private. Choosing a resource in the browser can initiate the exchange without providing access to another application's directory, wallet or uncommitted draft.
+A shared result becomes a service resource through an approved write. A second application asks for that resource under its own authorization. [Application storage](../decisions/0034-sandbox-storage.md) stays private. Choosing a resource in the browser can initiate the exchange without providing access to another application's directory, wallet or uncommitted draft.
 
-Keep the [application interface research](research/README.md) open to competing hosts. A useful test would be two developers shipping compatible tools independently and a third replacing the desktop. The desktop vendor need never run a store, determine the ranking of suppliers or collect a fee on the lumber.
+Keep the [application interface research](../research/README.md) open to competing hosts. A useful test would be two developers shipping compatible tools independently and a third replacing the desktop. The desktop vendor need never run a store, determine the ranking of suppliers or collect a fee on the lumber.
 
 ## What keeps running?
 
@@ -178,7 +178,7 @@ Keep the [application interface research](research/README.md) open to competing 
 | Lock a persona | Stop new signing requests under that policy. | Prior signatures, grants and open circuits have their own rules. |
 | Uninstall an editor | Remove its local execution choice. | Shared documents remain at the providers holding them. |
 
-[Try moving the library](../site/desktop/index.html?try=services). A useful activity monitor answers “What is my computer doing?”, “What am I buying?” and “What have I promised other people?” The same disk can hold my photographs, a cache I can discard and a contracted copy of the film the club is about to show. A button labeled **Free space** needs to know the difference.
+[Try moving the library](../../site/desktop/index.html?try=services). A useful activity monitor answers “What is my computer doing?”, “What am I buying?” and “What have I promised other people?” The same disk can hold my photographs, a cache I can discard and a contracted copy of the film the club is about to show. A button labeled **Free space** needs to know the difference.
 
 Suppose I let a backup agent read Photographs, write encrypted copies to two named providers and spend four credits per month. Who enforces the total when both providers are ready to sell? A local display of the balance is inadequate if the agent also runs on my phone. One custodian could reserve funds, or I could assign separate allowances whose sum fits the budget. The desktop ought to tell me which arrangement I chose. The same questions apply whether the agent is a ten-line schedule or an elaborate model making purchasing decisions.
 
@@ -188,16 +188,16 @@ In Personal, open Access and choose **Prototype guide → Save place**. Grant Jo
 
 On a new machine I'd like to restore my shortcuts, selected subscriptions, bookmarks and application preferences. I should be able to see a missing tool in its old place and choose a replacement. The new host needs its own decision about installed code, local devices and access. Verify a provider again before disclosing a query. Leave paid or irreversible work stopped until the client has reconciled any outstanding instructions.
 
-A saved workspace could itself disclose a pen name or the existence of a private group. Offer a preview before export. Keep credentials, handles, approval history and private caches out of a shared template. [Recovering keys and authoritative history](applications/recovery.md) is a separate, more demanding problem. A screenshot of a familiar desktop would make a particularly cruel substitute for a backup.
+A saved workspace could itself disclose a pen name or the existence of a private group. Offer a preview before export. Keep credentials, handles, approval history and private caches out of a shared template. [Recovering keys and authoritative history](../applications/recovery.md) is a separate, more demanding problem. A screenshot of a familiar desktop would make a particularly cruel substitute for a backup.
 
 ## What can we test?
 
-The [participant client](applications/tn.md) already selects contexts, opens resources and inspects service choices. The [publication guide](applications/publications.md) exercises signed editions and private follows. [Files and Viewer](applications/files.md) use restricted example packages. The [watchlist trials](experiments/identity-resources.md) show a provider change with fresh authorization. These give us concrete behavior to design around.
+The [participant client](../applications/tn.md) already selects contexts, opens resources and inspects service choices. The [publication guide](../applications/publications.md) exercises signed editions and private follows. [Files and Viewer](../applications/files.md) use restricted example packages. The [watchlist trials](../experiments/identity-resources.md) show a provider change with fresh authorization. These give us concrete behavior to design around.
 
-The [click-through](../site/desktop/index.html) asks what a person understands. It runs in one browser page, with no process isolation, signatures, real payments or network authority. Its application choices are examples built into the page. The [application platform plan](../plans/application-platform.md) tests whether independent packages can actually replace one another. The [terminal desktop](applications/tn-app.md#install-the-restricted-desktop-fixtures) can switch between two restricted navigation components while keeping the editor open. Shortcuts uses different button numbers from Sidebar. The host resolves the destination from the selected shortcut and keeps text input with the focused editor.
+The [click-through](../../site/desktop/index.html) asks what a person understands. It runs in one browser page, with no process isolation, signatures, real payments or network authority. Its application choices are examples built into the page. The [application platform plan](../../plans/application-platform.md) tests whether independent packages can actually replace one another. The [terminal desktop](../applications/tn-app.md#install-the-restricted-desktop-fixtures) can switch between two restricted navigation components while keeping the editor open. Shortcuts uses different button numbers from Sidebar. The host resolves the destination from the selected shortcut and keeps text input with the focused editor.
 
 Try giving someone the desktop and a small job. “Send Jo the picture of the turnoff. Let him look at it tonight. Keep the rest of the photographs to yourself.” Then ask what they think will happen if Jo saves a copy, the storage provider changes or they leave the page.
 
 If the answers differ from the decisions the services will enforce, we've found something worth fixing before Friday.
 
-The [signed invitation exercise](applications/tn-app.md#verify-the-signed-invitation) exposed two decisions that are easy to collapse into a single Publish button. Nightingale signs a selection at her IDS. Releasing that edition to public readers is a separate action. Jo can verify the announcement and still be turned away at the recording. [The activity exercise](applications/tn-app.md#check-what-keeps-running) draws a similar line between an open view and an ongoing commitment. The player needs its approving instance to stay alive. A test provider can answer for its accepted job after that view closes.
+The [signed invitation exercise](../applications/tn-app.md#verify-the-signed-invitation) exposed two decisions that are easy to collapse into a single Publish button. Nightingale signs a selection at her IDS. Releasing that edition to public readers is a separate action. Jo can verify the announcement and still be turned away at the recording. [The activity exercise](../applications/tn-app.md#check-what-keeps-running) draws a similar line between an open view and an ongoing commitment. The player needs its approving instance to stay alive. A test provider can answer for its accepted job after that view closes.

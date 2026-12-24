@@ -1,6 +1,6 @@
 # Publish and distribute Merkle archives
 
-**Verified locally · Independent checks pending · 16 December 2026** · [Publishing](../docs/trust-network-publishing.md) · [Trust Internet design](../docs/trust-network-design.md) · [Archive distribution](archive-distribution.md) · [Tracker measurements](../docs/experiments/archive-trackers.md)
+**Verified locally · Independent checks pending · 16 December 2026** · [Publishing](../docs/design/trust-network-publishing.md) · [Trust Internet design](../docs/design/trust-network-design.md) · [Archive distribution](archive-distribution.md) · [Tracker measurements](../docs/experiments/archive-trackers.md)
 
 Mira publishes a recording and pays for one durable copy. Jo watches a minute through Archive X. X can identify the parts it holds, offer that minute to Lee and quote a price for the rest without learning the title or receiving a decryption key. Years later, when every cache has evicted the recording, a new reader can still retrieve it from the contracted seed.
 
@@ -114,7 +114,7 @@ Record transport reachability separately from large-object retrieval. The [local
 
 [Guide](../docs/applications/tn-app.md#choose-an-editor-and-share-a-result) · [Trials and trace](../docs/experiments/merkle-archives.md#compare-recommendations-and-switch-editors)
 
-Jo starts with a photo and no editor installed. A photographer and a privacy advocate independently recommend Mira's editor. Either [signed directory](../docs/trust-network-publishing.md#discovery-through-knowledge-gardens) should be enough to find it.
+Jo starts with a photo and no editor installed. A photographer and a privacy advocate independently recommend Mira's editor. Either [signed directory](../docs/design/trust-network-publishing.md#discovery-through-knowledge-gardens) should be enough to find it.
 
 - [x] Let a reader publish a signed, annotated list of application references without hosting the applications. Have one curator pin 1.3 and the other follow Mira's stable name. Show each recommendation path and verify the publisher separately. Distinguish two independent reviews from two links to the same review.
 - [x] Browse the directories locally, inspect the signed release and its permissions, then choose a supplier and approve installation separately. A recommendation grants no access, execution or spending authority. Remove one directory and verify that Jo can still follow Mira directly.
@@ -144,7 +144,7 @@ Distribute the [estimator](../docs/research/README.md#how-to-build-an-app) throu
 
 [Replacements and controls](../docs/experiments/merkle-archives.md#leave-a-provider) · [Audience results](../docs/experiments/merkle-archives.md#reconcile-a-thousand-readers)
 
-Run the [provider replacement experiment](../docs/trust-network-publishing.md#what-to-test) from a reproducible snapshot. Keep the same identities, publications, audience, saved work and payment history. Replace one participant at a time, take the outgoing provider offline after handoff and compare with an unchanged control. Give the seed, reseller and IDS distinct roles even when one operator can perform all three.
+Run the [provider replacement experiment](../docs/design/trust-network-publishing.md#what-to-test) from a reproducible snapshot. Keep the same identities, publications, audience, saved work and payment history. Replace one participant at a time, take the outgoing provider offline after handoff and compare with an unchanged control. Give the seed, reseller and IDS distinct roles even when one operator can perform all three.
 
 | Replace | What must survive |
 | --- | --- |

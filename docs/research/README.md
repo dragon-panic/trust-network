@@ -4,7 +4,7 @@
 
 The [local application plan](../../plans/local-applications.md) used the screening experiment to test a generic terminal list and local video playback. It includes a screen mockup, separate Wasm and decoder boundaries, and acceptance tests. The estimator below illustrates a later form-based application.
 
-The [reference desktop](../trust-network-desktop.md) runs Home as an ordinary application. The [platform trial](../experiments/local-applications.md#portable-desktop-trial) covered two Homes and two editors, then repeated the editor interaction on an independent host. Start with the [pre-release host contract](../architecture/host-interface.md) and the [Linux application sandbox](../decisions/0060-application-sandbox.md) for implementation. The alternatives below remain research.
+The [reference desktop](../design/trust-network-desktop.md) runs Home as an ordinary application. The [platform trial](../experiments/local-applications.md#portable-desktop-trial) covered two Homes and two editors, then repeated the editor interaction on an independent host. Start with the [pre-release host contract](../architecture/host-interface.md) and the [Linux application sandbox](../decisions/0060-application-sandbox.md) for implementation. The alternatives below remain research.
 
 ## Executive summary
 

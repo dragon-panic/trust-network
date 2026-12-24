@@ -1,6 +1,6 @@
 # Graphics for games and interactive applications
 
-**Proposed experiments · 23 December 2026** · [Desktop design](../docs/trust-network-desktop.md#choose-your-own-host) · [Portable applications](../docs/decisions/0058-portable-host-interface.md) · [Sandbox](../docs/decisions/0060-application-sandbox.md)
+**Proposed experiments · 23 December 2026** · [Desktop design](../docs/design/trust-network-desktop.md#choose-your-own-host) · [Portable applications](../docs/decisions/0058-portable-host-interface.md) · [Sandbox](../docs/decisions/0060-application-sandbox.md)
 
 Mira opens a settlement game. She pans across the river, selects a mill and pauses. The mill still turns when she resumes. She changes the language of the menus and the size of the text. The river stays where it was. When she saves, the host can ask where the save should go without passing the next keystroke to the game.
 

@@ -1,6 +1,6 @@
 # Choose a feed once and keep posting
 
-**Proposed experiments · 23 December 2026** · [Publishing design](../docs/trust-network-publishing.md) · [Feed setup decision](../docs/decisions/0083-feed-setup.md) · [Participant guide](../docs/applications/tn-app.md#post-to-your-personal-feed)
+**Proposed experiments · 23 December 2026** · [Publishing design](../docs/design/trust-network-publishing.md) · [Feed setup decision](../docs/decisions/0083-feed-setup.md) · [Participant guide](../docs/applications/tn-app.md#post-to-your-personal-feed)
 
 Mira opens *Orchard*, writes “Plums are ripe” and chooses **Post publicly to Orchard**. Tomorrow she writes “Bring a bucket” and does the same thing. Jo can find both posts through the link she sent him on Friday. Mira also has a draft in *Concerts*. It stays there.
 
@@ -60,7 +60,7 @@ The [work](../docs/decisions/0068-individual-works.md) and its listing each have
 
 - [ ] Compare manual refresh with the [offline study’s](../site/desktop/walkthrough.html) optional check when Reader opens. Ask Jo when he expects another post and how he would stop future checks.
 - [ ] Before a live trial, specify the trigger, recipients who learn Jo’s interest, limits on traffic and cost, offline behavior and the scope of consent per follow. Measure requests with checking off, on and off again across restart. A check must never fetch every referenced work.
-- [ ] If testing [wake-up notifications](../docs/trust-network-permissions.md#when-the-phone-wakes), separate delivery of a hint, permission to check the feed, retrieval of a work and disclosure on a locked screen. Delay, duplicate and lose the hint. Switch checks off before a late delivery. Wake on a metered path. Verify actual contacts and costs against current permission and budget. Jo can still refresh manually without a notification provider.
+- [ ] If testing [wake-up notifications](../docs/design/trust-network-permissions.md#when-the-phone-wakes), separate delivery of a hint, permission to check the feed, retrieval of a work and disclosure on a locked screen. Delay, duplicate and lose the hint. Switch checks off before a late delivery. Wake on a metered path. Verify actual contacts and costs against current permission and budget. Jo can still refresh manually without a notification provider.
 - [ ] Verify that restoring a release or correcting an existing work does not announce a new entry. Reuse the [portable follow cases](publications.md#3-make-follows-portable) and [mixed-media checks](content-publishing.md). Reserve “Subscribed” for a working subscription with a tested stop action.
 
 ## Verification and handoff

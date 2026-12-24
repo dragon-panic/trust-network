@@ -1,6 +1,6 @@
 # Publishing, getting paid and trust at human scale
 
-**Retired · 17 December 2026** · [Site](../site/index.html) · [Publishing vision](../docs/trust-network-publishing.md) · [Trust Internet design](../docs/trust-network-design.md)
+**Retired · 17 December 2026** · [Site](../site/index.html) · [Publishing vision](../docs/design/trust-network-publishing.md) · [Trust Internet design](../docs/design/trust-network-design.md)
 
 The [community and personal feed plan](site-communities.md) sets the next direction for the site.
 
@@ -73,7 +73,7 @@ Reuse the valley. A library accepts the gardening club's evidence for María's s
 
 Use this section as a short companion to the publishing paper. Offer a deeper route into the design through the same example. María's identity persists when she changes keys. A signed claim records what she recommends. An authorized circuit carries her request to update the catalog. The library applies its own rules to that request. Explain each term when it first does useful work.
 
-Add a lost-key example to the FAQ. Show who can approve a replacement, what another network must recognize afresh and why recovering a backup alone settles neither question. Check the example against [scoped federation](../docs/applications/federation.md), [recovery](../docs/applications/recovery.md) and the [authority rules](../docs/trust-network-design.md#identity-authority-and-continuity).
+Add a lost-key example to the FAQ. Show who can approve a replacement, what another network must recognize afresh and why recovering a backup alone settles neither question. Check the example against [scoped federation](../docs/applications/federation.md), [recovery](../docs/applications/recovery.md) and the [authority rules](../docs/design/trust-network-design.md#identity-authority-and-continuity).
 
 ## 4. Show what has survived a real test
 

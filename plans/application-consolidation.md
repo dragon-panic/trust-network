@@ -1,6 +1,6 @@
 # Consolidate the application platform
 
-**Implementation plan · 21 December 2026** · [Completed trial](application-platform.md#verification-and-handoff) · [Desktop design](../docs/trust-network-desktop.md) · [Application sandbox](../docs/decisions/0060-application-sandbox.md)
+**Implementation plan · 21 December 2026** · [Completed trial](application-platform.md#verification-and-handoff) · [Desktop design](../docs/design/trust-network-desktop.md) · [Application sandbox](../docs/decisions/0060-application-sandbox.md)
 
 ## Start here
 

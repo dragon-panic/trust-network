@@ -1,6 +1,6 @@
 # Portable application platform
 
-**Implementation plan · 20 December 2026** · [Desktop design](../docs/trust-network-desktop.md) · [Host contract](../docs/architecture/host-interface.md) · [Browser walkthroughs](desktop.md)
+**Implementation plan · 20 December 2026** · [Desktop design](../docs/design/trust-network-desktop.md) · [Host contract](../docs/architecture/host-interface.md) · [Browser walkthroughs](desktop.md)
 
 The trial is complete. See the [application consolidation handoff](application-consolidation.md#verification-and-handoff) for the installed desktop.
 
@@ -17,7 +17,7 @@ Implement and verify all [four deliverables](#four-deliverables). Keep the [brow
 
 The [offline prototype](../site/desktop/index.html) is available for design review. Its [separate plan](desktop.md) covers the click-through and usability exercises. For the implemented trial, [install the terminal host](../docs/applications/tn-app.md#install-the-restricted-desktop-fixtures), inspect the [current WIT](../guest-kit/wit-host/host.wit) or read the [verification record](#verification-and-handoff).
 
-Read the [documentation map](../docs/README.md) and [contributor guide](../CONTRIBUTING.md). Ground the work in the [network design](../docs/trust-network-design.md), [desktop companion](../docs/trust-network-desktop.md) and the following decisions.
+Read the [documentation map](../docs/README.md) and [contributor guide](../CONTRIBUTING.md). Ground the work in the [network design](../docs/design/trust-network-design.md), [desktop companion](../docs/design/trust-network-desktop.md) and the following decisions.
 
 - Apply the existing rules for [action discovery](../docs/decisions/0012-action-execution.md), [personas](../docs/decisions/0014-personas.md), [preferences](../docs/decisions/0016-context-preferences.md), [host authority](../docs/decisions/0030-local-application-authority.md), [sandbox storage](../docs/decisions/0034-sandbox-storage.md), [file resources](../docs/decisions/0036-local-file-resources.md) and [publications](../docs/decisions/0046-publications.md).
 - Test the proposals for [replaceable desktops](../docs/decisions/0057-desktop-intents.md) and [independent hosts](../docs/decisions/0058-portable-host-interface.md). Resolve gaps in the draft contract, document the decision and rerun the affected checks on both hosts.

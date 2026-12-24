@@ -4,7 +4,7 @@
 
 Mira shares Friday's note with Jo. Jo reads it, leaves the circuit open and tries again after Mira withdraws the grant. Changing the link must leave the first read verifiable and the second explicitly refused. A disconnected reader proves nothing about withdrawal.
 
-Start with this one case. Build once, run it with four configurations and compare the evidence. Then use the same approach for other services that offer the same operation on both paths. Keep the [distinction between a circuit and a route](../docs/trust-network-connectivity.md#what-the-application-sees) visible in the tests.
+Start with this one case. Build once, run it with four configurations and compare the evidence. Then use the same approach for other services that offer the same operation on both paths. Keep the [distinction between a circuit and a route](../docs/design/trust-network-connectivity.md#what-the-application-sees) visible in the tests.
 
 ## 1. Establish the boundary and audit direct connections
 

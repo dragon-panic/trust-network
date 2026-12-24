@@ -1,6 +1,6 @@
 # One permission model for local and remote services
 
-Proposed on 2026-12-22. [ADR 0075](../docs/decisions/0075-profile-capabilities.md) · [Circuits and messages](../docs/trust-network-design.md#circuits-and-messages) · [Current service profiles](../docs/protocols/service-profiles.md) · [Master plan](permissions-master.md)
+Proposed on 2026-12-22. [ADR 0075](../docs/decisions/0075-profile-capabilities.md) · [Circuits and messages](../docs/design/trust-network-design.md#circuits-and-messages) · [Current service profiles](../docs/protocols/service-profiles.md) · [Master plan](permissions-master.md)
 
 Mira runs `tn get` for one letter. The CLI uses her normal identity, yet the circuit it opens for the read should be useless for reading her next letter. Test that first. Then run Observe and Notes side by side under the same identity at the same IDS.
 

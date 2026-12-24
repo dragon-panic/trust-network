@@ -1,6 +1,6 @@
 # Publish mixed media and retire Kerux
 
-**Completed · 22 December 2026** · [Publishing](../docs/trust-network-publishing.md) · [Communities](../docs/trust-network-communities.md) · [Desktop](../docs/trust-network-desktop.md)
+**Completed · 22 December 2026** · [Publishing](../docs/design/trust-network-publishing.md) · [Communities](../docs/design/trust-network-communities.md) · [Desktop](../docs/design/trust-network-desktop.md)
 
 Nightingale posts a change of venue, writes a long account of Friday's concert and publishes three recordings. Jo follows her once. He sees all three entries in the same feed. He can recommend the essay, save the second recording and assemble a listening order of his own. Neither of them has to choose a platform according to the length of the text or the kind of attachment.
 

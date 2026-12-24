@@ -10,7 +10,7 @@ Trust Network explores how people can find an audience, earn a living and work t
 
 This repository contains a Rust reference implementation, a public client library, services, [native participant programs](runtime/), [signed Wasm applications](applications/) and a lab you can run on one Linux machine.
 
-[Run your own network](GETTING_STARTED.md) · [Build an application](docs/guides/application-development.md) · [Contribute](CONTRIBUTING.md) · [Read the design](docs/trust-network-design.md) · [Browse the docs](docs/README.md)
+[Run your own network](GETTING_STARTED.md) · [Build an application](docs/guides/application-development.md) · [Contribute](CONTRIBUTING.md) · [Read the design](docs/design/trust-network-design.md) · [Browse the docs](docs/README.md)
 
 ## Who gets to decide?
 
@@ -20,7 +20,7 @@ Suppose the trio wants $180 for the evening and the room costs $60. Each club ex
 
 The clubs can hire a ticket seller. If the seller raises its fees after twelve tickets have sold, they have a harder question. Can they switch on Friday and still admit everyone on Saturday? Somebody has to verify the old tickets, account for the money and tell the new seller how many seats remain.
 
-The show and prices are illustrative. In a full checkout, open `site/index.html` in a browser to try the two readers, the concert budget and the choice of ticket seller. The [publishing essay](docs/trust-network-publishing.md) follows the same economic question from a grower's first video to her first paying customer.
+The show and prices are illustrative. In a full checkout, open `site/index.html` in a browser to try the two readers, the concert budget and the choice of ticket seller. The [publishing essay](docs/design/trust-network-publishing.md) follows the same economic question from a grower's first video to her first paying customer.
 
 ## How it works
 
@@ -52,7 +52,7 @@ The software is pre-release. Use disposable data. [Storage and protocol formats 
 
 ## Try it yourself
 
-[Explore the proposed desktop](site/desktop/index.html) in a browser. Play the trio, compare two personas at the club, then try sharing the bridge picture with Jo. The [design companion](docs/trust-network-desktop.md) explains how places, personas and applications fit together. This prototype runs offline with sample data. For the Rust implementation, choose an exercise below.
+[Explore the proposed desktop](site/desktop/index.html) in a browser. Play the trio, compare two personas at the club, then try sharing the bridge picture with Jo. The [design companion](docs/design/trust-network-desktop.md) explains how places, personas and applications fit together. This prototype runs offline with sample data. For the Rust implementation, choose an exercise below.
 
 - **Run a personal network.** [Invite Jo to a screening](GETTING_STARTED.md). Sign a note, publish a link and see what Jo can read before and after you grant access.
 - **Hire a service.** [Share a rough cut](tools/trust-share/README.md#run-a-transfer), verify the inspection fee and repeat pickup. Then [change archive hosts](tools/trust-share/README.md#change-archive-hosts) and keep the same ticket.
@@ -64,6 +64,6 @@ The software is pre-release. Use disposable data. [Storage and protocol formats 
 
 ## Explore the design
 
-[The Trust Internet](docs/trust-network-design.md) sets out the economics and protocol. [A network of your own](docs/trust-network-relationships.md) asks what you can take with you when you leave. [Communities, markets and services](docs/trust-network-communities.md) follows a workshop in Oaxaca that keeps paying to bring the same four minutes of video across the mountains.
+[The Trust Internet](docs/design/trust-network-design.md) sets out the economics and protocol. [A network of your own](docs/design/trust-network-relationships.md) asks what you can take with you when you leave. [Communities, markets and services](docs/design/trust-network-communities.md) follows a workshop in Oaxaca that keeps paying to bring the same four minutes of video across the mountains.
 
-The [connectivity](docs/trust-network-connectivity.md) and [resource allocation](docs/trust-network-resources.md) proposals explore who could carry that traffic and who would bear the cost of promising capacity. Compare them with the [current transport](docs/architecture/transport.md) and [reproducible experiments](experiments/README.md).
+The [connectivity](docs/design/trust-network-connectivity.md) and [resource allocation](docs/design/trust-network-resources.md) proposals explore who could carry that traffic and who would bear the cost of promising capacity. Compare them with the [current transport](docs/architecture/transport.md) and [reproducible experiments](experiments/README.md).

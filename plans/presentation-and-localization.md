@@ -1,6 +1,6 @@
 # Independent renderers and localized applications
 
-**Complete on Linux · 23 December 2026** · [First presentation plan](application-presentation.md) · [Desktop design](../docs/trust-network-desktop.md#choose-your-own-host) · [Typed views](../docs/decisions/0082-application-views.md)
+**Complete on Linux · 23 December 2026** · [First presentation plan](application-presentation.md) · [Desktop design](../docs/design/trust-network-desktop.md#choose-your-own-host) · [Typed views](../docs/decisions/0082-application-views.md)
 
 Mira writes in English, switches the desktop to Spanish and posts to *Orchard*. Her draft, chosen feed, audience and next action survive the switch. Jo reads it in a different language and theme. The words Mira wrote and the address she copied arrive intact.
 
@@ -23,11 +23,11 @@ Freeze the relevant artifacts before each test and record their digests. Declare
 
 ## Keep the operating system replaceable
 
-Carry a fifth question through these four trials. [Could the same signed package run on another operating system?](../docs/trust-network-os.md) Exercise the following cases on Linux now. Leave cross-OS portability unproven until a second platform runs the unchanged package. A phone port can proceed independently.
+Carry a fifth question through these four trials. [Could the same signed package run on another operating system?](../docs/design/trust-network-os.md) Exercise the following cases on Linux now. Leave cross-OS portability unproven until a second platform runs the unchanged package. A phone port can proceed independently.
 
-- [x] Review every new guest requirement for assumptions about paths, processes, sockets, keyboards or toolkit objects. Describe what the application needs and the possible outcomes. Leave device drivers, native pickers, trusted input and isolation to the host. Try the [photograph example](../docs/trust-network-desktop.md#choose-your-own-host) on paper before introducing any device operation. Distinguish unsupported, declined and interrupted requests.
+- [x] Review every new guest requirement for assumptions about paths, processes, sockets, keyboards or toolkit objects. Describe what the application needs and the possible outcomes. Leave device drivers, native pickers, trusted input and isolation to the host. Try the [photograph example](../docs/design/trust-network-desktop.md#choose-your-own-host) on paper before introducing any device operation. Distinguish unsupported, declined and interrupted requests.
 - [x] Interrupt a save before dispatch, after acceptance and before the receipt reaches the screen. Terminate the host without a shutdown callback. Resume from durable evidence, discard stale controls and reconcile the original instruction. Verify one accepted revision at most. Show which edits were still local and what remains unknown.
-- [x] Use a fresh installation to model a [replacement phone](../docs/trust-network-permissions.md#losing-a-phone). Admit the package again. Restore selected preferences and references without transferring live handles, signers or local approvals. Give access to one collection and withhold a second. Compare a separate device grant with a copied credential and record which access can actually be withdrawn independently.
+- [x] Use a fresh installation to model a [replacement phone](../docs/design/trust-network-permissions.md#losing-a-phone). Admit the package again. Restore selected preferences and references without transferring live handles, signers or local approvals. Give access to one collection and withhold a second. Compare a separate device grant with a copied credential and record which access can actually be withdrawn independently.
 
 On a future second platform, repeat the traces, verify confinement and approval input on that system, then compare the service evidence. Record any missing features. Running another toolkit against the Linux host answers the renderer question only.
 

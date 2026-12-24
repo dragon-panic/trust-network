@@ -20,7 +20,7 @@ Run commands from the root. Participant tests need Linux Unix sockets and peer e
 
 ## Find the decision
 
-Read [The Trust Internet](docs/trust-network-design.md) for the economic objective and the [workspace map](docs/architecture/workspace.md) for dependency rules. A participant should be able to hire an inspector without building an archive or running a payment service. Consider whether a new requirement belongs to one application, a provider that people can choose, or every implementation of the protocol.
+Read [The Trust Internet](docs/design/trust-network-design.md) for the economic objective and the [workspace map](docs/architecture/workspace.md) for dependency rules. A participant should be able to hire an inspector without building an archive or running a payment service. Consider whether a new requirement belongs to one application, a provider that people can choose, or every implementation of the protocol.
 
 | Where to look | Example |
 | --- | --- |

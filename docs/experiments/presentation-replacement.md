@@ -20,7 +20,7 @@ Each withdrawal returned a signed IDS receipt for the selected grant. The test t
 | Replacement grant withdrawn | Online snapshot and private read refused. Cached note still opens offline. | Lists both | Lists both |
 | Laptop grant withdrawn too | Already withdrawn | Snapshot refused | Snapshot refused |
 
-The owner could still list both records. The network still recognized the readers. The IDS checked the laptop grant against a credential shared by two installations. The owner had no separate grant to withdraw for the copy. See [Losing a phone](../trust-network-permissions.md#losing-a-phone).
+The owner could still list both records. The network still recognized the readers. The IDS checked the laptop grant against a credential shared by two installations. The owner had no separate grant to withdraw for the copy. See [Losing a phone](../design/trust-network-permissions.md#losing-a-phone).
 
 ## Reproduce on Linux
 

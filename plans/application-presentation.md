@@ -1,6 +1,6 @@
 # Declarative views and participant themes
 
-**Implementation plan · 23 December 2026** · [A desktop of your own](../docs/trust-network-desktop.md) · [Application permissions](../docs/trust-network-permissions.md) · [Portable host contract](../docs/architecture/host-interface.md)
+**Implementation plan · 23 December 2026** · [A desktop of your own](../docs/design/trust-network-desktop.md) · [Application permissions](../docs/design/trust-network-permissions.md) · [Portable host contract](../docs/architecture/host-interface.md)
 
 Mira publishes a post. Jo copies one address into Reader and comes back tomorrow for the next post. Mira likes a spacious page with room to write. Jo wants a dense list he can work through from the keyboard. Both can change their minds about the appearance of the whole desktop without replacing a single application.
 
@@ -38,7 +38,7 @@ The [guest](../applications/publisher/src/editions.rs) now describes the compose
 | Renderer | Choose widgets, wrapping, layout, focus, keyboard and pointer behavior, accessible names and platform conventions. Preserve the original value beneath its presentation. |
 | Trusted host | Own identity, verified facts, prompts, policy, routing, credentials, dispatch and recovery. Keep protected controls recognizable in every theme and in monochrome. |
 
-Preserve [host authority](../docs/decisions/0030-local-application-authority.md), [replaceable Home](../docs/decisions/0057-desktop-intents.md), [portable behavior](../docs/decisions/0058-portable-host-interface.md), [worker isolation](../docs/decisions/0060-application-sandbox.md) and [participant rules](../docs/decisions/0079-participant-rules.md). The [network design](../docs/trust-network-design.md) lets people replace the software through which they participate. Changing presentation must confer no new access. This work needs no new network protocol.
+Preserve [host authority](../docs/decisions/0030-local-application-authority.md), [replaceable Home](../docs/decisions/0057-desktop-intents.md), [portable behavior](../docs/decisions/0058-portable-host-interface.md), [worker isolation](../docs/decisions/0060-application-sandbox.md) and [participant rules](../docs/decisions/0079-participant-rules.md). The [network design](../docs/design/trust-network-design.md) lets people replace the software through which they participate. Changing presentation must confer no new access. This work needs no new network protocol.
 
 ## 1. Design the walkthrough
 

@@ -52,7 +52,7 @@ Continue the Mira and Jo exercise in [Declarative views and participant themes](
 ## Before editing
 
 1. Work from the repository root. Read [AGENTS.md](../AGENTS.md) and [CONTRIBUTING.md](../CONTRIBUTING.md). Run `git status --short --branch` and inspect relevant changes, including untracked plans and proposals. A fresh conversation can resume in an existing working tree. Preserve unrelated and unfinished work.
-2. Read [the design map](../docs/README.md#read-the-design), [authorization](../docs/trust-network-design.md#authorization), [circuits](../docs/trust-network-design.md#circuits-and-messages) and [the permissions proposal](../docs/trust-network-permissions.md#give-each-circuit-only-what-the-caller-needs). Read the active phase and its linked decisions. Treat proposed ADRs as design direction. Verify current behavior in source and executable scenarios.
+2. Read [the design map](../docs/README.md#read-the-design), [authorization](../docs/design/trust-network-design.md#authorization), [circuits](../docs/design/trust-network-design.md#circuits-and-messages) and [the permissions proposal](../docs/design/trust-network-permissions.md#give-each-circuit-only-what-the-caller-needs). Read the active phase and its linked decisions. Treat proposed ADRs as design direction. Verify current behavior in source and executable scenarios.
 3. Start with the smallest relevant check. Keep main self-contained. Pair contract changes with their callers, providers, fixtures, independent implementations and documentation under [ADR 0006](../docs/decisions/0006-pre-release-compatibility.md). Record changed architectural decisions following [the ADR guidance](../CONTRIBUTING.md#record-architecture-decisions).
 
 ## What we are building

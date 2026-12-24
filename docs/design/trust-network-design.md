@@ -1,8 +1,8 @@
 # The Trust Internet
 
-This document describes the design and its open questions. For the Rust implementation, start with the [Linux build](../GETTING_STARTED.md#build-on-linux), [file transfer](../tools/trust-share/README.md#run-a-transfer) and [workspace boundaries](architecture/workspace.md). The [service profile guide](protocols/service-profiles.md) describes what callers and providers agree on. [Service composition](architecture/service-composition.md) follows a file inspection from Mira’s order to the runner’s payment.
+This document describes the design and its open questions. For the Rust implementation, start with the [Linux build](../../GETTING_STARTED.md#build-on-linux), [file transfer](../../tools/trust-share/README.md#run-a-transfer) and [workspace boundaries](../architecture/workspace.md). The [service profile guide](../protocols/service-profiles.md) describes what callers and providers agree on. [Service composition](../architecture/service-composition.md) follows a file inspection from Mira’s order to the runner’s payment.
 
-[Documentation map](README.md) · [Architecture decisions](decisions/) · [Experiment guide](../experiments) · [Verified milestones](../MILESTONES.md)
+[Documentation map](../README.md) · [Architecture decisions](../decisions/) · [Experiment guide](../../experiments) · [Verified milestones](../../MILESTONES.md)
 
 ## Introduction
 
@@ -14,9 +14,9 @@ The architecture separates identity from credentials, authority from connectivit
 
 The objective is to minimize the total cost of justified trust and cooperation, including the cost of being wrong, while preserving autonomy, competition, continuity and meaningful exit.
 
-That includes the freedom to replace the software through which I participate. A [Trust Network application](decisions/0087-application-builds.md) is a signed WebAssembly bundle. It runs in a sandbox on my side of the relationship. Every request for a device, private resource or service goes through my chosen runtime. The [desktop](trust-network-desktop.md#choose-your-own-home) follows the same rules as an editor. A [common interface](architecture/host-interface.md) lets an independent host run either one.
+That includes the freedom to replace the software through which I participate. A [Trust Network application](../decisions/0087-application-builds.md) is a signed WebAssembly bundle. It runs in a sandbox on my side of the relationship. Every request for a device, private resource or service goes through my chosen runtime. The [desktop](trust-network-desktop.md#choose-your-own-home) follows the same rules as an editor. A [common interface](../architecture/host-interface.md) lets an independent host run either one.
 
-I install the [native participant programs](../runtime/) separately. The host enforces my choices for each application. The signing agent recognizes the program that asks it to sign. A service operator chooses its own identities, implementation, connectivity and terms, subject to the profiles and networks it joins. An IDS on my laptop still answers under its own authority.
+I install the [native participant programs](../../runtime/) separately. The host enforces my choices for each application. The signing agent recognizes the program that asks it to sign. A service operator chooses its own identities, implementation, connectivity and terms, subject to the profiles and networks it joins. An IDS on my laptop still answers under its own authority.
 
 ## 1. Institutional and economic architecture
 
@@ -49,15 +49,15 @@ Authority operates through two institutional services:
 | Identity Resolution Service (IRS) | Recognizes the signing key, administers rotation and recovery, and assigns each collection to a storage provider. |
 | Identity Data Service (IDS) | Hosts signed records and retains evidence of the key and assignment it checked when it accepted a publication. |
 
-The network publishes its registration, recovery, reassignment and dispute-resolution rules out of band. The [reference directory](services/directory.md) asks both the previous and replacement keys to sign a routine change. For a lost key it accepts approval from the recovery signer agreed at enrollment, together with proof of control of the new key. A change affects every collection in that network. It leaves the assignments alone.
+The network publishes its registration, recovery, reassignment and dispute-resolution rules out of band. The [reference directory](../services/directory.md) asks both the previous and replacement keys to sign a routine change. For a lost key it accepts approval from the recovery signer agreed at enrollment, together with proof of control of the new key. A change affects every collection in that network. It leaves the assignments alone.
 
-When Mira [moves one collection](services/identity.md#move-a-collection-and-reopen-it), the old host freezes it, the replacement verifies the signed history and the network checks both attestations before changing the assignment. Her signing credential stays the same. A backup without a final cutoff leaves writes suspended because a later edit or removal could be missing. A storage outage can leave records inaccessible while key lookup and rotation continue. A directory outage stops fresh authentication. Each verifier relies on the selected network's recognition decision. A storage provider can supply historical evidence of acceptance but cannot decide which key the network recognizes today.
+When Mira [moves one collection](../services/identity.md#move-a-collection-and-reopen-it), the old host freezes it, the replacement verifies the signed history and the network checks both attestations before changing the assignment. Her signing credential stays the same. A backup without a final cutoff leaves writes suspended because a later edit or removal could be missing. A storage outage can leave records inaccessible while key lookup and rotation continue. A directory outage stops fresh authentication. Each verifier relies on the selected network's recognition decision. A storage provider can supply historical evidence of acceptance but cannot decide which key the network recognizes today.
 
-After [losing every participant installation](applications/recovery.md), Mira can contact a recovery provider directly through a pinned bootstrap endpoint. It releases encrypted bytes to the approved recipient. Restoring signing ability, establishing an authoritative final cutoff and obtaining recognition from a peer remain three independent decisions. A surviving peer can still recognize Mira even if she must start a fresh personal network.
+After [losing every participant installation](../applications/recovery.md), Mira can contact a recovery provider directly through a pinned bootstrap endpoint. It releases encrypted bytes to the approved recipient. Restoring signing ability, establishing an authoritative final cutoff and obtaining recognition from a peer remain three independent decisions. A surviving peer can still recognize Mira even if she must start a fresh personal network.
 
-For [private collections](services/directory.md#route-two-private-calendars), even the association with a host can be sensitive. The reference client chooses a destination locally and requests one assignment over an encrypted circuit. The [combined view](services/identity.md#choose-a-destination-and-combine-results) retains separate cursors and reports unavailable sources. A grant to discover the provider confers no access to the records.
+For [private collections](../services/directory.md#route-two-private-calendars), even the association with a host can be sensitive. The reference client chooses a destination locally and requests one assignment over an encrypted circuit. The [combined view](../services/identity.md#choose-a-destination-and-combine-results) retains separate cursors and reports unavailable sources. A grant to discover the provider confers no access to the records.
 
-A participant can start with a [personal operator](applications/tn-node.md) and keep signed records at the local IDS. The directory decides placement. A participant decides which software keys to entrust to another installation. The [private collection format](protocols/private-collections.md) lets a host verify evidence without seeing the encrypted fields. An independent reader needs both service permission and the selected decryption key. [Password vaults](applications/passwords.md) require separate local authorization even when a program can already sign records. A provider move preserves addresses and history. A rollover changes the collection address and verifies the replacement at an explicit cutoff.
+A participant can start with a [personal operator](../applications/tn-node.md) and keep signed records at the local IDS. The directory decides placement. A participant decides which software keys to entrust to another installation. The [private collection format](../protocols/private-collections.md) lets a host verify evidence without seeing the encrypted fields. An independent reader needs both service permission and the selected decryption key. [Password vaults](../applications/passwords.md) require separate local authorization even when a program can already sign records. A provider move preserves addresses and history. A rollover changes the collection address and verifies the replacement at an explicit cutoff.
 
 Networks and IDS providers can compete on reputation, collateral, insurance, independent audits, transparency logs, replication, recovery procedures and other assurances. A logically authoritative system of record may be operated by multiple parties or implemented across many machines. Authenticated third-party claims remain attributable to their original issuers; neither hosting nor authenticating an assertion makes its substantive content true.
 
@@ -69,9 +69,9 @@ An IDS or network directory may employ cryptographic inception records, Bitcoin-
 
 GUIDs are intended to be globally unique, but their authority and discoverability are network-scoped. An actor or service may maintain several identities, or seek recognition of the same GUID in multiple networks. Resolution therefore occurs in the context of a network or a recognized federation.
 
-[Scoped federation](applications/federation.md) lets one operator disclose a single credential or placement to another pinned authority. Only locally issued records qualify. The recipient decides whether to rely on that revision through its deadline. Neither the agreement nor the receipt changes admission, private lookup permissions or service grants.
+[Scoped federation](../applications/federation.md) lets one operator disclose a single credential or placement to another pinned authority. Only locally issued records qualify. The recipient decides whether to rely on that revision through its deadline. Neither the agreement nor the receipt changes admission, private lookup permissions or service grants.
 
-A participant can [choose a separate persona](applications/tn.md#choose-a-persona) for each native client. A persona names an independent identity locally. The [signing agent](applications/signing-agent.md) keeps the mapping private and grants a native client access to the chosen credential under local policy. A network sees ordinary subjects and makes its own admission, recovery and authority decisions. Sharing an identity or a public relationship can make the parties recognizable. No parent identity or proof of common control is part of the network contract.
+A participant can [choose a separate persona](../applications/tn.md#choose-a-persona) for each native client. A persona names an independent identity locally. The [signing agent](../applications/signing-agent.md) keeps the mapping private and grants a native client access to the chosen credential under local policy. A network sees ordinary subjects and makes its own admission, recovery and authority decisions. Sharing an identity or a public relationship can make the parties recognizable. No parent identity or proof of common control is part of the network contract.
 
 Conflicting recognized keys block fresh authentication of the subject. Conflicting collection assignments stop lookup of the disputed collection alone. A GUID can be deliberately reproduced elsewhere. Two networks may recognize incompatible claims to the same GUID, and absent a mutually recognized rule, no mathematical property of the GUID establishes which network's recognition is legitimate. Signed records and historical evidence can inform the dispute; institutional conflict-resolution mechanisms and relying parties' trust policies determine its outcome.
 
@@ -93,11 +93,11 @@ Delegation is a claim granting specified authority to another identity. Membersh
 
 ### Authorization
 
-The [authorization protocol](protocols/authorization.md) gives issuers a common way to express intent. A signed GRANT names a subject, service, profile version, scope, permissions and deadline. A role groups permissions in a signed definition pinned by the grant. A signed REVOKE identifies one exact grant. Withdrawing Jo's editor role can leave his independent right to read a collection intact.
+The [authorization protocol](../protocols/authorization.md) gives issuers a common way to express intent. A signed GRANT names a subject, service, profile version, scope, permissions and deadline. A role groups permissions in a signed definition pinned by the grant. A signed REVOKE identifies one exact grant. Withdrawing Jo's editor role can leave his independent right to read a collection intact.
 
-Every [service profile](protocols/service-profiles.md) declares its permission vocabulary. It identifies commands, queries, subscriptions, the resources they concern and the public events subscribers may receive. The receiving service decides whose authority it recognizes, which evidence it requires, when a withdrawal takes effect and whether its own rules permit the action. The network separately decides whether the actor can reach that service.
+Every [service profile](../protocols/service-profiles.md) declares its permission vocabulary. It identifies commands, queries, subscriptions, the resources they concern and the public events subscribers may receive. The receiving service decides whose authority it recognizes, which evidence it requires, when a withdrawal takes effect and whether its own rules permit the action. The network separately decides whether the actor can reach that service.
 
-The issuer [sends each withdrawal](protocols/authorization.md#deliver-a-withdrawal) to every service that can act on the grant. Each service enforces it locally from the point of acceptance and signs a receipt. Filing the claim in an IDS preserves evidence. Only a withdrawal addressed to that IDS as the relying service changes its own access decisions.
+The issuer [sends each withdrawal](../protocols/authorization.md#deliver-a-withdrawal) to every service that can act on the grant. Each service enforces it locally from the point of acceptance and signs a receipt. Filing the claim in an IDS preserves evidence. Only a withdrawal addressed to that IDS as the relying service changes its own access decisions.
 
 ### The economics of infrastructure and cooperation
 
@@ -146,13 +146,13 @@ To make its trust domain operational, a network supplies or arranges access to t
 | IDS — Identity Data Service | Host signed identity records, verify publications against fresh directory evidence and retain acceptance history. |
 | NCS — Network Circuit Service | Facilitate the authorization, establishment, coordination and management of circuits. |
 
-In the [personal network](applications/tn-node.md) one operator supplies all three. Mira can start the directory, circuit authority and storage while her signing agent stays locked. Registration requires her signature and a separate operator decision. An offline home can authenticate new writes because its own directory can answer both the key and placement questions.
+In the [personal network](../applications/tn-node.md) one operator supplies all three. Mira can start the directory, circuit authority and storage while her signing agent stays locked. Registration requires her signature and a separate operator decision. An offline home can authenticate new writes because its own directory can answer both the key and placement questions.
 
 These are interfaces, not required server processes. A single executable may implement all three; a network may instead procure them from independent providers. The IDS can be external to the network operator. Multiple access points or replicas may expose one logically authoritative IDS for a collection.
 
 A credential lookup reveals the subject's recognized key, credential revision and current signed public service registrations. An authorized collection lookup also includes the selected provider and assignment revision from the same snapshot. Resolution of a known identity is distinct from searching for services by their attributes, which can be offered by competitive discovery services. Actor, service and network descriptors are claims available through their respective IDS providers. Federation extends resolution according to the participating networks' agreements.
 
-Applications choose any additional services they need. For example, a file-sharing client can use the [Archive service](services/archive.md) to retrieve encrypted blocks from different hosts. Its profile defines how a buyer accepts a quote and retries a dispatch. That rule applies only to participants who adopt the profile.
+Applications choose any additional services they need. For example, a file-sharing client can use the [Archive service](../services/archive.md) to retrieve encrypted blocks from different hosts. Its profile defines how a buyer accepts a quote and retries a dispatch. That rule applies only to participants who adopt the profile.
 
 ### Attachment and bootstrap
 
@@ -162,7 +162,7 @@ An identity can be created locally. A network operator provisions its infrastruc
 
 After attachment, a participant can resolve identities, obtain credentials and claims, register identities or services where authorized, and establish further circuits. Membership is a possible set of permissions established through claims; it is not a prerequisite for every interaction. A network may explicitly provide bounded public or anonymous bootstrap capabilities.
 
-A participant can [remember services and programs](applications/tn.md#remember-services-and-programs) independently for each subject and network. Remembering a credential narrows a choice. The client checks the signed profile and route when using it, and a storage choice must agree with the directory's assignment. Portable preferences convey no execution or signing permission.
+A participant can [remember services and programs](../applications/tn.md#remember-services-and-programs) independently for each subject and network. Remembering a credential narrows a choice. The client checks the signed profile and route when using it, and a storage choice must agree with the directory's assignment. Portable preferences convey no execution or signing permission.
 
 The architecture is recursive after attachment. Infrastructure services are ordinary services consumed through circuits, not a privileged class of interaction requiring a separate application protocol.
 
@@ -218,7 +218,7 @@ A minimal interoperable implementation needs common semantics and representation
 
 The protocol does not require a global ledger, global directory, universal addressing system, monetary system, governance model, particular transport, database, replication algorithm or fixed cryptographic algorithm.
 
-The [reference contracts](protocols/authorization.md) specify signed references, lookup freshness, acceptance history and handoff evidence. The [directory guide](services/directory.md) describes how this network handles enrollment, conflicts and recovery. Independent networks still have to agree on which evidence they accept from each other and how to resolve a disputed history.
+The [reference contracts](../protocols/authorization.md) specify signed references, lookup freshness, acceptance history and handoff evidence. The [directory guide](../services/directory.md) describes how this network handles enrollment, conflicts and recovery. Independent networks still have to agree on which evidence they accept from each other and how to resolve a disputed history.
 
 ## 3. Distributed applications and architectural fitness tests
 
@@ -279,4 +279,4 @@ Success is not measured by how much functionality the Trust Protocol contains, b
 
 ## Private values
 
-[Private collections](protocols/private-collections.md) separate the power to sign, permission to obtain ciphertext and access to an independent decryption key. Each assignment has one authoritative IDS. An offline edit stays pending until a conditional write succeeds. [Local preferences](applications/private-collections.md) can travel as selected encrypted fields without exporting the application policy.
+[Private collections](../protocols/private-collections.md) separate the power to sign, permission to obtain ciphertext and access to an independent decryption key. Each assignment has one authoritative IDS. An offline edit stays pending until a conditional write succeeds. [Local preferences](../applications/private-collections.md) can travel as selected encrypted fields without exporting the application policy.

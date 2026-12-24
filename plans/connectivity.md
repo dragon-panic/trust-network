@@ -1,6 +1,6 @@
 # Reach a Trust Network from another machine
 
-**Retired · 19 December 2026** · [Connectivity](../docs/architecture/transport.md) · [Resources and allocations](../docs/services/transit.md) · [Trust Internet design](../docs/trust-network-design.md)
+**Retired · 19 December 2026** · [Connectivity](../docs/architecture/transport.md) · [Resources and allocations](../docs/services/transit.md) · [Trust Internet design](../docs/design/trust-network-design.md)
 
 ## Implementation and verification
 
@@ -13,7 +13,7 @@ The [operator](../docs/applications/tn-node.md#serve-one-reader-on-a-private-lan
 | [Shared spending](../docs/experiments/virtual-links.md#race-two-laptops) and [contention](../docs/experiments/virtual-links.md#measure-the-shared-line) | One additional GB across two buyers at the original price. Five backlogged senders shared a single shaped interface. Synthetic player deadlines and decoded screening output were measured separately. |
 | [Offline tests](../tests/README.md#live-transit-and-wire-formats) | Workspace snapshot passed all 265 acceptance scenarios plus unit, integration and documentation tests. The focused run covered the final transit changes in 47 scenarios and 194 steps across eleven features. Counts overlap. Architecture checks, the outside SDK client and four Python/Rust vector comparisons passed. |
 
-The original scope draws on five design notes in the planning checkout, `docs/trust-network-connectivity.md`, `docs/trust-network-resources.md`, `docs/trust-network-communities.md`, `docs/trust-network-relationships.md` and `docs/trust-network-publishing.md`. The scope and checks follow. The [trial report](../docs/experiments/virtual-links.md) contains the measurements, limitations and commands for independent reproduction.
+The original scope draws on five design notes in the planning checkout, `docs/design/trust-network-connectivity.md`, `docs/design/trust-network-resources.md`, `docs/design/trust-network-communities.md`, `docs/design/trust-network-relationships.md` and `docs/design/trust-network-publishing.md`. The scope and checks follow. The [trial report](../docs/experiments/virtual-links.md) contains the measurements, limitations and commands for independent reproduction.
 
 **First useful result** — Mira starts her network on one Linux machine. Jo joins from a second machine on the same LAN, enrolls a reader and opens Friday's signed note with `tn get`. Neither machine needs public Internet access. They share no filesystem, account, wallet or operator console. Withdrawing the item grant stops the next read while both machines remain connected.
 

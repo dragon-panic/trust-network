@@ -7,11 +7,11 @@ tags: [trust-network, applications, permissions, services, disclosure]
 
 # What can this application do?
 
-*Companion to [The Trust Internet](trust-network-design.md) and [A desktop of your own](trust-network-desktop.md). See the [master plan](../plans/permissions-master.md) and [proposed host decision](decisions/0072-application-permissions.md).*
+*Companion to [The Trust Internet](trust-network-design.md) and [A desktop of your own](trust-network-desktop.md). See the [master plan](../../plans/permissions-master.md) and [proposed host decision](../decisions/0072-application-permissions.md).*
 
 I spent the afternoon writing a letter. Did my editor talk to anyone?
 
-On the [reference desktop](decisions/0087-application-builds.md), Notes runs in a sandbox. The native host can tell which editor proposed a save. The signing agent sees the host. The storage service sees a request under the selected identity. Each one can answer a different part of my question.
+On the [reference desktop](../decisions/0087-application-builds.md), Notes runs in a sandbox. The native host can tell which editor proposed a save. The signing agent sees the host. The storage service sees a request under the selected identity. Each one can answer a different part of my question.
 
 I'd like to be able to ask that question after I finish the letter. I don't want to spend the afternoon answering it.
 
@@ -57,7 +57,7 @@ Include purely local capabilities. An application might keep private drafts, ope
 
 ## What the application declares
 
-The [portable host contract](architecture/host-interface.md) already distinguishes required and optional features, actions offered to other applications and permission at use. The [Notes declaration](../applications/fixtures/notes.json) offers to create and edit text and makes the `text` feature optional. The [runtime](../crates/trust-app-runtime/src/lib.rs) checks both reading and saving against that feature. Today's [Permissions dialog](../runtime/tn-app/src/desktop/dispatch.rs) can show the last library request in the current context. The rest of this design is proposed.
+The [portable host contract](../architecture/host-interface.md) already distinguishes required and optional features, actions offered to other applications and permission at use. The [Notes declaration](../../applications/fixtures/notes.json) offers to create and edit text and makes the `text` feature optional. The [runtime](../../crates/trust-app-runtime/src/lib.rs) checks both reading and saving against that feature. Today's [Permissions dialog](../../runtime/tn-app/src/desktop/dispatch.rs) can show the last library request in the current context. The rest of this design is proposed.
 
 Extend the signed manifest to say which operations the release may request. An editor could offer to edit a selected document, request a read of that revision and optionally request a conditional save. Listing every document in the collection would be a separate request. A calculator can require none of them. Inspect the declaration without launching the program.
 
@@ -67,7 +67,7 @@ Three parties contribute different information.
 2. **The host** describes what its implementation of each operation may need. A selected recording might play locally or require resolution, a key service and several suppliers. Show these alternatives before use. Check the actual steps, including discovery, against that description as the choices become known.
 3. **The participant** chooses providers, items, identities, duration and acceptable terms. A profile can have competing providers. A publisher can't silently make its favorite supplier mine.
 
-Use the [service's own versioned vocabulary](protocols/service-profiles.md). For example, `collection/1` distinguishes the command `PublishEdition`, the query `GetEdition` and the subscription `EditionPublished`. The subscription exposes events of type `collection/release/1`. Inspect the scope, cursor, deliveries and last event separately from the decision to subscribe. A subscriber gets no general view of the provider's journal.
+Use the [service's own versioned vocabulary](../protocols/service-profiles.md). For example, `collection/1` distinguishes the command `PublishEdition`, the query `GetEdition` and the subscription `EditionPublished`. The subscription exposes events of type `collection/release/1`. Inspect the scope, cursor, deliveries and last event separately from the decision to subscribe. A subscriber gets no general view of the provider's journal.
 
 The manifest bounds what the application may ask for. The host's description bounds how it can carry out the request. An undeclared request fails quietly and appears as a refusal. A guest gets no raw connection simply because it named a service. A required feature the host lacks prevents launch. Refusing an optional feature should leave the rest useful.
 
@@ -75,9 +75,9 @@ The manifest bounds what the application may ask for. The host's description bou
 
 Start with **Observe**. I want it to show my activity and follow new entries. The host can give it two operations on a reference to my activity collection. The host keeps the connection and credentials, chooses the verified IDS and controls which other services and helpers the guest can reach. The IDS checks the caller's rights when it handles each operation. We can try this without intercepting or decoding channel messages in a second permission layer.
 
-The important question is **who does the IDS think is calling?** If the host uses my owner connection, the IDS sees me. If it uses a delegate shared with my editor, the IDS can honor the editor's grants too. Today's [IDS permission check](../services/identity/src/collections/access.rs) accepts the owner or any matching live grant. Opening a fresh connection under the same identity doesn't narrow those rights.
+The important question is **who does the IDS think is calling?** If the host uses my owner connection, the IDS sees me. If it uses a delegate shared with my editor, the IDS can honor the editor's grants too. Today's [IDS permission check](../../services/identity/src/collections/access.rs) accepts the owner or any matching live grant. Opening a fresh connection under the same identity doesn't narrow those rights.
 
-In the [IDS trial](../plans/ids-collections.md#scope-a-grant-to-an-application), try a dedicated delegate for Observe with [two collection grants](protocols/authorization.md#delegate-access-to-identity-resources) on the assigned IDS. The host binds the approved release to that delegate. The IDS authenticates the delegate and has no independent evidence of which release is running. The [agent reader request](../src/agent/reader.rs) lets me authorize listing, following or both. With separate grants I can withdraw either right independently. Keep the owner's key and decryption authority separate. Give me this account of the proposed arrangement before I enable it.
+In the [IDS trial](../../plans/ids-collections.md#scope-a-grant-to-an-application), try a dedicated delegate for Observe with [two collection grants](../protocols/authorization.md#delegate-access-to-identity-resources) on the assigned IDS. The host binds the approved release to that delegate. The IDS authenticates the delegate and has no independent evidence of which release is running. The [agent reader request](../../src/agent/reader.rs) lets me authorize listing, following or both. With separate grants I can withdraw either right independently. Keep the owner's key and decryption authority separate. Give me this account of the proposed arrangement before I enable it.
 
 | What Observe can do | Who enforces the limit |
 | --- | --- |
@@ -92,7 +92,7 @@ Once the IDS accepts both withdrawals, it refuses subsequent requests that depen
 
 ### Give each circuit only what the caller needs
 
-I'd like to open Observe and Notes as Dragon without enrolling two more identities. I own both collections. Observe needs to follow my activity. Notes needs to save one letter. Under the [restricted circuit contract](decisions/0075-profile-capabilities.md), the IDS can recognize me on both circuits and enforce a different set of capabilities on each.
+I'd like to open Observe and Notes as Dragon without enrolling two more identities. I own both collections. Observe needs to follow my activity. Notes needs to save one letter. Under the [restricted circuit contract](../decisions/0075-profile-capabilities.md), the IDS can recognize me on both circuits and enforce a different set of capabilities on each.
 
 | What I open | What I allow through that session |
 | --- | --- |
@@ -102,7 +102,7 @@ I'd like to open Observe and Notes as Dragon without enrolling two more identiti
 
 The application runtime itself offers a local service profile. I can inspect a request to open a file, start a job or contact a service in the same terms I use to inspect an IDS request. The host knows which release is running. It resolves *this letter* to an actual item and asks for only the capabilities the manifest and my rules allow. The service checks that limit alongside its own rules on every use. Opening a local view can stay entirely on this machine.
 
-If I let Notes read a second letter, the host needs a new authorization for that item. If I block Observe, the host closes its session and stops it opening another. I still own my activity. For a separately enrolled reader, I can also withdraw its grant at the IDS. The [implementation plan](../plans/profile-capabilities.md) compares these choices before extending the model to other services.
+If I let Notes read a second letter, the host needs a new authorization for that item. If I block Observe, the host closes its session and stops it opening another. I still own my activity. For a separately enrolled reader, I can also withdraw its grant at the IDS. The [implementation plan](../../plans/profile-capabilities.md) compares these choices before extending the model to other services.
 
 ### When a release changes
 
@@ -146,7 +146,7 @@ Use explicit wildcards over these fields. An omitted fact or an unknown price ca
 
 I'd start with a simple order. Enforce the sandbox, declaration and live resource boundaries first. Among matching local rules **Block** wins, then **Ask**, then **Allow**. To make an exception to a block, edit its scope. With no applicable rule, ask at the next deliberate action. Background work that needs a decision waits or fails quietly. Show **Why?** on both allowed and refused actions, with the deciding rule, its scope and the uses it covered. Let me preview which retained decisions a change would have affected.
 
-Recheck before dispatch and before delivering a result. Changing persona, replacing an instance or withdrawing permission can invalidate an outstanding approval. A one-use decision expires with the request. A standing rule permitting purchase proposals still leaves the [exact order approval](decisions/0064-parts-orders.md), signing policy and supplier's decision in place. A monthly spending limit shared by two devices needs someone who can enforce the total.
+Recheck before dispatch and before delivering a result. Changing persona, replacing an instance or withdrawing permission can invalidate an outstanding approval. A one-use decision expires with the request. A standing rule permitting purchase proposals still leaves the [exact order approval](../decisions/0064-parts-orders.md), signing policy and supplier's decision in place. A monthly spending limit shared by two devices needs someone who can enforce the total.
 
 ## What am I trusting?
 
@@ -183,15 +183,15 @@ Derive the description from the actual host interface and the fields the applica
 
 Suppose Notes may edit my letter in **Personal notes**. My medical records live at the same IDS. Even if my signing agent and the IDS would let me change both, this instance of Notes gets a reference to the selected letter. Its proposed call is `revise(letter, text)`. There is no collection argument. For an application allowed to create items throughout Personal notes, give it a reference to that collection with a `create(text)` operation.
 
-The host binds each reference to the live instance, pinned network, subject, collection ID and allowed operation. For an edit it also binds the item and expected revision. The host derives the address, checks the assignment and permitted provider, constructs the record, obtains the owner's signature and dispatches [`Submit`](../crates/trust-client/src/resources.rs#L117). The [IDS checks the submission](../services/identity/src/collections.rs#L359) independently. Give a delegate `Submit` for one item when that's sufficient. Collection-wide `SubmitAny` also allows delivery of owner-signed replacements and removals. It cannot express an append-only grant. Keep that distinction visible until the [contribution model](decisions/0073-ids-contributions.md) is available.
+The host binds each reference to the live instance, pinned network, subject, collection ID and allowed operation. For an edit it also binds the item and expected revision. The host derives the address, checks the assignment and permitted provider, constructs the record, obtains the owner's signature and dispatches [`Submit`](../../crates/trust-client/src/resources.rs#L117). The [IDS checks the submission](../../services/identity/src/collections.rs#L359) independently. Give a delegate `Submit` for one item when that's sufficient. Collection-wide `SubmitAny` also allows delivery of owner-signed replacements and removals. It cannot express an append-only grant. Keep that distinction visible until the [contribution model](../decisions/0073-ids-contributions.md) is available.
 
-For [private collections](protocols/private-collections.md), the collection address is visible outside the sealed value. The outer schema is `tn/private/1`. An inner type such as `tn/activity/1` identifies the contents. It cannot select or authorize the collection. If a rule requires a particular inner type, a trusted component must construct or validate that value before sealing it. A collection restriction alone says where the host can write. It says nothing about what a cooperating recipient might do with the bytes.
+For [private collections](../protocols/private-collections.md), the collection address is visible outside the sealed value. The outer schema is `tn/private/1`. An inner type such as `tn/activity/1` identifies the contents. It cannot select or authorize the collection. If a rule requires a particular inner type, a trusted component must construct or validate that value before sealing it. A collection restriction alone says where the host can write. It says nothing about what a cooperating recipient might do with the bytes.
 
 ### What belongs in the protocol
 
 I'd standardize how to describe these dependencies and exchange evidence. Each participant decides how much confidence to place in them. Two customers can agree on every fact in River's offer and choose differently.
 
-Start with the operation in a [versioned service profile](protocols/service-profiles.md). Let the profile name properties callers can ask about and the evidence they can request. Use [signed claims](trust-network-design.md#claims-and-agreements) for the particulars of an offer. Two operators implementing the same profile may run different software, hire different subcontractors and make different promises.
+Start with the operation in a [versioned service profile](../protocols/service-profiles.md). Let the profile name properties callers can ask about and the evidence they can request. Use [signed claims](trust-network-design.md#claims-and-agreements) for the particulars of an offer. Two operators implementing the same profile may run different software, hire different subcontractors and make different promises.
 
 For each property, identify **who claims what, about which operation and deployment, under what conditions and for how long**. Include the relevant software releases, downstream services, evidence and accepted terms by reference. A processor might promise to delete its working copy overnight. Does that promise cover the company taking its hourly backups?
 
@@ -228,7 +228,7 @@ Recheck the evidence a rule requires before relying on it. If the processor upgr
 
 I'd like to start from **Dragon → Applications** and see which programs can ask to act as Dragon. From Notes I'd like to see which of those powers it can use through this host. If I decide to stop Notes signing letters, I'd rather find out *before* pressing the button whether I'm about to disable every other editor on the machine.
 
-Today [tn-agent](applications/signing-agent.md) recognizes the installed executable. In a desktop session that's `tn-app`. Notes and Quill can look identical from the agent terminal. The host knows which signed package is running, who called it and which item I selected. The agent knows which executable asked, which key it controls and what the exact statement says. The IDS knows whether it accepted the write.
+Today [tn-agent](../applications/signing-agent.md) recognizes the installed executable. In a desktop session that's `tn-app`. Notes and Quill can look identical from the agent terminal. The host knows which signed package is running, who called it and which item I selected. The agent knows which executable asked, which key it controls and what the exact statement says. The IDS knows whether it accepted the write.
 
 Give these decisions a common place in **Permissions**. For each one show who checks it, what the rule covers, whether it still requires a question and where I can change it. Here is one possible answer for **May Notes save this letter?**
 
@@ -244,7 +244,7 @@ The same model covers a native program talking directly to the agent. Show the v
 
 ### One action, several decisions
 
-Consider [saving an edit](../runtime/tn-app/src/desktop/work.rs). I allow Notes to propose the revision and then decline to sign it.
+Consider [saving an edit](../../runtime/tn-app/src/desktop/work.rs). I allow Notes to propose the revision and then decline to sign it.
 
 ~~~text
 Save letter · Notes via tn-app · Dragon
@@ -258,7 +258,7 @@ If I block the save in the host first, none of those lookups should occur for th
 
 Apply **Could**, **May**, **Has** and **Active** to agent operations too. Include introductions, record signatures, access to private values and reader changes. Keep a live persona handle distinct from a remembered choice of persona. Remembering Dragon answers *who*. It leaves the decision about signing this letter open.
 
-An agent rule can authorize several programs' requests through the same host. Every necessary check must pass. A wildcard in the host can't expand the agent's [typed policy](../runtime/tn-agent/src/policy.rs). A portable record carries no network or destination, so only the host can enforce a restriction on where it submits that record. If the agent needs a field it can't verify, the rule can't authorize the request.
+An agent rule can authorize several programs' requests through the same host. Every necessary check must pass. A wildcard in the host can't expand the agent's [typed policy](../../runtime/tn-agent/src/policy.rs). A portable record carries no network or destination, so only the host can enforce a restriction on where it submits that record. If the agent needs a field it can't verify, the rule can't authorize the request.
 
 Offer the same rule editor at the agent. For example, I might allow a calendar program to request introductions to a named provider, ask before each introduction elsewhere and block one provider entirely. Apply these choices within the executable's configured permissions. Use **Once**, **This session** and **From now on** where the agent permits remembering that decision. Show which programs a pattern would affect before saving it.
 
@@ -274,7 +274,7 @@ Ask each question where the answer matters. I can let the host remember routine 
 | Block the executable in agent policy | Refuse future agent requests from that program once the policy takes effect. Show all affected guests. |
 | Lock the agent | End agent sessions and stop new signatures. Existing signatures, open circuits and service grants have their own lifetimes. |
 
-Keep the agent's [required decision log](applications/signing-agent.md#backup-and-recovery) separate from optional host activity. Clearing Reader's history doesn't clear the agent's audit record. The operator can inspect related decisions through trusted controls. Asking the agent to sign gives the caller no directory of my identities, activity feed or reusable identifier for connecting my activities across providers.
+Keep the agent's [required decision log](../applications/signing-agent.md#backup-and-recovery) separate from optional host activity. Clearing Reader's history doesn't clear the agent's audit record. The operator can inspect related decisions through trusted controls. Asking the agent to sign gives the caller no directory of my identities, activity feed or reusable identifier for connecting my activities across providers.
 
 ## Losing a phone
 
@@ -282,15 +282,15 @@ I want to cross one phone off a list and carry on working from the laptop. What 
 
 If the orchard service can distinguish the phone’s credential and I gave it a separate grant, I can withdraw that grant. Show me which services have acknowledged the change, which sessions may still work and what remains uncertain. The phone may still hold yesterday’s records.
 
-If I [copied the same signing key](applications/signing-agent.md#back-up-one-software-signing-key) onto both machines, a signature alone cannot tell the service which one signed. I may have to replace the credential everywhere it is recognized, including on the laptop. Tell me that when I enroll the phone, while I still have a choice.
+If I [copied the same signing key](../applications/signing-agent.md#back-up-one-software-signing-key) onto both machines, a signature alone cannot tell the service which one signed. I may have to replace the credential everywhere it is recognized, including on the laptop. Tell me that when I enroll the phone, while I still have a choice.
 
-When I [recover my records](applications/recovery.md), let me choose the work that belongs on the replacement. Restoring a shortcut to payroll should never be enough to open the books.
+When I [recover my records](../applications/recovery.md), let me choose the work that belongs on the replacement. Restoring a shortcut to payroll should never be enough to open the books.
 
 ## One activity history across programs
 
 I saved a letter in Notes this morning. This afternoon I corrected the address with `tn put`. From the letter I want to see both revisions. From the IDS I want to see both clients. And if I ask what Notes did, it deserves no credit for my spelling correction.
 
-Use one vocabulary for local events across [tn](../runtime/tn/src/edit.rs), [tn-app](../runtime/tn-app/src/desktop/work.rs), [tn-agent](../runtime/tn-agent/src/main.rs) and other participating clients. Give the trusted command line and desktop the same way to inspect the facts available to them. Each program contributes what it can observe.
+Use one vocabulary for local events across [tn](../../runtime/tn/src/edit.rs), [tn-app](../../runtime/tn-app/src/desktop/work.rs), [tn-agent](../../runtime/tn-agent/src/main.rs) and other participating clients. Give the trusted command line and desktop the same way to inspect the facts available to them. Each program contributes what it can observe.
 
 | Question | Example event | Who can report it? |
 | --- | --- | --- |
@@ -308,7 +308,7 @@ An entry in the agent's audit belongs to the agent. An application can report re
 
 ## Follow one refresh
 
-Reader's [refresh operation](../runtime/tn-app/src/desktop/publications/reader.rs) is a good reason to look beneath the button. I follow a publication privately. I ask for the latest edition through Valley.
+Reader's [refresh operation](../../runtime/tn-app/src/desktop/publications/reader.rs) is a good reason to look beneath the button. I follow a publication privately. I ask for the latest edition through Valley.
 
 ~~~text
 Refresh Friday Club
@@ -328,7 +328,7 @@ Count a refusal before dispatch separately from a service refusal. A request may
 
 Suppose I want to hear when the rehearsal moves. I might let a messenger signal that something changed, let Reader check the club’s feed and let the phone display the new address on its lock screen. I might also want the first two and keep the address private. The messenger can learn when to reach me even if it never sees the announcement.
 
-A signal is a reason to check. It supplies neither permission to fetch the post nor evidence of what the club decided. On waking, check the current rule before making contact. Let me stop future checks and see what the host will do if a signal comes late, arrives twice or never comes at all. The [installed Reader](applications/tn-app.md#publish-and-read-an-edition) currently waits for a manual refresh.
+A signal is a reason to check. It supplies neither permission to fetch the post nor evidence of what the club decided. On waking, check the current rule before making contact. Let me stop future checks and see what the host will do if a signal comes late, arrives twice or never comes at all. The [installed Reader](../applications/tn-app.md#publish-and-read-an-edition) currently waits for a manual refresh.
 
 ## Name what changes hands
 
@@ -351,9 +351,9 @@ I'd retire **Share** and **Unshare** as final decisions. Give the participant a 
 | **Delete My Copy** | Remove the named local copy. | Other copies and any continuing right to retrieve it. |
 | **Request Deletion** | Send a request to the recipient, where supported. | The recipient controls its copies. Record any reply in its own words. |
 
-Only offer a control where there is a mechanism to carry it out. A [private follow](decisions/0046-publications.md) can be a bookmark I refresh myself. There may be nobody to unsubscribe from. Use **Save Follow**, **Refresh** and **Remove Follow** in that case. For a live stream, stop local delivery immediately and show any provider cancellation separately. Stopping receipt here says nothing about what another machine is sending.
+Only offer a control where there is a mechanism to carry it out. A [private follow](../decisions/0046-publications.md) can be a bookmark I refresh myself. There may be nobody to unsubscribe from. Use **Save Follow**, **Refresh** and **Remove Follow** in that case. For a live stream, stop local delivery immediately and show any provider cancellation separately. Stopping receipt here says nothing about what another machine is sending.
 
-Saving an edition, disclosing its placement, retaining its encrypted blocks and [releasing it publicly](decisions/0067-publication-release-recovery.md) are separate decisions. The current suspension operation names a stable address and previous sequence. If version 4 replaced version 3 while I was looking at the screen, refuse to unpublish 3 and show me 4. A [mirror](decisions/0047-public-mirrors.md) may still have a valid older observation. Even after it expires someone can keep a historical copy.
+Saving an edition, disclosing its placement, retaining its encrypted blocks and [releasing it publicly](../decisions/0067-publication-release-recovery.md) are separate decisions. The current suspension operation names a stable address and previous sequence. If version 4 replaced version 3 while I was looking at the screen, refuse to unpublish 3 and show me 4. A [mirror](../decisions/0047-public-mirrors.md) may still have a valid older observation. Even after it expires someone can keep a historical copy.
 
 ## What can I still do about Jo's picture?
 
@@ -369,7 +369,7 @@ Deletion request          Jo confirmed deletion on December 23
 View evidence             View original terms
 ~~~
 
-Delivery tells me what reached a client. It can't tell me whether Jo looked at it, forwarded it or printed it for his kitchen. A missing acknowledgment leaves me uncertain. [Withdrawal](decisions/0007-service-revocation.md) takes effect at each service according to its decision. If another service is unreachable, show it as pending.
+Delivery tells me what reached a client. It can't tell me whether Jo looked at it, forwarded it or printed it for his kitchen. A missing acknowledgment leaves me uncertain. [Withdrawal](../decisions/0007-service-revocation.md) takes effect at each service according to its decision. If another service is unreachable, show it as pending.
 
 There is still a great deal we can arrange once a readable copy leaves our hands. A photograph processor might promise to use it for one job, exclude it from training, destroy the original within a day and acknowledge the request. Another might offer a discount for retaining it. Show the terms before sending and keep the accepted agreement beside the disclosure. An audit, a bond or a reputation can give the promise weight. A signed acknowledgment establishes who made the statement. It cannot establish that every copy has disappeared.
 
@@ -377,21 +377,21 @@ There is still a great deal we can arrange once a readable copy leaves our hands
 
 My laptop recorded a visit to Valley on Monday. My phone asked Valley for the same publication on Tuesday. I'd like to see both visits on Wednesday even if I've replaced Reader. I can keep the history with my identity and choose where to host it, just as I choose where to keep a private calendar.
 
-For durable history, assume the [proposed IDS collection capabilities](../plans/ids-collections.md) in [ADR 0073](decisions/0073-ids-contributions.md). The activity capability in the SDK understands observations and prepares summaries. The IDS accepts contributions, enforces the collection's terms and supplies history and change notices. The viewer explains what happened. This requires no separate Activity Service.
+For durable history, assume the [proposed IDS collection capabilities](../../plans/ids-collections.md) in [ADR 0073](../decisions/0073-ids-contributions.md). The activity capability in the SDK understands observations and prepares summaries. The IDS accepts contributions, enforces the collection's terms and supplies history and change notices. The viewer explains what happened. This requires no separate Activity Service.
 
 ### Who can contribute?
 
 Give each installation a scoped right to submit new records to one private collection. A thin client can deliver Tuesday's observations without the authority to read Monday's, revise either day or choose when to discard them. The phone can sign its account of what happened. My trusted signer signs the exact IDS record containing that account. The IDS checks both the collection identity's signature and the caller's permission to submit it. Filing the phone's account under my name says I chose to keep it. I may still disagree with it.
 
-Use a versioned activity schema such as `tn/activity/1` **inside** the encrypted value. Keep event details, links between actions and private indexes there. The IDS can enforce visible limits on a batch without knowing whether it describes a photograph or a payment. [Private storage](protocols/private-collections.md#what-remains-visible) still reveals metadata such as when a device contributes and how much it sends.
+Use a versioned activity schema such as `tn/activity/1` **inside** the encrypted value. Keep event details, links between actions and private indexes there. The IDS can enforce visible limits on a batch without knowing whether it describes a photograph or a payment. [Private storage](../protocols/private-collections.md#what-remains-visible) still reveals metadata such as when a device contributes and how much it sends.
 
 Keep a separate collection for each participating persona and network. Before I select an identity, observations belong to this installation. Logging in as Nightingale shouldn't quietly file my morning as Dragon under her name. If I choose to combine two histories for comparison, do it in a local view.
 
 ### What happens on a train?
 
-The phone can keep a bounded queue while disconnected. Show **Awaiting owner signature**, **Ready to send**, **Outcome unknown** and **Accepted by my IDS** separately. A lost reply calls for checking the same signed batch under its [original operation ID](decisions/0074-command-idempotency.md). Three attempts may appear in the history. They should add one batch to the collection. If the provider can no longer establish what happened, show that uncertainty. Never put an expired batch back into the collection as new activity just because the phone came online.
+The phone can keep a bounded queue while disconnected. Show **Awaiting owner signature**, **Ready to send**, **Outcome unknown** and **Accepted by my IDS** separately. A lost reply calls for checking the same signed batch under its [original operation ID](../decisions/0074-command-idempotency.md). Three attempts may appear in the history. They should add one batch to the collection. If the provider can no longer establish what happened, show that uncertainty. Never put an expired batch back into the collection as new activity just because the phone came online.
 
-Suppose the phone's Tuesday visit reaches the IDS on Friday, after the laptop has summarized Tuesday. Show **Observed Tuesday** and **Accepted Friday**. The [collection order](decisions/0073-ids-contributions.md#order-within-a-collection) tells us the phone's visit arrived after the summary's cutoff. Count it separately until a replacement includes it. A device clock alone can't tell us whether the visit made it into that total.
+Suppose the phone's Tuesday visit reaches the IDS on Friday, after the laptop has summarized Tuesday. Show **Observed Tuesday** and **Accepted Friday**. The [collection order](../decisions/0073-ids-contributions.md#order-within-a-collection) tells us the phone's visit arrived after the summary's cutoff. Count it separately until a replacement includes it. A device clock alone can't tell us whether the visit made it into that total.
 
 An installation can host its own IDS or send sealed batches to a selected provider. A trusted client synchronizes an authorized snapshot and follows changes. Opening the review uses what is already available locally. If the last refresh was Monday, say so. On a thin client with no local copy, offer a separate retrieval before opening the viewer. Publishing activity about every upload of activity would keep the phone busy all the way to Chicago. Account for synchronization separately without feeding its own traffic back into the queue.
 

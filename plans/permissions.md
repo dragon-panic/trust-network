@@ -1,6 +1,6 @@
 # Application permissions and disclosures
 
-Proposed on 2026-12-22. Local trials through phase 10 concluded on 2026-12-23. See the [participant feedback](#participant-feedback-on-2026-12-23) and [current guide](../docs/applications/tn-app.md#inspect-this-session). [Design](../docs/trust-network-permissions.md) · [Proposed ADR 0072](../docs/decisions/0072-application-permissions.md) · [Host contract](../docs/architecture/host-interface.md)
+Proposed on 2026-12-22. Local trials through phase 10 concluded on 2026-12-23. See the [participant feedback](#participant-feedback-on-2026-12-23) and [current guide](../docs/applications/tn-app.md#inspect-this-session). [Design](../docs/design/trust-network-permissions.md) · [Proposed ADR 0072](../docs/decisions/0072-application-permissions.md) · [Host contract](../docs/architecture/host-interface.md)
 
 ## Implementation order
 
@@ -18,7 +18,7 @@ Start with a review I can open when I'm curious. Keep existing permissions, refu
 
 ### Follow one letter
 
-Edit a letter in Notes, then change the same item with `tn put`. Use [one activity model](../docs/trust-network-permissions.md#one-activity-history-across-programs) from the first exercise. Start with the human action and expand it to see evidence. For example, if the service reply never arrived and the host observed dispatch, it might show the following.
+Edit a letter in Notes, then change the same item with `tn put`. Use [one activity model](../docs/design/trust-network-permissions.md#one-activity-history-across-programs) from the first exercise. Start with the human action and expand it to see evidence. For example, if the service reply never arrived and the host observed dispatch, it might show the following.
 
 ~~~text
 Notes · Save letter                       Outcome unknown
@@ -91,7 +91,7 @@ The [package checks](../tests/application-runtime/releases.py) compare operation
 
 ### Try Observe with existing IDS grants
 
-Use the [application grant trial in the IDS plan](ids-collections.md#scope-a-grant-to-an-application) to explain [what Observe can do](../docs/trust-network-permissions.md#let-the-service-enforce-its-own-permissions). Start with disposable private records under `ids/2`. This can precede the new contribution model and the live viewer.
+Use the [application grant trial in the IDS plan](ids-collections.md#scope-a-grant-to-an-application) to explain [what Observe can do](../docs/design/trust-network-permissions.md#let-the-service-enforce-its-own-permissions). Start with disposable private records under `ids/2`. This can precede the new contribution model and the live viewer.
 
 - [x] In phase 3 show the admitted release, owner, caller presented to the IDS and effective grants. Add the [restricted owner](ids-collections.md#limit-a-circuit-under-the-owners-identity) in phase 4. In phase 5 show the limit agreed on each real circuit separately from the actor's underlying authority. Keep local application labels out of the grant.
 - [x] Show how to stop updates while keeping page access. Distinguish a combined reader grant from two independently revocable grants. Show key access, local blocking and provider-confirmed withdrawal separately.
@@ -111,7 +111,7 @@ Implement this alongside [the local runtime profile](profile-capabilities.md#pha
 - [x] Specify a versioned declaration and validation cases in the [guest kit](../guest-kit/) and host contract. For each effect document allowed resource scopes, agent operations and possible service dependencies, including helper and discovery calls. Map the IDS query `Read` and command `Submit` using [the profile registry](../crates/trust-protocol/src/profiles.rs). Show which calls may need a circuit introduction and which need a record signature. Verify actual paths against service observations. Mark other features as coarse until covered.
 - [x] Update [admission](../crates/trust-app-runtime/src/admission.rs), host inspection, worker enforcement, [reviewed packages](../applications/releases.md), independent host and compatibility cases together under [ADR 0006](../docs/decisions/0006-pre-release-compatibility.md). Change WIT only if the guest interface changes. Inspect before launch. Check a validated proposal and each resolved operation before it can disclose anything.
 - [x] Add a read-only test editor. Try a save, an undeclared list, an invalid scope, a substituted provider and a stale token. Distinguish an unknown declaration from a known optional operation the installation lacks.
-- [x] Exercise a [collection-bound edit](../docs/trust-network-permissions.md#bind-an-ids-write-to-one-collection) with two writable private collections under the same subject, provider and outer schema. Give the editor access to one. Keep the circuit in the host. Verify a valid edit, then try a foreign item reference, a replacement record, a helper call and a retry after a persona change. Check that no unauthorized lookup, signature or submission occurs. Reject a reply for the other collection before guest delivery.
+- [x] Exercise a [collection-bound edit](../docs/design/trust-network-permissions.md#bind-an-ids-write-to-one-collection) with two writable private collections under the same subject, provider and outer schema. Give the editor access to one. Keep the circuit in the host. Verify a valid edit, then try a foreign item reference, a replacement record, a helper call and a retry after a persona change. Check that no unauthorized lookup, signature or submission occurs. Reject a reply for the other collection before guest delivery.
 - [x] Compare host-sealed edits, guest-sealed bytes and a service accepting arbitrary instructions. A checked-edit rule must refuse both opaque paths before dispatch. A separate opaque-value permission may allow bytes only at the bound IDS target. Verify that it cannot authorize the general-purpose command. Treat a host update that hands control of formerly checked fields to the guest as a permission expansion.
 
 **Exit check.** Both hosts agree on support and refusal. The read-only editor can keep a draft. Its undeclared save produces a visible refusal with zero prompts, signatures or service submissions. Updating either the editor or its host adapter shows additional recipients or requests before use.
@@ -180,8 +180,8 @@ For example, if a reader wants to know when Valley learned of their interest, sh
 
 ### Inspect trust and delegate authority
 
-- [x] Try [Inspect Trust](../docs/trust-network-permissions.md#what-am-i-trusting) with an encrypted photograph and a readable copy. Compare confidentiality, integrity, availability and deletion separately. Distinguish locally enforced conditions, independently checked results, attestations, promises and unknowns. Show the issuer, scope and age of existing evidence. Use labeled fixtures for missing claims. No new trust score, service profile or proof format is needed to try the view.
-- [x] Compare the [four examples of application control](../docs/trust-network-permissions.md#what-am-i-trusting-the-application-to-do) in the declaration review and activity history. Identify who selects the address, operation, fields and encryption recipients. Show what the host actually checked and what only the endpoints know. Repeat with every permission allowed. An opaque instruction must never appear as a verified inner action on the strength of the guest's label.
+- [x] Try [Inspect Trust](../docs/design/trust-network-permissions.md#what-am-i-trusting) with an encrypted photograph and a readable copy. Compare confidentiality, integrity, availability and deletion separately. Distinguish locally enforced conditions, independently checked results, attestations, promises and unknowns. Show the issuer, scope and age of existing evidence. Use labeled fixtures for missing claims. No new trust score, service profile or proof format is needed to try the view.
+- [x] Compare the [four examples of application control](../docs/design/trust-network-permissions.md#what-am-i-trusting-the-application-to-do) in the declaration review and activity history. Identify who selects the address, operation, fields and encryption recipients. Show what the host actually checked and what only the endpoints know. Repeat with every permission allowed. An opaque instruction must never appear as a verified inner action on the strength of the guest's label.
 - [x] Use the [delegation cases](profile-capabilities.md#bounded-read-exercise) to preview the recipient, allowed operations, resource, duration, downstream authority and conditions for withdrawal. Follow a delegated action back to its approval. Show which assertions the host verified, which the provider made and what remains unknown.
 - [x] Compare the same month of history with all declared permissions allowed and with participant rules. Verify that broader permission never drops observation, required confirmation or manifest limits.
 

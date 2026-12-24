@@ -2,7 +2,7 @@
 
 **Portable host specification · tn:host@1.0.0 · pre-release**
 
-[Desktop design](../trust-network-desktop.md) · [Host decision](../decisions/0058-portable-host-interface.md) · [WIT source](../../guest-kit/wit-host/host.wit) · [Guest tutorial](../applications/portable-guest.md) · [Compatibility cases](../../guest-kit/compat/cases.json)
+[Desktop design](../design/trust-network-desktop.md) · [Host decision](../decisions/0058-portable-host-interface.md) · [WIT source](../../guest-kit/wit-host/host.wit) · [Guest tutorial](../applications/portable-guest.md) · [Compatibility cases](../../guest-kit/compat/cases.json)
 
 Imagine writing Notes once. On the train I open it in an Android host, on my laptop in an Electron host and over a terminal connection in a line interface. I want **Save** to mean the same thing in all three places. If I save an invitation on the train, the laptop can request the accepted revision through my library. My unfinished drafts and the phone's approvals stay on the phone.
 
@@ -186,7 +186,7 @@ The schema names the desired representation. Use `text/plain` for UTF-8 text. A 
 
 For an invocation, `scope` requests the callee's maximum access to the input, or the caller's requested access to the chosen or created result when there is no input. A reference identifies an item. Read permits requesting its contents. Revise permits requesting a conditional update in addition to a read. The host may refuse any operation. An edit result returns as a reference for independent authorization. Even a reference can disclose a relationship. Check the intended disclosure before returning it.
 
-The host resolves the [intent](../trust-network-desktop.md#teach-the-system-a-verb) locally. A picker can be host-provided. For a guest handler, suspend the caller, allocate a private invocation ID and issue the handler its own input token if needed. A handler never receives the caller's token. Check the handler's proposed result against the pending action and an accepted service revision. On success issue a fresh reference to the caller under its own policy. Keep [private drafts](../decisions/0034-sandbox-storage.md) in their originating sandbox.
+The host resolves the [intent](../design/trust-network-desktop.md#teach-the-system-a-verb) locally. A picker can be host-provided. For a guest handler, suspend the caller, allocate a private invocation ID and issue the handler its own input token if needed. A handler never receives the caller's token. Check the handler's proposed result against the pending action and an accepted service revision. On success issue a fresh reference to the caller under its own policy. Keep [private drafts](../decisions/0034-sandbox-storage.md) in their originating sandbox.
 
 For example, Publisher sends `invoke(create, no input, text/plain, read)`. Notes opens with that request. The author types, activates Save and approves the proposed write. Notes gets token 41 for the accepted revision. The author activates Return and Notes proposes `finish(41)`. The host checks that 41 names the result of this invocation and that Publisher may receive it. Publisher gets its own token, say 86. A later `read-text(86)` still requires Publisher's authority. The numbers illustrate one run and have no meaning on another host.
 

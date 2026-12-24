@@ -6,28 +6,29 @@ To try one thing, [publish a Friday invitation](../GETTING_STARTED.md#publish-a-
 
 ## Read the design
 
-Start with [The Trust Internet](trust-network-design.md) for the institutions, protocol and economic questions. The companion essays follow those questions from a person's relationships to the infrastructure a community hires.
+Start with [The Trust Internet](design/trust-network-design.md) for the institutions, protocol and economic questions. The companion essays follow those questions from a person's relationships to the infrastructure a community hires.
 
 | Question | Read |
 | --- | --- |
-| What should outlast a phone? | [Trust Network OS](trust-network-os.md) · [Taking your desk with you](trust-network-desktop.md#can-i-take-my-desk-with-me) · [Recovery guide](applications/recovery.md) |
-| How would I use these services together? | [A desktop of your own](trust-network-desktop.md) · [Offline prototype](../site/desktop/index.html) · [Desktop trial](experiments/local-applications.md#portable-desktop-trial) · [Three live desktops](../tests/netlab/README.md#try-three-live-desktops) · [Consolidation plan](../plans/application-consolidation.md) |
+| What should outlast a phone? | [Trust Network OS](design/trust-network-os.md) · [Taking your desk with you](design/trust-network-desktop.md#can-i-take-my-desk-with-me) · [Recovery guide](applications/recovery.md) |
+| How would I use these services together? | [A desktop of your own](design/trust-network-desktop.md) · [Offline prototype](../site/desktop/index.html) · [Desktop trial](experiments/local-applications.md#portable-desktop-trial) · [Three live desktops](../tests/netlab/README.md#try-three-live-desktops) · [Consolidation plan](../plans/application-consolidation.md) |
 | How could the same applications adapt to different screens and personal tastes? | [Declarative views and participant themes plan](../plans/application-presentation.md) · [Mira and Jo’s walkthrough](experiments/application-presentation.md#offline-design-study) · [Presentation research](research/technology.md#presentation-and-interaction) |
 | How could applications support new languages, displays and games? | [Install a translation](applications/languages.md) · [Presentation and localization plan](../plans/presentation-and-localization.md) · [Wording and controls trial](experiments/presentation-and-localization.md) · [Graphical applications plan](../plans/graphical-applications.md) |
-| Who can my applications talk to, and what can I still withdraw? | [Application permissions and disclosures](trust-network-permissions.md) · [Permissions master plan](../plans/permissions-master.md) · [Shared capability plan](../plans/profile-capabilities.md) |
-| How could several devices contribute to a private history? | [Activity as an identity resource](trust-network-permissions.md#activity-is-a-private-identity-resource) · [Follow one writer](services/identity.md#follow-one-writer) · [Private activity](protocols/activity.md) · [IDS collections plan](../plans/ids-collections.md) |
+| Who can my applications talk to, and what can I still withdraw? | [Application permissions and disclosures](design/trust-network-permissions.md) · [Permissions master plan](../plans/permissions-master.md) · [Shared capability plan](../plans/profile-capabilities.md) |
+| How could several devices contribute to a private history? | [Activity as an identity resource](design/trust-network-permissions.md#activity-is-a-private-identity-resource) · [Follow one writer](services/identity.md#follow-one-writer) · [Private activity](protocols/activity.md) · [IDS collections plan](../plans/ids-collections.md) |
 | Can I write my own application host? | [Build a portable editor](applications/portable-guest.md) · [Host specification](architecture/host-interface.md) · [WebAssembly types](../guest-kit/wit-host/host.wit) · [Compatibility cases](architecture/host-interface.md#a-small-compatibility-test) |
 | How do applications ship independently of the host? | [Independent builds](decisions/0087-application-builds.md) · [Open, install and update](applications/application-releases.md) · [Publish an application](applications/publish-application.md) · [Release protocol](protocols/application-releases.md) · [Local development builds](applications/portable-guest.md#install-a-local-development-build) · [Starter packages](applications/portable-guest.md#install-another-editor) |
-| What can I keep when I change applications or providers? | [A network of your own](trust-network-relationships.md) |
-| Can a small audience support a publisher? | [Publishing on the Trust Network](trust-network-publishing.md) |
-| Who chooses the rules, negotiates the deal and does the work? | [Communities, markets and services](trust-network-communities.md) |
-| How could several operators carry one conversation? | [Connectivity proposal](trust-network-connectivity.md) and [current transport](architecture/transport.md) |
-| Who bears the cost when five groups need the same link? | [Resources and allocations proposal](trust-network-resources.md) and [virtual link trials](experiments/virtual-links.md) |
+| What can I keep when I change applications or providers? | [A network of your own](design/trust-network-relationships.md) |
+| Can a small audience support a publisher? | [Publishing on the Trust Network](design/trust-network-publishing.md) |
+| Who chooses the rules, negotiates the deal and does the work? | [Communities, markets and services](design/trust-network-communities.md) |
+| How could several operators carry one conversation? | [Connectivity proposal](design/trust-network-connectivity.md) and [current transport](architecture/transport.md) |
+| Who bears the cost when five groups need the same link? | [Resources and allocations proposal](design/trust-network-resources.md) and [virtual link trials](experiments/virtual-links.md) |
 
 ## Documentation map
 
 | Directory | Question it answers | Start here |
 | --- | --- | --- |
+| [`design/`](design/) | What should people be able to do and who makes each decision? | [The Trust Internet](design/trust-network-design.md) and [companion essays](#read-the-design) |
 | [`guides/`](guides/) | How do I build and test a project from start to finish? | [Build, test and run a Trust Network application](guides/application-development.md) |
 | [`protocols/`](protocols/) | What must independent participants agree on to interoperate? | [Service profiles](protocols/service-profiles.md), [permission inventory](protocols/permission-inventory.md), [publication proofs](protocols/publications.md), [Merkle editions](protocols/merkle-archives.md), [authorization](protocols/authorization.md), [private values](protocols/private-collections.md), [recovery exchanges](protocols/recovery.md) and [participant backups](protocols/backup.md) |
 | [`architecture/`](architecture/) | How do the parts fit together? | [Connection methods](architecture/transport.md), [follow a file inspection](architecture/service-composition.md) or [explore the Rust workspace](architecture/workspace.md) |

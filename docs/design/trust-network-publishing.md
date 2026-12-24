@@ -16,7 +16,7 @@ The Coasean question is which of those jobs become cheap enough for strangers to
 
 - **Give every reader the means to publish.** The same runtime that opens a book can publish an annotated reading list, accept patronage and serve copies under the reader’s resource policy.
 - **Separate authorship from delivery.** The publisher signs a statement about the work. Anyone with the right bytes can deliver it. Anyone can compose public references into a new work.
-- **Run applications on the participant’s side.** A [signed Wasm application](decisions/0087-application-builds.md) can ask its host to use a service for shared state, privileged information, durable availability or specialized capital. The service operator chooses how to fulfill the request.
+- **Run applications on the participant’s side.** A [signed Wasm application](../decisions/0087-application-builds.md) can ask its host to use a service for shared state, privileged information, durable availability or specialized capital. The service operator chooses how to fulfill the request.
 - **Let people delegate narrowly.** A reader can trust a curator on economics, a peer to supply bytes and an agent to spend five dollars. Each relationship has its own scope and terms.
 - **Measure the cost of exit.** Changing hosts, players, payment providers or curators should preserve as much of the participant’s work, audience and history as possible.
 

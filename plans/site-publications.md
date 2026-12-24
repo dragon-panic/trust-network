@@ -1,6 +1,6 @@
 # From listener to publisher
 
-**Retired · 17 December 2026** · [Current site](../site/index.html) · [Community story](site-communities.md) · [Publishing vision](../docs/trust-network-publishing.md) · [Network design](../docs/trust-network-design.md)
+**Retired · 17 December 2026** · [Current site](../site/index.html) · [Community story](site-communities.md) · [Publishing vision](../docs/design/trust-network-publishing.md) · [Network design](../docs/design/trust-network-design.md)
 
 ## Implementation and review
 

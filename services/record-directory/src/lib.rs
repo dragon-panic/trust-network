@@ -11,6 +11,7 @@ use store::{Aggregate, Stream};
 mod breaker;
 mod mirror;
 pub mod routing;
+mod topic;
 pub use routing::Provider;
 
 const CAPACITY: usize = 64;

@@ -1,6 +1,6 @@
 # 0015. Run a personal network under a local operator
 
-Accepted on 2026-12-13.
+Accepted on 2026-12-13. [ADR 0095](0095-named-networks.md) extends this setup to several local networks.
 
 Mira wants to save a signed note while disconnected. An IDS alone cannot admit a new write. It needs a fresh answer from the authority that recognizes her signing key and assigned the collection. Embedding a directory in the participant would give an application access to the decisions it relies on.
 

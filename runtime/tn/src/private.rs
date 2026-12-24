@@ -942,6 +942,7 @@ fn grant_reader(
         load(&path)?
     } else {
         let details = Reader {
+            network: s.network.issuer,
             access,
             collection: c,
             provider,
@@ -956,7 +957,8 @@ fn grant_reader(
     };
     let (details, grant) = &pair;
     ensure!(
-        details.collection == c
+        details.network == s.network.issuer
+            && details.collection == c
             && details.provider == provider
             && details.reader == reader
             && details.access == access
@@ -996,7 +998,9 @@ fn withdraw(s: &Session, c: Collection, reference: Address) -> Result<Value> {
     let dir = s.dir.join("reader-grants");
     let (details, grant): (Reader, Signed<Grant>) = load(&dir.join(reference.to_string()))?;
     ensure!(
-        details.collection == c && grant.reference()? == reference,
+        details.network == s.network.issuer
+            && details.collection == c
+            && grant.reference()? == reference,
         "wrong grant reference"
     );
     save(&dir.join(format!("pending-{reference}")), &reference, true)?;

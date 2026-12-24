@@ -1,7 +1,7 @@
 use super::*;
 use crate::collections::State;
 use protocol::{
-    authorization::Rights,
+    authorization::{Membership, Rights, Subject},
     resources::{Content, Record},
 };
 use store::Aggregate;
@@ -14,9 +14,9 @@ fn policy() -> Policy {
     }
 }
 
-fn route(owner: &Wallet, provider: &Wallet) -> Result<Route> {
+fn route(owner: &Wallet, provider: &Wallet, network: Credential) -> Result<Route> {
     Ok(Route {
-        network: Id::new()?,
+        network: network.id,
         collection: Collection::named(owner.id(), "weather"),
         provider: provider.credential(),
         assignment: 1,
@@ -24,10 +24,74 @@ fn route(owner: &Wallet, provider: &Wallet) -> Result<Route> {
 }
 
 #[test]
+fn writer_and_reader_grants_require_the_pinned_authority_and_an_individual() -> Result<()> {
+    let owner = Wallet::new()?;
+    let provider = Wallet::new()?;
+    let network = Wallet::new()?.credential();
+    let other = Wallet::for_id(network.id)?.credential();
+    let route = route(&owner, &provider, network)?;
+    let root = std::env::temp_dir();
+    let ids = Collections::new(&root, &provider, network);
+    let log = Log {
+        route: Some(route),
+        policy: Some(policy()),
+        ..Log::default()
+    };
+    let actor = Id::new()?;
+    let identity = Subject::Identity(actor);
+    let members = Subject::MembersOf(actor, Membership::Direct);
+    for writer in [true, false] {
+        let submit = |pin, subject| {
+            let right = if writer {
+                Permission::Command("Append".into())
+            } else {
+                Permission::Query("ReadBatches".into())
+            };
+            let grant = Box::new(owner.sign(Grant {
+                issuance: Id::new()?,
+                network: pin,
+                subject,
+                service: provider.id(),
+                profile: profiles::CONTRIBUTIONS.into(),
+                scope: route.collection.scope()?,
+                rights: Rights::Direct(vec![right]),
+                through: 100,
+            })?);
+            let action = if writer {
+                Action::Grant {
+                    grant,
+                    terms: Terms {
+                        stream: Id::new()?,
+                        bytes: 64,
+                        per_minute: 1,
+                    },
+                }
+            } else {
+                Action::Share {
+                    grant,
+                    stream: None,
+                }
+            };
+            let proposal = owner.sign(Change {
+                route,
+                id: Id::new()?,
+                action,
+            })?;
+            log.change(&ids, owner.credential(), Box::new(proposal), 100)
+        };
+        assert!(submit(other, identity).is_err());
+        assert!(submit(network, members).is_err());
+        assert!(submit(network, identity)?.0.is_some());
+    }
+    Ok(())
+}
+
+#[test]
 fn replay_checks_the_logical_index_even_when_the_files_are_contiguous() -> Result<()> {
     let owner = Wallet::new()?;
     let provider = Wallet::new()?;
-    let route = route(&owner, &provider)?;
+    let network = Wallet::new()?.credential();
+    let route = route(&owner, &provider, network)?;
     let path = std::env::temp_dir().join(Id::new()?.to_string());
     let stream = store::Stream::<State>::new(path.clone());
     for (n, action) in [
@@ -55,7 +119,7 @@ fn replay_checks_the_logical_index_even_when_the_files_are_contiguous() -> Resul
         stream.decide(|s, revision| {
             assert_eq!(revision, n as u64);
             s.log.as_ref().unwrap_or(&Log::default()).change(
-                &provider,
+                &Collections::new(&path, &provider, network),
                 owner.credential(),
                 proposal,
                 100,
@@ -105,20 +169,15 @@ fn cutoff_survives_expiry_and_quota_refusals_leave_the_next_sequence_free() -> R
     let owner = Wallet::new()?;
     let provider = Wallet::new()?;
     let actor = Wallet::new()?.credential();
-    let route = route(&owner, &provider)?;
+    let network = Wallet::new()?.credential();
+    let route = route(&owner, &provider, network)?;
     let root = std::env::temp_dir().join(Id::new()?.to_string());
-    let ids = Collections::new(
-        &root,
-        &provider,
-        Credential {
-            id: route.network,
-            key: owner.credential().key,
-        },
-    );
+    let ids = Collections::new(&root, &provider, network);
     let stream = Id::new()?;
     let grant = owner.sign(Grant {
         issuance: Id::new()?,
-        subject: actor.id,
+        network,
+        subject: actor.id.into(),
         service: provider.id(),
         profile: profiles::CONTRIBUTIONS.into(),
         scope: route.collection.scope()?,
@@ -146,7 +205,7 @@ fn cutoff_survives_expiry_and_quota_refusals_leave_the_next_sequence_free() -> R
         },
     ] {
         let (event, _) = state.log.as_ref().unwrap_or(&Log::default()).change(
-            &provider,
+            &ids,
             owner.credential(),
             change(action)?,
             100,

@@ -402,9 +402,12 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
 
     pub(super) fn export_data(&mut self, records: &[Stored]) -> Result<Vec<Backing>> {
         let mut result = Vec::new();
-        for r in records {
+        for (r, payload) in records
+            .iter()
+            .zip(protocol::resources::transfer::payloads(records)?)
+        {
             let body = &r.record.body;
-            if let Some(p) = body.content.stream() {
+            if let Some(p) = payload {
                 let pin = Record::verify(
                     &r.record,
                     r.resolution.body.credential,

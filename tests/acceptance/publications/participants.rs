@@ -112,8 +112,8 @@ impl Desk {
             "agent startup failed: {}",
             fs::read_to_string(desk.root.join("agent.log"))?
         );
-        desk.bind(name, reader)?;
         desk.tn(&["network", "attach", "village", "../network/attachment.json"])?;
+        desk.bind(name, reader)?;
         Ok(desk)
     }
 
@@ -122,7 +122,7 @@ impl Desk {
         fs::write(&wallet, serde_json::to_vec(reader)?)?;
         self.tn(&["identity", "import", name, "import.json"])?;
         fs::remove_file(wallet)?;
-        self.tn(&["program", "bind", "tn-app", name])
+        self.tn(&["program", "--network", "village", "bind", "tn-app", name])
     }
 
     fn command(&self, bin: &str) -> Command {
@@ -378,7 +378,7 @@ fn participants(w: &mut World) -> Result<()> {
         jo.reopen(&original, "Train letter")?;
         let private = jo.inspect(&link, &original, 1)?;
         jo.bind("club", &club)?;
-        jo.tn(&["program", "use", "tn-app", "club"])?;
+        jo.tn(&["program", "--network", "village", "use", "tn-app", "club"])?;
         let replay = output(&mut jo.app(&["install", &private]), "")?;
         let error = String::from_utf8(replay.stderr)?;
         ensure!(
@@ -390,7 +390,7 @@ fn participants(w: &mut World) -> Result<()> {
             "change 7 Club minutes\n",
         )?;
         assert!(!club.contains("Train letter") && club.contains("Club minutes"));
-        jo.tn(&["program", "use", "tn-app", "jo"])?;
+        jo.tn(&["program", "--network", "village", "use", "tn-app", "jo"])?;
         jo.reopen(&original, "Train letter")?;
 
         ops.define(

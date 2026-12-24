@@ -407,7 +407,7 @@ pub fn play_selection(
     )?;
     let start = output.next();
     let end = output.end;
-    let net = reader.attachment.role("network")?.id;
+    let net = reader.attachment.role("network")?;
     let obtain_share = || -> Result<Share> {
         with_channel(
             reader.peer,

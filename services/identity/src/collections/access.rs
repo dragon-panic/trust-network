@@ -91,6 +91,7 @@ impl Access {
 
     pub(super) fn grant(
         &self,
+        network: Credential,
         provider: Id,
         owner: Credential,
         target: Target,
@@ -98,7 +99,7 @@ impl Access {
     ) -> Result<(Option<Event>, Reply)> {
         profiles::find("ids/2")
             .context("missing identity profile")?
-            .verify_grant(&grant, owner, provider, &target.scope()?)?;
+            .verify_grant(&grant, owner, network, provider, &target.scope()?)?;
         for permission in grant.body.rights.permissions() {
             ensure!(
                 *permission == target.read()
@@ -174,7 +175,7 @@ impl Access {
 // Keep the seed private. No journal offset or activity on unrelated items is exposed.
 #[derive(Serialize)]
 struct Seed {
-    network: Id,
+    network: Credential,
     assignment_revision: u64,
     subject: Id,
     target: Target,
@@ -193,7 +194,7 @@ pub(super) struct Feed<'a> {
 impl<'a> Feed<'a> {
     pub(super) fn open(
         state: &'a State,
-        network: Id,
+        network: Credential,
         provider: &Wallet,
         assignment_revision: u64,
         session: Session<'_>,
@@ -311,6 +312,10 @@ impl<'a> Feed<'a> {
 }
 
 impl Access {
+    pub(super) fn grants(&self) -> impl Iterator<Item = &Signed<Grant>> {
+        self.live.values()
+    }
+
     pub(super) fn live_references(&self) -> Vec<Address> {
         self.live.keys().copied().collect()
     }

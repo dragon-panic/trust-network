@@ -380,7 +380,7 @@ fn main() -> Result<()> {
                 break;
             }
             let result = Opening::begin(
-                pins.role("network")?.id,
+                pins.role("network")?,
                 &actor,
                 pins.role(&role)?,
                 &trust_network::profiles::for_role(&role)
@@ -420,7 +420,7 @@ fn main() -> Result<()> {
                 credential: pins.role("mira")?,
             });
             let error = Opening::begin(
-                pins.role("network")?.id,
+                pins.role("network")?,
                 &actor,
                 pins.role("calculator")?,
                 "addition/1",
@@ -446,7 +446,7 @@ fn query(pins: Attachment, actor: impl Signer, peer: Vec<std::ffi::OsString>) ->
         let provider = pins.role("ids")?;
         let stored = with_channel(
             &peer[2..],
-            network.id,
+            network,
             &actor,
             provider,
             "ids/2",
@@ -477,7 +477,7 @@ fn query(pins: Attachment, actor: impl Signer, peer: Vec<std::ffi::OsString>) ->
     }
     let answer: i64 = with_channel(
         &peer,
-        pins.role("network")?.id,
+        pins.role("network")?,
         &actor,
         pins.role("calculator")?,
         "addition/1",

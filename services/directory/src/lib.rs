@@ -3,7 +3,7 @@ use anyhow::{Context, Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement, Wallet};
 pub use protocol::resolution::{
     Assignment, ChangeProof, KeyChange, Locator, Lookup, LookupPermission, MAX_SERVICES,
-    Registration, Resolution, ServiceRegistration,
+    Participation, Registration, Resolution, ServiceRegistration, SubjectStatus,
 };
 use protocol::{
     contributions::transfer::Handoff as ContributionHandoff, resources::transfer::Handoff,
@@ -17,12 +17,14 @@ use store::{Aggregate, Stream};
 
 mod federation;
 mod history;
+mod peers;
 #[cfg(test)]
 mod resource_trial;
 #[cfg(test)]
 mod retries;
+mod status;
 pub use protocol::federation::Recognition;
-use protocol::federation::{Agreement, Decision};
+use protocol::federation::{Agreement, Decision, Sponsorship};
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 enum Evidence {
@@ -89,7 +91,9 @@ struct PeerImport {
 
 #[derive(Serialize, Deserialize)]
 enum Event {
+    Status(Signed<SubjectStatus>),
     Disclosed(Assignment),
+    Sponsored(Box<Signed<Sponsorship>>),
     Offered(Box<Signed<Agreement>>),
     Considered(Box<Decision>),
     Enrolled(Box<Enrollment>),
@@ -103,21 +107,23 @@ enum Event {
     VisibilityDecided(Signed<LookupPermission>),
     Recognized(Signed<Recognition>),
     Withdrawn {
-        source: Id,
+        source: Credential,
         collection: Option<Id>,
     },
 }
 
 #[derive(Default)]
 struct State {
+    statuses: Vec<Signed<SubjectStatus>>,
     public: BTreeMap<Id, Assignment>,
     service_revision: u64,
     services: BTreeMap<String, u64>,
     service_decisions: BTreeMap<u64, Signed<ServiceRegistration>>,
-    offers: BTreeMap<(Id, Option<Id>), Signed<Agreement>>,
-    decisions: BTreeMap<(Id, Option<Id>), Decision>,
+    sponsorships: BTreeMap<(Address, Address), Signed<Sponsorship>>,
+    offers: BTreeMap<(Address, Option<Id>), Signed<Agreement>>,
+    decisions: BTreeMap<(Address, Option<Id>), Decision>,
     reliance_receipts: BTreeMap<(Address, bool), Signed<protocol::federation::Receipt>>,
-    imports: BTreeMap<(Id, Option<Id>), BTreeMap<u64, PeerImport>>,
+    imports: BTreeMap<(Address, Option<Id>), BTreeMap<u64, PeerImport>>,
     enrollment: Option<Box<Enrollment>>,
     changes: Vec<ChangeProof>,
     initial: BTreeMap<Id, Signed<Recognition>>,
@@ -125,7 +131,7 @@ struct State {
     visibility_decisions: BTreeMap<Id, Signed<LookupPermission>>,
     readers: BTreeMap<(Id, Id), (bool, u64)>,
     // None selects the signing credential. Each collection has a separate set of sources.
-    records: BTreeMap<Option<Id>, BTreeMap<Id, Signed<Recognition>>>,
+    records: BTreeMap<Option<Id>, BTreeMap<Address, Signed<Recognition>>>,
 }
 
 impl State {
@@ -140,52 +146,23 @@ impl State {
         self.records
             .entry(record.body.collection())
             .or_default()
-            .insert(record.issuer.id, record.clone());
+            .insert(record.issuer.storage_key(), record.clone());
     }
 
-    fn get(&self, issuer: Id, collection: Option<Id>) -> Option<&Signed<Recognition>> {
-        self.records.get(&collection)?.get(&issuer)
+    fn get(&self, issuer: Credential, collection: Option<Id>) -> Option<&Signed<Recognition>> {
+        self.records.get(&collection)?.get(&issuer.storage_key())
     }
 
-    /// Prefer the local revision when peers agree on the value. Otherwise use
-    /// the first recognized source in GUID order. Revisions belong to their issuer.
+    // An evidence file can never supply or veto a destination key or placement.
     fn select(&self, authority: Credential, collection: Option<Id>) -> Result<&Recognition> {
-        let now = federation::now()?;
-        let sources = self
-            .records
-            .get(&collection)
-            .into_iter()
-            .flat_map(|s| s.values())
-            .filter(|r| self.active(r.issuer.id, collection, now));
-        let chosen = self
-            .get(authority.id, collection)
-            .or_else(|| sources.clone().next())
-            .with_context(|| {
-                if collection.is_none() {
-                    "identity outside this directory's recognition"
-                } else {
-                    "unknown collection assignment"
-                }
-            })?;
-        for record in sources {
-            let pin = if record.issuer.id == authority.id {
-                authority
+        let chosen = self.get(authority, collection).with_context(|| {
+            if collection.is_none() {
+                "identity outside this directory's recognition"
             } else {
-                record.issuer
-            };
-            record.verify(pin)?;
-            match (&chosen.body, &record.body) {
-                (
-                    Recognition::Key { credential: a, .. },
-                    Recognition::Key { credential: b, .. },
-                ) => ensure!(a == b, "conflicting recognized keys"),
-                (
-                    Recognition::Placement { assignment: a, .. },
-                    Recognition::Placement { assignment: b, .. },
-                ) => ensure!(a.locator == b.locator, "conflicting collection assignments"),
-                _ => anyhow::bail!("inconsistent directory record"),
+                "unknown collection assignment"
             }
-        }
+        })?;
+        chosen.verify(authority)?;
         Ok(&chosen.body)
     }
 
@@ -211,19 +188,44 @@ impl State {
 
 impl Aggregate for State {
     type Event = Event;
+    fn validate_event(&self, event: &Event) -> Result<()> {
+        if let Event::Status(receipt) = event {
+            let enrollment = self
+                .enrollment
+                .as_ref()
+                .context("local enrollment required")?;
+            receipt.verify(enrollment.key.issuer)?;
+            ensure!(
+                enrollment.key.body.subject() == receipt.body.subject,
+                "wrong status subject"
+            );
+            self.check_transition(receipt.body)?;
+        }
+        Ok(())
+    }
+
     fn apply(&mut self, event: &Event) {
         match event {
+            Event::Status(receipt) => self.statuses.push(receipt.clone()),
             Event::Disclosed(route) => {
                 self.public.insert(route.collection, route.clone());
             }
+            Event::Sponsored(proof) => {
+                self.sponsorships.insert(
+                    (proof.body.destination.storage_key(), proof.body.purpose),
+                    *proof.clone(),
+                );
+            }
             Event::Offered(agreement) => {
                 let terms = &agreement.body;
-                self.offers
-                    .insert((terms.recipient.id, terms.collection), *agreement.clone());
+                self.offers.insert(
+                    (terms.recipient.storage_key(), terms.collection),
+                    *agreement.clone(),
+                );
             }
             Event::Considered(decision) => {
                 let agreement = &decision.agreement;
-                let key = (agreement.issuer.id, agreement.body.collection);
+                let key = (agreement.issuer.storage_key(), agreement.body.collection);
                 if decision.receipt.body.relied {
                     if let Some(record) = &agreement.body.record {
                         self.insert(record);
@@ -284,7 +286,7 @@ impl Aggregate for State {
             }
             Event::Recognized(record) => {
                 self.imports
-                    .entry((record.issuer.id, record.body.collection()))
+                    .entry((record.issuer.storage_key(), record.body.collection()))
                     .or_default()
                     .insert(
                         record.body.revision(),
@@ -301,10 +303,10 @@ impl Aggregate for State {
                 if let Some(record) = self
                     .records
                     .get_mut(collection)
-                    .and_then(|r| r.remove(source))
+                    .and_then(|r| r.remove(&source.storage_key()))
                     && let Some(import) = self
                         .imports
-                        .get_mut(&(*source, *collection))
+                        .get_mut(&(source.storage_key(), *collection))
                         .and_then(|history| history.get_mut(&record.body.revision()))
                 {
                     import.withdrawn = true;
@@ -379,6 +381,7 @@ impl Directory {
             "wrong registration network"
         );
         let state = self.stream(proof.issuer.id).state()?;
+        state.require_active()?;
         let Some(enrollment) = &state.enrollment else {
             return Ok(false);
         };
@@ -426,6 +429,7 @@ impl Directory {
         );
         let subject = credential.id;
         self.stream(subject).decide(|state, _| {
+            state.require_active()?;
             if let Some(old) = &state.enrollment {
                 let original = match &old.placement {
                     Some(p) => match &p.body {
@@ -444,7 +448,7 @@ impl Directory {
                 return Ok((None, old.records()));
             }
             ensure!(
-                locator.is_none() || state.get(admin.id(), Some(subject)).is_none(),
+                locator.is_none() || state.get(admin.credential(), Some(subject)).is_none(),
                 "existing public assignment"
             );
             let key = admin.sign(Recognition::Key {
@@ -485,6 +489,7 @@ impl Directory {
         self.authorize(admin)?;
         let subject = record.body.subject;
         self.stream(subject).decide(|state, _| {
+            state.require_active()?;
             let (key, revision) = state.key(self.authority)?;
             ServiceRegistration::verify(&record, admin.id(), key, revision)?;
             let digest = record.reference()?;
@@ -513,6 +518,7 @@ impl Directory {
         self.authorize(admin)?;
         let subject = proof.possession.body.previous.id;
         self.stream(subject).decide(|state, _| {
+            state.require_active()?;
             let recovery = state
                 .enrollment
                 .as_ref()
@@ -551,6 +557,7 @@ impl Directory {
             "invalid access point length"
         );
         self.stream(subject).decide(|state, _| {
+            state.require_active()?;
             state.key(self.authority)?;
             ensure!(expected == 0, "directory reassignment conflict");
             if let Some(old) = state.initial.get(&collection) {
@@ -561,10 +568,7 @@ impl Directory {
                 return Ok((None, old.clone()));
             }
             ensure!(
-                state
-                        .records
-                        .get(&Some(collection))
-                        .is_none_or(|r| r.is_empty()),
+                state.get(admin.credential(), Some(collection)).is_none(),
                 "existing assignment requires a verified handoff"
             );
             let record = admin.sign(Recognition::Placement {
@@ -616,7 +620,7 @@ impl Directory {
             ensure!(
                 current == source
                     && state
-                        .get(admin.id(), Some(list.collection))
+                        .get(admin.credential(), Some(list.collection))
                         .is_some_and(|r| r.body.revision() == current.revision),
                 "directory reassignment conflict"
             );
@@ -638,6 +642,7 @@ impl Directory {
         })
     }
 
+    /// Retain a peer assertion privately for operator review. It never enters resolution.
     pub fn recognize(
         &self,
         admin: &Wallet,
@@ -649,8 +654,8 @@ impl Directory {
         record.verify(peer)?;
         let revision = record.body.revision();
         ensure!(revision > 0, "invalid peer revision");
-        let key = (peer.id, record.body.collection());
-        self.stream(record.body.subject()).decide(|state, _| {
+        let key = (peer.storage_key(), record.body.collection());
+        self.decide_peer(admin, peer, record.body.subject(), |state| {
             ensure!(!state.decisions.contains_key(&key), "use scoped federation");
             if let Some(history) = state.imports.get(&key) {
                 if let Some(old) = history.get(&revision) {
@@ -674,8 +679,8 @@ impl Directory {
         revision: u64,
     ) -> Result<()> {
         self.authorize(admin)?;
-        let source = peer.id;
-        ensure!(source != admin.id(), "expected a peer");
+        let source = peer.storage_key();
+        ensure!(peer.id != admin.id(), "expected a peer");
         self.stream(subject).decide(|state, _| {
             ensure!(
                 !state.decisions.contains_key(&(source, collection)),
@@ -691,17 +696,23 @@ impl Directory {
                 return Ok((None, ()));
             }
             ensure!(
-                state.get(source, collection) == Some(&import.record),
+                state.get(peer, collection) == Some(&import.record),
                 "peer revision changed"
             );
-            Ok((Some(Event::Withdrawn { source, collection }), ()))
+            Ok((
+                Some(Event::Withdrawn {
+                    source: peer,
+                    collection,
+                }),
+                (),
+            ))
         })
     }
 
     pub fn local_record(&self, subject: Id, collection: Option<Id>) -> Result<Signed<Recognition>> {
         let state = self.stream(subject).state()?;
         let record = state
-            .get(self.authority.id, collection)
+            .get(self.authority, collection)
             .context("no local directory record")?;
         record.verify(self.authority)?;
         Ok(record.clone())
@@ -737,7 +748,9 @@ impl Directory {
                 return Ok((None, receipt.clone()));
             }
             ensure!(
-                state.records.contains_key(&Some(collection.collection)),
+                state
+                    .get(admin.credential(), Some(collection.collection))
+                    .is_some(),
                 "unknown collection assignment"
             );
             let (prior, revision) = state.visibility(collection.collection, reader);
@@ -824,15 +837,10 @@ impl Directory {
         ensure!(caller.id == request.subject, "owner required");
         let state = self.stream(caller.id).state()?;
         ensure!(state.key(self.authority)?.0 == caller, "owner required");
-        let now = federation::now()?;
         let mut ids = state
             .records
             .iter()
-            .filter(|(id, sources)| {
-                sources
-                    .keys()
-                    .any(|source| state.active(*source, **id, now))
-            })
+            .filter(|(_, sources)| sources.contains_key(&self.authority.storage_key()))
             .filter_map(|(id, _)| *id)
             .filter(|id| request.after.is_none_or(|a| *id > a));
         let entries: Vec<_> = ids
@@ -873,8 +881,8 @@ impl Directory {
         self.stream(c.subject).decide(|state, _| {
             ensure!(
                 state.key(self.authority)?.0 == caller
-                    && state.get(admin.id(), None).is_some()
-                    && state.get(admin.id(), Some(c.collection)).is_some(),
+                    && state.get(admin.credential(), None).is_some()
+                    && state.get(admin.credential(), Some(c.collection)).is_some(),
                 "local owner and placement required"
             );
             let assignment = state.assignment(self.authority, c.collection)?;
@@ -902,7 +910,7 @@ impl Directory {
         self.authorize(admin)?;
         let state = self.stream(lookup.subject).state()?;
         ensure!(
-            state.get(admin.id(), None).is_some(),
+            state.get(admin.credential(), None).is_some(),
             "only locally issued recognition is public"
         );
         let (credential, revision) = state.key(self.authority)?;
@@ -911,7 +919,7 @@ impl Directory {
             .map(|id| -> Result<_> {
                 let current = state.assignment(self.authority, id)?;
                 ensure!(
-                    state.get(admin.id(), Some(id)).is_some()
+                    state.get(admin.credential(), Some(id)).is_some()
                         && state.public.get(&id) == Some(&current),
                     "private placement"
                 );

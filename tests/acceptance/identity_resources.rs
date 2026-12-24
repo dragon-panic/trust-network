@@ -276,7 +276,7 @@ fn four(w: &mut World) -> Result<()> {
         .providers
         .join(lab.attachment.role("ids")?.id.to_string())
         .join("collections")
-        .join(lab.attachment.role("network")?.id.to_string())
+        .join(lab.attachment.role("network")?.storage_key().to_string())
         .join(target.subject.to_string())
         .join(target.collection.to_string());
     let events = fs::read_dir(stream)?.collect::<std::io::Result<Vec<_>>>()?;
@@ -337,9 +337,8 @@ fn advertise(lab: &Lab, profile: &str, description: &str, expected: u64) -> Resu
     }
     .submission(&lab.wallet("calculator")?, host.id(), 1, expected)?;
     let record = submission.record.clone();
-    identity::IdentityData::at(&lab.providers, host.credential()).publish(
+    identity::IdentityData::at(&lab.providers, host.credential(), network.credential()).publish(
         &host,
-        network.credential(),
         submission,
         |q| lab.directory()?.answer(&network, q),
     )?;
@@ -388,7 +387,7 @@ fn visible(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let host = lab.attachment.role("ids")?;
     let actor = lab.attachment.role("calculator")?;
-    let ids = identity::IdentityData::at(&lab.providers, host);
+    let ids = identity::IdentityData::at(&lab.providers, host, lab.attachment.role("network")?);
     let lookup = directory::Lookup::new(actor.id, None)?;
     let answer = lab.directory()?.answer(&lab.wallet("network")?, &lookup)?;
     lookup.verify(&answer, lab.attachment.role("network")?)?;
@@ -516,7 +515,7 @@ fn fetch_page(w: &mut World) -> Result<()> {
         "serve-ids".into(),
         lab.path.clone().into_os_string(),
     ];
-    let page = with_channel(&command, network.id, &owner, provider, "ids/2", |channel| {
+    let page = with_channel(&command, network, &owner, provider, "ids/2", |channel| {
         let mut client = resource_channel(network, provider, channel);
         client.list(Query {
             linked_to: None,

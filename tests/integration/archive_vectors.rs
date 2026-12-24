@@ -35,6 +35,8 @@ fn python_and_rust_agree_on_signed_fields_and_references() -> Result<()> {
     assert_eq!(v.introduction.body.service, v.host);
     assert_eq!(v.inventory.body.inventory.customer, v.actor.id);
     assert_eq!(v.introduction.reference()?, v.introduction_reference);
+    v.introduction.body.network.key[0] ^= 1;
+    assert!(v.introduction.verify(v.actor).is_err());
     assert_eq!(v.inventory.reference()?, v.inventory_reference);
     v.inventory.body.bytes += 1;
     assert!(v.inventory.verify(v.host).is_err());

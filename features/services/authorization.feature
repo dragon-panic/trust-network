@@ -36,3 +36,15 @@ Feature: The service decides which signed permissions it honors
     Then the collection refuses grants for another collection, expired grants and delegated administration
     And Jo cannot revoke Mira's grant or publish a substitution signed only by Jo
     And a different connected actor cannot use Jo's permissions
+
+  Scenario: Editors lose publishing on removal while a personal reading grant survives
+    Given the collection advertises direct and routed access to the same provider
+    And the workshop gives Editors a roster at another provider and admits Jo
+    When Mira separates publishing from viewing over FIFO
+    Then Jo's new reading grant cannot widen the publishing circuit
+    And Jo can check his seat without seeing the roster
+    When the roster goes offline Jo can still read but cannot publish or poll
+    And Mira removes Jo while his publishing circuit stays open
+    Then replaying his signed admission leaves Jo outside Editors and able to read
+    When a replacement administrator readmits Jo to Editors
+    Then withdrawing the editor grant stops retries and polls while the reader stays connected

@@ -44,7 +44,8 @@ fn watch(ops: &Operators) -> Collection {
 fn read_grant(ops: &Operators, target: Target, host: &str) -> Result<Signed<Grant>> {
     ops.mira.sign(Grant {
         issuance: Id::new()?,
-        subject: ops.jo.id(),
+        network: ops.network.credential(),
+        subject: ops.jo.id().into(),
         service: ops.locator(host).ids.id,
         profile: "ids/2".into(),
         scope: target.scope()?,
@@ -236,7 +237,7 @@ fn old_writer(w: &mut World) -> Result<()> {
 fn refuse_old(ops: &Operators, target: Target, grant: &Signed<Grant>, host: &str) -> Result<()> {
     let locator = ops.locator(host);
     let stream = pipe::connect(std::path::Path::new(&locator.access_point))?;
-    let mut channel = stream.channel(ops.network.id(), &ops.mira, locator.ids, "ids/2")?;
+    let mut channel = stream.channel(ops.network.credential(), &ops.mira, locator.ids, "ids/2")?;
     let request = Request::Grant(target, Box::new(grant.clone()));
     let failure = channel
         .call::<_, Reply>(request.pattern(), &request)

@@ -196,20 +196,10 @@ impl Home {
         load(&path)
     }
     fn installed(&self, net: &str) -> Result<Installed> {
-        let installed: Installed = load(&self.network(net)?)?;
-        let authority = &installed.pin;
-        let conflict = self
-            .path("pin-conflicts")
-            .join(authority.issuer.id.to_string());
-        if conflict.try_exists()? {
-            let proposed: Authority = load(&conflict)?;
-            anyhow::bail!(
-                "network suspended pending independent verification. Installed key {} proposed key {}",
-                Address::of(&authority.issuer.key),
-                Address::of(&proposed.issuer.key)
-            )
-        }
-        Ok(installed)
+        load(&self.network(net)?)
+    }
+    pub fn issuer(&self, net: &str) -> Result<Credential> {
+        Ok(self.installed(net)?.pin.issuer)
     }
     pub fn authority(&self, net: &str) -> Result<Authority> {
         let installed = self.installed(net)?;

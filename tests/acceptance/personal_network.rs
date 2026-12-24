@@ -340,7 +340,11 @@ fn advertise(ops: &Operators, host: &str, route: &Path) -> Result<()> {
     let lab = service_host::Network::open(&ops.root.join(host))?;
     let owner = lab.wallet("ids")?;
     let ids = ops.locator(FIRST).ids;
-    let data = identity::IdentityData::at(&ops.root.join(FIRST).join("providers"), ids);
+    let data = identity::IdentityData::at(
+        &ops.root.join(FIRST).join("providers"),
+        ids,
+        ops.network.credential(),
+    );
     if data.find(owner.id(), "ids/2")?.is_none() {
         let descriptor = Descriptor {
             profile: "ids/2".into(),
@@ -349,7 +353,6 @@ fn advertise(ops: &Operators, host: &str, route: &Path) -> Result<()> {
         let provider = service_host::Network::open(&ops.root.join(FIRST))?.wallet("ids")?;
         data.publish(
             &provider,
-            ops.network.credential(),
             descriptor.submission(&owner, ids.id, 1, 0)?,
             |q| ops.authority.lookup(q),
         )?;
@@ -527,7 +530,7 @@ fn preview(w: &mut World) -> Result<()> {
     );
     Ok(())
 }
-#[then("dispatch follows only the verified assignment and a disputed key stops the action")]
+#[then("dispatch follows the verified local assignment even after a conflicting foreign claim")]
 fn conflict(w: &mut World) -> Result<()> {
     let root = &w.temp.0;
     let ops = w.operators.as_mut().unwrap();
@@ -558,11 +561,57 @@ fn conflict(w: &mut World) -> Result<()> {
             revision: 1,
         })?,
     )?;
-    let out = client(root).args(execute).output()?;
-    ensure!(
-        !out.status.success()
-            && String::from_utf8_lossy(&out.stderr).contains("conflicting recognized keys"),
-        "unexpected conflict result: {out:?}"
-    );
+    assert_eq!(tn(root, &execute)?["executed"], true);
     Ok(())
 }
+
+fn subject(w: &World, args: &[&str]) -> Result<Value> {
+    let output = std::process::Command::new(super::binary("tn-node"))
+        .arg("--home")
+        .arg(w.temp.0.join("client/operator"))
+        .arg("subject")
+        .arg(w.personal.identity["identity"].as_str().unwrap())
+        .args(args)
+        .output()?;
+    ensure!(
+        output.status.success(),
+        "tn-node subject {args:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(serde_json::from_slice(&output.stdout)?)
+}
+
+#[when("the operator suspends personal and restarts the node")]
+fn suspend(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    assert_eq!(subject(w, &[])?["revision"], 0);
+    let change = subject(w, &["suspend", "1"])?;
+    assert_eq!(change["status"], "Suspended");
+    assert_eq!(change["revision"], 1);
+    let receipt: trust_network::Signed<trust_network::resolution::SubjectStatus> =
+        serde_json::from_value(change["receipt"].clone())?;
+    let network: Authority = serde_json::from_value(w.personal.pins["network"].clone())?;
+    receipt.verify(network.issuer)?;
+    denied(root, &["get", &address()])?;
+    tn(root, &["stop"])?;
+    assert!(w.personal.node.take().unwrap().0.wait()?.success());
+    w.personal.node = Some(launch(root, "yes\nyes\nyes\n")?);
+    Ok(())
+}
+
+#[then("personal cannot reopen Friday until the operator explicitly reinstates it")]
+fn reinstate(w: &mut World) -> Result<()> {
+    let root = &w.temp.0;
+    denied(root, ENROLL)?;
+    denied(root, &["get", &address()])?;
+    assert_eq!(subject(w, &[])?["status"], "Suspended");
+    let approved = subject(w, &["reinstate", "2"])?;
+    assert_eq!(approved["status"], "Active");
+    let retry = subject(w, &["suspend", "1"])?;
+    assert_eq!(retry["receipt"]["body"]["status"], "Suspended");
+    assert_eq!(retry["status"], "Active");
+    assert_eq!(retry["revision"], 2);
+    Ok(())
+}
+
+mod workshop;

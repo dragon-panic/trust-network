@@ -39,7 +39,7 @@ impl Authority {
         );
         crate::checked(&attempt, || {
             let stream = self.open()?;
-            let mut channel = stream.channel(self.issuer.id, owner, self.issuer, profiles::IRS)?;
+            let mut channel = stream.channel(self.issuer, owner, self.issuer, profiles::IRS)?;
             let collection = Collection {
                 subject: owner.id(),
                 collection: assignment.collection,

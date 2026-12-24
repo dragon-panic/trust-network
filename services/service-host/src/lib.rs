@@ -14,6 +14,7 @@ use transport::endpoint::RoutedChannel;
 pub mod directory_host;
 pub mod endpoint;
 mod public;
+pub mod sponsorship;
 /// Default profile for a named in-process lab role.
 pub fn role_profile(role: &str) -> Result<&'static str> {
     Ok(&protocol::profiles::for_role(role)
@@ -114,13 +115,10 @@ impl Network {
 impl Network {
     pub fn authority(&self) -> Result<&Authority> {
         let network = self.attachment.role("network")?;
-        let a = self
-            .access
+        self.access
             .as_ref()
             .context("expected an operator attachment")?
-            .authority(network.id)?;
-        ensure!(a.issuer == network, "network differs from attachment");
-        Ok(a)
+            .authority(network)
     }
     pub fn resolve(&self, id: Id) -> Result<directory::Resolution> {
         self.authority()?.resolve(id)
@@ -141,7 +139,7 @@ pub fn relay(lab: &Network, target: Credential) -> Result<()> {
     let bytes = transport::packet(&mut source)?.context("missing introduction")?;
     let opening: crypto::Signed<circuit::Connect> = serde_json::from_slice(&bytes)?;
     ensure!(
-        opening.body.service == target && opening.body.network == lab.authority()?.issuer.id,
+        opening.body.service == target && opening.body.network == lab.authority()?.issuer,
         "wrong relay introduction"
     );
     opening.verify(opening.issuer)?;

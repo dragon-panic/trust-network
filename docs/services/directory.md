@@ -14,7 +14,7 @@ cargo test --locked --offline --test spec -- --input features/network/networks.f
 TN_REQUIRE_ISOLATION=1 cargo test --locked --offline --test spec -- --input features/services/media_operators.feature
 ```
 
-Look for four [recognition scenarios](../../features/network/key_recognition.feature), thirteen [network scenarios](../../features/network/networks.feature) and four [operator scenarios](../../features/services/media_operators.feature). The third command requires Linux with Landlock and `setpriv`. The [operator launcher](../../tests/media/operators.py) runs the commands below with fresh files.
+Look for six [recognition scenarios](../../features/network/key_recognition.feature), thirteen [network scenarios](../../features/network/networks.feature) and four [operator scenarios](../../features/services/media_operators.feature). The third command requires Linux with Landlock and `setpriv`. The [operator launcher](../../tests/media/operators.py) runs the commands below with fresh files.
 
 ## Enroll one subject
 
@@ -22,17 +22,23 @@ Look for four [recognition scenarios](../../features/network/key_recognition.fea
 2. The operator selects the signed applications it accepts. Its setup JSON has `participants` (signed applications), optional `identity` (the initial IDS credential and path as `issuer, endpoint`) and `permissions` (pairs of actor and service GUIDs). Run `service-fixture operator enroll HOME SETUP` in the network installation. The network wallet stays in that installation.
 3. The [directory](../../services/directory/src/lib.rs) records the application and signed credential decision in the subject's stream. Include `identity` to also assign the public descriptor collection. Each starts at revision 1. This collection uses the subject GUID as its collection GUID. Circuit permissions enter a separate NCS stream. The [lab operator](../../tools/trust-lab/src/lib.rs) can also enroll a household from its signed storage offer, keeping the offer reference and designating the network as recovery signer.
 
-If enrollment stops midway, repeat the same setup. For each GUID the IRS compares the original signed application or offer, recovery signer and optional public locator. A match returns the original signed records while the original key remains recognized at revision 1. A different application or placement conflicts. Each initial circuit permission has its own identity per actor and service. Repeating setup leaves later withdrawals in force.
+If enrollment stops midway, repeat the same setup. For each GUID the IRS compares the original signed application or offer, recovery signer and optional public locator. A match returns the original signed records while the original key remains recognized at revision 1 and participation is active. A different application or placement conflicts. Each initial circuit permission has its own identity per actor and service. Repeating setup leaves later withdrawals in force.
 
 ## Recognize a peer record
 
-The operator can give a peer individual signed `irs/recognition/1` records from the enrollment output. The peer chooses the issuer and records it accepts with `service-fixture operator recognize HOME AUTHORITY RECORDS`. A key and a collection assignment are separate decisions. A peer cannot export an imported key as one it issued. Use `service-fixture operator export-key HOME SUBJECT` to supply an updated local key record. Supply an array of records to the importing operator. Recognition of a peer record persists until that operator replaces or withdraws it. Rotating at one network cannot silently update another.
+An operator [chooses one authority per peer GUID](../applications/federation.md#check-or-replace-a-peer-authority). The first approved direct import, agreement or sponsored visit records that choice. The IRS checks the same credential across subjects, collections and both directions of exchange. It reserves its own GUID for itself. A competing claim leaves the existing choice in place. An explicit change retains earlier records under the credentials that signed them. Only records under the selected key can answer a current evidence query. An operator can still close an earlier decision during recovery.
+
+Keep the [peer journals](../../services/directory/src/peers.rs) under `irs/peers/` with the subject streams in operator backups. A check already accepted can finish during a switch. A crash after approval can leave a peer selected before the first exchange completes. Repeat the approved operation to finish.
+
+Only local records can supply or change keys, service routes and assignments. A peer assertion cannot block an introduction or redirect a write. Review private evidence with `Directory::peer_evidence` using the local operator credential and pinned issuer. For a new visitor, use [sponsorship](../applications/federation.md#sponsor-a-visit) or a [fresh enrollment](../applications/invitations.md#join-a-local-workshop).
+
+The operator can give a peer individual signed `irs/recognition/1` records from the enrollment output. The peer chooses the issuer and records it accepts with `service-fixture operator recognize HOME AUTHORITY RECORDS`. A key and a collection assignment are separate decisions. A peer cannot export an imported key as one it issued. Use `service-fixture operator export-key HOME SUBJECT` to supply an updated local key record. Supply an array of records to the importing operator. A directly imported record remains available for review until that operator replaces or withdraws it. Rotating at one network cannot silently update another.
 
 To withdraw a directly imported key, run `service-fixture operator withdraw HOME AUTHORITY SUBJECT --revision N`. Use the issuing network's pinned credential file, the subject's public credential file and the revision in the imported key record. For an assignment, add `--collection FILE` with the collection GUID in JSON and use the assignment revision.
 
 Keep the original inputs for a retry. Suppose the library imports Jo's key at revision 2, withdraws it and later accepts revision 3. Repeating either revision 2 command returns success and leaves revision 3 active. A different record at revision 2 conflicts. A first withdrawal can only remove the active revision. The directory remembers the highest import per issuer, subject and optional collection even after withdrawal. A new direct import needs a higher revision.
 
-[Scoped federation](../applications/federation.md) binds a single local recognition to a recipient, monotonic agreement revision and inclusive deadline. Withdraw any direct import first. The first agreement can carry that same recognition or a newer one. Once the recipient records a scoped decision, it rejects direct imports and withdrawals for that scope, including retries. The recipient signs its decision and checks validity on each fresh lookup including owner discovery. Stopping reliance retains the highest revision. An issuer withdrawal closes that scope.
+[Scoped federation](../applications/federation.md) binds a single local recognition to a recipient, monotonic agreement revision and inclusive deadline. Withdraw any direct import first. The first agreement can carry that same recognition or a newer one. Once the recipient records a scoped decision, it rejects direct imports and withdrawals for that scope, including retries. The recipient signs its decision and checks validity on each request to review peer evidence. Owner discovery lists only local assignments. Stopping reliance retains the highest revision. An issuer withdrawal closes that scope.
 
 ## Look up a key or a route
 
@@ -48,7 +54,7 @@ Each [local node service](../applications/tn-node.md) uses a dedicated key. Star
 
 A subject can offer 32 profiles. Each signed registration fits in 8,192 compact JSON bytes and lists up to eight distinct methods with endpoints of 1 to 1,024 bytes. A new client runs `service-fixture operator locate NETWORK_HOME SUBJECT PROFILE` or calls `Authority::locate(id, profile)`. It checks the exact registration and selects a supported [connection method](../architecture/transport.md). `Authority::channel` also checks the caller's credential pin for the service and signs the selected profile into the introduction. Admission and service permissions remain independent.
 
-A disputed key stops fresh introductions. A disputed public collection prevents reading detailed descriptors from that collection. The [calculator scenarios](../../features/network/service_registration.feature) exercise profile changes and direct calls with all IDS operators offline.
+A missing local key stops fresh introductions. A missing public placement prevents reading detailed descriptors from that collection. The [calculator scenarios](../../features/network/service_registration.feature) exercise profile changes and direct calls with all IDS operators offline.
 
 ## Change the signing key
 
@@ -61,11 +67,13 @@ The IRS checks both signatures and the expected revision under the same subject 
 
 ### Obtain your key history
 
-With an authenticated IRS circuit, call `Authority::key_history(&owner)` using the current signing key. The [directory](../../services/directory/src/history.rs) requires an ordinary local signed registration and refuses disputed credentials. Only that owner can fetch this answer. The reader link does not expose the operation. The [signed history](../protocols/authorization.md#directory-evidence) includes up to 16 changes. Longer histories fail export and remain eligible for ordinary resolution and key changes.
+With an authenticated IRS circuit, call `Authority::key_history(&owner)` using the current signing key. The [directory](../../services/directory/src/history.rs) requires a local signed registration and the current local credential. Only that owner can fetch this answer. The reader link does not expose the operation. The [signed history](../protocols/authorization.md#directory-evidence) includes up to 16 changes. Longer histories fail export and remain eligible for ordinary resolution and key changes.
 
 Publishing the answer lets a reader check every replacement from enrollment. A routine rotation leaves the recovery signer private. After recovery the answer includes the original signed registration and the recovery approval, revealing who approved the change. A new credential lookup alone cannot show whether the prior owner or a recovery signer authorized a replacement.
 
 ## Freshness and history
+
+A [local status decision](../decisions/0091-subject-status.md) changes admission independently of recognition. `Directory::admission_credential` checks both against the same subject snapshot. Suspension and expulsion stop the caller or service at the next fresh check. Credential lookup can still establish who signed a record. Existing placements remain in force. A [suspended subject](../applications/tn-node.md#suspend-a-local-identity) cannot renew enrollment, change keys, update service routes or request new placements. Only the enrolling authority can reinstate participation. Expulsion is permanent for the GUID.
 
 The directory lookup snapshot is the cutoff. An operation already checked can finish. New introductions and ordinary circuit dispatches recheck the caller and service. The network permits [public mirror queries](../decisions/0048-public-query-admission.md) on an established Directory circuit for up to 60 seconds per admission. An unavailable directory stops those checks. Each new descriptor publication requires a fresh signed answer for the exact public assignment.
 
@@ -95,7 +103,7 @@ The operator grants circuit admission separately. The IRS checks the authenticat
 
 Use [`Authority::open_collection`](../../crates/trust-client/src/routing.rs) with an operator attachment and a wallet. A signed introduction to the pinned network opens an encrypted query circuit. The SDK sends a fresh `Lookup` on that circuit and verifies the signed answer against the request and the network pin. It opens a second circuit directly to the assigned IDS. On every request the host asks the directory again using its own wallet. A submission includes the selected provider and assignment revision. A failed lookup, stale revision or unavailable host stops the write.
 
-The [operator fixture](../../tests/acceptance/resource_operators.rs) provisions distinct homes for a network and two IDS hosts, enrolls their keys and starts three processes with `service-fixture operator serve`. The IRS can still rotate Mira's key with both hosts stopped. After restart the hosts reject edits signed by her former key. Old entries verify against retained acceptance evidence. A conflict over her **key** stops authentication for both calendars. A conflict over the **studio assignment** leaves the household subscription running.
+The [operator fixture](../../tests/acceptance/resource_operators.rs) provisions distinct homes for a network and two IDS hosts, enrolls their keys and starts three processes with `service-fixture operator serve`. The IRS can still rotate Mira's key with both hosts stopped. After restart the hosts reject edits signed by her former key. Old entries verify against retained acceptance evidence. An unavailable studio leaves the household subscription running. A contradictory peer record cannot redirect the failed write or override a local key rotation.
 
 ```sh
 cargo test --locked --offline --test spec -- --input features/network/collection_resolution.feature
@@ -113,4 +121,4 @@ The [participant client](../applications/tn.md) gets names from the assigned IDS
 
 ## Disclose one public placement
 
-An authenticated owner can clear one locally issued assignment with `Authority::disclose_placement`. The decision compares the full assignment with the current subject snapshot. A provider move takes the new route out of public lookup until another disclosure. A lookup by subject alone returns local credential recognition. A lookup by subject and collection additionally requires the cleared placement. Neither returns other routes, assignments or scoped peer registrations. Conflicting recognition stops the answer. The network signs a challenge and a five-minute observation window. See [public copies](identity.md#release-an-exact-public-edition).
+An authenticated owner can clear one locally issued assignment with `Authority::disclose_placement`. The decision compares the full assignment with the current subject snapshot. A provider move takes the new route out of public lookup until another disclosure. A lookup by subject alone returns local credential recognition. A lookup by subject and collection additionally requires the cleared placement. Neither returns other routes, assignments or scoped peer registrations. Only the local recognition and disclosed placement can supply the answer. The network signs a challenge and a five-minute observation window. See [public copies](identity.md#release-an-exact-public-edition).

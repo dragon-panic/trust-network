@@ -149,7 +149,7 @@ fn query<T: serde::de::DeserializeOwned>(
     ensure!(ROLES.contains(&catalog), "unknown media catalog");
     with_channel(
         reader.peer,
-        reader.attachment.role("network")?.id,
+        reader.attachment.role("network")?,
         reader.wallet,
         reader.attachment.role(catalog)?,
         "fixture/catalog/1",

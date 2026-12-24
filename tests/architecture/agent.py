@@ -19,7 +19,7 @@ import wire
 def external(fixture):
     # A separate process stands in for a device adapter.
     profile, schema, issuer, body = json.load(sys.stdin)
-    assert profile == "trust-internet-lab/1" and schema == "ncs/connect/1"
+    assert profile == "trust-internet-lab/1" and schema == "ncs/connect/2"
     claim = wire.sign(json.loads(fixture.read_bytes()), schema, body)
     sys.stdout.buffer.write(bytes(claim["signature"]))
 
@@ -214,7 +214,7 @@ def check(bins, client, root):
     assert not sock.exists()
 
     network = str(uuid.UUID(bytes=bytes(pins["network"]["id"])))
-    scope = {"identity": "mira", "key": "initial", "network": network, "service": pins["calculator"]}
+    scope = {"identity": "mira", "key": "initial", "issuer": pins["network"], "service": pins["calculator"]}
     outside = {"name": "calculator", "interactive": True, "program": str(client), "allow": [{"operation": "connect", "scope": scope}]}
     browser = {"name": "tn", "manager": True, "program": str(tn[0]), "allow": [{"operation": "list", "scope": {"identity": "mira"}}]}
     collection = uuid.uuid4()

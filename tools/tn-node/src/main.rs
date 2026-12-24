@@ -8,6 +8,7 @@ mod requests;
 mod seed;
 mod setup;
 mod standalone;
+mod subject;
 mod tracker;
 mod trade;
 
@@ -200,6 +201,14 @@ enum Action {
         #[arg(long)]
         console_stdin: bool,
     },
+    /// Inspect a local subject or request an operator-approved status revision.
+    Subject {
+        subject: crypto::Id,
+        #[arg(value_enum, requires = "revision")]
+        action: Option<subject::Change>,
+        #[arg(requires="action", value_parser=clap::value_parser!(u64).range(1..))]
+        revision: Option<u64>,
+    },
     Status,
     Stop,
     #[command(hide = true)]
@@ -316,7 +325,7 @@ fn serve_ids(
     )? {
         network.register_service(&change)?;
     }
-    let data = identity::IdentityData::at(&lab.providers, provider.issuer);
+    let data = identity::IdentityData::at(&lab.providers, provider.issuer, network.issuer);
     if data.find(provider.issuer.id, "ids/2")?.is_none() {
         let descriptor = protocol::Descriptor {
             profile: "ids/2".into(),
@@ -325,7 +334,6 @@ fn serve_ids(
         let (_, _, revision) = network.public_provider(provider.issuer.id)?;
         data.publish(
             &wallet,
-            network.issuer,
             descriptor.submission(wallet.as_ref(), provider.issuer.id, revision, 0)?,
             |q| network.lookup(q),
         )?;
@@ -690,6 +698,11 @@ fn main() -> Result<()> {
             supplier,
             link_policy.as_deref(),
         ),
+        Action::Subject {
+            subject,
+            action,
+            revision,
+        } => subject::command(&home, &pins, subject, action.zip(revision)),
         Action::Status => {
             let status = if setup::lock(&home).is_ok() {
                 "stopped"

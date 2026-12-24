@@ -123,3 +123,126 @@ impl Decision {
         Ok(())
     }
 }
+
+/// Local authorization for one synchronizer, group and provider. The
+/// destination network signs the mandate and supplies it independently.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mandate {
+    pub sponsor: Credential,
+    pub synchronizer: Credential,
+    pub group: Credential,
+    pub provider: Credential,
+    pub purpose: Address,
+    pub through: u64,
+}
+impl Statement for Mandate {
+    const SCHEMA: &'static str = "tn/visit-mandate/1";
+}
+
+/// A sponsor sees only the digest of the visitor's destination application.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sponsorship {
+    pub destination: Credential,
+    pub subject: Id,
+    pub purpose: Address,
+    pub application: Address,
+    pub revision: u64,
+    pub through: u64,
+    pub withdraw: bool,
+}
+impl Statement for Sponsorship {
+    const SCHEMA: &'static str = "tn/sponsorship/1";
+}
+
+/// A request to apply one piece of evidence under a particular mandate.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Synchronize {
+    pub mandate: Address,
+    pub evidence: Address,
+}
+impl Statement for Synchronize {
+    const SCHEMA: &'static str = "tn/synchronize/1";
+}
+
+impl Synchronize {
+    pub fn verify(
+        destination: Credential,
+        mandate: &Signed<Mandate>,
+        evidence: &Signed<Sponsorship>,
+        request: &Signed<Self>,
+        at: u64,
+    ) -> Result<()> {
+        mandate.verify(destination)?;
+        let m = &mandate.body;
+        evidence.verify(m.sponsor)?;
+        request.verify(m.synchronizer)?;
+        let s = &evidence.body;
+        ensure!(
+            destination.id != m.sponsor.id
+                && s.destination == destination
+                && s.purpose == m.purpose
+                && s.revision > 0
+                && s.through <= m.through
+                && at <= m.through
+                && (s.withdraw || at <= s.through)
+                && request.body.mandate == mandate.reference()?
+                && request.body.evidence == evidence.reference()?,
+            "invalid sponsorship scope or expiry"
+        );
+        Ok(())
+    }
+}
+
+/// A private statement of continuity. No directory or grant consumes it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IdentityLink {
+    pub network: Credential,
+    pub peer: Credential,
+    pub counterpart: Credential,
+    pub purpose: Address,
+    pub through: u64,
+}
+impl Statement for IdentityLink {
+    const SCHEMA: &'static str = "tn/identity-link/1";
+}
+
+#[test]
+fn sponsorship_requires_two_distinct_network_guids() -> Result<()> {
+    use crypto::Wallet;
+    let destination = Wallet::new()?;
+    let other_key = Wallet::for_id(destination.id())?;
+    let sync = Wallet::new()?;
+    let purpose = Address::of(b"visit");
+    let verify = |source: &Wallet| {
+        let mandate = destination.sign(Mandate {
+            sponsor: source.credential(),
+            synchronizer: sync.credential(),
+            group: Wallet::new()?.credential(),
+            provider: Wallet::new()?.credential(),
+            purpose,
+            through: 100,
+        })?;
+        let proof = source.sign(Sponsorship {
+            destination: destination.credential(),
+            subject: Id::new()?,
+            purpose,
+            application: Address::of(b"application"),
+            revision: 1,
+            through: 100,
+            withdraw: false,
+        })?;
+        let request = sync.sign(Synchronize {
+            mandate: mandate.reference()?,
+            evidence: proof.reference()?,
+        })?;
+        Synchronize::verify(destination.credential(), &mandate, &proof, &request, 100)
+    };
+    verify(&Wallet::new()?)?;
+    assert!(verify(&destination).is_err());
+    assert!(verify(&other_key).is_err());
+    Ok(())
+}

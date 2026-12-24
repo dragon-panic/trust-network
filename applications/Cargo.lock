@@ -202,6 +202,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tn-chat"
+version = "0.1.0"
+dependencies = [
+ "wit-bindgen",
+]
+
+[[package]]
 name = "tn-crop"
 version = "0.1.0"
 dependencies = [

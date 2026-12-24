@@ -142,7 +142,7 @@ impl Lab {
         let ids_admin = self.wallet("ids")?;
         let ncs_admin = self.wallet("ncs")?;
         let directory = self.directory()?;
-        let ids = IdentityData::at(&self.providers, ids_admin.credential());
+        let ids = IdentityData::at(&self.providers, ids_admin.credential(), admin.credential());
         let ncs = self.ncs()?;
         let locator = Locator {
             ids: ids_admin.credential(),
@@ -167,7 +167,6 @@ impl Lab {
             };
             ids.publish(
                 &ids_admin,
-                admin.credential(),
                 Descriptor {
                     profile: profile.into(),
                     description: role.clone(),

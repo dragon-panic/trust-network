@@ -144,7 +144,7 @@ class Operators:
         assert len(selected) == 2 * len(names)
         records = write(self.public / f"{peer}-to-{network}.json", selected)
         self.op("recognize", network, self.key(peer), records)
-        self.recognized[network].update(names)
+        # Incoming records cannot authorize introductions or route publication.
 
     def start(self, name, role, *, route=None, advertise=True):
         path = self.endpoint(route or name)
@@ -192,7 +192,7 @@ def boundaries(env):
     env.attach("society-client", "society")
     env.attach("library-client", "library")
     env.enroll("society", ["catalog", "jo", "reader"], [("jo", "catalog")])
-    env.enroll("library", ["reader"], [("reader", "catalog"), ("jo", "catalog")])
+    env.enroll("library", ["reader", "catalog"], [("reader", "catalog"), ("jo", "catalog")])
     env.enroll("third", ["jo"], identity="other-ids")
     env.recognize("library", "society", ["catalog"])
     env.start("ids", "ids")
@@ -209,6 +209,10 @@ def boundaries(env):
     introduce("library", "reader")
     introduce("library", "jo", "outside this directory")
     env.recognize("library", "society", ["jo"])
+    introduce("library", "jo", "outside this directory")
+    # The lab deliberately uses the same service and participant keys twice.
+    env.enroll("library", ["jo"])
+    env.recognized["library"].update(["reader", "catalog"])
     introduce("library", "jo")
     old = env.locate("library-client", "catalog")
     env.stop("catalog")
@@ -222,7 +226,7 @@ def boundaries(env):
     env.op("rotate", "third", env.wallet("jo"), "jo/third.json")
     foreign = json.loads(env.op("export-key", "third", env.key("jo")))
     env.op("recognize", "library", env.key("third"), write(env.public / "dispute", [foreign]))
-    introduce("library", "jo", "conflicting recognized keys")
+    introduce("library", "jo")
     introduce("library", "reader")
     env.op("withdraw", "library", env.key("third"), env.key("jo"),
            "--revision", foreign["body"]["Key"]["revision"])
@@ -236,9 +240,14 @@ def boundaries(env):
     updated = json.loads(env.op("export-key", "society", env.key("jo")))
     env.op("recognize", "library", env.key("society"), write(env.public / "updated", [updated]))
     env.start("ids", "ids")
-    for network in ["society", "library"]:
-        introduce(network, "new")
-        introduce(network, "jo", "unrecognized signer")
+    introduce("society", "new")
+    introduce("society", "jo", "unrecognized signer")
+    introduce("library", "jo")
+    introduce("library", "new", "unrecognized signer")
+    # The second key takes effect only after a local rotation decision.
+    assert json.loads(env.op("rotate", "library-client", env.wallet("jo"), "jo/new.json")) == replacement
+    introduce("library", "new")
+    introduce("library", "jo", "unrecognized signer")
     for network in ["society-client", "library-client"]:
         assert [p.name for p in (env.root / network).iterdir()] == ["attachment.json"]
     print(json.dumps(dict(moved=True, isolated_conflict=True, rotated=True)))

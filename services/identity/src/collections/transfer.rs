@@ -184,9 +184,13 @@ impl Collections<'_> {
                 );
             }
             let mut backings = package.backings.iter();
-            for stored in &package.records {
+            for (stored, payload) in package
+                .records
+                .iter()
+                .zip(protocol::resources::transfer::payloads(&package.records)?)
+            {
                 let r = &stored.record.body;
-                if let Some(p) = r.content.stream() {
+                if let Some(p) = payload {
                     let pin = protocol::resources::Record::verify(
                         &stored.record,
                         stored.resolution.body.credential,

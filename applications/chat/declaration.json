@@ -1,0 +1,36 @@
+{
+  "app": "Chat",
+  "features": [
+    "intents"
+  ],
+  "interface": "tn:host@1.0.0",
+  "offers": [
+    [
+      "view",
+      "tn/channel/1",
+      null
+    ]
+  ],
+  "optional": [],
+  "release": "1.0.0",
+  "state": "private-1",
+  "world": "sandbox",
+  "permissions": {
+    "profile": "application-runtime/1",
+    "required": [
+      [
+        "view-channel",
+        "selected"
+      ],
+      [
+        "save-channel-file",
+        "selected"
+      ],
+      [
+        "post-channel",
+        "selected"
+      ]
+    ],
+    "optional": []
+  }
+}

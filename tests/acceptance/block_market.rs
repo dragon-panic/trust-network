@@ -398,7 +398,8 @@ fn grant(ops: &Operators, host: &str) -> Result<()> {
     let target = Target::Item(c.item(Address::of(b"file")));
     let grant = ops.mira.sign(Grant {
         issuance: Id::new()?,
-        subject: ops.jo.id(),
+        network: ops.network.credential(),
+        subject: ops.jo.id().into(),
         service: ops.locator(host).ids.id,
         profile: profiles::IDS.into(),
         scope: target.scope()?,

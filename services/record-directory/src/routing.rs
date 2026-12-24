@@ -32,6 +32,7 @@ enum Peer {
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Incoming {
+    Topic(protocol::directory::topic::Request),
     Mirror(protocol::public::MirrorRequest),
     Public(Request),
     Internal(Peer),
@@ -44,6 +45,7 @@ struct Answer {
 #[derive(Serialize)]
 #[serde(untagged)]
 enum Outgoing {
+    Topic(protocol::directory::topic::Reply),
     Mirror(protocol::public::MirrorReply),
     Public(Reply),
     Internal(Answer),
@@ -222,6 +224,20 @@ impl Provider {
             |_, owner, caller, request| {
                 let actor = |pattern| caller.for_service(owner.credential(), pattern);
                 let result = match request {
+                    Incoming::Topic(request) => {
+                        let network = lab.authority()?.issuer;
+                        ensure!(caller.network() == network, "wrong topic network");
+                        return super::topic::handle(
+                            &lab.providers,
+                            network,
+                            owner,
+                            actor(request.pattern())?,
+                            request,
+                            |id| Ok(lab.resolve(id)?.credential),
+                            types::now,
+                        )
+                        .map(Outgoing::Topic);
+                    }
                     Incoming::Mirror(query) => {
                         let pattern = if matches!(query, protocol::public::MirrorRequest::Seed(_)) {
                             Pattern::Command
@@ -245,10 +261,10 @@ impl Provider {
                         ))
                     }
                     Incoming::Public(Request::Publish(record)) if record.body.value.is_some() => {
-                        self.write(lab, owner, actor(Pattern::Command)?, record)?
+                        self.write(lab, owner, actor(Pattern::Command)?, *record)?
                     }
                     Incoming::Public(Request::Withdraw(record)) if record.body.value.is_none() => {
-                        self.write(lab, owner, actor(Pattern::Command)?, record)?
+                        self.write(lab, owner, actor(Pattern::Command)?, *record)?
                     }
                     Incoming::Public(_) => anyhow::bail!("wrong directory operation"),
                     Incoming::Internal(request) => {

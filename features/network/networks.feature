@@ -9,21 +9,21 @@ Feature: A useful network can govern its own relationships
     Then the authenticated response is 42
 
   Scenario: Directory recognition does not travel through a friend of a friend
-    Given the hill network recognizes the village calculator record
+    Given the hill network keeps a village calculator record as evidence
     And the coast recognizes only records issued by the hill
     When the coast tries to import the calculator as a hill record
     Then the coast cannot resolve the calculator
-    And the hill can still resolve it
+    And the hill retains the evidence without recognizing a local calculator
 
-  Scenario: Overlapping directory authority can produce a local conflict
+  Scenario: Foreign claims cannot veto a local assignment
     Given two networks assign different providers to the calculator descriptor collection
-    When one network recognizes the other's collection assignment
-    Then the importing network refuses that collection lookup and still admits the calculator
+    When one network receives the other's collection assignment
+    Then the importing network uses its local assignment and still admits the calculator
     And the other network keeps its own assignment
 
   Scenario: An application establishes its own network
     Given a village with a client and a calculator
-    When the calculator cooperative opens its own directory and recognizes the two village records
+    When the calculator cooperative enrolls two local identities after inspecting village evidence
     Then its own circuit service can carry the same addition query
     And the village still decides its own circuit permissions
 

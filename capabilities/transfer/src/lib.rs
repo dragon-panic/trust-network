@@ -55,7 +55,7 @@ impl Reader<'_> {
     ) -> Result<T> {
         with_channel(
             self.peer,
-            self.attachment.role("network")?.id,
+            self.attachment.role("network")?,
             self.wallet,
             self.attachment.role(role)?,
             service_host::role_profile(role)?,
@@ -78,7 +78,7 @@ where
     timed.extend_from_slice(reader.peer);
     with_channel(
         &timed,
-        reader.attachment.role("network")?.id,
+        reader.attachment.role("network")?,
         reader.wallet,
         service,
         if matches!(request, Request::StreamAccount(_)) {

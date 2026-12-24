@@ -7,13 +7,13 @@ Feature: Two calendars can share a schema and use different providers
     When she selects the studio calendar
     Then only the studio receives the write
 
-  Scenario: A disputed studio assignment leaves the household running
-    Given two recognized assignments disagree about the studio calendar
+  Scenario: A foreign claim cannot redirect a write around a studio outage
+    Given a peer claims a different assignment while the studio provider is offline
     When Mira queries both calendars
     Then the client returns household events and marks the studio results incomplete
     And the household subscription continues from its own cursor
     When Mira attempts to save a studio event
-    Then neither candidate provider receives the write
+    Then neither provider receives the failed write and only the local assignment works on restart
 
   Scenario: Rotation reaches both calendars after an outage
     Given both calendar providers are offline

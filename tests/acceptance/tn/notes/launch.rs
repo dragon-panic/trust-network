@@ -94,10 +94,8 @@ fn hosts(w: &mut World) -> Result<()> {
         limit: &CircuitLimit::item(current.item)?
     }));
     for profile in [profiles::RUNTIME, profiles::AGENT] {
-        assert!(Opening::begin(current.network.id, &ops.mira, current.network, profile).is_err());
-        assert!(
-            Opening::restricted(current.network.id, &ops.mira, current.network, profile).is_err()
-        );
+        assert!(Opening::begin(current.network, &ops.mira, current.network, profile).is_err());
+        assert!(Opening::restricted(current.network, &ops.mira, current.network, profile).is_err());
     }
     let evidence = ops.evidence()?;
     assert_eq!(evidence.len(), 3);

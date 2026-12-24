@@ -11,10 +11,10 @@ from desktop_lab import BIN, PACKAGES, Installation, require_offline
 
 class Window:
     def __init__(self, app, person, shortcut, *options, profile=None, interrupt=False):
-        binding = app.tn("program", "show", "tn-app")
+        binding = app.tn("program", "--network", "home", "show", "tn-app")
         if person not in binding["personas"]:
-            app.tn("program", "bind", "tn-app", person)
-        app.tn("program", "use", "tn-app", person)
+            app.tn("program", "--network", "home", "bind", "tn-app", person)
+        app.tn("program", "--network", "home", "use", "tn-app", person)
         cmd = ["tn-app", "--network", "home", "--packages", PACKAGES,
                "--profile", app.root / (profile or person), "--shortcut", shortcut,
                "--view-stream", *options]

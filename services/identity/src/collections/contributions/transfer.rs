@@ -87,7 +87,12 @@ impl Log {
         Ok(())
     }
 
-    fn verify_contents(&self, proof: &Checkpoint, batches: &[Signed<Batch>]) -> Result<()> {
+    fn verify_contents(
+        &self,
+        network: Credential,
+        proof: &Checkpoint,
+        batches: &[Signed<Batch>],
+    ) -> Result<()> {
         self.verify_freeze(proof)?;
         let policy = self.policy()?;
         policy.validate()?;
@@ -105,6 +110,7 @@ impl Log {
             ensure!(
                 writer.grant.reference()? == *reference
                     && writer.grant.issuer.id == proof.collection.subject
+                    && writer.grant.body.network == network
                     && streams.insert(writer.terms.stream)
                     && writer.bytes <= writer.terms.bytes
                     && writer.retired <= writer.cutoff
@@ -223,7 +229,7 @@ impl Collections<'_> {
             .iter()
             .map(|entry| Ok(self.load_entry(collection, entry)?.batch))
             .collect::<Result<Vec<_>>>()?;
-        log.verify_contents(&proof, &batches)?;
+        log.verify_contents(self.network, &proof, &batches)?;
         let checkpoint = self.provider.sign(proof)?;
         Checkpoint::verify(
             &checkpoint,
@@ -268,7 +274,7 @@ impl Collections<'_> {
             snapshot == serde_json::to_vec(&log)?,
             "noncanonical snapshot"
         );
-        log.verify_contents(proof, &batches)?;
+        log.verify_contents(self.network, proof, &batches)?;
         self.stream(collection).decide(|state, _| {
             if let Some(installed) = state.log.as_ref().and_then(|l| l.import.as_ref()) {
                 ensure!(

@@ -1,6 +1,6 @@
 //! A circuit carried over two byte streams, including subprocess pipes or SSH.
 //! Outer framing bounds allocations. Business errors travel inside encrypted replies.
-use crypto::{Credential, Id, Signed, Signer};
+use crypto::{Credential, Signed, Signer};
 use protocol::authorization::{CircuitLimit, LimitRequest};
 use protocol::{Opening, Pattern, Session, Welcome};
 use std::{
@@ -121,7 +121,7 @@ impl<R: Read, W: Write> Channel<R, W> {
     pub fn connect(
         input: R,
         output: W,
-        network: Id,
+        network: Credential,
         actor: &impl Signer,
         service: Credential,
         profile: &str,
@@ -234,7 +234,7 @@ impl<R: Read, W: Write> Channel<R, W> {
 
 pub fn with_channel<T>(
     peer: &[OsString],
-    network: Id,
+    network: Credential,
     wallet: &impl Signer,
     service: Credential,
     profile: &str,
@@ -292,7 +292,7 @@ mod tests {
             let mut channel = Channel {
                 input: std::io::empty(),
                 output: Writer(flushed),
-                session: Session::server(Id::new()?, crypto::random()?),
+                session: Session::server(crypto::Id::new()?, crypto::random()?),
                 closed: Closed::default(),
             };
             let mut sent = false;

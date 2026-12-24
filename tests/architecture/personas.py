@@ -38,7 +38,7 @@ class Trial:
             shutil.copy(client, folder / app)
             self.rules.append({"name": app, "program": str(folder / app), "interactive": True,
                                "allow": [{"operation": "create"}, {"operation": "connect", "scope": {
-                                   "network": guid(self.pins["network"]), "service": self.pins["calculator"]}}]})
+                                   "issuer": self.pins["network"], "service": self.pins["calculator"]}}]})
         run(*self.agent, "init", data=self.password * 2)
         with self.serve(b"yes\nyes\n"):
             self.personal = self.tn("persona", "import", "personal", root / "lab/wallets/mira.json")
@@ -314,13 +314,14 @@ class Trial:
             for value in ["List", "Applications", {"Choose": {"different": False, "application": "calendar"}},
                           {"Manage": {"application": "publisher", "change": {"Bind": "personal"}}},
                           {"Create": {"identity": "personal", "name": "winter"}},
+                          {"Create": {"identity": "other", "name": "initial", "fresh": [2]*16}},
                           {"Import": {"identity": "new", "name": "initial", "path": "/missing"}}]:
                 with self.connection() as send:
                     assert "Err" in send(value)
             body = wire.compact({"profile": "trust-internet/circuit-json-secretbox/1",
-                                 "service_profile": "addition/1", "network": self.pins["network"]["id"], "service": self.pins["calculator"],
+                                 "service_profile": "addition/1", "network": self.pins["network"], "service": self.pins["calculator"],
                                  "recipient": [2]*32}).decode()
-            statement = {"schema": "ncs/connect/1", "body": body}
+            statement = {"schema": "ncs/connect/2", "body": body}
             for name in ("personal", "missing"):
                 key = {"identity": name, "name": "initial", "credential": self.personal}
                 with self.connection() as send:
@@ -347,6 +348,57 @@ class Trial:
         history = (self.home / "audit.jsonl").read_text()
         assert all(secret not in history for secret in ("nightingale", "personal", str(token), str(other)))
 
+    def networks(self):
+        self.rules.append({"name": "host", "program": str(Path(sys.executable).resolve()),
+                           "interactive": True, "allow": [{"operation": "connect"}]})
+        home = self.pins["network"]
+        workshop = dict(home, key=self.pins["calculator"]["key"])
+        assert home["key"] != workshop["key"]
+
+        def select_persona(send, issuer, credential):
+            assert send({"Choose": {"different": False, "network": issuer}}) == {
+                "Ok": {"Selected": credential["id"]}}
+            ready = send({"Activate": {"recognized": credential}})["Ok"]["Ready"]
+            assert ready["credential"] == credential
+            return ready["handle"]
+
+        def check(send, handle, issuer, other):
+            for destination in (other, issuer):
+                route = {"issuer": destination, "provider": None}
+                reply = send({"PrepareTask": {"handle": handle, "task": {"Read": route}}})
+                assert ("Ok" in reply) == (destination == issuer)
+                # Keep the calculator credential identical so only the network key differs.
+                for profile, service in (("identity-directory/1", destination),
+                                         ("addition/1", self.pins["calculator"])):
+                    body = {"profile": wire.PROFILE, "service_profile": profile,
+                            "network": destination, "service": service, "recipient": [2] * 32}
+                    request = dict(handle=handle, schema="ncs/connect/2", body=wire.compact(body).decode())
+                    reply = send({"SignAs": request})
+                    assert ("Ok" in reply) == (destination == issuer)
+
+        # A successful unscoped choice must never answer the first scoped request.
+        with self.serve(b"remember personal\n\nremember personal\nremember nightingale\n"):
+            with self.connection() as send:
+                handle = select_persona(send, None, self.personal)
+                route = {"issuer": home, "provider": None}
+                assert "Err" in send({"PrepareTask": {"handle": handle, "task": {"Read": route}}})
+            with self.connection() as send:
+                assert "Err" in send({"Choose": {"network": home, "different": False}})
+            with self.connection() as a:
+                first = select_persona(a, home, self.personal)
+                with self.connection() as b:
+                    second = select_persona(b, workshop, self.pen)
+                    check(a, first, home, workshop)
+                    check(b, second, workshop, home)
+                    assert "Err" in b({"Check": {"handle": first}})
+        assert self.console.count(b"Eligible") == 4
+
+        with self.serve():
+            for issuer, expected in ((workshop, self.pen), (home, self.personal)):
+                with self.connection() as send:
+                    select_persona(send, issuer, expected)
+        assert b"Eligible" not in self.console
+
     def tasks(self):
         """One verified peer keeps two child connections during a persona change."""
         from concurrent.futures import ThreadPoolExecutor
@@ -363,12 +415,12 @@ class Trial:
                   "inline": {"length": len(value), "sha256": wire.digest(value)}}
         edit = {"Edit": {"route": route, "record": wire.digest(wire.compact(record))}}
         lookup = {"profile": "trust-internet/circuit-json-secretbox-restricted/1",
-                  "service_profile": "identity-directory/1", "network": issuer["id"],
+                  "service_profile": "identity-directory/1", "network": issuer,
                   "service": issuer, "recipient": [2] * 32}
         data = dict(lookup, service_profile="ids/2", service=ids)
 
         def select_persona(send, credential, different=False):
-            assert send({"Choose": {"different": different}}) == {"Ok": {"Selected": credential["id"]}}
+            assert send({"Choose": {"network": issuer, "different": different}}) == {"Ok": {"Selected": credential["id"]}}
             ready = send({"Activate": {"recognized": None}})["Ok"]["Ready"]
             assert ready["credential"] == credential
             return ready["handle"]
@@ -383,7 +435,7 @@ class Trial:
             return ready["handle"]
 
         def sign(token, body):
-            schema = "ncs/connect/1" if "recipient" in body else "ids/record/2"
+            schema = "ncs/connect/2" if "recipient" in body else "ids/record/2"
             return {"SignAs": {"handle": token, "schema": schema, "body": wire.compact(body).decode()}}
 
         @contextmanager
@@ -475,7 +527,7 @@ class Trial:
 
 def main(bins, client, cases):
     os.environ.pop("TN_AGENT_SOCKET", None)
-    for case in cases or ["independent", "observed", "controls", "choices", "switch", "guesses", "tasks"]:
+    for case in cases or ["independent", "observed", "controls", "choices", "switch", "guesses", "networks", "tasks"]:
         with tempfile.TemporaryDirectory(prefix="personas-") as temp:
             trial = Trial(bins, client, Path(temp))
             getattr(trial, case)()

@@ -4,6 +4,8 @@ Accepted on 2026-12-17.
 
 The grower sends Jo a recording before deciding whether to announce it. María later recommends the first cut in her directory. The grower replaces the recording and publishes a correction. Jo needs to see which cut María reviewed, find the correction and keep following the grower if María drops the recommendation. A listing of the grower's storage would disclose drafts and explain none of those choices.
 
+[ADR 0093](0093-private-channels.md) applies these decisions to private author streams under a workshop policy.
+
 ## Decisions
 
 - Treat a publication as an ordinary signed, versioned IDS resource. Its publisher selects and describes resources, including applications and other publications. An entry can reference another author's work. Keep the work's own metadata and authorship evidence separate from the publisher's description and any independently signed review.

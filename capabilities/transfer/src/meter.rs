@@ -236,7 +236,7 @@ pub fn file_dispatches(
     let clearer = lab.attachment.role("clearer")?;
     let filed = with_channel(
         peer,
-        lab.attachment.role("network")?.id,
+        lab.attachment.role("network")?,
         host,
         clearer,
         "clearing/1",

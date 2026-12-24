@@ -75,6 +75,8 @@ A marketplace can even become a community in its own right. Once operators and b
 
 ## Try it on a Thursday
 
+The [workshop trial](../experiments/channels.md) separates the class roster, the instructor’s office, the students’ posts and the supplier’s copy of the film. Jo keeps his own identity and his reply when he takes over from Mira. The workshop signs the appointment. A visitor from a neighboring cooperative needs [a local seat](../applications/federation.md#sponsor-a-visit) even if the two operators already exchange evidence.
+
 Replace the cache operator on Wednesday. Keep the class list, instructor permissions, subscriptions and paid notebook entitlements intact. Record what had to move, who had to approve it, what it cost and whether the video played on time.
 
 Then let the workshop cancel the association’s feed. New recommendations should stop. Students who followed the grower independently should still hear from her. The operator should still get paid for last Thursday.

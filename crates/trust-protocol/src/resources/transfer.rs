@@ -88,6 +88,41 @@ pub struct Package {
     pub backings: Vec<Backing>,
 }
 
+/// Byte streams travel with the revision that committed them. For channels
+/// only live attachments are portable. Derive the set from the complete
+/// signed history so an exporter cannot omit a file or reintroduce it.
+pub fn payloads(records: &[Stored]) -> Result<Vec<Option<super::Payload>>> {
+    use crate::channel::{EVENT, Event, Kind};
+    let mut live = BTreeMap::new();
+    let mut result = Vec::with_capacity(records.len());
+    for (index, stored) in records.iter().enumerate() {
+        let record = &stored.record;
+        if record.body.schema != EVENT {
+            result.push(record.body.content.stream());
+            continue;
+        }
+        let header = Event::decode(record)?.header;
+        ensure!(
+            header.sequence == index as u64 + 1
+                && header.channel.network == stored.resolution.issuer,
+            "wrong channel history"
+        );
+        match header.kind {
+            Kind::Post { .. } => {
+                live.insert(Event::pin(record)?, index);
+            }
+            Kind::Withdraw(pin) => {
+                let Some(position) = live.remove(&pin) else {
+                    anyhow::bail!("unknown withdrawal")
+                };
+                result[position] = None;
+            }
+        }
+        result.push(header.attachment);
+    }
+    Ok(result)
+}
+
 impl Package {
     /// Compare a saved reference with the head at this verified cutoff.
     /// A prior signed value remains evidence after a signed removal.
@@ -128,18 +163,19 @@ impl Package {
         );
         let mut heads = BTreeMap::new();
         let mut backings = self.backings.iter();
-        for stored in &self.records {
+        for (stored, payload) in self.records.iter().zip(payloads(&self.records)?) {
             let body = &stored.record.body;
             let item = collection.item(body.item.key);
             stored.verify_at(network, source, item, &body.schema)?;
             self.definition.check_record(body)?;
             validate_next(heads.insert(item, stored), stored)?;
-            if let Some(p) = body.content.stream() {
+            if let Some(p) = payload {
                 let Some(backing) = backings.next() else {
                     anyhow::bail!("missing payload backing")
                 };
                 ensure!(
-                    body.content.manifest().is_none() || matches!(backing, Backing::Bytes(_)),
+                    (body.schema != crate::channel::EVENT && body.content.manifest().is_none())
+                        || matches!(backing, Backing::Bytes(_)),
                     "opaque backing for pinned manifest"
                 );
                 if let Backing::Bytes(bytes) = backing {

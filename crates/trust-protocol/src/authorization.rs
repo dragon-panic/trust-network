@@ -123,12 +123,13 @@ pub struct Operation {
 #[serde(deny_unknown_fields)]
 pub struct ServiceProfile {
     pub name: String,
+    pub subjects: Vec<SubjectForm>,
     pub resources: Vec<ResourceDefinition>,
     pub operations: Vec<Operation>,
 }
 
 impl Statement for ServiceProfile {
-    const SCHEMA: &'static str = "authorization/profile/1";
+    const SCHEMA: &'static str = "authorization/profile/2";
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -162,9 +163,51 @@ impl Rights {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub enum SubjectForm {
+    Identity,
+    DirectMembers,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Membership {
+    Direct,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum Subject {
+    Identity(Id),
+    MembersOf(Id, Membership),
+}
+
+impl From<Id> for Subject {
+    fn from(id: Id) -> Self {
+        Self::Identity(id)
+    }
+}
+
+impl Subject {
+    pub fn identity(self) -> Result<Id> {
+        match self {
+            Self::Identity(id) => Ok(id),
+            Self::MembersOf(..) => anyhow::bail!("individual grant required"),
+        }
+    }
+
+    fn form(self) -> SubjectForm {
+        match self {
+            Self::Identity(_) => SubjectForm::Identity,
+            Self::MembersOf(_, Membership::Direct) => SubjectForm::DirectMembers,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Grant {
     pub issuance: Id,
-    pub subject: Id,
+    pub network: Credential,
+    pub subject: Subject,
     pub service: Id,
     pub profile: String,
     pub scope: Scope,
@@ -174,15 +217,18 @@ pub struct Grant {
 }
 
 impl Statement for Grant {
-    const SCHEMA: &'static str = "authorization/grant/1";
+    const SCHEMA: &'static str = "authorization/grant/2";
 }
 
 impl Grant {
     /// Match a live grant already verified for this service, profile and scope.
     pub fn covers(&self, subject: Id, permission: &Permission, at: u64) -> bool {
-        self.subject == subject
-            && at <= self.through
-            && self.rights.permissions().contains(permission)
+        self.subject == Subject::Identity(subject) && self.permits(permission, at)
+    }
+
+    /// Filter by operation before checking the caller's membership.
+    pub fn permits(&self, permission: &Permission, at: u64) -> bool {
+        at <= self.through && self.rights.permissions().contains(permission)
     }
 }
 
@@ -236,6 +282,13 @@ impl ServiceProfile {
         ensure!(
             versioned(&self.name) && !self.operations.is_empty(),
             "expected a versioned profile with operations"
+        );
+        ensure!(
+            self.subjects
+                .iter()
+                .enumerate()
+                .all(|(i, form)| !self.subjects[..i].contains(form)),
+            "duplicate subject form"
         );
         for (index, definition) in self.resources.iter().enumerate() {
             ensure!(
@@ -298,6 +351,7 @@ impl ServiceProfile {
         &self,
         grant: &Signed<Grant>,
         authority: Credential,
+        network: Credential,
         service: Id,
         scope: &Scope,
     ) -> Result<()> {
@@ -305,7 +359,11 @@ impl ServiceProfile {
         grant.verify(authority)?;
         let g = &grant.body;
         ensure!(
-            g.service == service && g.profile == self.name && &g.scope == scope,
+            g.network == network
+                && self.subjects.contains(&g.subject.form())
+                && g.service == service
+                && g.profile == self.name
+                && &g.scope == scope,
             "wrong grant target"
         );
         if let Rights::Role(role) = &g.rights {

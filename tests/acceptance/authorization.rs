@@ -16,11 +16,13 @@ pub struct Case {
     grant: Option<Signed<Grant>>,
     circuit: Option<Circuit>,
     restricted: Option<Box<restricted::Trial>>,
+    editors: Option<Wallet>,
 }
 
-fn collection(lab: &Lab) -> Result<Collection> {
+fn collection(lab: &Lab) -> Result<Collection<'_>> {
     Ok(Collection::at(
         &lab.providers,
+        lab.attachment.role("network")?,
         lab.attachment.role("collection")?,
         lab.attachment.role("mira")?,
         lab.attachment.collection,
@@ -32,6 +34,7 @@ fn events(lab: &Lab) -> Result<usize> {
         &lab.providers
             .join(lab.attachment.role("collection")?.id.to_string())
             .join("collections")
+            .join(lab.attachment.role("network")?.storage_key().to_string())
             .join(lab.attachment.collection.to_string()),
     )
 }
@@ -88,7 +91,8 @@ fn setup(w: &mut World) -> Result<()> {
     })?;
     let editor = owner.sign(Grant {
         issuance: Id::new()?,
-        subject: jo.id(),
+        network: lab.attachment.role("network")?,
+        subject: jo.id().into(),
         service: lab.attachment.role("collection")?.id,
         profile: role.body.profile.clone(),
         scope: Scope::Id("Collection".into(), lab.attachment.collection),

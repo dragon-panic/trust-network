@@ -24,7 +24,7 @@ This makes the bytes eligible for a participant decision. Several signers can us
 In the participant's terminal, set up a Bash array so every command uses the same context. The agent can ask you to choose a persona. Use `--different` before the command to change it.
 
 ```sh
-tn program bind tn-app personal
+tn program --network home bind tn-app personal
 profile="$TN_HOME/notes-desktop"
 read -r -p 'Exact release link? ' exact
 read -r -p 'Archive GUID? ' archive

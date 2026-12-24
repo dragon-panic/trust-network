@@ -99,7 +99,7 @@ fn handoff_recovery_requires_current_lookup_but_never_reinstalls_history() -> Re
         .providers
         .join(replacement.id().to_string())
         .join("collections")
-        .join(admin.id().to_string())
+        .join(admin.credential().storage_key().to_string())
         .join(list.subject.to_string())
         .join(list.collection.to_string());
     assert_eq!(

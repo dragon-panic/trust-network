@@ -201,7 +201,7 @@ Pick a path according to who operates the other end.
 
 - **A second installation on this machine** can [join by invitation](docs/applications/invitations.md#publish-and-check) if it can reach the local pipes. Compare the fingerprint independently. Joining, enrolling a persona and granting access are separate decisions.
 - **A reader on another Linux machine** needs a [private LAN invitation](docs/applications/invitations.md#join-over-a-private-lan) and an [operator link policy](docs/applications/tn-node.md#serve-one-reader-on-a-private-lan). Start that exercise in fresh homes with routed placement. The default node here uses local IPC.
-- **Two independent networks** can [recognize one credential](docs/applications/federation.md) and separately grant access. Try [reading a family note and returning home](docs/applications/tn.md#read-a-family-note-and-return-home).
+- **Two independent networks** can [sponsor a visit](docs/applications/federation.md) while each controls its own enrollments and grants. Try [reading a family note and returning home](docs/applications/tn.md#read-a-family-note-and-return-home).
 
 ## Stop and plan for recovery
 

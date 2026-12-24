@@ -108,7 +108,8 @@ fn define_at(ops: &Operators, name: &str, policy: &Policy, host: &str) -> Result
 fn approve(ops: &Operators, actor: &Wallet, route: Route, terms: Terms) -> Result<Signed<Change>> {
     let grant = ops.mira.sign(Grant {
         issuance: Id::new()?,
-        subject: actor.id(),
+        network: ops.network.credential(),
+        subject: actor.id().into(),
         service: route.provider.id,
         profile: profiles::CONTRIBUTIONS.into(),
         scope: route.collection.scope()?,
@@ -229,7 +230,7 @@ impl Trial {
         };
         let mut signer = ContributionSigner::new(
             &ops.mira,
-            self.route,
+            self.route.pin(ops.network.credential())?,
             &self.policy,
             &writer.approval,
             writer.actor.credential(),

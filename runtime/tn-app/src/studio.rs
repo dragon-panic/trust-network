@@ -14,7 +14,7 @@ use trust_network::{
 pub const PHOTO: &str = "media/photo/1";
 pub const RECIPE: &str = "photography/development/1";
 const PROFILE: &str = "photography/1";
-pub const DEFINITION: &str = "f6bd2d59be8592f25a57c6dbc60af6f677224b419b3943f205f71e7a71098630";
+pub const DEFINITION: &str = "bb815343e2f7f53c794f580b37c3f515cc9f9906640efbdded3a87543ecbcb5c";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Handler {

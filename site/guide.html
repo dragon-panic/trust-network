@@ -207,7 +207,7 @@ done</code></pre>
     </section>
     <section id="networks">
       <h2>Connect two networks</h2>
-      <p>Run the federation scenarios to see one network recognize a single credential from another. The family operator still has to grant access to the supper note.</p>
+      <p>Run the federation scenarios to see a family review a credential from another network. The family enrolls its visitor locally and separately grants access to the supper note. Then try a sponsored workshop visit with the sponsor offline.</p>
       <pre><code>cargo test --locked --offline --test spec -- --input features/network/federation.feature</code></pre>
       <p>Look for three passing scenarios covering recognition, conflicting records and expiration. The family can recognize the signing key without learning where the home notes live. If the key changes, the home network must offer fresh evidence.</p>
     </section>

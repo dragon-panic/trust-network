@@ -39,7 +39,7 @@ def setup(base, binary, size=196625):
     pins = load(attachment)["roles"]
     for role in ("reader", "observer", "mira", "archive"):
         put(base / (role + ".pin"), pins[role])
-    network = pins["network"]["id"]
+    network = pins["network"]
     rust = {"host": pins["archive"], "network": network, "command": [binary, "serve", str(village)],
             "retention": t["inventory"]}
     put(base / "rust.route", rust)

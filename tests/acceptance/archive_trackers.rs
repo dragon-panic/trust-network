@@ -375,7 +375,8 @@ fn trial(w: &mut World, trial: Trial) -> Result<()> {
     for subject in readers {
         let grant = ops.mira.sign(Grant {
             issuance: Id::new()?,
-            subject,
+            network: ops.network.credential(),
+            subject: subject.into(),
             service: ops.locator(FIRST).ids.id,
             profile: profiles::IDS.into(),
             scope: target.scope()?,

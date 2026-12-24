@@ -121,7 +121,7 @@ struct SavedOffer {
     reference: Reference,
 }
 
-fn prepare_offer(
+pub(super) fn prepare_offer(
     dir: &Path,
     id: Id,
     attachment: Address,
@@ -327,9 +327,6 @@ pub fn join(home: &Home, args: Join) -> Result<Value> {
     lock.lock()?;
     let path = home.network(&name)?;
     let mut proposed = invitation.pin(expected)?;
-    let conflict = home
-        .path("pin-conflicts")
-        .join(invitation.issuer.id.to_string());
     let mut replacing = None;
     for existing in names(&dir)? {
         let installed: Installed = load(&dir.join(&existing))?;
@@ -342,12 +339,10 @@ pub fn join(home: &Home, args: Join) -> Result<Value> {
             if other.issuer != invitation.issuer {
                 let old = Address::of(&other.issuer.key);
                 let new = Address::of(&invitation.issuer.key);
-                if existing != name || args.replace_pin != Some(old) {
-                    save(&conflict, &proposed, true)?;
-                    anyhow::bail!(
-                        "network suspended. Installed key {old} proposed key {new}. Confirm independently and rejoin with the original invitation or --replace-pin {old}"
-                    )
-                }
+                ensure!(
+                    existing == name && args.replace_pin == Some(old),
+                    "conflicting invitation rejected. Installed key {old} proposed key {new}. Kept {existing}. Verify both keys independently before using --name {existing} --replace-pin {old}"
+                );
                 replacing = Some(other.clone());
             }
             let old_contact = installed
@@ -398,10 +393,6 @@ pub fn join(home: &Home, args: Join) -> Result<Value> {
         },
         true,
     )?;
-    if conflict.try_exists()? {
-        fs::remove_file(&conflict)?;
-        fs::File::open(conflict.parent().unwrap())?.sync_all()?;
-    }
     result["attached"] = json!(name);
     if invitation.contact.is_some() {
         match home

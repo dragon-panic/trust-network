@@ -19,7 +19,8 @@ pub(super) fn share(
     }
     let grant = ops.mira.sign(Grant {
         issuance: Id::new()?,
-        subject: actor.id(),
+        network: ops.network.credential(),
+        subject: actor.id().into(),
         service: route.provider.id,
         profile: profiles::CONTRIBUTIONS.into(),
         scope: route.collection.scope()?,

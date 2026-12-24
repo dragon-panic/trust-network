@@ -1,6 +1,6 @@
 //! Single writer, one encrypted snapshot. No plaintext staging files.
 use anyhow::{Context, Result, ensure};
-use crypto::{Address, Id, Wallet};
+use crypto::{Address, Credential, Id, Wallet};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -26,6 +26,14 @@ pub struct Binding {
     pub active: Option<Id>,
 }
 type Bindings = BTreeMap<String, Binding>;
+
+// Program names pass check_label, so '@' cannot occur in an unscoped name.
+pub(crate) fn binding_name(name: &str, network: Option<Credential>) -> String {
+    match network {
+        None => name.to_owned(),
+        Some(issuer) => format!("{name}@{}", issuer.storage_key()),
+    }
+}
 type Secret = Zeroizing<[u8; 32]>;
 type Ring = BTreeMap<String, BTreeMap<String, Wallet>>;
 
@@ -226,9 +234,13 @@ impl Vault {
         })
     }
 
-    pub fn binding(&self, app: &crate::policy::Application) -> Binding {
+    pub fn binding(
+        &self,
+        app: &crate::policy::Application,
+        network: Option<Credential>,
+    ) -> Binding {
         self.bindings
-            .get(&app.name)
+            .get(&binding_name(&app.name, network))
             .filter(|b| b.program == app.program)
             .cloned()
             .unwrap_or_else(|| Binding {
@@ -237,8 +249,8 @@ impl Vault {
             })
     }
 
-    pub fn remember(&mut self, name: &str, binding: Binding) {
-        self.bindings.insert(name.to_owned(), binding);
+    pub fn remember(&mut self, name: &str, network: Option<Credential>, binding: Binding) {
+        self.bindings.insert(binding_name(name, network), binding);
         self.dirty = true;
     }
 
@@ -379,6 +391,7 @@ mod tests {
         assert_eq!(vault.keys()[0].credential, credential);
         vault.remember(
             "calendar",
+            None,
             Binding {
                 program: "/opt/calendar".into(),
                 subjects: vec![credential.id],

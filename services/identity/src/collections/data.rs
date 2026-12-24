@@ -37,7 +37,7 @@ impl Collections<'_> {
         self.root
             .join(self.provider.id().to_string())
             .join("payloads")
-            .join(self.network.id.to_string())
+            .join(self.network.storage_key().to_string())
             .join(pin.digest.to_string())
     }
     /// Frames are replaceable scratch space per signed record and caller.

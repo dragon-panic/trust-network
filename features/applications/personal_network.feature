@@ -32,4 +32,23 @@ Feature: A participant can run a network on one offline Linux host
   Scenario: A remembered destination changes
     Given a fresh tn client with two calendars on different providers
     When Mira previews a preferred service with a missing program and the signed route changes
-    Then dispatch follows only the verified assignment and a disputed key stops the action
+    Then dispatch follows the verified local assignment even after a conflicting foreign claim
+
+  Scenario: An operator can stop one identity without losing its history
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she creates notes and signs the Friday note
+    When the operator suspends personal and restarts the node
+    Then personal cannot reopen Friday until the operator explicitly reinstates it
+    And the original network, credential, note and acceptance receipt verify
+
+  Scenario: Three installations join the workshop while Home is offline
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    And she establishes a workshop and retries a refused second invitation
+    Then Jo and Lee enroll fresh workshop identities and need separate circuit approvals with Home stopped
+
+  Scenario: One founder runs another personal network without issuing offers
+    Given Mira initializes home without an external operator
+    When she starts the node before unlocking the agent and enrolls personal
+    Then she creates and restarts a second personal network for herself alone

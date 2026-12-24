@@ -1,6 +1,8 @@
 # 0005. Keep the recognized signing key and collection assignments in the IRS
 
-Accepted on 2026-12-12.
+Accepted on 2026-12-12. [ADR 0097](0097-local-sponsorship.md) replaces the conflict rule for foreign assertions. Only local records enter resolution.
+
+[ADR 0089](0089-network-grants.md) binds grants to the network credential and defines direct group membership checks.
 
 [ADR 0086](0086-application-releases.md) adds an owner-only credential history for application publication and verification.
 

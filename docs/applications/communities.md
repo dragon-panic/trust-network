@@ -55,6 +55,8 @@ For offline playback open **Viewer** with the supplier while online. Choose **Re
 
 To remove the reader after the first grant, run `tn community set "$desk" "$reader" --expected 1` as chair. A new seat after a lapse, removal or credential change starts a new admission. Renew an uninterrupted seat before its deadline to preserve eligibility. Removing an editor leaves accepted releases available. Use **Stop sharing** as publisher to withdraw a program. Disclosing a key or saving a copy cannot be undone. A new program revision gets a fresh key. An old recording used again retains its original stream key.
 
+The desk also needs access to the publisher’s live IDS. The [desk test](../../tests/application-runtime/community.py) cuts that route and checks that a fresh opening fails before placing a delivery order. Restoring the route makes the same program available again. For a class that needs to keep a film after the author leaves, the [workshop screening exercise](../protocols/channels.md#retain-one-screening) gives the workshop its own assignment, reader material and retention agreement.
+
 A desk outage blocks new openings. Restart the same command with its original private home, endpoint and authority. Protect the whole directory, including the roster and key journal. An old backup can omit removals. Keep it offline until decisions have been reconciled. If the IDS assignment changes, review **Edit share**, grant access at the current IDS and release a fresh revision. A replacement desk or authority needs a new setup and new approvals.
 
 Run [the four-installation check](../../tests/application-runtime/community.py) with `~/.local/bin/tn-ipc-test apps community` after [preparing the programs](../../tests/sandbox/README.md#check-local-applications).

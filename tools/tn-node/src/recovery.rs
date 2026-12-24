@@ -54,6 +54,7 @@ fn cutoff(home: &Path, pins: &Pins, retired: bool, restore: bool) -> Result<(Ope
     let mut streams = BTreeMap::new();
     let mut definitions = Files::new();
     let mut subjects = BTreeSet::new();
+    let mut peers = BTreeSet::new();
     let mut collections = BTreeSet::new();
     for (file, bytes) in directory.iter().chain(&bulk) {
         if !file.contains("/providers/") {
@@ -74,6 +75,9 @@ fn cutoff(home: &Path, pins: &Pins, retired: bool, restore: bool) -> Result<(Ope
             "wrong provider stream"
         );
         match path.as_slice() {
+            ["network", "providers", _, "irs", "peers", peer] => {
+                peers.insert(peer.parse::<Id>()?);
+            }
             ["network", "providers", _, "irs", subject] => {
                 subjects.insert(subject.parse::<Id>()?);
             }
@@ -84,9 +88,6 @@ fn cutoff(home: &Path, pins: &Pins, retired: bool, restore: bool) -> Result<(Ope
             ["network", "providers", _, "ncs"] => {
                 let _: circuit::CircuitEvent = serde_json::from_str(bytes)?;
             }
-            ["ids", "providers", _, "descriptors", subject] => {
-                collections.insert((subject.parse::<Id>()?, subject.parse::<Id>()?));
-            }
             [
                 "ids",
                 "providers",
@@ -96,7 +97,10 @@ fn cutoff(home: &Path, pins: &Pins, retired: bool, restore: bool) -> Result<(Ope
                 subject,
                 label,
             ] => {
-                ensure!(*network == admin.id().to_string(), "foreign local history");
+                ensure!(
+                    *network == admin.credential().storage_key().to_string(),
+                    "foreign local history"
+                );
                 collections.insert((subject.parse()?, label.parse()?));
                 let event: Value = serde_json::from_str(bytes)?;
                 if let Some(d) = event
@@ -108,6 +112,10 @@ fn cutoff(home: &Path, pins: &Pins, retired: bool, restore: bool) -> Result<(Ope
             }
             _ => anyhow::bail!("unexpected operator stream {name}"),
         }
+    }
+    for peer in peers {
+        dir.peer_authority(&admin, peer)?
+            .context("missing peer history")?;
     }
     for subject in subjects {
         dir.audit_subject(subject)?;

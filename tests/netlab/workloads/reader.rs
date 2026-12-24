@@ -105,7 +105,7 @@ fn main() -> Result<()> {
         .context("missing placement")?;
     let storage = assignment.locator.ids;
     if direct {
-        let opening = Opening::begin(net.issuer.id, &reader, storage, profiles::IDS)?;
+        let opening = Opening::begin(net.issuer, &reader, storage, profiles::IDS)?;
         refused(
             net.ask(Decision::Admit(Box::new(opening.request))),
             "operation unavailable on the reader link",

@@ -1,6 +1,7 @@
 //! The host owns the stack, keyboard focus and the exclusive settings/approval surface.
 mod activity;
 mod authority;
+mod channels;
 mod commerce;
 mod console;
 mod dispatch;
@@ -191,6 +192,7 @@ struct Page {
     guest: Option<Sandbox>,
     files: Option<Box<files::Desk>>,
     publications: publications::Session,
+    channel: channels::Session,
     image: Option<Box<images::Selection>>,
     invocation: Option<dispatch::Invocation>,
     accepted: Option<Revision>,
@@ -359,6 +361,7 @@ struct Desktop {
     scroll: isize,
     import: Option<PathBuf>,
     export: Option<PathBuf>,
+    channel_attachment: Option<channels::Photo>,
     file_request: Option<(u64, app_runtime::files::FileRequest)>,
 }
 
@@ -419,6 +422,7 @@ impl Desktop {
                 guest: None,
                 files: None,
                 publications: Default::default(),
+                channel: Default::default(),
                 image: None,
                 invocation: None,
                 accepted: None,
@@ -429,6 +433,7 @@ impl Desktop {
             scroll: 0,
             import: None,
             export: None,
+            channel_attachment: None,
             file_request: None,
         };
         desk.refresh_networks();
@@ -453,6 +458,7 @@ impl Desktop {
             guest: None,
             files: None,
             publications: Default::default(),
+            channel: Default::default(),
             image: None,
             invocation: None,
             accepted: None,
@@ -994,6 +1000,13 @@ impl Desktop {
             Some(Effect::Present(item)) if !nav => self.request_session(Some(item)),
             Some(Effect::StartJob) if !nav => self.request_session(None),
             Some(Effect::ListItems) if !nav && self.text => self.ask_list(),
+            Some(Effect::Invoke(intent)) if !nav && intent.schema.starts_with("tn/channel") => {
+                self.channel_intent(intent, matches!(event, Event::OpenWith))
+            }
+            Some(Effect::SaveText {
+                previous: Some(item),
+                value,
+            }) if !nav && item.schema == "tn/channel-draft/1" => self.channel_write(item, value),
             Some(Effect::Invoke(intent)) if !nav && self.text => {
                 self.invoke(intent, matches!(event, Event::OpenWith))
             }
@@ -1114,7 +1127,8 @@ impl Desktop {
         if matches!(event, Quit) {
             return false;
         }
-        if matches!(event, Host) {
+        let switching = matches!(event, Networks) && self.library.work.is_some();
+        if matches!(event, Host) || switching {
             self.networks.focus = None;
             if matches!(self.overlay, Some(Overlay::Dialog(_))) {
                 self.refuse("Cancelled");
@@ -1123,6 +1137,10 @@ impl Desktop {
                 && self.nav.as_ref().is_some_and(|n| n.instance == instance)
             {
                 self.send(true, Input::Reply(Outcome::Refused("Cancelled".into())));
+            }
+            if switching {
+                self.overlay = None;
+                return self.network_event(&event);
             }
             self.overlay = Some(Overlay::Menu(Menu::Host, 0));
             return true;

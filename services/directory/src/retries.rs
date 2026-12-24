@@ -186,11 +186,19 @@ fn recovery_suspension_survives_a_delayed_peer_import() -> Result<()> {
     })?;
     let recognize = || open().recognize(&admin, peer.credential(), record.clone());
     recognize()?;
-    assert_eq!(open().credential(owner.id())?, owner.credential());
+    assert!(open().credential(owner.id()).is_err());
+    assert!(
+        matches!(open().peer_evidence(&admin, peer.credential(), owner.id(), None)?.body, Recognition::Key {credential,..} if credential==owner.credential())
+    );
     open().suspend_imports(&admin, owner.id())?;
     assert!(open().credential(owner.id()).is_err());
     recognize()?;
     assert!(open().credential(owner.id()).is_err());
+    assert!(
+        open()
+            .peer_evidence(&admin, peer.credential(), owner.id(), None)
+            .is_err()
+    );
     assert_eq!(events(&open(), owner.id())?, 2);
     fs::remove_dir_all(root)?;
     Ok(())
@@ -229,7 +237,10 @@ fn withdrawal_targets_one_peer_revision_even_after_a_later_import() -> Result<()
         delayed.join().unwrap()?;
         Ok(())
     })?;
-    assert_eq!(open().credential(owner.id())?, rotated.credential());
+    assert!(open().credential(owner.id()).is_err());
+    assert!(
+        matches!(open().peer_evidence(&admin, peer.credential(), owner.id(), None)?.body, Recognition::Key {credential,..} if credential==rotated.credential())
+    );
     assert!(
         open()
             .withdraw(&owner, peer.credential(), owner.id(), None, 2)
@@ -248,7 +259,10 @@ fn withdrawal_targets_one_peer_revision_even_after_a_later_import() -> Result<()
     );
     import(owner.credential(), 4)?;
     assert!(withdraw(3).is_err());
-    assert_eq!(open().credential(owner.id())?, owner.credential());
+    assert!(open().credential(owner.id()).is_err());
+    assert!(
+        matches!(open().peer_evidence(&admin, peer.credential(), owner.id(), None)?.body, Recognition::Key {credential,..} if credential==owner.credential())
+    );
     assert_eq!(events(&open(), owner.id())?, 4);
     fs::remove_dir_all(root)?;
     Ok(())
@@ -297,7 +311,14 @@ fn scoped_agreement_cannot_roll_back_a_withdrawn_direct_placement() -> Result<()
     assert!(open().placement(owner.id(), collection).is_err());
     let original = consider(scoped.clone())?;
     assert!(withdraw().is_err());
-    assert_eq!(open().placement(owner.id(), collection)?.revision, 2);
+    assert!(open().placement(owner.id(), collection).is_err());
+    assert_eq!(
+        open()
+            .peer_evidence(&admin, peer.credential(), owner.id(), Some(collection))?
+            .body
+            .revision(),
+        2
+    );
     open().consider(&admin, peer.credential(), scoped.clone(), true)?;
     assert!(consider(scoped)? == original);
     assert!(import().is_err());

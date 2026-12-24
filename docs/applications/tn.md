@@ -2,6 +2,8 @@
 
 [Start locally](../../GETTING_STARTED.md#start-a-personal-network) to create `personal@home` and verify a signed note. Run `tn init --network home` once, then keep the [operator](tn-node.md) and signing agent in separate terminals. Use `tn network enroll personal --network home` for operator approval. After selecting the persona, `tn collection create notes --schema personal/note/1` requests placement and defines the collection. Run `tn collections` to refresh names.
 
+To host another network on the same machine, [create a workshop](tn-node.md#create-another-network). For a guest installation, [join with a fresh persona](invitations.md#join-a-local-workshop).
+
 Use the [publication guide](publications.md) to introduce a work, release a public selection and follow other people’s journals privately.
 
 On a new installation, [routed placement](tn-node.md#use-a-stable-ids-destination) makes the published storage endpoint a stable GUID. The operator keeps the local path in the installation. The same participant commands work with either form of placement.
@@ -117,6 +119,10 @@ The client checks the subject GUID and network issuer credential before resuming
 Selecting a context does not enroll anyone. Repeat the [registration procedure](#attach-and-register) separately for each identity the network admits. Grants, balances, reputation, resources and recovery remain independent. Reusing a recovery credential can connect identities at the network. Check the recovery signer in the agent terminal before signing.
 
 ### Share a persona with a program
+
+For a network client, include the attached network on each binding command. For example, after enrolling `personal` at Home and starting `tn-agent serve --desktop`, run `tn program --network home bind tn-app personal`. Check the result with `tn program --network home show tn-app`. Binding a different persona at Workshop leaves Home alone. The agent uses the issuer's GUID and public key, so two names for the same pin share a selection.
+
+Omit `--network` for an SDK client that requests a selection without a network, such as the local signing exercise below. That choice has its own defaults and handles. A desktop opening a network always uses the pinned scope, even offline.
 
 Use the [application policy example](signing-agent.md#specify-applications-and-targets) to configure a publisher. Start with an unbound publisher. If you followed the agent example through remembering Finch, run `"$tn" program unbind publisher finch` first. With the same vault and the policy running, approve each change in the agent terminal. Create a second pen name for the publisher.
 
@@ -487,7 +493,7 @@ tn get notes/FRIDAY_KEY
 
 Direct enrollment with this operator proposes the network as recovery signer and requests initial directory and IDS introductions. Use the [restricted enrollment flow](invitations.md#offer-one-enrollment) instead when given a one-use reference. Before the family read, give the family host the chosen subject GUID and request [access to the specific item](invitations.md#share-fridays-note-with-a-separate-reader). Use the address the host supplies. A family outage leaves home usable. Explicitly return to the home context. A failed family request cannot silently read a home record with the same local name.
 
-If you want family to rely on a particular home credential, [exchange signed evidence](federation.md). This reveals the issuing network. Use a separate agreement for each placement.
+To disclose a home credential for review, [exchange signed evidence](federation.md). This reveals the issuing network. Each placement requires separate disclosure. Only a local registration supplies a credential for access.
 
 ## Recover on a trusted installation
 

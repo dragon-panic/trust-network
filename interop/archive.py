@@ -269,7 +269,7 @@ def main():
     args = parser.parse_args()
     os.umask(0o077)
     if args.op == "init":
-        net = credential(load(args.attachment)["roles"]["network"])["id"]
+        net = credential(load(args.attachment)["roles"]["network"])
         config = {"network": net, "wallet": {"id": guid(), "seed": list(os.urandom(32))},
                   "capacity": number(args.capacity)}
         args.host.mkdir(mode=0o700)

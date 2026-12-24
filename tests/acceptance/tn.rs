@@ -455,7 +455,8 @@ fn watch(w: &mut World) -> Result<()> {
     let grant = |permission| {
         ops.mira.sign(Grant {
             issuance: Id::new()?,
-            subject: ops.jo.id(),
+            network: ops.network.credential(),
+            subject: ops.jo.id().into(),
             service: ops.locator(FIRST).ids.id,
             profile: "ids/2".into(),
             scope: target.scope()?,
@@ -634,7 +635,8 @@ fn share_photo(ops: &Operators, host: &str) -> Result<Address> {
             target,
             ops.mira.sign(Grant {
                 issuance: Id::new()?,
-                subject: ops.jo.id(),
+                network: ops.network.credential(),
+                subject: ops.jo.id().into(),
                 service: ops.locator(host).ids.id,
                 profile: "ids/2".into(),
                 scope: target.scope()?,

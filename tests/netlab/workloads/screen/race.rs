@@ -84,7 +84,7 @@ fn buyer(second: bool) -> Result<()> {
         recovery: network,
     })?;
     endpoint::send(&mut stream, &serde_json::to_vec(&registration)?)?;
-    let mut channel = stream.channel(network.id, &wallet, authority, PROFILE)?;
+    let mut channel = stream.channel(network, &wallet, authority, PROFILE)?;
     let order = order(&wallet, &contact.delegation, contact.offer, GB)?;
     match channel.call::<_, Signed<Commitment>>(Pattern::Command, &order) {
         Ok(proof) => {

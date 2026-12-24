@@ -100,8 +100,8 @@ def trial(root, full):
             app.tn("network", "enroll", "jo", "--network", "home")
             app.tn("persona", "use", "jo", "--network", "home")
         with app.agent(350, "--desktop", "--orders"):
-            app.tn("program", "bind", "tn-app", "jo")
-            app.tn("program", "use", "tn-app", "jo")
+            app.tn("program", "--network", "home", "bind", "tn-app", "jo")
+            app.tn("program", "--network", "home", "use", "tn-app", "jo")
             before = agent_signatures()
             edit = ["change 101 3", "change 102 47"]
             panels("Total 141 credits", *edit, recording=False)

@@ -4,6 +4,8 @@ Start with a [personal network](../../GETTING_STARTED.md#start-a-personal-networ
 
 For the installed Publisher, Reader and Gazette packages, follow [Publish and read an edition](tn-app.md#publish-and-read-an-edition). To publish individual files and text from an existing feed, [add the works collection](tn-app.md#publish-a-post-and-a-recording-together). The CLI below uses the same [SDK operations](../../src/publications/operations.rs) independently.
 
+To share posts and replies within a workshop, [open a private channel](channels.md). The host checks the workshop audience and asks for a separate signature.
+
 ## Prepare home
 
 Create the collection once. Deriving its address works before the first edition exists.

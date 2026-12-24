@@ -52,7 +52,7 @@ If a reply is missing, choose **Check last submission** before retrying. Open **
 
 ### Check the desktop lab
 
-With the [reviewed launcher installed](#install) and the programs already built, `tests/netlab/desktops --installed` skips the build. The lab loads seven [reference applications](../../applications/fixtures/) alongside the native programs and the [reviewed inventory](../../runtime/tn-app/linux/reviewed.json). Changes to an installed launcher or build apply to a new session. Older sessions that show **Package or restricted worker unavailable** after a build need a fresh launch. Starting a second session keeps the first available until you end it.
+With the [reviewed launcher installed](#install) and the programs already built, `tests/netlab/desktops --installed` skips the build. The lab loads eight [reference applications](../../applications/fixtures/) alongside the native programs and the [reviewed inventory](../../runtime/tn-app/linux/reviewed.json). Changes to an installed launcher or build apply to a new session. Older sessions that show **Package or restricted worker unavailable** after a build need a fresh launch. Starting a second session keeps the first available until you end it.
 
 ```sh
 "$HOME/.local/bin/tn-net-test" desktops-check veth
@@ -60,6 +60,8 @@ With the [reviewed launcher installed](#install) and the programs already built,
 ```
 
 The first check uses the [same machines](workloads/desktops.py) and signed guests. Mira declines to share server locations and checks that neither a post nor a feed was saved. She retries setup, publishes twice without further desktop prompts and checks that both posts appear once. Jo and Lee each cancel setup, then approve it and write a draft. Each checks that nothing was posted before restarting Publisher and posting to the saved destination.
+
+The workshop also creates a private `#water` channel at setup. The unattended run posts through Publisher, replies through Chat, reads both in Reader and resumes in Chat. It reports [per-action times and separate link counters](../../docs/experiments/channels.md) for the private exchange. Use [Resources and the chooser](../../docs/applications/channels.md) in the interactive lab.
 
 All three publishers copy their feed links in line mode. Each of the other two readers uses the copied address to open the newest post on each feed. The checks open Observer from the sidebar and inspect the Publisher and Reader activity views in Permissions. Check for three feeds, six reads and zero traffic on C during the exchanges. At 64 columns the test then captures each terminal’s Ctrl-Y write, checks the whole link and passes those bytes into another desktop’s Reader. Jo opens Mira’s feed, Lee opens Jo’s and Mira opens Lee’s.
 

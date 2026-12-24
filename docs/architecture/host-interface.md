@@ -37,6 +37,12 @@ The [Notes declaration](../../applications/fixtures/notes.json) names the releas
 
 For `navigation`, open with participant-selected shortcuts, each a distinct ID and a single-line label. Use an empty list for other applications. The desktop supplies places first and the selected place's sections next. On a place change focus the first section when present. Pair each navigation button with a supplied shortcut using `binding.navigate((button, shortcut))`. Accept `navigate(id)` only when the activated button was bound to that exact live shortcut in the displayed frame. An overview button has no navigation binding. The shortcut ID belongs to this instance and context. The button ID belongs to this frame. Acknowledgement carries no destination data. An optional `overview` request requires its own decision. The terminal host can display a simulated count itself. No library rows go to Home. Navigation and active page receive separate state, focus and events. See [ADR 0059](../decisions/0059-desktop-navigation.md).
 
+### Private channel references
+
+The [channel adapter](../../runtime/tn-app/src/desktop/channels.rs) uses the existing `intents` feature and four signed pairs. Use `list-channels, profile` for a Pick request on `tn/channel/1`. A returned reference can invoke the chooser through View with Reference access. A selected handler's View with Read access requires `view-channel, selected`. The host returns entries with live references. Only `tn/channel-view/1` can request the associated local view actions. A `tn/channel-file/1` reference requires `save-channel-file, selected`.
+
+For `post-channel, selected`, use a SaveText proposal with a host-issued `tn/channel-draft/1` reference or a View request on the host's `tn/channel-write/1` retry, retirement or withdrawal reference. An ordinary text or public feed permission cannot satisfy any of these operations. A participant-selected photo gives the host a separate one-use draft action for a new post. The guest can supply the caption. The host selects and rechecks the file, keeping its path and bytes private from the guest. Refreshing replaces the action set. Each host approval is bound to that invocation. See [the walkthrough](../applications/channels.md).
+
 ### Signed text permissions
 
 A release declaring `text`, `library` or [`applications`](#application-management), even as an optional feature, must include `permissions`. The [read-only editor](../../applications/fixtures/notes-readonly.json) has the same code and offers as Notes. Its signed request is smaller.

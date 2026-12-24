@@ -4,6 +4,8 @@ Accepted on 2026-12-22 for the text adapter and selected IDS tasks. Extends [loc
 
 [ADR 0080](0080-delegated-reads.md) binds queued reads to the parent sessions that approved them.
 
+[ADR 0090](0090-network-personas.md) requires a task to match its parent's network pin.
+
 ## Problem
 
 Two editors can use the same executable and persona. The IDS sees the same owner for both. Even if a viewer cannot submit records on its read circuit, it might ask the host for a new circuit through another operation. A checked text edit also depends on which fields the host constructs. Passing a sealed replacement through the same interface would silently change the decision the participant made.

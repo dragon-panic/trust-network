@@ -100,13 +100,14 @@ fn no_restricted_profile_can_fall_back_to_a_bare_caller() -> Result<()> {
         let name = profile.name.as_str();
         let role = match name {
             profiles::IRS => "network",
-            profiles::IDS | profiles::CONTRIBUTIONS => "ids",
+            profiles::IDS | profiles::CONTRIBUTIONS | profiles::GROUP | profiles::CHANNEL => "ids",
             profiles::COLLECTION => "collection",
             _ => panic!("exercise the restricted handler for {name}"),
         };
         let provider = lab.wallet(role)?;
         let target = provider.credential();
-        let opening = Opening::restricted(lab.wallet("network")?.id(), &owner, target, name)?;
+        let opening =
+            Opening::restricted(lab.wallet("network")?.credential(), &owner, target, name)?;
         let (mut server, welcome) =
             lab.ncs()?
                 .accept(&lab.directory()?, &provider, &opening.request)?;
@@ -182,6 +183,7 @@ fn no_restricted_profile_can_fall_back_to_a_bare_caller() -> Result<()> {
                     }
                     (profiles::COLLECTION, profiles::CURRENT) => collection::Collection::at(
                         &lab.providers,
+                        lab.attachment.role("network")?,
                         target,
                         owner.credential(),
                         lab.attachment.collection,
@@ -220,8 +222,8 @@ fn operator_bootstrap_and_resource_requests_have_an_entry_point() {
         }};
     }
     entries!(client::local_operator::Request => "Local operator decisions",
-        OfferFederation, ConsiderFederation, Permit, Offer, WithdrawOffer, Redeem,
-        Enroll, EnrollService, Host, Admit, Lookup, Switch, Assign);
+        OfferFederation, ConsiderFederation, PeerAuthority, ReplacePeer, Permit, Offer, WithdrawOffer, Redeem,
+        Enroll, EnrollService, Host, Admit, Lookup, Switch, Assign, SetStatus, CreateChannel, ManageChannel);
     entries!(client::Decision => "Bootstrap and public access",
         Observe, Resolve, Admit, Change, RegisterService, WithdrawService, Descriptor);
     entries!(client::direct::Request => "Bootstrap and public access", Challenge, Redeem);
@@ -236,7 +238,7 @@ fn operator_bootstrap_and_resource_requests_have_an_entry_point() {
         Define, Grant, Withdraw, Policy, Freeze, Share, Unshare, Retention, Prepare, Retire, CancelReplacement);
     entries!(client::launch::Request => "Local boundaries", Output, Open, Read, Deliver);
     entries!(trust_network::agent::Request => "Local boundaries",
-        Secrets, Retention, Backup, Transfer, Reader, Private, Applications, Manage,
+        Secrets, Retention, Backup, Transfer, Reader, Private, Applications, ApplicationsAt, Manage,
         Choose, Activate, Check, ManagerReadTask, PrepareTask, ActivateTask, ReaderAs,
         PrivateAs, SignAs, List, Lock, Create, Import, Sign);
 }

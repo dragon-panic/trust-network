@@ -25,6 +25,14 @@ fn profile(name: &str, operations: Vec<Operation>) -> ServiceProfile {
         });
     }
     ServiceProfile {
+        subjects: {
+            use crate::authorization::SubjectForm::*;
+            if name == COLLECTION {
+                vec![Identity, DirectMembers]
+            } else {
+                vec![Identity]
+            }
+        },
         resources,
         name: name.into(),
         operations,
@@ -92,6 +100,8 @@ pub const TRACKER: &str = "tracker/1";
 pub const DIRECTORY: &str = "directory/1";
 pub const IDS: &str = "ids/2";
 pub const CONTRIBUTIONS: &str = "ids-contributions/1";
+pub const CHANNEL: &str = "channel/1";
+pub const GROUP: &str = "group/1";
 pub const COLLECTION: &str = "collection/1";
 pub const PUBLISH: &str = "PublishEdition";
 pub const ATTACH: &str = "AttachInspection";
@@ -112,6 +122,46 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
     };
     vec![
         profile(
+            CHANNEL,
+            vec![
+                command("ReviseChannel", reference("Channel")),
+                query("OpenChannel", reference("Channel")),
+                query("ObserveChannel", reference("Channel")),
+                query("CheckChannel", reference("Channel")),
+                command("StoreAttachment", reference("IdsCollection")),
+                command("Contribute", reference("IdsCollection")),
+                query("ReadChannel", reference("IdsCollection")),
+                query("ReadAttachment", reference("IdsCollection")),
+                Operation {
+                    permission: Permission::Subscribe("SourceChanged".into()),
+                    resource: reference("IdsCollection"),
+                    event_schema: Some("tn/channel-pin/1".into()),
+                    produces: vec!["tn/channel-pin/1".into()],
+                    requires: vec![],
+                    optional: vec![],
+                },
+            ],
+        ),
+        profile(
+            GROUP,
+            vec![
+                command("Admit", id("Group")),
+                command("Remove", id("Group")),
+                command("SetAccess", id("Group")),
+                query("CheckMember", id("Group")),
+                query("CheckGroups", id("Group")),
+                query("ListRoster", id("Group")),
+                Operation {
+                    permission: Permission::Subscribe("GroupChanged".into()),
+                    resource: id("Group"),
+                    event_schema: Some(crate::group::Change::SCHEMA.into()),
+                    produces: vec![crate::group::Change::SCHEMA.into()],
+                    requires: vec![],
+                    optional: vec![],
+                },
+            ],
+        ),
+        profile(
             RUNTIME,
             vec![
                 command("WriteStdout", id("Invocation")),
@@ -122,6 +172,10 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
                 command("ReviseText", id("Selection")),
                 query("ListApplications", id("Profile")),
                 command("ReviewApplication", id("Selection")),
+                query("ListChannels", id("Profile")),
+                query("ViewChannel", id("Selection")),
+                command("PostChannel", id("Selection")),
+                command("SaveChannelFile", id("Selection")),
                 command("ReturnReference", id("Result")),
                 query("ReadSnapshot", id("Snapshot")),
                 query("ReadText", id("Selection")),
@@ -200,6 +254,17 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
                 command("Publish", reference("DirectoryKey")),
                 query("Lookup", reference("DirectoryKey")),
                 command("Withdraw", reference("DirectoryKey")),
+                command("SetTopicAccess", reference("Topic")),
+                command("Announce", reference("Topic")),
+                query("LookupTopic", reference("Topic")),
+                Operation {
+                    permission: Permission::Subscribe("TopicChanged".into()),
+                    resource: reference("Topic"),
+                    event_schema: Some("directory/topic-page/1".into()),
+                    produces: vec!["directory/topic-page/1".into()],
+                    requires: vec![],
+                    optional: vec![],
+                },
             ],
         ),
         profile(
@@ -209,6 +274,11 @@ pub static PROFILES: LazyLock<Vec<ServiceProfile>> = LazyLock::new(|| {
                 command("RegisterService", id("Identity")),
                 command("WithdrawService", id("Identity")),
                 command("ChangeKey", id("Identity")),
+                acknowledged(
+                    "SetStatus",
+                    id("Identity"),
+                    crate::resolution::SubjectStatus::SCHEMA,
+                ),
                 command("Assign", reference("IdsCollection")),
                 command("Disclose", reference("IdsCollection")),
                 query("ObserveCredential", id("Identity")),

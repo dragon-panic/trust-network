@@ -5,7 +5,7 @@
 
 use crate::{
     Address, Credential, Id, Result, Signed, Signer, Statement,
-    contributions::{Batch, Change, MAX_BATCH_BYTES, MAX_MEMBERS, Policy, Route},
+    contributions::{Batch, Change, MAX_BATCH_BYTES, MAX_MEMBERS, PinnedRoute, Policy, Route},
     resources::{private, versioned},
 };
 use anyhow::{Context, ensure};
@@ -76,6 +76,7 @@ impl Observation {
 /// signer check the same authority and producer commitments.
 #[derive(Clone, Eq, PartialEq, Serialize)]
 pub(crate) struct Approval {
+    pub network: Credential,
     pub credential: Credential,
     pub policy: Policy,
     pub producer: Credential,
@@ -90,12 +91,13 @@ pub(crate) struct Approval {
 impl Approval {
     pub(crate) fn new(
         credential: Credential,
-        route: Route,
+        pin: PinnedRoute,
         policy: &Policy,
         approval: &Signed<Change>,
         producer: Credential,
         schema: &str,
     ) -> Result<Self> {
+        let route = pin.route;
         ensure!(
             route.assignment > 0
                 && route.collection.subject == credential.id
@@ -103,14 +105,15 @@ impl Approval {
             "wrong owner or assignment"
         );
         approval.verify(credential)?;
-        let (grant, terms) = approval.body.validate_grant(credential)?;
-        ensure!(grant.body.subject == producer.id, "wrong producer");
+        let (grant, terms) = approval.body.validate_grant(credential, pin.network)?;
+        ensure!(grant.body.subject == producer.id.into(), "wrong producer");
         policy.validate()?;
         ensure!(
             policy.schema == private::SCHEMA && versioned(schema),
             "invalid private schema"
         );
         Ok(Self {
+            network: pin.network,
             credential,
             policy: policy.clone(),
             producer,
@@ -189,21 +192,14 @@ pub struct ContributionSigner<'a, S> {
 impl<'a, S: Signer> ContributionSigner<'a, S> {
     pub fn new(
         owner: &'a S,
-        route: Route,
+        pin: PinnedRoute,
         policy: &Policy,
         approval: &Signed<Change>,
         producer: Credential,
         schema: &str,
         key: &'a [u8; 32],
     ) -> Result<Self> {
-        let approval = Approval::new(
-            owner.credential(),
-            route,
-            policy,
-            approval,
-            producer,
-            schema,
-        )?;
+        let approval = Approval::new(owner.credential(), pin, policy, approval, producer, schema)?;
         Ok(Self {
             owner,
             remaining: approval.bytes,
@@ -339,8 +335,9 @@ mod tests {
     fn owner_checks_before_signing_and_recovers_the_same_batch() -> Result<()> {
         let owner = Owner(Wallet::new()?, Cell::new(0));
         let producer = Wallet::new()?;
+        let network = Wallet::new()?.credential();
         let route = Route {
-            network: Id::new()?,
+            network: network.id,
             collection: Collection {
                 subject: owner.id(),
                 collection: Id::new()?,
@@ -355,7 +352,8 @@ mod tests {
         };
         let grant = owner.0.sign(Grant {
             issuance: Id::new()?,
-            subject: producer.id(),
+            network,
+            subject: producer.id().into(),
             service: route.provider.id,
             profile: profiles::CONTRIBUTIONS.into(),
             scope: route.collection.scope()?,
@@ -382,10 +380,10 @@ mod tests {
         let backup = crypto::aead::seal(&recovery, context.as_bytes(), &key)?;
         let other_key = crypto::random()?;
         let schema = "weather/reading/1";
-        let trusted = |route, approval: &Signed<Change>| {
+        let trusted = |route: Route, approval: &Signed<Change>| {
             ContributionSigner::new(
                 &owner,
-                route,
+                route.pin(network)?,
                 &policy,
                 approval,
                 producer.credential(),
@@ -448,7 +446,7 @@ mod tests {
         let recovered = saved.as_slice().try_into()?;
         let mut restored = ContributionSigner::new(
             &owner,
-            route,
+            route.pin(network)?,
             &policy,
             &approval,
             producer.credential(),

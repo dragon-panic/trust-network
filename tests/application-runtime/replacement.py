@@ -75,8 +75,8 @@ def desktop(site, host, *events, theme=None):
 
 
 def setup(owner):
-    owner.tn("program", "bind", "tn-app", "mira")
-    assert owner.tn("program", "show", "tn-app")["personas"] == ["mira"]
+    owner.tn("program", "--network", "home", "bind", "tn-app", "mira")
+    assert owner.tn("program", "--network", "home", "show", "tn-app")["personas"] == ["mira"]
     assert LOCAL in desktop(owner, BIN / "tn-app", "theme", "theme-save", "change 7 " + LOCAL)
     theme = json.loads((owner.root / "profile/theme-v1.json").read_bytes())
     assert theme["compact"]

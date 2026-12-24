@@ -207,7 +207,8 @@ fn share(lab: &Lab, owner: &Wallet, subject: Id, target: Target) -> Result<()> {
     let ids = lab.wallet("ids")?;
     let grant = owner.sign(Grant {
         issuance: Id::new()?,
-        subject,
+        network: lab.attachment.role("network")?,
+        subject: subject.into(),
         service: ids.id(),
         profile: "ids/2".into(),
         scope: target.scope()?,

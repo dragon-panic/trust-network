@@ -56,11 +56,14 @@ pub enum Request {
         operation: private::Access,
     },
     Applications,
+    ApplicationsAt(Credential),
     Manage {
+        network: Option<Credential>,
         application: String,
         change: Change,
     },
     Choose {
+        network: Option<Credential>,
         different: bool,
     },
     Activate {
@@ -100,6 +103,8 @@ pub enum Request {
     Create {
         identity: String,
         name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fresh: Option<Id>,
     },
     Import {
         identity: String,
@@ -194,14 +199,29 @@ impl Agent {
         exchange(&self.trace, || self.connect(), request, check).map(|(_, value)| value)
     }
     pub fn applications(&self) -> Result<Vec<Application>> {
-        self.request(Request::Applications, |reply| match reply {
+        self.applications_at(None)
+    }
+    /// Inspect only bindings for this exact issuer, or the separate unscoped bindings.
+    pub fn applications_at(&self, network: Option<Credential>) -> Result<Vec<Application>> {
+        let request = network.map_or(Request::Applications, Request::ApplicationsAt);
+        self.request(request, |reply| match reply {
             Reply::Applications(apps) => Ok(apps),
             _ => anyhow::bail!("expected application list"),
         })
     }
     pub fn manage(&self, application: &str, change: Change) -> Result<Application> {
+        self.manage_at(None, application, change)
+    }
+    /// Change a binding without contacting a directory or enrolling the persona.
+    pub fn manage_at(
+        &self,
+        network: Option<Credential>,
+        application: &str,
+        change: Change,
+    ) -> Result<Application> {
         self.request(
             Request::Manage {
+                network,
                 application: application.into(),
                 change,
             },
@@ -217,12 +237,31 @@ impl Agent {
     }
     /// Ask for the remembered persona, or prompt in the agent terminal.
     /// Set `different` to ask again. Supply the trusted network for a fresh IRS
-    /// lookup. Without a network this selects the initial credential.
+    /// lookup. Without a network this uses a separate, unscoped binding.
     pub fn persona(&self, network: Option<&Authority>, different: bool) -> Result<Persona> {
+        self.choose(
+            network.map(|authority| authority.issuer),
+            network,
+            different,
+        )
+    }
+    /// Select the initial key in this issuer's scope without a directory lookup.
+    pub fn offline_persona(&self, issuer: Credential, different: bool) -> Result<Persona> {
+        self.choose(Some(issuer), None, different)
+    }
+    fn choose(
+        &self,
+        issuer: Option<Credential>,
+        network: Option<&Authority>,
+        different: bool,
+    ) -> Result<Persona> {
         let (stream, subject) = exchange(
             &self.trace,
             || self.connect(),
-            Request::Choose { different },
+            Request::Choose {
+                network: issuer,
+                different,
+            },
             |reply| match reply {
                 Reply::Selected(subject) => Ok(subject),
                 _ => anyhow::bail!("expected selected subject"),
@@ -275,13 +314,24 @@ impl Agent {
     }
     /// Use `initial` for a new identity. Other names retain its GUID.
     pub fn create(&self, identity: &str, name: &str) -> Result<AgentSigner> {
-        self.install(identity, name, None)
+        self.install(identity, name, None, None)
+    }
+    /// Reserve a random GUID before creating a new persona. A manager can
+    /// recover a lost reply with the same name and GUID.
+    pub fn create_fresh(&self, identity: &str, subject: Id) -> Result<AgentSigner> {
+        self.install(identity, "initial", None, Some(subject))
     }
     /// Supply a local path for the agent to open after confirmation.
     pub fn import(&self, identity: &str, name: &str, path: &Path) -> Result<AgentSigner> {
-        self.install(identity, name, Some(std::path::absolute(path)?))
+        self.install(identity, name, Some(std::path::absolute(path)?), None)
     }
-    fn install(&self, identity: &str, name: &str, path: Option<PathBuf>) -> Result<AgentSigner> {
+    fn install(
+        &self,
+        identity: &str,
+        name: &str,
+        path: Option<PathBuf>,
+        fresh: Option<Id>,
+    ) -> Result<AgentSigner> {
         let request = match path {
             Some(path) => Request::Import {
                 identity: identity.into(),
@@ -291,6 +341,7 @@ impl Agent {
             None => Request::Create {
                 identity: identity.into(),
                 name: name.into(),
+                fresh,
             },
         };
         self.request(request, |reply| {
@@ -298,7 +349,9 @@ impl Agent {
                 anyhow::bail!("expected installed key")
             };
             ensure!(
-                key.identity == identity && key.name == name,
+                key.identity == identity
+                    && key.name == name
+                    && fresh.is_none_or(|id| key.credential.id == id),
                 "agent returned the wrong key"
             );
             Ok(self.signer(key))

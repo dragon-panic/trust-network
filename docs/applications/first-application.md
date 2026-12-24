@@ -56,7 +56,7 @@ fn main() -> Result<()> {
 
     let total: i64 = with_channel(
         &peer,
-        pins.role("network")?.id,
+        pins.role("network")?,
         &caller,
         pins.role("calculator")?,
         "addition/1",

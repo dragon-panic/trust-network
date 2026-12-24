@@ -1,5 +1,6 @@
 //! Public descriptors share the conditional record store with private collections.
 pub mod collections;
+pub mod group;
 
 use anyhow::{Context, Result, ensure};
 use collections::Collections;
@@ -39,20 +40,21 @@ impl Publication {
 pub struct IdentityData {
     root: PathBuf,
     pub authority: Credential,
+    network: Credential,
 }
 
 impl IdentityData {
-    pub fn at(root: &Path, authority: Credential) -> Self {
+    pub fn at(root: &Path, authority: Credential, network: Credential) -> Self {
         Self {
             root: root.into(),
             authority,
+            network,
         }
     }
 
     pub fn publish(
         &self,
         provider: &Wallet,
-        network: Credential,
         submission: Submission,
         resolve: impl FnOnce(&Lookup) -> Result<Signed<Resolution>>,
     ) -> Result<()> {
@@ -65,7 +67,7 @@ impl IdentityData {
             submission.record.body.item.collection.collection == subject.id,
             "expected public collection"
         );
-        Collections::new(&self.root, provider, network).handle(
+        Collections::new(&self.root, provider, self.network).handle(
             subject,
             Request::Submit(Box::new(submission)),
             resolve,
@@ -74,7 +76,12 @@ impl IdentityData {
     }
 
     pub fn find(&self, id: Id, profile: &str) -> Result<Option<Stored>> {
-        collections::public_record(&self.root, self.authority, Descriptor::item(id, profile))
+        collections::public_record(
+            &self.root,
+            self.authority,
+            self.network,
+            Descriptor::item(id, profile),
+        )
     }
 
     pub fn publication(&self, id: Id, profile: &str) -> Result<Publication> {

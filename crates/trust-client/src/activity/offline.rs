@@ -109,8 +109,8 @@ pub struct Finding {
 fn provider(recipient: Recipient) -> Option<Id> {
     use Recipient::*;
     match recipient {
-        Irs(id) | Ids(id) | Contributions(id) | Directory(id) | Archive(id) | Collection(id)
-        | SimulatedDesk(id) => Some(id),
+        Irs(id) | Ids(id) | Group(id) | Channel(id) | Contributions(id) | Directory(id)
+        | Archive(id) | Collection(id) | SimulatedDesk(id) => Some(id),
         Agent | Local | Guest(_) | Output => None,
     }
 }

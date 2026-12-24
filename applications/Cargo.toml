@@ -2,6 +2,7 @@
 members = [
     "applications",
     "caller",
+    "chat",
     "crop",
     "files",
     "gazette",

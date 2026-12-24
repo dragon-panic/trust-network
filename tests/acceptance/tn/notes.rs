@@ -154,7 +154,7 @@ fn lookup(w: &mut World) -> Result<()> {
             ops.authority.delivery(),
         )
     };
-    let opening = || Opening::restricted(network.id, &ops.mira, network, profiles::IRS);
+    let opening = || Opening::restricted(network, &ops.mira, network, profiles::IRS);
     let open = |limit: CircuitLimit| {
         let (input, output) = stream()?.split();
         transport::Channel::limited(input, output, opening()?, &limit)

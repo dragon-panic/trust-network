@@ -183,7 +183,7 @@ pub fn trial(attachment: &[u8], agent: Agent) -> Result<()> {
     );
     // The disposable installation uses the initial key. No preliminary
     // network credential lookup is needed to select this persona.
-    let parent = agent.persona(None, false)?;
+    let parent = agent.offline_persona(network.issuer, false)?;
     let capture = Capture::new(Source::SdkTrial, 1024);
     let launch = || Host::launch(&network, ids, &parent, &capture);
     let (first, reply) = launch()?;
@@ -206,7 +206,7 @@ pub fn trial(attachment: &[u8], agent: Agent) -> Result<()> {
     assert!(!permits(first.selected, Request::Read(other)));
     // The native parent can try to misuse a task signer. The agent refuses
     // this ordinary second opening before there is anything to dispatch.
-    assert!(Opening::begin(network.issuer.id, &first.signer, ids, profiles::IDS).is_err());
+    assert!(Opening::begin(network.issuer, &first.signer, ids, profiles::IDS).is_err());
     thread::scope(|scope| -> Result<()> {
         let valid = scope.spawn(move || first.run(reference));
         let swapped = scope.spawn(move || second.run(reference));
@@ -224,7 +224,7 @@ pub fn trial(attachment: &[u8], agent: Agent) -> Result<()> {
 
     let (stale, withdrawn) = launch()?;
     let token = stale.session.reference();
-    let changed = agent.persona(None, true)?;
+    let changed = agent.offline_persona(network.issuer, true)?;
     assert_ne!(parent.id(), changed.id());
     assert!(stale.run(token).is_err() && withdrawn.recv().is_err());
     assert!(launch().is_err());

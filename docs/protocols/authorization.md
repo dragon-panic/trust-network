@@ -35,16 +35,39 @@ Use the SDK's [`authorization` module](../../crates/trust-protocol/src/authoriza
 
 | Schema | Body fields in signing order |
 | --- | --- |
-| `authorization/profile/1` | `name, resources, operations` |
+| `authorization/profile/2` | `name, subjects, resources, operations` |
 | `authorization/role/1` | `profile, name, version, permissions` |
-| `authorization/grant/1` | `issuance, subject, service, profile, scope, rights, through` |
+| `authorization/grant/2` | `issuance, network, subject, service, profile, scope, rights, through` |
 | `authorization/revoke/1` | `grant`, the exact signed grant or delegated offer reference |
 | `authorization/revoked/1` | `profile, grant`, signed by the service that committed the withdrawal |
 
 - A profile name ends with a slash and a positive integer version. Each operation has `permission, resource, event_schema, requires, optional, produces` in that order. A permission is a single tagged value such as `{"Command":"PublishEdition"}`, `{"Query":"GetEdition"}` or `{"Subscribe":"EditionPublished"}`. Match names exactly. Only subscriptions have a nonempty event schema. Encode the other entries with `null`.
 - A resource is `"Service"`, `{"Id":"Collection"}` or a typed reference such as `{"Reference":"Root"}`. A grant scope is `"Service"` or includes the exact key, as in `{"Id":["Collection",guid]}` or `{"Reference":["Root",address]}`, where the lowercase placeholders stand for byte arrays. Service scope matches only operations declared for the service itself. A root uses its content address. An order reference uses SHA-256 of the compact JSON `OrderId` with fields `production,reference`.
-- `subject` and `service` are GUIDs. `through` is inclusive Unix time in seconds. Use a fresh `issuance` GUID for a new grant and retain the original signed value for retries.
-- `rights` is `{"Direct":[permission,...]}` or `{"Role":signedRole}`. One grant has one scope. Its nonempty list must contain distinct permissions supported on that resource. The embedded role carries a positive version and the same issuer and profile as the grant. Changing the role later requires a new grant. Version 1 conveys no implicit right to delegate.
+- `network` is the full pinned authority credential. `service` is a GUID in that network. Encode the subject as `{"Identity":guid}` or `{"MembersOf":[guid,"Direct"]}`. An identity grant to Editors authorizes the group itself. The second form requires a fresh check of the actual caller's direct membership. Neither grants authority to impersonate another signer.
+- The signed profile declares distinct subject forms in `subjects`. Collection supports `Identity` and `DirectMembers`. The other reference vocabularies describe identity permissions. A vocabulary alone never obliges a provider to accept a generic grant. `through` is inclusive Unix time in seconds. Use a fresh `issuance` GUID for a new grant and retain the original signed value for retries.
+- `rights` is `{"Direct":[permission,...]}` or `{"Role":signedRole}`. One grant has one scope. Its nonempty list must contain distinct permissions supported on that resource. The embedded role carries a positive version and the same issuer and profile as the grant. Changing the role later requires a new grant. A role conveys no implicit right to delegate.
+
+## Check a group before delivering an edition
+
+The workshop has given Editors a local identity. Assign its `Collection::named(editors, "tn/group/1")` to a trusted IDS. Use an initial assignment at revision 1. The roster journal is separate from ordinary items. A move requires its own handoff and the service refuses a changed assignment. Permit the instructor, the Collection service and Jo to locate the assignment and open circuits independently.
+
+The group signs each [change](../../crates/trust-protocol/src/group.rs) with schema `tn/group/1`. Encode `network, provider, group, actor, revision, action` in that order. The first two are full credentials. The next two are GUIDs. The submitting circuit must belong to the named actor. Start at revision 1 and advance once per accepted decision. A command has one of these forms.
+
+| Action | Required authority |
+| --- | --- |
+| `{"SetAccess":{"actor":guid,"rights":[permission,...]}}` | The group replaces one actor's exact permissions. An empty list withdraws them. This command cannot be delegated. |
+| `{"Nest":{"group":guid,"enabled":true}}` | Under SetAccess the group itself may include another local group for [opted-in channel readers](channels.md#include-a-local-group-of-readers). Use false to remove the link. Direct roster queries and grants ignore these links. |
+| `{"Visit":{"member":guid,"slot":guid,"serial":n,"through":deadline}}` | The group itself uses Admit to set a [local visit](../applications/federation.md#sponsor-a-visit) or Remove with a null deadline to close its opaque slot. Require increasing serials and one member per slot. Expiry on fresh reads leaves direct membership intact. |
+| `{"Admit":guid}` | The group or an administrator with Admit may add one recognized local subject. |
+| `{"Remove":guid}` | The group or an administrator with Remove may remove a current member even after that subject leaves the network. |
+
+The instructor submits the group-approved bytes. Possession of an administrator's credential alone cannot produce a signed change. A retry with the same signed bytes and current authority returns the original digest. A different action at that revision conflicts. Keep the history and the acceptance evidence across restarts. See the [independent encodings](../../interop/groups.py).
+
+Call `Authority::group` with the actor, provider credential and a [request](../../crates/trust-protocol/src/group.rs). It resolves the private assignment for each requested group and opens one restricted `group/1` circuit at the local operator. Each operation needs its own permission on `Id("Group", group)`. The reader link excludes this profile. A caller may check their own eligibility. Checking another person requires CheckMember for one group or CheckGroups on every requested group for a batch. Supply 1 to 16 distinct groups at one provider. Answers follow request order, each from its own snapshot. ListRoster returns the revision and up to 1,024 sorted members. GroupChanged returns up to 32 signed decisions after a given revision, including changes in administration. Listing and following require separate rights. The SDK checks change pages with the current roster key, so a page spanning a key rotation requires separate historical verification.
+
+To let editors publish, Mira grants `MembersOf` the signed editor role. She gives Jo a separate personal query grant. The [publisher](../../services/collection/src/lib.rs) checks the session ceiling first. It can satisfy an independent right without disclosing Jo's activity to the roster provider. Otherwise it filters current grants by operation and deadline and asks about Jo at most once per eligible group. A collection permits at most 16 distinct live groups. The provider sees Jo's GUID, the checking service and the timing of dependent operations.
+
+The service releases the publication lock before consulting the roster. Each positive answer lasts for that request only. The service rechecks the exact grant reference and deadline against the snapshot used for reading or committing. Removal stops later checks. A check already completed can still authorize that operation. An unavailable roster supplies no authority. [Try removal, outage and replacement](../../features/services/authorization.feature) without closing Jo's sessions.
 
 ## Address an identity resource
 
@@ -59,11 +82,11 @@ Changing the subject changes both scopes, even if two people choose identical ke
 
 ### Open a restricted circuit
 
-Use [`Opening::restricted`](../../crates/trust-protocol/src/lib.rs) to sign `ncs/connect/1` with profile `trust-internet/circuit-json-secretbox-restricted/1`. The remaining fields are the exact service profile, network, service credential and fresh recipient key. The agent approves this introduction under its Connect policy. Network admission sees these fields and the signing credential. Neither sees the capability list in this exchange. A network acting as the directory also receives the actual lookup on its directory circuit.
+Use [`Opening::restricted`](../../crates/trust-protocol/src/lib.rs) to sign `ncs/connect/2` with profile `trust-internet/circuit-json-secretbox-restricted/1`. The remaining fields are the exact service profile, [network credential](../decisions/0092-network-introductions.md), service credential and fresh recipient key. Both ordinary and restricted openings bind the network GUID and public key. The agent approves this introduction under its Connect policy. Network admission sees these fields and the signing credential. Neither sees the capability list in this exchange. A network acting as the directory also receives the actual lookup on its directory circuit.
 
 1. Check the provider signature and request reference in the welcome. The signed profile places the [service circuit](../../services/circuit/src/lib.rs) in a pending state. No application handler can run yet.
 2. Send the [limit request](../../crates/trust-protocol/src/authorization/limits.rs) as the first encrypted Command. Its ordered fields are `schema` (`ncs/limit/1`), `service_profile` and `capabilities`. Each array entry is a triple of permission, concrete scope and public event schema. Use the exact profile schema for subscriptions and JSON null otherwise. Resolve selections and expand role permissions before sending. No wildcards, role objects, duplicates, unknown fields or mixed profiles are accepted.
-3. Use at most 16 entries for IDS or Collection and one for the IRS. An explicit empty array permits no service operations. The compact command body is at most 8,192 bytes. Both directions cap the complete encrypted frame at 8,704 bytes before allocation, excluding the four-byte length prefix.
+3. Use at most 16 entries for IDS, Group or Collection and one for the IRS. An explicit empty array permits no service operations. The compact command body is at most 8,192 bytes. Both directions cap the complete encrypted frame at 8,704 bytes before allocation, excluding the four-byte length prefix.
 4. Require a matching encrypted Ok reply with the same typed request in the same entry order on this session. A missing, unsupported or changed limit ends setup. The [transport](../../crates/trust-transport/src/lib.rs) returns a channel only after confirmation. No retry with an ordinary introduction is permitted. See [independent encodings](../../interop/identity_resources.py) and [opening checks](../../tests/integration/authorization/opening.rs).
 
 The ceiling is fixed until close. For a broader request start another approved opening. Recheck admission, credentials, grants and service rules for each use. A new grant cannot add operations to an existing limit. Ordinary openings keep `trust-internet/circuit-json-secretbox/1` and skip negotiation.
@@ -114,6 +137,8 @@ A `media/watchlist-entry/1` value is compact JSON with `edition_schema, edition,
 
 ### Directory evidence
 
+The network signs each [operator participation decision](../services/directory.md#freshness-and-history) as `irs/subject-status/1` with fields `subject, revision, status`. Verify the issuer against the pinned network credential. Match the subject GUID and positive status revision to the request. The status is `Suspended`, `Active` or `Expelled`. An enrolled subject starts active at revision zero without a separate status receipt. Use fresh admission for present authority. See the [independent examples](../../interop/identity_resources.py).
+
 [Owner enumeration](../services/directory.md#rediscover-your-collections) uses an authenticated private query with its own request and page format.
 
 For a [lookup](../../crates/trust-protocol/src/resolution.rs), encode `nonce, subject, collection` with a fresh nonce GUID. Set collection to null for a key and its public registrations. A network signs `irs/resolution/1` with `request, credential, credential_revision, assignment, service_revision, services`. The request digest covers the compact lookup. The issuer identifies the pinned network and the credential identifies the requested subject.
@@ -128,7 +153,7 @@ Starting at revision 1, verify at most 16 ordered [changes](../services/director
 
 ## Apply a grant or withdrawal
 
-Derive the caller from the authenticated circuit, the permission from the selected handler and the resource from the operation. Choose the recognized issuer and vocabulary for that resource independently. `ServiceProfile::verify_grant` checks the signatures, profile, service, exact scope and vocabulary. For a grant accepted and still active in that scope, `Grant::covers` checks the subject, permission and deadline. The service must still decide revocation, ownership, capacity, payment and any other conditions.
+Derive the caller from the authenticated circuit, the permission from the selected handler and the resource from the operation. Choose the recognized issuer and vocabulary for that resource independently. `ServiceProfile::verify_grant` checks the signatures, network pin, subject form, profile, service, exact scope and vocabulary. For a grant accepted and still active in that scope, `Grant::covers` checks an individual subject, permission and deadline. For group grants `Grant::permits` filters the operation and deadline before the membership check. The service must still decide revocation, ownership, capacity, payment and any other conditions.
 
 ### Deliver a withdrawal
 

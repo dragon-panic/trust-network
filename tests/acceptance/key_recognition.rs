@@ -11,13 +11,15 @@ use trust_network::{Authority, Credential, Opening, Wallet};
 pub struct Case {
     publication: Option<Publication>,
     replacement: Option<Wallet>,
-    conflict: bool,
+    conflict: Option<Wallet>,
+    workshop: Option<Credential>,
 }
 
 fn storage(lab: &Network) -> Result<IdentityData> {
     Ok(IdentityData::at(
         &lab.providers,
         lab.attachment.role("ids")?,
+        lab.attachment.role("network")?,
     ))
 }
 
@@ -144,7 +146,7 @@ fn reject(w: &mut World) -> Result<()> {
     }
     .submission(&lab.wallet("mira")?, lab.attachment.role("ids")?.id, 1, 1)?;
     let err = storage(lab)?
-        .publish(&lab.wallet("ids")?, admin.credential(), claim, |q| {
+        .publish(&lab.wallet("ids")?, claim, |q| {
             lab.directory()?.answer(&admin, q)
         })
         .unwrap_err();
@@ -206,7 +208,7 @@ fn recover(w: &mut World) -> Result<()> {
 fn routed(w: &World) -> Result<()> {
     let lab = w.lab()?;
     let request = Opening::begin(
-        lab.attachment.role("network")?.id,
+        lab.attachment.role("network")?,
         &lab.wallet("mira")?,
         lab.attachment.role("calculator")?,
         "addition/1",
@@ -244,14 +246,15 @@ fn reachable(w: &mut World) -> Result<()> {
     routed(w)
 }
 
-#[given("the network recognizes conflicting keys for Mira")]
+#[given("a peer submits a conflicting key for Mira")]
 fn conflict(w: &mut World) -> Result<()> {
     reachable(w)?;
     let lab = w.lab()?;
     let peer = Wallet::new()?;
     let d = Directory::attach(&lab.providers, peer.credential());
     let id = lab.attachment.role("mira")?.id;
-    let proof = Wallet::for_id(id)?.sign(Registration {
+    let foreign = Wallet::for_id(id)?;
+    let proof = foreign.sign(Registration {
         network: peer.id(),
         recovery: peer.credential(),
     })?;
@@ -268,7 +271,7 @@ fn conflict(w: &mut World) -> Result<()> {
         peer.credential(),
         d.local_record(id, None)?,
     )?;
-    w.keys.conflict = true;
+    w.keys.conflict = Some(foreign);
     Ok(())
 }
 
@@ -280,7 +283,7 @@ fn no_directory(w: &mut World) -> Result<()> {
     supplied(w)
 }
 
-#[when("her IDS supplies one of those keys for a new introduction")]
+#[when("her IDS supplies her local key for a new introduction")]
 fn supplied(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let actor = lab.wallet("mira")?;
@@ -291,15 +294,186 @@ fn supplied(w: &mut World) -> Result<()> {
 #[then("both local and routed admission refuse the introduction")]
 fn refused(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
-    let local = lab.add(&lab.wallet("mira")?, 19, 23).unwrap_err();
-    let remote = routed(w).unwrap_err();
-    if w.keys.conflict {
-        for error in [local, remote] {
-            assert!(
-                error.to_string().contains("conflicting recognized keys"),
-                "{error}"
-            );
-        }
+    assert!(lab.add(&lab.wallet("mira")?, 19, 23).is_err());
+    assert!(routed(w).is_err());
+    Ok(())
+}
+
+#[then("both paths admit the local key and refuse the peer key")]
+fn local_only(w: &mut World) -> Result<()> {
+    let lab = w.lab()?;
+    assert_eq!(lab.add(&lab.wallet("mira")?, 19, 23)?, 42);
+    routed(w)?;
+    let foreign = w.keys.conflict.as_ref().unwrap();
+    assert!(lab.add(foreign, 19, 23).is_err());
+    let request = Opening::begin(
+        lab.attachment.role("network")?,
+        foreign,
+        lab.attachment.role("calculator")?,
+        "addition/1",
+    )?;
+    assert!(with_directory(w, |authority| authority.admit(&request.request)).is_err());
+    Ok(())
+}
+
+#[when(
+    "Workshop publishes at the same IDS with matching network and subject GUIDs but independent keys"
+)]
+fn second_descriptor(w: &mut World) -> Result<()> {
+    let home = w.lab()?;
+    let admin = Wallet::for_id(home.attachment.role("network")?.id)?;
+    let owner = Wallet::for_id(home.attachment.role("mira")?.id)?;
+    let provider = home.wallet("ids")?;
+    let directory = Directory::attach(&w.temp.0.join("workshop"), admin.credential());
+    let locator = Locator {
+        ids: provider.credential(),
+        access_point: "shared".into(),
+    };
+    for wallet in [&provider, &owner] {
+        directory.register(
+            &admin,
+            wallet.sign(Registration {
+                network: admin.id(),
+                recovery: admin.credential(),
+            })?,
+            locator.clone(),
+        )?;
     }
+    let ids = IdentityData::at(&home.providers, provider.credential(), admin.credential());
+    assert!(ids.find(owner.id(), "mira")?.is_none());
+    let submission = Descriptor {
+        profile: "mira".into(),
+        description: "Thursday Class".into(),
+    }
+    .submission(&owner, provider.id(), 1, 0)?;
+    ids.publish(&provider, submission, |q| directory.answer(&admin, q))?;
+    w.keys.workshop = Some(admin.credential());
+    Ok(())
+}
+
+#[then("the IDS refuses a Home circuit dispatched to Workshop")]
+fn refuse_foreign_caller(w: &mut World) -> Result<()> {
+    use trust_network::{profiles, resources::Request};
+    let home = w.lab()?;
+    let provider = home.wallet("ids")?;
+    let mira = home.wallet("mira")?;
+    let mut workshop = Network::open(&home.path)?;
+    workshop
+        .attachment
+        .roles
+        .insert("network".into(), w.keys.workshop.unwrap());
+    home.session(&mira, &provider, profiles::IDS, |circuit| {
+        let request = Request::Read(Descriptor::item(mira.id(), "mira"));
+        let error = circuit
+            .call(request.pattern(), &request, |caller, request| {
+                service_host::endpoint::resources(&workshop, &provider, caller, request)
+            })
+            .unwrap_err();
+        assert_eq!(error.to_string(), "wrong IDS network");
+        Ok(())
+    })
+}
+
+#[then("Workshop returns only its own signed description")]
+fn workshop_descriptor(w: &mut World) -> Result<()> {
+    let home = w.lab()?;
+    let network = w.keys.workshop.unwrap();
+    let provider = home.attachment.role("ids")?;
+    let subject = home.attachment.role("mira")?.id;
+    let publication =
+        IdentityData::at(&home.providers, provider, network).publication(subject, "mira")?;
+    publication.verify(network, provider, subject)?;
+    assert_eq!(publication.descriptor.body.description, "Thursday Class");
+    assert!(
+        publication
+            .verify(home.attachment.role("network")?, provider, subject)
+            .is_err()
+    );
+    Ok(())
+}
+
+#[when(
+    "the operator suspends Mira during an admitted operation with a public Directory lease open"
+)]
+fn cutoff(w: &mut World) -> Result<()> {
+    use circuit::{Circuit, Pattern};
+    use trust_network::{
+        Address, profiles,
+        public::MirrorRequest,
+        resolution::{Participation, SubjectStatus},
+    };
+    let lab = w.lab()?;
+    let admin = lab.wallet("network")?;
+    let actor = lab.wallet("mira")?;
+    let calculator = lab.wallet("calculator")?;
+    let mirror = lab.wallet("observer")?;
+    circuit::Ncs::at(&lab.providers, admin.credential()).bootstrap(
+        &admin,
+        actor.id(),
+        mirror.id(),
+    )?;
+    let session = |service: &Wallet, profile| -> Result<_> {
+        let opening = Opening::begin(admin.credential(), &actor, service.credential(), profile)?;
+        let (server, welcome) = with_directory(w, |authority| {
+            Circuit::accept_remote(authority, service, &opening.request)
+        })?;
+        Ok((server, opening.finish(&welcome)?))
+    };
+    let (mut remote, mut user) = session(&calculator, "addition/1")?;
+    let (mut leased, mut reader) = session(&mirror, profiles::DIRECTORY)?;
+
+    lab.session(&actor, &calculator, "addition/1", |local| {
+        let sum: u64 = local.call(Pattern::Query, &(19u64, 23u64), |caller, (a, b)| {
+            caller.for_service(calculator.credential(), Pattern::Query)?;
+            lab.directory()?.set_status(
+                &admin,
+                SubjectStatus {
+                    subject: actor.id(),
+                    revision: 1,
+                    status: Participation::Suspended,
+                },
+            )?;
+            Ok(a + b)
+        })?;
+        assert_eq!(sum, 42);
+        let next = local.request(Pattern::Query, &42u64)?;
+        assert!(
+            local
+                .dispatch::<u64, ()>(&next, |_, _| panic!("suspended local caller"))
+                .is_err()
+        );
+        Ok(())
+    })?;
+
+    let ordinary = user.request(Pattern::Query, &42u64)?;
+    let denied = with_directory(w, |_| {
+        remote.dispatch::<u64, ()>(&ordinary, |_, _| panic!("suspended remote caller"))
+    })
+    .unwrap_err();
+    assert!(
+        denied.to_string().contains("subject suspended"),
+        "{denied:#}"
+    );
+
+    // Public bundles alone still fit the unexpired lease. A normal query on
+    // this same circuit must consult the IRS again.
+    let query = MirrorRequest::Bundle(Address::of(b"Friday"));
+    let frame = reader.request(Pattern::Query, &query)?;
+    let reply = leased.dispatch::<MirrorRequest, _>(&frame, |caller, _| {
+        caller.for_service(mirror.credential(), Pattern::Query)
+    })?;
+    assert_eq!(
+        reader.response::<Credential>(Pattern::Query, &reply)?,
+        actor.credential()
+    );
+    let other = reader.request(Pattern::Query, &42u64)?;
+    let denied = with_directory(w, |_| {
+        leased.dispatch::<u64, ()>(&other, |_, _| panic!("ordinary query used public lease"))
+    })
+    .unwrap_err();
+    assert!(
+        denied.to_string().contains("subject suspended"),
+        "{denied:#}"
+    );
     Ok(())
 }

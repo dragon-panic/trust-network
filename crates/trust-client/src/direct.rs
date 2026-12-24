@@ -247,7 +247,7 @@ impl Installation {
         )?;
         let temporary = Wallet::new()?;
         let nonce = Id::new()?;
-        let mut channel = stream.channel(pin.issuer.id, &temporary, pin.issuer, PROFILE)?;
+        let mut channel = stream.channel(pin.issuer, &temporary, pin.issuer, PROFILE)?;
         let access: Signed<ReaderAccess> = channel.call(
             protocol::Pattern::Query,
             &Request::Challenge {

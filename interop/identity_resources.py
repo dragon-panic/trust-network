@@ -10,15 +10,20 @@ def vectors(proof):
     archive = json.loads(Path(__file__).with_name("vectors.json").read_bytes())
     mira = {"id": archive["actor"]["id"], "seed": list(range(32))}
     require(identity(mira) == archive["actor"], "wrong test wallet")
-    network = {"id": archive["introduction"]["body"]["network"], "seed": [55] * 32}
+    network = {"id": archive["introduction"]["body"]["network"]["id"], "seed": [55] * 32}
+    body = dict(archive["introduction"]["body"], network=identity(network))
+    ordinary = sign(mira, "ncs/connect/2", body)
+    require(ordinary == archive["introduction"], "wrong archive introduction")
+    require(digest(compact(ordinary)) == archive["introduction_reference"], "wrong introduction reference")
     printer = {"id": [9] * 16, "seed": [9] * 32}
     inventory = archive["inventory"]
     receipt = verify(inventory, "archive/inventory/1", archive["host"], inventory["body"])
     require(digest(compact(receipt)) == archive["inventory_reference"], "wrong inventory")
     resource = {"Reference": "Proof"}
     proof_schema = "printer/proof-bytes/1"
-    profile = sign(printer, "authorization/profile/1", {
+    profile = sign(printer, "authorization/profile/2", {
         "name": "printer/proofs/1",
+        "subjects": ["Identity"],
         "resources": [{"resource": resource, "key": {
             "sha256/raw-bytes/1": {"input_schema": proof_schema}}}],
         "operations": [{"permission": {"Query": "ViewProof"}, "resource": resource,
@@ -101,9 +106,9 @@ def vectors(proof):
     listing = {"nonce": [7] * 16, "subject": subject, "after": None}
     assignments = sign(network, "irs/assignments/1", {"request": digest(compact(listing)),
         "owner": identity(mira), "entries": [{"Unresolved": collection}], "next": None})
-    restricted = sign(mira, "ncs/connect/1", {
+    restricted = sign(mira, "ncs/connect/2", {
         "profile": "trust-internet/circuit-json-secretbox-restricted/1",
-        "service_profile": "ids/2", "network": network["id"], "service": archive["host"],
+        "service_profile": "ids/2", "network": identity(network), "service": archive["host"],
         "recipient": archive["introduction"]["body"]["recipient"]})
     collection_scope = {"Reference": ["IdsCollection", digest(compact(
         ["ids/collection/1", subject, collection]))]}
@@ -131,6 +136,9 @@ def vectors(proof):
         "filing": filing, "filing_reference": digest(compact(filing)),
         "network": identity(network), "key_answer": answer(5, None),
         "key_history": [history_request, history, identity(recovered)],
+        "statuses": [sign(network, "irs/subject-status/1", {
+            "subject": subject, "revision": n, "status": status})
+            for n, status in enumerate(("Suspended", "Active", "Expelled"), 1)],
         "collection_answer": answer(6, {"collection": collection, "locator": {
             "ids": archive["host"], "access_point": compact(route).decode()}, "revision": 7}),
     }

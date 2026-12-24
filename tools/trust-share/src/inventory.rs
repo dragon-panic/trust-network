@@ -57,7 +57,8 @@ pub fn prepare(lab: &Network, ticket: &Ticket, path: &Path) -> Result<Address> {
             target,
             owner.sign(Grant {
                 issuance,
-                subject: auditor,
+                network: lab.attachment.role("network")?,
+                subject: auditor.into(),
                 service: ids.id(),
                 profile: "ids/2".into(),
                 scope: target.scope()?,

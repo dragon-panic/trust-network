@@ -165,7 +165,8 @@ fn browse(w: &mut World) -> Result<()> {
     let target = Target::Item(direct.item());
     let grant = ops.mira.sign(Grant {
         issuance: Id::new()?,
-        subject: ops.jo.id(),
+        network: ops.network.credential(),
+        subject: ops.jo.id().into(),
         service: ops.locator(FIRST).ids.id,
         profile: profiles::IDS.into(),
         scope: target.scope()?,

@@ -46,6 +46,7 @@ pub(crate) use controls::{Choice, Choices};
 #[derive(Default, Serialize)]
 pub struct Target<'a> {
     pub network: Option<Id>,
+    pub issuer: Option<Credential>,
     pub service: Option<Credential>,
     pub collection: Option<Id>,
     pub schema: Option<&'a str>,
@@ -63,6 +64,8 @@ struct Scope {
     key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     network: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    issuer: Option<Credential>,
     #[serde(skip_serializing_if = "Option::is_none")]
     service: Option<Credential>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -85,16 +88,9 @@ impl Rule {
         (s.network.is_none()
             || matches!(
                 self.operation,
-                Connect
-                    | Register
-                    | Rotate
-                    | Private
-                    | PrivateValue
-                    | PrivateInit
-                    | Vault
-                    | Store
-                    | Reveal
+                Register | Rotate | Private | PrivateValue | PrivateInit | Vault | Store | Reveal
             ))
+            && (s.issuer.is_none() || matches!(self.operation, Connect | Record))
             && (s.service.is_none()
                 || matches!(
                     self.operation,
@@ -132,6 +128,7 @@ impl Rule {
             && s.network
                 .as_ref()
                 .is_none_or(|n| target.network.is_some_and(|id| id.to_string() == *n))
+            && s.issuer.is_none_or(|c| target.issuer == Some(c))
             && s.service.is_none_or(|c| target.service == Some(c))
             && s.collection
                 .as_ref()
@@ -345,18 +342,24 @@ pub struct Policy {
 }
 impl Policy {
     pub fn load(path: Option<&Path>) -> Result<Self> {
-        Self::for_console(path, false, false, false, false, None)
+        Self::for_console(path, false, false, false, false, false, None)
     }
     pub fn for_console(
         path: Option<&Path>,
         files: bool,
         desktop: bool,
         publications: bool,
+        channels: bool,
         orders: bool,
         reading_collection: Option<Id>,
     ) -> Result<Self> {
         ensure!(
-            desktop || (!orders && !files && !publications && reading_collection.is_none()),
+            desktop
+                || (!orders
+                    && !files
+                    && !publications
+                    && !channels
+                    && reading_collection.is_none()),
             "select a desktop persona"
         );
         let mut policy = if let Some(path) = path {
@@ -393,6 +396,9 @@ impl Policy {
             }
             if orders {
                 app.enable_orders();
+            }
+            if channels {
+                app.scoped_value(Record, None, trust_network::channel::EVENT);
             }
             if publications {
                 app.enable_publications();
@@ -465,6 +471,31 @@ impl Policy {
 mod tests {
     use super::*;
     use trust_network::resources::Collection;
+
+    #[test]
+    fn public_and_private_writing_require_separate_policies() -> Result<()> {
+        let mut publisher = Application::desktop()?;
+        publisher.enable_publications();
+        let mut chat = Application::desktop()?;
+        chat.scoped_value(Record, None, trust_network::channel::EVENT);
+        let permits = |app: &Application, schema| {
+            app.allows(
+                Record,
+                "mira",
+                "initial",
+                &Target {
+                    schema: Some(schema),
+                    collection: Some(Id::for_obligation(trust_network::Address::of(b"water"))),
+                    ..Default::default()
+                },
+            )
+        };
+        assert!(permits(&publisher, trust_network::publications::SCHEMA));
+        assert!(!permits(&publisher, trust_network::channel::EVENT));
+        assert!(permits(&chat, trust_network::channel::EVENT));
+        assert!(!permits(&chat, trust_network::publications::SCHEMA));
+        Ok(())
+    }
 
     #[test]
     fn listing_permissions_do_not_include_application_signing() -> Result<()> {

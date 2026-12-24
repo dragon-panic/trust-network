@@ -124,7 +124,7 @@ pub fn audit(home: &Home, ctx: Option<&crate::local::Pin>, args: Audit) -> Resul
     );
     let report = with_channel(
         &args.peer,
-        network.id,
+        network,
         &signer,
         host,
         "content-archive/3",

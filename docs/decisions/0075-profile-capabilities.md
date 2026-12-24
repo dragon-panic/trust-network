@@ -2,6 +2,10 @@
 
 Accepted on 2026-12-22 for restricted IRS, IDS and Collection circuits. See [ADR 0078](0078-runtime-tasks.md) for the local application and agent profiles. [ADR 0080](0080-delegated-reads.md) adopts one local handoff for an item read. General onward delegation remains proposed. Extends [authorization intent](0003-authorization-intent.md), [local application authority](0030-local-application-authority.md) and the [portable host interface](0058-portable-host-interface.md). See the [implementation plan](../../plans/profile-capabilities.md).
 
+[ADR 0092](0092-network-introductions.md) binds the introduction to the full network credential.
+
+[ADR 0089](0089-network-grants.md) binds grants to the network credential and defines direct group membership checks.
+
 ## Problem
 
 Mira owns her notes and activity history. She wants Observe to follow activity while her editor saves a letter. Both run under the same host. At the [IDS](../../services/identity/src/collections/access.rs), a circuit authenticated as Mira has owner authority. Checking the name of the executable at the [signing agent](0014-personas.md) cannot distinguish these two guests. A dedicated reader solves part of the problem at the cost of another identity.

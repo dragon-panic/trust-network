@@ -59,6 +59,7 @@
 //!
 //! # fn main() -> Result<()> {
 //! let owner = Wallet::new()?;
+//! let network = Wallet::new()?.credential();
 //! let jo = Id::new()?;
 //! let service = Id::new()?;
 //! let collection = Id::new()?;
@@ -66,14 +67,15 @@
 //! let scope = Scope::Id("Collection".into(), collection);
 //! let grant = owner.sign(Grant {
 //!     issuance: Id::new()?,
-//!     subject: jo,
+//!     network,
+//!     subject: jo.into(),
 //!     service,
 //!     profile: profile.name.clone(),
 //!     scope: scope.clone(),
 //!     rights: Rights::Direct(vec![Permission::Subscribe("EditionPublished".into())]),
 //!     through: 1_900_000_000,
 //! })?;
-//! profile.verify_grant(&grant, owner.credential(), service, &scope)?;
+//! profile.verify_grant(&grant, owner.credential(), network, service, &scope)?;
 //! let withdrawal = owner.sign(Revoke { grant: grant.reference()? })?;
 //! withdrawal.verify(owner.credential())?;
 //! # Ok(())
@@ -133,10 +135,11 @@ pub use market as archive;
 pub use orders::{OrderId, Price, Terms};
 pub use protocol::{
     Connect, ConnectPermission, Descriptor, Opening, Pattern, Session, Welcome, authorization,
-    profiles, resolution, resources,
+    channel, group, profiles, resolution, resources,
 };
 pub use transport::{Channel, Refusal, with_channel};
 pub mod activity_sync;
+pub mod channels;
 pub mod community;
 pub mod contribution_signer;
 pub use protocol::contributions;

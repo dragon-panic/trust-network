@@ -13,6 +13,52 @@ Type `yes` for a decision you accept. Enter declines it. A console timeout also 
 
 Use `tn start --revision-limit 100` to limit the local IDS to 100 accepted revisions per collection for this run. The permitted range is 1–1,024, default 1,024. Only new submissions count against the remaining space. Existing history, including removals, counts toward the total and stays readable. Lowering a limit cannot truncate a journal. Use [verified rollover](private-collections.md#roll-over-a-collection) to start a fresh history.
 
+## Create another network
+
+Mira already has `personal@home` and a running `tn-agent serve`. On the machine where she wants the operator to run, choose a new local network name, an unused founder persona and a short private directory on a stable volume. For example, set `TN_HOME` in each of Mira's terminals and run
+
+```sh
+tn network create workshop --founder mira-class --at "$TN_HOME/nodes" \
+    --invite jo --invite lee
+tn network status workshop
+tn network start workshop
+```
+
+The first command starts a temporary operator. Check the new subject and the registration's recovery signer at the agent console. At the terminal running `create`, check the enrollment and initial directory and IDS circuits. Approve each offer separately. Press Enter to refuse. Completed work remains in place. The command stops its temporary services on exit. The last command above starts the workshop in the foreground for participants. For a [private channel](channels.md), use `tn network start workshop --records` in its place. Copy the Directory GUID from the ready message.
+
+The default parent is `$TN_HOME/nodes`. The operator gets `workshop/operator` under that parent. Include `/workshop/operator/directory/apply` in the 107-byte socket limit. Keep the entire operator directory, the participant home and the agent vault private and backed up. The network and IDS use their own credentials. The founder uses a new local GUID and key. The selected context stays at Home.
+
+In another terminal, check both contexts or choose the workshop explicitly.
+
+```sh
+tn whoami
+tn --context mira-class@workshop collections
+tn persona use mira-class --network workshop
+```
+
+Give Jo and Lee their own [invitation files](invitations.md#join-a-local-workshop) and compare each fingerprint separately. The files name a local endpoint. The exercise uses three installations with IPC access under one trusted OS account. The offer labels stay local. Verify who is applying at redemption. Enrollment grants no group seat. A group administrator makes that decision separately.
+
+After interruption, check `tn network status workshop` and repeat the original create command with the same names, labels and directory. A running operator keeps its own approval console and stays running. A completed retry shows the original offers, including used ones. A refused or uncertain publication retains its original one-hour deadline. For a new offer use `tn network invite workshop --once --out fresh.json` while the workshop runs.
+
+Use `tn network stop workshop` to stop the workshop independently. The original `tn start`, `tn status` and `tn stop` still operate Home. To run a second personal network for one person, omit invitations, for example `tn network create solo --founder only` followed by `tn network start solo`. See [what each installation costs](../experiments/workshop-setup.md).
+
+## Suspend a local identity
+
+Suppose Jo already has a direct reading grant as well as a class seat. Removing the seat leaves his own grant in force. To stop Jo acting anywhere in this network, set `TN_HOME` to this installation and `JO` to his local subject GUID. With the node running, inspect the current revision from another operator terminal. The example assumes a first change from revision zero.
+
+```sh
+tn-node --home "$TN_HOME/operator" subject "$JO"
+tn-node --home "$TN_HOME/operator" subject "$JO" suspend 1
+```
+
+Check the network, subject, requested state and revision on the running operator console before approving. Jo’s next ordinary operation or introduction will fail under the [admission cutoff](../services/directory.md#freshness-and-history). His signatures and assignments stay available. Neither a new enrollment attempt nor a key rotation can restore access.
+
+Before reinstatement, inspect `local_ids_grants` in the status output. It lists unexpired direct grants in local IDS collections, including contributions. Each row shows owner, collection, grant digest, profile, scope, permissions and expiry. This review reads one collection at a time. Check group membership, other providers and circuit permissions separately. Rights that survive their own checks can resume. Withdraw unwanted grants before restoring access.
+
+Use `tn-node --home "$TN_HOME/operator" subject "$JO" reinstate 2` to lift that suspension. For permanent exclusion instead, use `expel 2`. An expelled GUID stays reserved. A different GUID requires a separate application. Consider who is applying before approving it.
+
+Use the next status revision for each new instruction. If a reply goes missing, retry the original command and revision. The signed `receipt` reports that particular decision. The separate `status` and `revision` fields describe the latest local observation. The operator protects the network authority and its own primary IDS from this control.
+
 ## Use a stable IDS destination
 
 For a fresh installation use `tn init --network home --routed` to put a `tn-route/1` GUID in IDS placements and service registration. The trusted local attachment maps it to the private data FIFO for exactly that IDS credential and profile. Use the same enrollment, context, note and restart commands as above. After saving the IDS as `desk`, `tn service show desk --refresh` shows the published destination. Changing an existing assignment requires the normal handoff.

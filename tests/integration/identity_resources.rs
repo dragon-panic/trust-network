@@ -1,3 +1,5 @@
+#[path = "identity_resources/collision.rs"]
+mod collision;
 #[path = "identity_resources/import.rs"]
 mod import;
 #[path = "identity_resources/limits.rs"]
@@ -43,6 +45,7 @@ struct Vectors {
     network: Credential,
     key_answer: (Lookup, Signed<Resolution>),
     key_history: (KeyHistoryRequest, Signed<KeyHistory>, Credential),
+    statuses: [Signed<trust_network::resolution::SubjectStatus>; 3],
     collection_answer: (Lookup, Signed<Resolution>),
 }
 
@@ -62,7 +65,7 @@ fn python_and_sdk_agree_on_restricted_openings_and_accepted_limits() -> Result<(
     let mut introduction = v.restricted;
     introduction.verify(v.owner)?;
     assert_eq!(introduction.reference()?, v.restricted_reference);
-    assert_eq!(introduction.body.network, v.network.id);
+    assert_eq!(introduction.body.network, v.network);
     assert_eq!(introduction.body.service, v.host);
     assert_eq!(introduction.body.service_profile, profiles::IDS);
     assert_eq!(introduction.body.profile, protocol::RESTRICTED_PROFILE);
@@ -130,6 +133,14 @@ fn python_and_sdk_agree_on_envelopes_signatures_and_scopes() -> Result<()> {
     assert_eq!(history.body.changes[0].possession.issuer, v.owner);
     assert_eq!(history.body.changes[1].approval.issuer, v.network);
     assert!(request.verify(history, v.network, v.owner).is_err());
+    use trust_network::resolution::Participation::{Active, Expelled, Suspended};
+    for (i, status) in [Suspended, Active, Expelled].into_iter().enumerate() {
+        let decision = &v.statuses[i];
+        decision.verify(v.network)?;
+        assert_eq!(decision.body.subject, v.owner.id);
+        assert_eq!(decision.body.revision, (i + 1) as u64);
+        assert_eq!(decision.body.status, status);
+    }
     v.profile.verify(v.printer)?;
     v.profile.body.validate()?;
     let key = Address::of(b"first proof");
@@ -446,7 +457,8 @@ fn authorized_feed_continues_after_recovery_without_resigning_old_values() -> Re
             old.sign(Grant {
                 issuance: Id::new()?,
                 service: provider.id(),
-                subject: society.id(),
+                subject: society.id().into(),
+                network: admin.credential(),
                 profile: "ids/2".into(),
                 scope: target.scope()?,
                 rights: Rights::Direct(vec![target.read(), target.subscribe()]),
@@ -582,7 +594,7 @@ fn release_retries_recover_the_original_proof_without_refreshing_it() -> Result<
         .providers
         .join(provider.id().to_string())
         .join("collections")
-        .join(admin.id().to_string())
+        .join(admin.credential().storage_key().to_string())
         .join(owner.id().to_string())
         .join(collection.collection.to_string());
     let revisions = || -> Result<usize> {

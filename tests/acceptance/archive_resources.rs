@@ -282,7 +282,8 @@ fn recover(w: &mut World) -> Result<()> {
             let target = Target::Item(r.address.link.item());
             let grant = ops.mira.sign(Grant {
                 issuance: Id::new()?,
-                subject: actor.id(),
+                network: ops.network.credential(),
+                subject: actor.id().into(),
                 service: ops.locator(FIRST).ids.id,
                 profile: profiles::IDS.into(),
                 scope: target.scope()?,

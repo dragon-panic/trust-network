@@ -20,7 +20,7 @@ pub fn collect(
     membership: &Signed<Membership>,
 ) -> Result<Vec<u8>> {
     use {crate::sharing::Request, objects::unpack, transport::with_channel};
-    let network = reader.attachment.role("network")?.id;
+    let network = reader.attachment.role("network")?;
     release.verify(reader.attachment.role("mira")?)?;
     let root = release.body.root;
     let share: Share = with_channel(

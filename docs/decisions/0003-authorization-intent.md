@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-12.
 
+[ADR 0089](0089-network-grants.md) binds grants to the network credential and defines direct group membership checks.
+
 [ADR 0006](0006-pre-release-compatibility.md) supersedes the requirement to keep descriptors, contracts and journals compatible across builds.
 
 Mira can let Jo announce the next edition of a film without letting him buy an inspection. Both acts travel as commands. Even the word “read” can mislead a caller. Fetching a ciphertext block spends an allowance, while looking up the current edition leaves the collection unchanged. A circuit identifies the participants and the interaction pattern. A caller also needs to know what decision the service is being asked to make.

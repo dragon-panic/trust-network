@@ -22,6 +22,7 @@ fn policy() -> Policy {
 fn independent_activity_value() -> Result<()> {
     #[derive(Deserialize)]
     struct Vector {
+        network: Credential,
         owner: Credential,
         producer: Credential,
         key: [u8; 32],
@@ -32,7 +33,30 @@ fn independent_activity_value() -> Result<()> {
         snapshot: serde_json::Value,
     }
     let v: Vector = serde_json::from_slice(include_bytes!("../../interop/activity.json"))?;
-    let stream = Stream::new(v.route, v.owner, v.producer, &policy(), &v.approval)?;
+    let other = Wallet::for_id(v.network.id)?.credential();
+    assert!(
+        Stream::new(
+            v.route.pin(other)?,
+            v.owner,
+            v.producer,
+            &policy(),
+            &v.approval
+        )
+        .is_err()
+    );
+    let stream = Stream::new(
+        v.route.pin(v.network)?,
+        v.owner,
+        v.producer,
+        &policy(),
+        &v.approval,
+    )?;
+    let mut foreign = Cache::new(v.route.pin(other)?, v.owner)?;
+    assert!(
+        foreign
+            .import(&stream, &v.key, &v.batch, &v.receipt, |_| true)
+            .is_err()
+    );
     let mut snapshot = stream.open(&v.key, &v.batch, &v.receipt)?;
     let expected = Snapshot::decode(&serde_json::to_vec(&v.snapshot)?)?;
     for event in &mut snapshot.events {
@@ -46,6 +70,7 @@ fn independent_activity_value() -> Result<()> {
 struct Lab {
     owner: Wallet,
     ids: Wallet,
+    network: Credential,
     route: Route,
     policy: Policy,
 }
@@ -54,8 +79,9 @@ impl Lab {
     fn new() -> Result<Self> {
         let owner = Wallet::new()?;
         let ids = Wallet::new()?;
+        let network = Wallet::new()?.credential();
         let route = Route {
-            network: Id::new()?,
+            network: network.id,
             collection: Collection {
                 subject: owner.id(),
                 collection: Id::new()?,
@@ -66,6 +92,7 @@ impl Lab {
         Ok(Self {
             owner,
             ids,
+            network,
             route,
             policy: policy(),
         })
@@ -78,7 +105,8 @@ impl Lab {
     ) -> Result<(Stream, ContributionSigner<'a, Wallet>)> {
         let grant = self.owner.sign(Grant {
             issuance: Id::new()?,
-            subject: device.id(),
+            network: self.network,
+            subject: device.id().into(),
             service: self.ids.id(),
             profile: profiles::CONTRIBUTIONS.into(),
             scope: self.route.collection.scope()?,
@@ -98,7 +126,7 @@ impl Lab {
             },
         })?;
         let stream = Stream::new(
-            self.route,
+            self.route.pin(self.network)?,
             self.owner.credential(),
             device.credential(),
             &self.policy,
@@ -106,7 +134,7 @@ impl Lab {
         )?;
         let signer = ContributionSigner::new(
             &self.owner,
-            self.route,
+            self.route.pin(self.network)?,
             &self.policy,
             &approval,
             device.credential(),
@@ -248,7 +276,7 @@ fn only_assigned_typed_activity_crosses_the_boundary() -> Result<()> {
 fn scope_sessions_to_writers_and_acceptance_to_evidence() -> Result<()> {
     let lab = Lab::new()?;
     let save = lab.save()?;
-    let mut cache = Cache::new(lab.route, lab.owner.credential())?;
+    let mut cache = Cache::new(lab.route.pin(lab.network)?, lab.owner.credential())?;
     for _ in 0..2 {
         let device = Wallet::new()?;
         let key = crypto::random()?;
@@ -349,7 +377,7 @@ fn replay_fragments_out_of_order_and_reject_conflicting_observations() -> Result
         deliveries.push((batch, receipt));
         out = restored;
     }
-    let mut cache = Cache::new(lab.route, lab.owner.credential())?;
+    let mut cache = Cache::new(lab.route.pin(lab.network)?, lab.owner.credential())?;
     for (batch, receipt) in deliveries[..2].iter().rev() {
         cache.import(&stream, &key, batch, receipt, |_| true)?;
     }

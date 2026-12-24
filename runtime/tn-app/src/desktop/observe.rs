@@ -34,6 +34,7 @@ pub(super) fn guest(pin: &Pin) -> Guest {
         "Publisher" => Guest::Publisher,
         "Panels" => Guest::Panels,
         "Reader" => Guest::Reader,
+        "Chat" => Guest::Chat,
         "Gazette" => Guest::Gazette,
         "Files" => Guest::Files,
         "Viewer" => Guest::Viewer,
@@ -44,6 +45,10 @@ pub(super) fn guest(pin: &Pin) -> Guest {
 
 fn operation(effect: Effect) -> Operation {
     match effect {
+        Effect::ListChannels => Operation::ListChannels,
+        Effect::ViewChannel => Operation::ViewChannel,
+        Effect::PostChannel => Operation::PostChannel,
+        Effect::SaveChannelFile => Operation::SaveChannelFile,
         Effect::ReadSnapshot => Operation::ReadSnapshot,
         Effect::ReadText => Operation::ReadText,
         Effect::CreateText => Operation::CreateText,
@@ -329,7 +334,13 @@ impl View {
         match self {
             Self::Notes => e.guest == Some(Guest::Notes) || e.operation == Operation::Reconcile,
             Self::Resources => e.guest == Some(Guest::Resources),
-            Self::Ids => matches!(e.recipient, Recipient::Ids(_) | Recipient::Contributions(_)),
+            Self::Ids => matches!(
+                e.recipient,
+                Recipient::Ids(_)
+                    | Recipient::Group(_)
+                    | Recipient::Channel(_)
+                    | Recipient::Contributions(_)
+            ),
             Self::Irs => matches!(e.recipient, Recipient::Irs(_)),
             Self::Agent => e.recipient == Recipient::Agent,
             Self::All | Self::Items => true,
@@ -392,6 +403,8 @@ pub(super) fn describe(e: &Event) -> String {
         Recipient::Agent => "tn-agent".into(),
         Recipient::Irs(id) => format!("IRS {id}"),
         Recipient::Ids(id) => format!("IDS {id}"),
+        Recipient::Group(id) => format!("Group roster {id}"),
+        Recipient::Channel(id) => format!("Channel operator {id}"),
         Recipient::Contributions(id) => format!("IDS contributions {id}"),
         Recipient::Guest(g) => format!("{g:?}"),
         Recipient::Collection(id) => format!("Collection {id}"),

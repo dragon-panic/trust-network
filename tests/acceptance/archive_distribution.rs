@@ -492,7 +492,8 @@ fn demand(w: &mut World) -> Result<()> {
             target,
             ops.mira.sign(Grant {
                 issuance: Id::new()?,
-                subject: r.id(),
+                network: ops.network.credential(),
+                subject: r.id().into(),
                 service: host,
                 profile: profiles::IDS.into(),
                 scope: target.scope()?,

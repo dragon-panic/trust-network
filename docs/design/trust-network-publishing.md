@@ -41,6 +41,12 @@ The IDS is a service role. A person can run it at home or hire a provider. Reade
 
 Networks decide what to advertise, who may join a swarm and where to peer. Content addressing need not imply global discoverability. A private group can use its own directory and authorized circuits. Even encrypted content can reveal interests through public peer discovery.
 
+## Publish to a class
+
+Mira can choose an identifier for a work before picking a channel. In [a private channel](../protocols/channels.md) her post carries that identifier and revision inside a signed event. Her provider accepts it under the current workshop rules. Jo’s reply pins the event, so a later correction cannot silently change what he answered. A reader combines the signed streams of the authors they follow. The class needs a new decision to change who can participate. It needs no workshop signature on each post.
+
+A [separate screening release](../protocols/channels.md#retain-one-screening) lets the workshop pay for or arrange its own storage. Mira identifies exactly one edition and a deadline. The supplier attests to a complete inventory. The workshop controls the key item and playback grants. This separates the fate of the film from that of the photograph Mira withdraws on Monday.
+
 ## One video, from the first viewer to the last
 
 A grower publishes a video about managing water on a hillside. She makes the video public, accepts patronage and offers a paid field notebook.

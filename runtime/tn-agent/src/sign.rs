@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 use trust_network::{
-    Address, Connect, Signed, Statement,
+    Address, Connect, Credential, Signed, Statement,
     agent::{Key, Reply},
     audit::Audit,
     invitation::Claim,
@@ -74,15 +74,16 @@ fn introduction(b: &Connect) -> Result<(Target<'_>, String)> {
     };
     Ok((
         Target {
-            network: Some(b.network),
+            issuer: Some(b.network),
             service: Some(b.service),
             profile: Some(&b.service_profile),
             mode: Some(&b.profile),
             ..Default::default()
         },
         format!(
-            "network {} service {} key {} profile {}{mode}",
-            b.network,
+            "network {} key {} service {} key {} profile {}{mode}",
+            b.network.id,
+            Address::of(&b.network.key),
             b.service.id,
             Address::of(&b.service.key),
             b.service_profile
@@ -94,7 +95,7 @@ pub struct Session<'a> {
     pub clients: &'a mut [(UnixStream, crate::personas::Approval)],
     pub confirmation: &'a mut Option<bool>,
     pub approval: &'a mut Option<crate::personas::Approval>,
-    pub invalidate: &'a mut Option<String>,
+    pub invalidate: &'a mut Option<(String, Option<Credential>)>,
     pub vault: &'a mut Vault,
     pub policy: &'a Policy,
     pub app: &'a Application,
@@ -145,6 +146,14 @@ pub fn check_key(keys: &[Key], key: &Key) -> Result<()> {
 }
 
 impl Session<'_> {
+    pub(crate) fn check_issuer(&self, issuer: Credential) -> Result<()> {
+        ensure!(
+            self.approval.as_ref().and_then(|p| p.network) == Some(issuer),
+            "missing or wrong network authority"
+        );
+        Ok(())
+    }
+
     pub fn keys(&self) -> Vec<Key> {
         let mut keys = self.vault.keys();
         keys.extend(self.policy.external.iter().map(|e| e.key.clone()));
@@ -157,18 +166,41 @@ impl Session<'_> {
         identity: String,
         name: String,
         path: Option<std::path::PathBuf>,
+        fresh: Option<trust_network::Id>,
     ) -> Result<Reply> {
         let operation = if path.is_some() { Import } else { Create };
         let keys = self.keys();
-        check_name(&keys, &identity, &name)?;
         ensure!(
             self.app
                 .allows(operation, &identity, &name, &Target::default()),
             "denied"
         );
+        if let Some(id) = fresh {
+            ensure!(
+                self.app.manager && path.is_none() && name == "initial",
+                "expected fresh initial key"
+            );
+            if let Some(key) = keys
+                .iter()
+                .find(|k| k.identity == identity && k.name == name)
+            {
+                ensure!(
+                    key.credential.id == id && self.vault.wallet(key).is_some(),
+                    "conflicting initial key"
+                );
+                return Ok(Reply::Installed(key.clone()));
+            }
+            ensure!(
+                keys.iter()
+                    .all(|k| k.identity != identity && k.credential.id != id),
+                "conflicting identity"
+            );
+        }
+        check_name(&keys, &identity, &name)?;
         let source = path
             .as_ref()
             .map(|p| format!(" from {p:?}"))
+            .or_else(|| fresh.map(|id| format!(" with new subject {id}")))
             .unwrap_or_default();
         self.console.approve(
             &format!(
@@ -179,6 +211,8 @@ impl Session<'_> {
         )?;
         let wallet = if let Some(path) = path {
             crate::vault::import(&path)?
+        } else if let Some(id) = fresh {
+            crypto::Wallet::for_id(id)?
         } else if let Some(k) = keys.iter().find(|k| k.identity == identity) {
             crypto::Wallet::for_id(k.credential.id)?
         } else {
@@ -211,10 +245,27 @@ impl Session<'_> {
             "noncanonical request"
         );
         let (target, details) = inspect(&statement)?;
+        let pin = self.approval.as_ref().and_then(|p| p.network);
+        if self.app.interactive
+            && op == crate::policy::Operation::Record
+            && let Some(channel_network) = target.issuer
+        {
+            self.check_issuer(channel_network)?;
+        }
+        if let Some(pin) = pin {
+            ensure!(
+                target.network.is_none_or(|id| id == pin.id)
+                    && target.issuer.is_none_or(|c| c == pin),
+                "wrong network"
+            );
+            if target.profile == Some(trust_network::profiles::IRS) {
+                ensure!(target.service == Some(pin), "wrong directory pin");
+            }
+        }
         let control = self.app.control(op, &key, &target)?;
         if let Some(index) = control.ask {
             let scope = crate::policy::Choices::scope(
-                self.app,
+                &crate::vault::binding_name(&self.app.name, pin),
                 index,
                 &key,
                 op,
@@ -308,7 +359,8 @@ impl Session<'_> {
             }
         };
         let info = format!(
-            "reader {} IDS {} key {} collection {}/{} rights {rights} through {} inclusive",
+            "{} reader {} IDS {} key {} collection {}/{} rights {rights} through {} inclusive",
+            crate::personas::destination(Some(details.network)),
             details.reader,
             details.provider.id,
             Address::of(&details.provider.key),
@@ -353,7 +405,7 @@ impl Session<'_> {
             Request::PrepareTask { handle, task } => return self.prepare_task(handle, *task),
             Request::ActivateTask { ticket } => return self.activate_task(ticket),
             Request::ManagerReadTask { key, route } => return self.manager_read_task(key, route),
-            Request::Choose { different } => return self.choose(different),
+            Request::Choose { network, different } => return self.choose(network, different),
             Request::Activate { recognized } => return self.activate(recognized),
             Request::Check { handle } => {
                 return Ok(Reply::Selected(self.selected(handle)?.credential.id));
@@ -364,6 +416,7 @@ impl Session<'_> {
                 previous,
             } => {
                 ensure!(details.access.item().is_some(), "only item readers");
+                self.check_issuer(details.network)?;
                 return self.reader(
                     self.selected(handle)?,
                     &details,
@@ -376,6 +429,7 @@ impl Session<'_> {
                 domain,
                 operation,
             } => {
+                self.check_issuer(domain.issuer)?;
                 return self.private(domain, operation, Some(self.selected(handle)?));
             }
             Request::SignAs {
@@ -430,18 +484,24 @@ impl Session<'_> {
                 );
             }
             Request::Private { domain, operation } => return self.private(domain, operation, None),
-            Request::Applications => return self.applications(),
+            Request::Applications => return self.applications(None),
+            Request::ApplicationsAt(issuer) => return self.applications(Some(issuer)),
             Request::Manage {
+                network,
                 application,
                 change,
-            } => return self.manage(application, change),
+            } => return self.manage(application, network, change),
             Request::List => return Ok(Reply::Keys(self.app.list(self.keys())?)),
-            Request::Create { identity, name } => return self.install(identity, name, None),
+            Request::Create {
+                identity,
+                name,
+                fresh,
+            } => return self.install(identity, name, None, fresh),
             Request::Import {
                 identity,
                 name,
                 path,
-            } => return self.install(identity, name, Some(path)),
+            } => return self.install(identity, name, Some(path), None),
             Request::Sign { key, schema, body } => (key, schema, body),
         };
         let issuer = key.credential;
@@ -507,6 +567,15 @@ impl Session<'_> {
                     b.validate(issuer, b.item, &b.schema)?;
                     let collection = b.item.collection.collection;
                     let mut links = String::new();
+                    let channel = if b.schema == trust_network::channel::EVENT {
+                        let h = trust_network::channel::Event::inspect(issuer.id, b)?.header;
+                        links.push_str(&format!("\nPrivate channel {} on {} key {}. Terms {}. Event {} sequence {}. The agent cannot read the ciphertext.",
+                            h.channel.id, h.channel.network.id, Address::of(&h.channel.network.key), h.terms, h.operation, h.sequence));
+                        if let Some(payload) = h.attachment {
+                            links.push_str(&format!("\nEncrypted attachment {} bytes, digest {}.", payload.length, payload.sha256));
+                        }
+                        Some(h.channel.network)
+                    } else { None };
                     if b.schema == trust_network::community::CHANGE {
                         let seat: trust_network::community::Seat = serde_json::from_value(b.content.json()?)?;
                         ensure!(seat.club.authority == issuer && seat.record(b.revision)? == *b, "invalid roster decision");
@@ -531,6 +600,7 @@ impl Session<'_> {
                             collection: Some(collection),
                             schema: Some(&b.schema),
                             item: Some(b.item.key),
+                            issuer: channel,
                             ..Default::default()
                         },
                         format!(
@@ -576,15 +646,17 @@ impl Session<'_> {
 #[test]
 fn introduction_uses_the_same_policy_target_and_reports_only_the_signed_mode() -> Result<()> {
     use protocol::{Opening, profiles};
-    use trust_network::{Id, Wallet};
-    let network = Id::new()?;
+    use trust_network::Wallet;
+    let network = Wallet::new()?.credential();
     let actor = Wallet::new()?;
     let service = Wallet::new()?.credential();
     let ordinary = Opening::begin(network, &actor, service, profiles::IDS)?;
     let restricted = Opening::restricted(network, &actor, service, profiles::IDS)?;
     for (request, limited) in [(&ordinary.request, false), (&restricted.request, true)] {
         let (target, prompt) = introduction(&request.body)?;
-        assert_eq!(target.network, Some(network));
+        assert!(target.network.is_none());
+        assert_eq!(target.issuer, Some(network));
+        assert!(prompt.contains(&Address::of(&network.key).to_string()));
         assert_eq!(target.service, Some(service));
         assert!(target.collection.is_none() && target.schema.is_none());
         assert!(prompt.contains(profiles::IDS));

@@ -4,6 +4,8 @@ Accepted on 2026-12-13.
 
 [ADR 0052](0052-reader-attachment.md) extends this decision to a restricted attachment service over a configured LAN link.
 
+[ADR 0100](0100-peer-authority.md) keeps a verified attachment active when another invitation claims the same network GUID with a different key.
+
 A participant needs the same directory pin whether joining their own network from a second installation or using an independent operator. A public invitation can be copied by anyone. Receiving it must disclose no persona inventory or imply authority over a participant.
 
 ## Decisions

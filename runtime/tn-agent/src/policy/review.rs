@@ -40,6 +40,7 @@ impl Rule {
                 scope.key.as_deref().unwrap_or_default(),
                 &Target {
                     network: scope.network.as_ref().and_then(|id| id.parse().ok()),
+                    issuer: scope.issuer,
                     service: scope.service,
                     collection: list
                         .or_else(|| scope.collection.as_ref().and_then(|id| id.parse().ok())),

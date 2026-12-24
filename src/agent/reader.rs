@@ -41,6 +41,7 @@ impl Access {
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Reader {
+    pub network: Credential,
     pub collection: Collection,
     pub access: Access,
     pub provider: Credential,
@@ -58,7 +59,8 @@ impl Reader {
         );
         Ok(Grant {
             issuance: self.issuance,
-            subject: self.reader,
+            network: self.network,
+            subject: self.reader.into(),
             service: self.provider.id,
             profile: "ids/2".into(),
             scope: target.scope()?,
@@ -150,6 +152,7 @@ mod tests {
         let key = Address::of(b"friday");
         let item = Target::Item(collection.item(key));
         let mut request = Reader {
+            network: Wallet::new()?.credential(),
             access: Access::List,
             collection,
             reader: Id::new()?,
@@ -172,6 +175,7 @@ mod tests {
             profiles::find("ids/2").unwrap().verify_grant(
                 &grant,
                 owner.credential(),
+                request.network,
                 request.provider.id,
                 &scope.scope()?,
             )?;

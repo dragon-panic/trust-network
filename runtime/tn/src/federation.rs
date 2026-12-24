@@ -16,10 +16,32 @@ use std::{
 use trust_network::{
     Address, Authority, Id, Signed,
     federation::{self, Agreement, Decision, Receipt, Terms},
+    local_operator,
 };
 
 #[derive(Subcommand)]
 pub enum Action {
+    /// Compare a local attachment with the operator's current peer authority.
+    Peer {
+        #[arg(required_unless_present = "guid", conflicts_with = "guid")]
+        name: Option<String>,
+        /// Inspect a peer by network GUID without a participant attachment.
+        #[arg(long)]
+        guid: Option<Id>,
+    },
+    /// Ask the local operator to select the attached peer key for future decisions.
+    ReplacePeer {
+        name: String,
+        /// Expected operator peer revision reported by federation peer.
+        #[arg(long)]
+        revision: u64,
+        /// SHA-256 fingerprint of the operator's previous peer key.
+        #[arg(long)]
+        previous: Address,
+        /// Independently verified SHA-256 fingerprint of the attached key.
+        #[arg(long)]
+        next: Address,
+    },
     /// Ask the local operator to sign one record, valid for a day by default.
     Offer {
         peer: String,
@@ -222,6 +244,41 @@ pub fn run(home: &Home, ctx: Option<&Pin>, action: Action) -> Result<Value> {
     lock.lock()?;
     let read = |name: &str| -> Result<Entry> { load(&dir.join(label(name)?)) };
     match action {
+        Action::Peer { name, guid } => {
+            let attached = name
+                .as_deref()
+                .map(|alias| home.issuer(alias))
+                .transpose()?;
+            let peer = guid
+                .or_else(|| attached.map(|pin| pin.id))
+                .context("missing peer")?;
+            let operator = local(home)?;
+            let (revision, installed) = local_operator::peer_authority(&operator, peer)?;
+            Ok(json!({
+                "network": operator.issuer.id.to_string(), "peer":peer.to_string(),
+                "revision":revision,
+                "installed":installed.map(|pin| Address::of(&pin.key).to_string()),
+                "attached":attached.map(|pin| Address::of(&pin.key).to_string()),
+            }))
+        }
+        Action::ReplacePeer {
+            name,
+            revision,
+            previous,
+            next,
+        } => {
+            let attached = home.issuer(&name)?;
+            ensure!(
+                Address::of(&attached.key) == next,
+                "attached peer fingerprint mismatch"
+            );
+            let operator = local(home)?;
+            let updated = local_operator::replace_peer(&operator, previous, attached, revision)?;
+            Ok(json!({
+                "network":operator.issuer.id.to_string(),"peer":attached.id.to_string(),
+                "revision":updated, "previous":previous.to_string(), "installed":next.to_string(),
+            }))
+        }
         Action::List => Ok(Value::Array(
             names(&dir)?
                 .into_iter()

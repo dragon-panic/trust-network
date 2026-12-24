@@ -510,16 +510,16 @@ def trial(root):
 
     with app.operator(80), other.operator(80):
         with app.agent(120):
-            for name in ("mira", "lee"):
+            for name, network in (("mira", "home"), ("lee", "home"), ("workshop", "second")):
                 app.tn("persona", "create", name)
-                for network in (["home", "second"] if name == "mira" else ["home"]):
-                    app.tn("network", "enroll", name, "--network", network)
-                    app.tn("--context", f"{name}@{network}", "collection", "create", "notes",
-                           "--schema", "personal/note/1")
+                app.tn("network", "enroll", name, "--network", network)
+                app.tn("--context", f"{name}@{network}", "collection", "create", "notes",
+                       "--schema", "personal/note/1")
+            assert not app.tn("--context", "workshop@second", "collections")["incomplete"]
             app.tn("persona", "use", "mira", "--network", "home")
             assert not app.tn("collections")["incomplete"]
 
-        with agent(b"remember mira\n"):
+        with agent(b"remember mira\nremember workshop\n"):
             new = ["enter", "enter"]
             secret = "Orchard gates"
             out = run(*new, "change 7 " + secret, "activate 9", "no")
@@ -549,29 +549,45 @@ def trial(root):
             assert "Text: " + secret in home and local not in home
             assert "Text: " + local in run(*new, network=None)
 
-            # A suspended network must leave the current editor and draft intact.
+            # An earlier rejected proposal has no authority over an installed attachment.
             switch = ["networks", "next", "enter"]
-            issuer = json.loads((app.home / "networks/second").read_bytes())["issuer"]
+            attachment = app.home / "networks/second"
+            installed = attachment.read_bytes()
+            issuer = json.loads(installed)["issuer"]
             conflict = app.home / "pin-conflicts" / str(UUID(bytes=bytes(issuer["id"])))
             conflict.parent.mkdir(exist_ok=True)
             conflict.touch(exist_ok=False)
+            out = run(*new, *switch)
+            assert "In second" in out and secret not in out.rsplit("In second", 1)[-1], out[-1600:]
+            assert attachment.read_bytes() == installed
+
+            # An unreadable attachment still leaves the current editor and draft intact.
             try:
+                attachment.write_bytes(b"{}")
                 out = run(*new, *switch)
                 last = out.rsplit("TN Network", 1)[-1]
                 assert "In Home" in last and "* Notes" in last and "Text: " + secret in last, last
                 assert "In second" not in out
             finally:
-                conflict.unlink()
+                attachment.write_bytes(installed)
 
             # Switch twice in one process. Each network has its own Notes draft.
+            # A late yes for Home must reach neither signing nor storage.
             other_secret = "River crossing"
-            out = run(*new, *switch, *new, "change 7 " + other_secret, "networks", "previous", "enter", *new)
+            audit = app.home / "audit.jsonl"
+            start = audit.stat().st_size
+            out = run(*new, "activate 9", *switch, "yes", *new, "change 7 " + other_secret,
+                      "networks", "previous", "enter", "yes", *new)
             before, switched, after = out.partition("In second")
-            assert switched and "* Home" in before and secret in before, out[-2400:]
+            assert switched and "* Home" in before and secret in before and "Host approval" in before, out[-2400:]
             second, restored, home = after.partition("In Home")
             assert restored and "* second" in second and other_secret in second and secret not in second, second
             assert "Text: " + secret in home and other_secret not in home, home
-            print("Network selection preserved the open editor on failure and isolated both drafts", flush=True)
+            events = [json.loads(line) for line in audit.read_bytes()[start:].splitlines()]
+            assert not any(e["operation"] in ("edit_task", "record") for e in events)
+            for context in ("mira@home", "workshop@second"):
+                assert not app.tn("--context", context, "ls", "notes")["records"]
+            print("Switching networks cancelled the pending save and isolated both drafts", flush=True)
 
             run(*new, "activate 9", "yes", interrupt=True)
             first, = app.tn("ls", "notes")["records"]
@@ -612,6 +628,7 @@ def trial(root):
             assert listed.count("Edit text ") == 7 and "Competing edit" not in listed, listed
 
         with agent(b"once lee\n"):
+            assert "Text: " + other_secret in run(*new, network="second")
             assert secret not in run(*new, different=True)
             assert secret in run(*new)
         print("Persona, network, offline and editor drafts remained separate", flush=True)

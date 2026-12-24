@@ -105,7 +105,7 @@ class Machine:
                     "tn", "tn-node", "tn-agent", "tn-app", "tn-worker", "admissions.json",
                     "desktop-link", "desktops.py")]
                 files.extend("/work/packages/" + name + ".tnapp" for name in (
-                    "sidebar", "shortcuts", "notes", "resources", "publisher", "reader", "gazette"))
+                    "sidebar", "shortcuts", "notes", "resources", "publisher", "reader", "gazette", "chat"))
             elif mode in ("screen-a", "screen-b", "screen-exit", "capacity", "race"):
                 files = ["/work/screen", "/work/fixture.py"]
             elif mode in ("relay", "console"):
@@ -654,6 +654,12 @@ def desktops(links, mira, jo, lee):
     people = {name: output(seat) for name, seat in seats.items()}
     for key in ("subject", "home", "reading"):
         require(len({p[key] for p in people.values()}) == 3, "reused " + key)
+    authors = [p["subject"] for p in people.values()]
+    deliver(mira, {"authors": authors})
+    channel = output(mira)
+    for remote in (jo, lee):
+        deliver(remote, {"authors": authors, "channel": channel})
+        require(output(remote) == channel, "wrong private channel")
     for seat in seats.values():
         deliver(seat, "seal")
         require(output(seat) == "sealed", "unfinished enrollment")
@@ -675,6 +681,13 @@ def desktops(links, mira, jo, lee):
                 active = stats[direction]["bytes"] > old[direction]["bytes"]
                 require(active == (key != "C"), "unexpected desktop path")
         traffic(before, "editions", 44443)
+        before = snapshot(links)
+        for seat, action in [(mira, "post"), (jo, "reply"), (lee, "catch-up"), (mira, "resume")]:
+            deliver(seat, {"private": action})
+            report = output(seat)
+            require(report.get("action") == action, "channel check failed")
+            event("channel", **report)
+        traffic(before, "channel", 44443)
 
     for seat in seats.values():
         deliver(seat, "terminal")

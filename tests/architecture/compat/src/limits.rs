@@ -6,6 +6,10 @@ use std::collections::HashSet;
 #[derive(Clone, Copy, Debug, Deserialize, Hash, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 enum Operation {
+    ListChannels,
+    ViewChannel,
+    PostChannel,
+    SaveChannelFile,
     ReadSnapshot,
     ReadText,
     CreateText,
@@ -49,6 +53,10 @@ impl Limits {
         let mut supported = HashSet::new();
         for (op, scope) in permissions.required.iter().chain(&permissions.optional) {
             let (feature, expected) = match op {
+                Operation::ListChannels => ("intents", "profile"),
+                Operation::ViewChannel | Operation::PostChannel | Operation::SaveChannelFile => {
+                    ("intents", "selected")
+                }
                 Operation::ReadSnapshot => ("text", "snapshot"),
                 Operation::ReadText | Operation::ReviseText => ("text", "selected"),
                 Operation::CreateText => ("text", "collection"),
@@ -145,6 +153,7 @@ mod tests {
             "../../../../applications/fixtures/reader.json"
         ))
         .unwrap();
+        declaration.permissions = None;
         let limits = Limits::inspect(&declaration, &[Feature::Reading]).unwrap();
         assert_eq!(
             limits.check(&Effect::ReadText(item(3)), Some(3)),

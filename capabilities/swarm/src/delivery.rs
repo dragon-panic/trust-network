@@ -115,7 +115,7 @@ impl Evidence {
         let f = &self.order.funds;
         let posting: Signed<Posting> = transport::with_channel(
             peer,
-            lab.attachment.role("network")?.id,
+            lab.attachment.role("network")?,
             viewer,
             f.body.clearer,
             "clearing/1",

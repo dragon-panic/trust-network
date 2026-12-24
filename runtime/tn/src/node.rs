@@ -1,4 +1,5 @@
 //! Trusted sibling processes own the operator homes and agent vault.
+pub mod named;
 use crate::local::{Home, load, save};
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;

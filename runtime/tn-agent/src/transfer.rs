@@ -138,19 +138,22 @@ impl Session<'_> {
                 let c = domain.collection;
                 let target = trust_network::resources::Target::Collection(c);
                 ensure!(
-                    grant.issuer.id == c.subject
+                    grant.body.network == domain.issuer
+                        && grant.issuer.id == c.subject
                         && grant.body.profile == "ids/2"
                         && grant.body.scope == target.scope()?
-                        && grant
-                            .body
-                            .covers(grant.body.subject, &target.read(), now()?),
+                        && grant.body.covers(
+                            grant.body.subject.identity()?,
+                            &target.read(),
+                            now()?
+                        ),
                     "invalid reader grant"
                 );
                 let info = Shared {
                     passwords,
                     domain,
                     version,
-                    reader: grant.body.subject,
+                    reader: grant.body.subject.identity()?,
                 };
                 let kind = if passwords {
                     "password vault"

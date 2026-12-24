@@ -188,7 +188,7 @@ pub(crate) fn contact<T>(
     ];
     with_channel(
         &peer,
-        lab.attachment.role("network")?.id,
+        lab.attachment.role("network")?,
         actor,
         profile.issuer,
         "custody/2",

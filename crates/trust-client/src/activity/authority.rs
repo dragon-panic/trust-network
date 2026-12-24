@@ -17,6 +17,10 @@ impl Event {
             Operation::Render => "Render",
             Operation::ReturnTask => "ReturnTask",
             Operation::OpenCircuit => "OpenCircuit",
+            Operation::ListChannels => "ListChannels",
+            Operation::ViewChannel => "ViewChannel",
+            Operation::PostChannel => "PostChannel",
+            Operation::SaveChannelFile => "SaveChannelFile",
             Operation::ReadSnapshot => "ReadSnapshot",
             Operation::ReadText => "ReadText",
             Operation::CreateText => "CreateText",
@@ -106,6 +110,21 @@ impl Trace {
 }
 
 impl Operation {
+    pub(crate) fn channel(name: &str) -> Option<Self> {
+        Some(match name {
+            "ReviseChannel" => Self::ReviseChannel,
+            "OpenChannel" => Self::OpenChannel,
+            "ObserveChannel" => Self::ObserveChannel,
+            "CheckChannel" => Self::CheckChannel,
+            "StoreAttachment" => Self::StoreAttachment,
+            "Contribute" => Self::Contribute,
+            "ReadChannel" => Self::ReadChannel,
+            "ReadAttachment" => Self::ReadAttachment,
+            "SourceChanged" => Self::SourceChanged,
+            _ => return None,
+        })
+    }
+
     pub(crate) fn contribution(name: &str) -> Option<Self> {
         Some(match name {
             "DefineLog" => Self::DefineLog,
@@ -145,6 +164,13 @@ impl Attempt {
                 "SubmitAny" => Operation::SubmitAny,
                 "ItemChanged" => Operation::ItemChanged,
                 "CollectionChanged" => Operation::CollectionChanged,
+                "Admit" => Operation::Admit,
+                "Remove" => Operation::Remove,
+                "SetAccess" => Operation::SetAccess,
+                "CheckMember" => Operation::CheckMember,
+                "CheckGroups" => Operation::CheckGroups,
+                "ListRoster" => Operation::ListRoster,
+                "GroupChanged" => Operation::GroupChanged,
                 "Grant" => Operation::Grant,
                 "Revoke" => Operation::Revoke,
                 "SetReadAccess" => Operation::SetReadAccess,
@@ -152,7 +178,7 @@ impl Attempt {
                 protocol::profiles::ATTACH => Operation::AttachInspection,
                 protocol::profiles::CURRENT => Operation::GetEdition,
                 protocol::profiles::PUBLISHED => Operation::EditionPublished,
-                name => match Operation::contribution(name) {
+                name => match Operation::contribution(name).or_else(|| Operation::channel(name)) {
                     Some(operation) => operation,
                     None => continue,
                 },

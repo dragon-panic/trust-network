@@ -12,12 +12,19 @@ pub(super) struct Reader {
 pub(super) fn validate(
     grant: &Signed<Grant>,
     owner: Credential,
+    network: Credential,
     route: Route,
     now: u64,
 ) -> Result<()> {
     profiles::find(profiles::CONTRIBUTIONS)
         .context("missing contribution profile")?
-        .verify_grant(grant, owner, route.provider.id, &route.collection.scope()?)?;
+        .verify_grant(
+            grant,
+            owner,
+            network,
+            route.provider.id,
+            &route.collection.scope()?,
+        )?;
     ensure!(
         grant.body.through >= now
             && grant
@@ -102,6 +109,7 @@ impl Log {
         ensure!(
             caller == owner
                 || self.readers.values().any(|reader| !reader.closed
+                    && reader.grant.body.network == ids.network
                     && (reader.stream.is_none() || reader.stream == stream)
                     && reader.grant.body.covers(caller.id, &permission, now)),
             "reader not authorized"

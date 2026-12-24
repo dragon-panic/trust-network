@@ -1,6 +1,7 @@
 //! One Collection endpoint with a direct FIFO and a signed destination whose
 //! installed next hop is that same FIFO. Both paths use network admission.
 use super::*;
+mod editors;
 use crate::resource_operators::Operators;
 use client::routes::{Contact, Routes, Target};
 use orders::{Completion, Inspection, OrderId};
@@ -41,10 +42,21 @@ fn serve(provider: &Network, stream: endpoint::Stream) -> Result<()> {
         |_, signer, caller, request| {
             let publication = Collection::at(
                 &provider.providers,
+                provider.attachment.role("network")?,
                 signer.credential(),
                 provider.attachment.role("mira")?,
                 provider.attachment.collection,
-            );
+            )
+            .with_membership(|network, group, member| {
+                use trust_network::group::{Reply, Request};
+                let authority = provider.authority()?;
+                anyhow::ensure!(network == authority.issuer, "wrong group network");
+                let roster = provider.attachment.role("roster")?;
+                Ok(
+                    authority.group(signer, roster, &Request::Check { group, member })?
+                        == Reply::Eligible(vec![true]),
+                )
+            });
             Ok(match request {
                 Request::SetAccess(id, mode) => {
                     to_value(publication.set_read_access(caller, id, mode)?)?
@@ -99,6 +111,7 @@ fn advertise(w: &mut World) -> Result<()> {
             "roles": {
                 "network": ops.authority.issuer,
                 "collection": provider.credential(),
+                "roster": ops.locator(crate::resource_operators::SECOND).ids,
                 "runner": runner.credential(),
                 "mira": ops.mira.credential()
             },
@@ -290,11 +303,27 @@ fn separate(w: &mut World, access: String) -> Result<()> {
     denied(&mut editor, Pattern::Subscribe, Since(0), WITHHELD);
     let grant = ops.mira.sign(trust_network::authorization::Grant {
         issuance: Id::new()?,
-        subject: ops.jo.id(),
+        network: ops.network.credential(),
+        subject: match &w.authorization.editors {
+            Some(group) => trust_network::authorization::Subject::MembersOf(
+                group.id(),
+                trust_network::authorization::Membership::Direct,
+            ),
+            None => ops.jo.id().into(),
+        },
         service: provider.id,
         profile: COLLECTION.into(),
         scope: Scope::Id("Collection".into(), id),
-        rights: Rights::Direct(editing.to_vec()),
+        rights: if w.authorization.editors.is_some() {
+            Rights::Role(ops.mira.sign(Role {
+                profile: COLLECTION.into(),
+                name: "Editor".into(),
+                version: 1,
+                permissions: editing.to_vec(),
+            })?)
+        } else {
+            Rights::Direct(editing.to_vec())
+        },
         through: u64::MAX,
     })?;
     denied(
@@ -339,6 +368,7 @@ fn widen(w: &mut World) -> Result<()> {
     let ops = w.operators.as_ref().unwrap();
     let reading = ops.mira.sign(Grant {
         issuance: Id::new()?,
+        subject: ops.jo.id().into(),
         rights: Rights::Direct(vec![Permission::Query(profiles::CURRENT.into())]),
         ..t.grant.body.clone()
     })?;
@@ -398,6 +428,13 @@ fn withdraw(w: &mut World) -> Result<()> {
         .providers
         .join(target.id.to_string())
         .join("collections")
+        .join(
+            provider
+                .attachment
+                .role("network")?
+                .storage_key()
+                .to_string(),
+        )
         .join(provider.attachment.collection.to_string());
     // Two editions, one inspection, one read policy, two grants and one withdrawal.
     assert_eq!(crate::history::revisions(&path)?, 7);

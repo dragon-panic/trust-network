@@ -145,6 +145,8 @@ fn endpoint(recipient: Recipient) -> String {
     match recipient {
         Recipient::Irs(id) => format!("IRS {id}"),
         Recipient::Ids(id) => format!("IDS {id}"),
+        Recipient::Group(id) => format!("Group roster {id}"),
+        Recipient::Channel(id) => format!("Channel operator {id}"),
         Recipient::Contributions(id) => format!("IDS contributions {id}"),
         Recipient::Directory(id) => format!("Directory {id}"),
         Recipient::Collection(id) => format!("Collection {id}"),

@@ -2,6 +2,10 @@
 
 Accepted on 2026-12-17.
 
+[ADR 0091](0091-subject-status.md) adds the subject’s admission status to this stream.
+
+[ADR 0100](0100-peer-authority.md) supersedes the suspension rule below. A rejected invitation leaves the installed attachment active. Independent verification and explicit approval still govern replacement.
+
 A network can describe a credential or placement as a resource under its own identity. Using a normal IDS to decide whether the operator can read or sign that resource would require the answer before the authority could start. We tested whether the resource format still earns its cost with the storage engine inside the IRS.
 
 ## Decisions

@@ -13,7 +13,10 @@ use std::{
 };
 use trust_network::{
     Address, Authority, Credential, Id, Signed, Wallet,
-    directory::Record,
+    directory::{
+        Record,
+        topic::{Access, Topic},
+    },
     local_operator::{self, Request},
     resolution::Registration,
 };
@@ -25,6 +28,8 @@ pub struct Trial {
     peered: Credential,
     network: Authority,
     reader: Wallet,
+    author: Wallet,
+    topic: Option<(Topic, Address, Address)>,
     publication: Signed<Record>,
 }
 
@@ -190,6 +195,8 @@ fn publish(w: &mut World) -> Result<()> {
         peered,
         network,
         reader,
+        author: other,
+        topic: None,
         publication: values.remove(0),
     }));
     Ok(())
@@ -256,5 +263,140 @@ fn withdraw(w: &mut World) -> Result<()> {
     let mut client = trial.network.directory(&trial.reader, local)?;
     assert!(client.publish(&trial.publication).is_err());
     assert_eq!(client.lookup(key, None)?.records, page.records);
+    Ok(())
+}
+
+fn access(
+    t: &Trial,
+    topic: Topic,
+    provider: Credential,
+    actor: &Wallet,
+    revision: u64,
+    allow: bool,
+) -> Result<Signed<Access>> {
+    t.author.sign(Access {
+        topic,
+        provider,
+        actor: actor.id(),
+        revision,
+        announce: allow && actor.id() == t.author.id(),
+        observe: allow && actor.id() == t.reader.id(),
+        through: if allow { u64::MAX } else { 0 },
+    })
+}
+
+fn hint(t: &Trial, topic: Topic, channel: Address, revision: u64) -> Result<Signed<Record>> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+    t.author.sign(topic.record(
+        t.author.id(),
+        channel,
+        Some(Address::of(&revision.to_be_bytes())),
+        revision,
+        now,
+        now + 3600,
+    )?)
+}
+
+#[when("the workshop separates announcing from observing a private topic")]
+fn private_topic(w: &mut World) -> Result<()> {
+    let t = w.record_directory.as_mut().unwrap();
+    let topic = Topic {
+        network: t.network.issuer,
+        owner: t.author.id(),
+        name: Address::from_bytes(crypto::random()?),
+    };
+    let channel = Address::of(b"water");
+    let mut owner = t.network.directory(&t.author, t.local)?;
+    let mut reader = t.network.directory(&t.reader, t.local)?;
+    let first = hint(t, topic, channel, 1)?;
+    assert!(owner.announce(topic, &first).is_err());
+    for actor in [&t.author, &t.reader] {
+        let permission = access(t, topic, t.local, actor, 1, true)?;
+        assert_eq!(
+            owner.set_topic_access(&permission)?,
+            permission.reference()?
+        );
+    }
+    assert!(owner.lookup_topic(topic, channel, None).is_err());
+    let unauthorized = t.reader.sign(Record {
+        publisher: t.reader.id(),
+        id: t.reader.id(),
+        ..first.body.clone()
+    })?;
+    assert!(reader.announce(topic, &unauthorized).is_err());
+    let snapshot = reader.lookup_topic(topic, channel, None)?;
+    assert!(snapshot.body.records.is_empty());
+    let mut watch = reader.watch_topic(topic, channel, snapshot.body.cursor.unwrap())?;
+    assert_eq!(
+        owner.announce(topic, &first)?,
+        owner.announce(topic, &first)?
+    );
+    assert_eq!(watch.poll()?.body.records, std::slice::from_ref(&first));
+    assert_eq!(watch.poll()?.body.records, [first]);
+    let cursor = watch.acknowledge()?;
+    assert!(watch.poll()?.body.records.is_empty());
+    watch.cancel();
+    assert!(reader.lookup(topic.key()?, None)?.records.is_empty());
+    t.topic = Some((topic, channel, cursor));
+    Ok(())
+}
+
+#[then("the reader catches a missed change after cancelling and loses the next poll on withdrawal")]
+fn topic_restart(w: &mut World) -> Result<()> {
+    let t = w.record_directory.as_mut().unwrap();
+    let (topic, channel, cursor) = t.topic.unwrap();
+    drop(t.first.take());
+    let (first, provider) = start(&w.temp.0, "first", &[])?;
+    assert_eq!(provider, t.local);
+    t.first = Some(first);
+    let mut owner = t.network.directory(&t.author, t.local)?;
+    let second = hint(t, topic, channel, 2)?;
+    owner.announce(topic, &second)?;
+    let mut reader = t.network.directory(&t.reader, t.local)?;
+    let mut watch = reader.watch_topic(topic, channel, cursor)?;
+    assert_eq!(watch.poll()?.body.records, [second]);
+    watch.acknowledge()?;
+    owner.set_topic_access(&access(t, topic, t.local, &t.reader, 2, false)?)?;
+    assert!(
+        owner
+            .set_topic_access(&access(t, topic, t.local, &t.reader, 1, true)?)
+            .is_err()
+    );
+    assert!(watch.poll().is_err());
+    assert!(watch.acknowledge().is_err());
+    Ok(())
+}
+
+#[then("a replacement Directory reports a gap until the reader refreshes renewed announcements")]
+fn replace_topic(w: &mut World) -> Result<()> {
+    let t = w.record_directory.as_mut().unwrap();
+    drop(t.first.take());
+    let (topic, channel, cursor) = t.topic.unwrap();
+    for actor in [&t.author, &t.reader] {
+        local_operator::permit(&t.network, Id::new()?, actor.id(), t.peered.id, true)?;
+    }
+    let mut owner = t.network.directory(&t.author, t.peered)?;
+    let mut reader = t.network.directory(&t.reader, t.peered)?;
+    assert!(reader.lookup_topic(topic, channel, None).is_err());
+    for actor in [&t.author, &t.reader] {
+        owner.set_topic_access(&access(t, topic, t.peered, actor, 1, true)?)?;
+    }
+    let mut watch = reader.watch_topic(topic, channel, cursor)?;
+    assert!(watch.poll()?.body.cursor.is_none());
+    assert!(watch.acknowledge().is_err());
+    watch.cancel();
+    assert!(
+        reader
+            .lookup_topic(topic, channel, None)?
+            .body
+            .records
+            .is_empty()
+    );
+    let renewal = hint(t, topic, channel, 3)?;
+    owner.announce(topic, &renewal)?;
+    assert_eq!(
+        reader.lookup_topic(topic, channel, None)?.body.records,
+        [renewal]
+    );
     Ok(())
 }

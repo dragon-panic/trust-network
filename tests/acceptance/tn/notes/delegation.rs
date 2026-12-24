@@ -61,7 +61,7 @@ fn reader_agent(ops: &Operators) -> Result<(crate::tn::Agent, AgentSigner)> {
     let root = ops.root.join("jo");
     fs::create_dir(&root)?;
     let policy = root.join("policy.json");
-    let network = ops.network.id().to_string();
+    let issuer = ops.authority.issuer;
     fs::write(
         &policy,
         serde_json::to_vec(&serde_json::json!({
@@ -71,8 +71,8 @@ fn reader_agent(ops: &Operators) -> Result<(crate::tn::Agent, AgentSigner)> {
                 "manager":true,
                 "allow":[
                     {"operation":"import","scope":{"identity":"jo"}},
-                    {"operation":"connect","scope":{"identity":"jo","network":network,"service":ops.authority.issuer}},
-                    {"operation":"connect","scope":{"identity":"jo","network":network,"service":ops.locator(FIRST).ids}},
+                    {"operation":"connect","scope":{"identity":"jo","issuer":issuer,"service":ops.authority.issuer}},
+                    {"operation":"connect","scope":{"identity":"jo","issuer":issuer,"service":ops.locator(FIRST).ids}},
                 ]
             }]
         }))?,

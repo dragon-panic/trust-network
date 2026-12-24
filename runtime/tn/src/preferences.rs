@@ -130,7 +130,7 @@ pub fn show(home: &Home, ctx: Option<&Pin>) -> Result<Response> {
             load::<String>(&path).unwrap_or_else(|_| "unchecked".into()),
         );
     }
-    let installed = home.agent().applications()?;
+    let installed = home.agent().applications_at(Some(pin.issuer))?;
     let apps: Vec<_> = prefs
         .apps
         .iter()
@@ -343,7 +343,7 @@ fn preview(home: &Home, pin: &Pin, name: &str, schema: &str, execute: bool) -> R
         placement.locator.ids == route.credential,
         "assignment differs from preferred provider"
     );
-    let installed = home.agent().applications()?;
+    let installed = home.agent().applications_at(Some(pin.issuer))?;
     let app = p
         .app_defaults
         .get(schema)
@@ -439,7 +439,7 @@ pub fn restore(home: &Home, pin: &Pin, document: Value, apply: Option<Address>) 
             "untrusted bookmark network"
         );
     }
-    let installed = home.agent().applications()?;
+    let installed = home.agent().applications_at(Some(pin.issuer))?;
     let apps: Vec<_> = incoming
         .apps
         .iter()

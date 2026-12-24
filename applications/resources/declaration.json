@@ -16,7 +16,12 @@
     "files"
   ],
   "permissions": {
-    "optional": [],
+    "optional": [
+      [
+        "list-channels",
+        "profile"
+      ]
+    ],
     "profile": "application-runtime/1",
     "required": [
       [
@@ -25,7 +30,8 @@
       ]
     ]
   },
-  "release": "1.0.0",
+  "release": "1.1.0",
   "state": "private-1",
-  "world": "sandbox"
+  "world": "sandbox",
+  "sequence": 2
 }

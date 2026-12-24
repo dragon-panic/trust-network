@@ -2,7 +2,7 @@ use super::{
     World,
     resource_operators::{FIRST, Operators, SECOND},
 };
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use cucumber::{given, then, when};
 use directory::{Assignment, Lookup, Recognition};
 use trust_network::{
@@ -163,7 +163,7 @@ fn selected(w: &mut World) -> Result<()> {
     assert!(ops.authority.private_lookup(&ops.jo, &request).is_err());
     Ok(())
 }
-#[given("two recognized assignments disagree about the studio calendar")]
+#[given("a peer claims a different assignment while the studio provider is offline")]
 fn disputed(w: &mut World) -> Result<()> {
     setup(w)?;
     let ops = w.operators.as_ref().unwrap();
@@ -193,6 +193,7 @@ fn disputed(w: &mut World) -> Result<()> {
     ops.directory
         .recognize(&ops.network, peer.credential(), conflict)?;
     w.calendars.peer = Some(peer.credential());
+    w.operators.as_mut().unwrap().stop(SECOND)?;
     Ok(())
 }
 #[when("Mira queries both calendars")]
@@ -225,10 +226,7 @@ fn partial(w: &mut World) {
         household.item(key())
     );
     assert_eq!(results[1].target.collection(), studio);
-    assert_eq!(
-        results[1].result.as_ref().unwrap_err().to_string(),
-        "conflicting collection assignments"
-    );
+    assert!(results[1].result.is_err());
 }
 #[then("the household subscription continues from its own cursor")]
 fn poll(w: &mut World) -> Result<()> {
@@ -264,15 +262,20 @@ fn blocked(w: &mut World) -> Result<()> {
     );
     Ok(())
 }
-#[then("neither candidate provider receives the write")]
+#[then("neither provider receives the failed write and only the local assignment works on restart")]
 fn refused(w: &mut World) -> Result<()> {
-    assert_eq!(
-        w.calendars.denied.as_deref(),
-        Some("conflicting collection assignments")
-    );
-    let ops = w.operators.as_ref().unwrap();
+    assert!(w.calendars.denied.is_some());
+    let ops = w.operators.as_mut().unwrap();
+    ops.start(SECOND)?;
     let [household, studio] = calendars(ops);
     assert_eq!(count(ops, household)?, 1);
+    assert_eq!(count(ops, studio)?, 0);
+    edit(1).save(
+        &w.calendars.catalog,
+        &ops.authority,
+        &ops.mira,
+        Some(studio),
+    )?;
     ops.directory.withdraw(
         &ops.network,
         w.calendars.peer.unwrap(),
@@ -280,7 +283,7 @@ fn refused(w: &mut World) -> Result<()> {
         Some(studio.collection),
         1,
     )?;
-    assert_eq!(count(ops, studio)?, 0);
+    assert_eq!(count(ops, studio)?, 1);
     assert_eq!(
         ops.directory
             .placement(ops.mira.id(), studio.collection)?
@@ -373,14 +376,7 @@ fn unchanged(w: &mut World) -> Result<()> {
     ops.directory
         .recognize(&ops.network, peer.credential(), key)?;
     for list in calendars(ops) {
-        let refusal = edit(2)
-            .save(&w.calendars.catalog, &ops.authority, &ops.mira, Some(list))
-            .err()
-            .unwrap();
-        ensure!(
-            refusal.to_string().contains("conflicting recognized keys"),
-            "{refusal}"
-        );
+        edit(2).save(&w.calendars.catalog, &ops.authority, &ops.mira, Some(list))?;
     }
     Ok(())
 }

@@ -5,7 +5,7 @@ use crate::{
     Address, Credential, Id, Result, Signed,
     activity::{Detail, Event, Guest, Operation, Recipient, Review, Scope, Snapshot, Source},
     contribution_signer::Approval,
-    contributions::{Batch, Change, Policy, Receipt, Route},
+    contributions::{Batch, Change, PinnedRoute, Policy, Receipt, Route},
 };
 use anyhow::ensure;
 use std::collections::BTreeMap;
@@ -27,7 +27,7 @@ pub struct Stream(Approval);
 
 impl Stream {
     pub fn new(
-        route: Route,
+        route: PinnedRoute,
         owner: Credential,
         producer: Credential,
         policy: &Policy,
@@ -158,7 +158,7 @@ impl Stream {
 /// Build one authorized review copy at a time from verified deliveries.
 /// Use a fresh builder when the selected sources or visibility policy change.
 pub struct Cache {
-    route: Route,
+    pin: PinnedRoute,
     owner: Credential,
     batches: BTreeMap<(Id, u64), Address>,
     devices: BTreeMap<Id, Id>,
@@ -169,13 +169,14 @@ pub struct Cache {
 }
 
 impl Cache {
-    pub fn new(route: Route, owner: Credential) -> Result<Self> {
+    pub fn new(pin: PinnedRoute, owner: Credential) -> Result<Self> {
+        let route = pin.route;
         ensure!(
             route.collection.subject == owner.id && route.assignment > 0,
             "invalid activity route"
         );
         Ok(Self {
-            route,
+            pin,
             owner,
             batches: BTreeMap::new(),
             devices: BTreeMap::new(),
@@ -197,7 +198,9 @@ impl Cache {
         visible: impl Fn(&Event) -> bool,
     ) -> Result<()> {
         ensure!(
-            stream.0.route == self.route && stream.0.credential == self.owner,
+            stream.0.network == self.pin.network
+                && stream.0.route == self.pin.route
+                && stream.0.credential == self.owner,
             "different activity collection or owner"
         );
         let mut snapshot = stream.open(key, batch, receipt)?;
@@ -236,8 +239,8 @@ impl Cache {
     ) -> crate::activity::offline::ReviewCopy {
         crate::activity::offline::ReviewCopy {
             snapshot: self.snapshot(),
-            network: self.route.network,
-            subject: self.route.collection.subject,
+            network: self.pin.network.id,
+            subject: self.pin.route.collection.subject,
             through,
             unavailable,
             devices: self

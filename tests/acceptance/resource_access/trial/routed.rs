@@ -157,7 +157,7 @@ fn recover(w: &mut World) -> Result<()> {
     let first = ops.evidence()?.len();
     {
         let (input, output) = stream()?.split();
-        let opening = Opening::restricted(network.id, &ops.mira, provider, profiles::IDS)?;
+        let opening = Opening::restricted(network, &ops.mira, provider, profiles::IDS)?;
         let mut link = Channel::limited(input, output, opening, &observe)?;
         let mut feed = resource_channel(network, provider, &mut link);
         let mut writer =

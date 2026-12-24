@@ -2,7 +2,7 @@
 //! decides whether the caller has the required authority at each use.
 use super::{Operation, Permission, Scope};
 use crate::{
-    profiles::{self, COLLECTION, CONTRIBUTIONS, IDS, IRS},
+    profiles::{self, CHANNEL, COLLECTION, CONTRIBUTIONS, GROUP, IDS, IRS},
     resources::{Collection, Item, Target},
 };
 use anyhow::{Context, Result, ensure};
@@ -31,7 +31,10 @@ impl CircuitLimit {
     }
 
     pub(crate) fn supports_profile(profile: &str) -> bool {
-        matches!(profile, IRS | IDS | CONTRIBUTIONS | COLLECTION)
+        matches!(
+            profile,
+            IRS | IDS | CONTRIBUTIONS | COLLECTION | GROUP | CHANNEL
+        )
     }
 
     pub fn supported(&self, profile: &str) -> bool {
@@ -57,7 +60,7 @@ fn operation(
     match (profile, permission.name()) {
         (IRS, "ResolveCollection")
         | (IDS, "Read" | "List" | "Submit" | "SubmitAny" | "ItemChanged" | "CollectionChanged")
-        | (COLLECTION | CONTRIBUTIONS, _) => {}
+        | (COLLECTION | CONTRIBUTIONS | GROUP | CHANNEL, _) => {}
         _ => return None,
     }
     let resource = scope.resource();
@@ -162,7 +165,7 @@ mod tests {
     fn contribution_openings_require_their_own_limit() -> Result<()> {
         let signer = crypto::Wallet::new()?;
         let service = crypto::Wallet::new()?.credential();
-        let network = Id::new()?;
+        let network = crypto::Wallet::new()?.credential();
         assert!(crate::Opening::begin(network, &signer, service, CONTRIBUTIONS).is_err());
         crate::Opening::restricted(network, &signer, service, CONTRIBUTIONS)?;
         let collection = Collection::named(signer.id(), "activity");

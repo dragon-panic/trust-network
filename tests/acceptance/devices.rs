@@ -173,6 +173,7 @@ fn conflict(w: &mut World) -> Result<()> {
     let phone = root.join("phone");
     let path = phone.join("client/networks/own");
     let original = fs::read(&path)?;
+    let attached = tn(&phone, &["network", "invite", "own"])?;
     let input: Value = serde_json::from_slice(&fs::read(root.join("public/home"))?)?;
     for i in 0..3 {
         let mut copy = input.clone();
@@ -184,20 +185,29 @@ fn conflict(w: &mut World) -> Result<()> {
         let bytes = serde_json::to_vec(&copy)?;
         fs::write(phone.join("changed"), bytes)?;
         let inspect = tn(&phone, &["network", "join", "changed", "--inspect"])?;
-        denied(
-            &phone,
-            &[
-                "network",
-                "join",
-                "changed",
-                "--name",
-                "own",
-                "--fingerprint",
-                inspect["fingerprint"].as_str().unwrap(),
-                "--replace-endpoint",
-            ],
-        )?;
+        let attempt = [
+            "network",
+            "join",
+            "changed",
+            "--name",
+            "own",
+            "--fingerprint",
+            inspect["fingerprint"].as_str().unwrap(),
+            "--replace-endpoint",
+        ];
+        denied(&phone, &attempt)?;
+        if i == 0 {
+            // Even an explicitly approved replacement has to answer as the new key.
+            let old = attached["authority"].as_str().unwrap();
+            denied(
+                &phone,
+                &[attempt.as_slice(), &["--replace-pin", old]].concat(),
+            )?;
+        }
         assert_eq!(original, fs::read(&path)?);
+        assert_eq!(attached, tn(&phone, &["network", "invite", "own"])?);
+        assert!(!phone.join("client/pin-conflicts").exists());
+        assert!(!phone.join("client/pin-history").exists());
     }
     Ok(())
 }
@@ -504,7 +514,7 @@ fn note_again(w: &mut World) -> Result<()> {
     Ok(())
 }
 
-#[then("the reader must resolve a network key conflict before using the attachment")]
+#[then("the reader keeps the installed pin until explicitly replacing it under the same name")]
 fn resolve_pin(w: &mut World) -> Result<()> {
     use trust_network::{Address, Wallet, invitation::Invitation};
     let phone = w.temp.0.join("phone");
@@ -523,25 +533,44 @@ fn resolve_pin(w: &mut World) -> Result<()> {
         "--fingerprint",
         &fingerprint,
     ];
-    denied(&phone, &["network", "invite", "own"])?;
-    tn(&phone, &join)?;
-    tn(&phone, &["network", "invite", "own"])?;
-    // Reconstruct a reader that still has the old credential for this GUID.
     let old = Authority::bootstrap(
         Wallet::for_id(installed.issuer.id)?.credential(),
         &installed.endpoint,
     )?;
-    fs::write(&path, serde_json::to_vec(&old)?)?;
     let old_hash = Address::of(&old.issuer.key).to_string();
     let new_hash = Address::of(&installed.issuer.key).to_string();
+    // A proposal left by a previous client has no authority over this attachment.
+    let conflicts = phone.join("client/pin-conflicts");
+    fs::create_dir(&conflicts)?;
+    fs::write(
+        conflicts.join(old.issuer.id.to_string()),
+        serde_json::to_vec(&old)?,
+    )?;
+    assert_eq!(
+        tn(&phone, &["network", "invite", "own"])?["authority"],
+        new_hash
+    );
+
+    // Reconstruct a reader that still has the old credential for this GUID.
+    fs::write(&path, serde_json::to_vec(&old)?)?;
     let refusal = client(&phone).args(join).output()?;
     let reason = String::from_utf8(refusal.stderr)?;
     assert!(!refusal.status.success() && reason.contains(&old_hash) && reason.contains(&new_hash));
-    denied(&phone, &["network", "invite", "own"])?;
     denied(
         &phone,
         &[join.as_slice(), &["--replace-pin", &new_hash]].concat(),
     )?;
+    let mut alias = join;
+    alias[3] = "alias";
+    denied(
+        &phone,
+        &[alias.as_slice(), &["--replace-pin", &old_hash]].concat(),
+    )?;
+    assert!(!phone.join("client/networks/alias").exists());
+    assert_eq!(
+        tn(&phone, &["network", "invite", "own"])?["authority"],
+        old_hash
+    );
     tn(
         &phone,
         &[join.as_slice(), &["--replace-pin", &old_hash]].concat(),
@@ -550,11 +579,29 @@ fn resolve_pin(w: &mut World) -> Result<()> {
         &phone
             .join("client/pin-history")
             .join(old.issuer.id.to_string())
-            .join(old_hash),
+            .join(&old_hash),
     )?;
     assert_eq!(prior.issuer, old.issuer);
     let current: Authority = store::load(&path)?;
     assert_eq!(current.issuer, installed.issuer);
+
+    // The key comparison does not approve a changed endpoint.
+    let tablet = w.temp.0.join("tablet");
+    let path = tablet.join("client/networks/own");
+    let mut previous = old;
+    previous.endpoint.endpoint = w.temp.0.join("former").display().to_string();
+    let bytes = serde_json::to_vec(&previous)?;
+    fs::write(&path, &bytes)?;
+    let replace = [join.as_slice(), &["--replace-pin", &old_hash]].concat();
+    denied(&tablet, &replace)?;
+    assert_eq!(fs::read(&path)?, bytes);
+    tn(
+        &tablet,
+        &[replace.as_slice(), &["--replace-endpoint"]].concat(),
+    )?;
+    let moved: Authority = store::load(&path)?;
+    assert_eq!(moved.issuer, installed.issuer);
+    assert_eq!(moved.endpoint, installed.endpoint);
     Ok(())
 }
 

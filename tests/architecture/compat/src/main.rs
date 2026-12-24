@@ -93,12 +93,16 @@ fn inspect(
     }
     let d: Declaration = serde_json::from_slice(raw).map_err(|_| "manifest")?;
     let bytes = &data[end..];
+    let (release, sequence) = match stem {
+        "publisher" | "reader" | "resources-nolist" => ("1.1.0", 2),
+        _ => ("1.0.0", 1),
+    };
     if d.network == [0; 16]
         || d.subject == [0; 16]
-        || d.sequence == 0
+        || d.sequence != sequence
         || d.description.len() > 1024
         || d.app != name
-        || d.release != "1.0.0"
+        || d.release != release
         || d.offers.len() > 16
         || d.state != "private-1"
         || bytes.len() != d.length

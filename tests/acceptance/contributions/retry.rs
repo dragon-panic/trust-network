@@ -50,7 +50,7 @@ impl Wire {
             )?
             .split();
         let opening = Opening::restricted(
-            route.network,
+            ops.authority.issuer,
             actor,
             route.provider,
             profiles::CONTRIBUTIONS,
@@ -262,7 +262,7 @@ fn replay(w: &mut World) -> Result<()> {
         let key = recipient.receive(&writer.backup)?;
         let signer = ContributionSigner::new(
             &ops.mira,
-            t.route,
+            t.route.pin(ops.network.credential())?,
             &t.policy,
             &writer.approval,
             writer.actor.credential(),

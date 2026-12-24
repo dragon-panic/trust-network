@@ -55,7 +55,7 @@ Build a Rust reference implementation that lets two people share a file, replace
 | Milestone | Observable completion condition | Executable specification |
 | --- | --- | --- |
 | 1. A local trust network | An attached client resolves a known calculator through the IRS, obtains NCS authorization, and receives 42. A registered observer is refused. The same query works through a stream transport. | [Networks](features/network/networks.feature) |
-| 2. Authority, federation and exit | A network recognizes selected records, detects conflicting authorities, rotates credentials, reassigns a collection and opens a fresh session. The calculator cooperative can form a second network and make its own admission decisions. | [Networks](features/network/networks.feature) |
+| 2. Authority, federation and exit | A network reviews selected peer records, issues local credentials, rotates keys, reassigns a collection and opens a fresh session. The calculator cooperative can form a second network and make its own admission decisions. | [Networks](features/network/networks.feature), [sponsored visits](features/network/federation.feature) |
 | 3. Provider-owned event histories | Each command checks that provider's invariants before appending. Queries rebuild from committed events. A partial write, lost reply or damaged stream has a bounded, testable effect. | [Event history](features/network/event_history.feature) |
 | 4. Storage and computation | A recipient verifies an encrypted file at two independent archives. Audit and retrieval use separate orders. General and standing function orders enforce scope, spending limits, edition, revocation cutoff, retry and pickup terms. | [Archive](features/services/archive.feature) · [Orders](features/services/orders.feature) |
 | 5. Evidence and institutional services | Matching signed observations earn one fee. Only the selected custodian can post it. A dispute can hold funds for the named arbitrator. Independent discovery, reputation, insurance, queueing and publication services have their own acceptance rules. | [Accounts](features/services/accounts.feature) · [Cooperation](features/network/cooperation.feature) · [Production fitness test](features/services/production.feature) |
@@ -81,7 +81,7 @@ The [file inspection walkthrough](docs/architecture/service-composition.md) trac
 
 | Capability | Concrete rule exercised by the reference profile |
 | --- | --- |
-| Registration, governance and dispute resolution | The local directory operator controls assignments and explicit peer recognition. Conflicting records yield an unresolved lookup inside the affected network. |
+| Registration, governance and dispute resolution | The local directory operator controls assignments and explicit peer evidence. A foreign claim cannot replace or veto a local decision. |
 | Discovery and marketplace offers | A service opts into a searchable descriptor index. The issuer signs an offer and a delegate accepts its exact reference. Publishing an offer has no effect on circuit permission. |
 | Messaging, message queues, relayed connectivity and transit | A bounded relay admits an encrypted frame and returns an admission receipt. The recipient can pull and acknowledge it separately. The application issues its own response. |
 | Content and peer discovery, replication and delivery | A signed inventory identifies a host and the addresses it retained. Moving those ciphertext blocks preserves the private share. The replacement agrees to its own retention and delivery terms. |

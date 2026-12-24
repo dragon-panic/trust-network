@@ -30,14 +30,14 @@ fn decide(lab: &Network, role: &str, owner: &Wallet, decision: Decision) -> Resu
             Decision::Admit(opening) => {
                 cost::count("directory_calls", "admit", 1);
                 ensure!(
-                    opening.body.network == owner.id() && opening.body.supported(),
+                    opening.body.network == owner.credential() && opening.body.supported(),
                     "wrong introduction"
                 );
                 let service = opening.body.service;
-                let actor = dir.credential(opening.issuer.id)?;
+                let actor = dir.admission_credential(opening.issuer.id)?;
                 opening.verify(actor)?;
                 ensure!(
-                    dir.credential(service.id)? == service,
+                    dir.admission_credential(service.id)? == service,
                     "unknown service credential"
                 );
                 Ncs::at(&lab.providers, owner.credential()).check(actor.id, service.id)?;
@@ -62,7 +62,11 @@ fn decide(lab: &Network, role: &str, owner: &Wallet, decision: Decision) -> Resu
         };
     }
     ensure!(role == "ids", "expected an identity operator");
-    let ids = IdentityData::at(&lab.providers, owner.credential());
+    let ids = IdentityData::at(
+        &lab.providers,
+        owner.credential(),
+        lab.attachment.role("network")?,
+    );
     match decision {
         Decision::Descriptor { subject, profile } => {
             ensure!(
@@ -206,7 +210,13 @@ fn serve_operator(
             (role, profile, local),
             ("network", protocol::profiles::IRS, _)
                 | ("ids", protocol::profiles::IDS, _)
-                | ("ids", protocol::profiles::CONTRIBUTIONS, true)
+                | (
+                    "ids",
+                    protocol::profiles::CONTRIBUTIONS
+                        | protocol::profiles::GROUP
+                        | protocol::profiles::CHANNEL,
+                    true
+                )
         ) {
             return transport::send(
                 &mut stream,
@@ -270,12 +280,37 @@ fn serve_operator(
         let authority = lab.authority()?;
         let session =
             Circuit::accept_remote(authority, owner, &request).map(|(c, w)| (owner, c, w));
+        if profile == protocol::profiles::CHANNEL {
+            return endpoint::serve_session(input, stream, session, |owner, caller, request| {
+                endpoint::channel(lab, owner, caller, request, limit)
+            });
+        }
+        if profile == protocol::profiles::GROUP {
+            let groups =
+                identity::group::Groups::new(&lab.providers, authority.issuer, owner.credential());
+            return endpoint::serve_session(
+                input,
+                stream,
+                session,
+                |owner, caller, request: protocol::group::Request| {
+                    ensure!(caller.network() == authority.issuer, "wrong group network");
+                    let actor = endpoint::group_actor(owner.credential(), caller, &request)?;
+                    groups.handle(actor, request, |lookup| {
+                        authority.private_lookup(*owner, lookup)
+                    })
+                },
+            );
+        }
         if profile == protocol::profiles::CONTRIBUTIONS {
             return endpoint::serve_session(
                 input,
                 stream,
                 session,
                 |owner, caller, request: protocol::contributions::Request| {
+                    ensure!(
+                        caller.network() == authority.issuer,
+                        "wrong contribution network"
+                    );
                     let (actor, ceiling) =
                         caller.for_contributions(owner.credential(), request.pattern())?;
                     let operation = request.operation();

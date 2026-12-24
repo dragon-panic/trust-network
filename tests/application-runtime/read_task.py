@@ -1,7 +1,6 @@
 """Run the independent Friday reader under its own agent policy."""
 import json
 import subprocess
-import uuid
 
 from desktop_lab import BIN
 
@@ -9,14 +8,13 @@ from desktop_lab import BIN
 def friday_task(app, first):
     attachment = app.home / "operator/network/attachment.json"
     pins = json.loads(attachment.read_bytes())["roles"]
-    issuer = str(uuid.UUID(bytes=bytes(pins["network"]["id"])))
     policy = app.root / "job-policy.json"
     program = BIN / "service-fixture"
     policy.write_text(json.dumps({"applications": [
         {"name": "tn", "program": str(BIN / "tn"), "manager": True,
          "allow": [{"operation": op} for op in ("list", "create", "lock")]},
         {"name": "reader", "program": str(program), "interactive": True,
-         "allow": [{"operation": "connect", "scope": {"network": issuer, "service": pins[role]}}
+         "allow": [{"operation": "connect", "scope": {"issuer": pins["network"], "service": pins[role]}}
                    for role in ("network", "ids")]},
     ]}))
     choices = b"yes\nonce mira\nonce alternate\n"

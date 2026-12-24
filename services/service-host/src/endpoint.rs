@@ -1,4 +1,6 @@
+mod channel;
 use super::*;
+pub(crate) use channel::channel;
 use circuit::Connect;
 use crypto::Signed;
 use std::io::{Read, Write};
@@ -117,6 +119,7 @@ pub(super) fn limited_resources(
 ) -> Result<protocol::resources::Reply> {
     let (actor, ceiling) = caller.for_ids(provider.credential(), request.pattern())?;
     let network = lab.attachment.role("network")?;
+    ensure!(caller.network() == network, "wrong IDS network");
     let mut ids = identity::collections::Collections::new(&lab.providers, provider, network)
         .with_revision_limit(limit);
     if let Some(limit) = ceiling {
@@ -175,4 +178,22 @@ pub fn serve_resources(lab: &Network, input: impl Read, output: impl Write) -> R
         &[("ids", protocol::profiles::IDS)],
         |_, provider, caller, request| resources(lab, provider, caller, request),
     )
+}
+
+/// Check the entire set before resolving even the first roster.
+pub fn group_actor(
+    provider: Credential,
+    caller: &Caller,
+    request: &protocol::group::Request,
+) -> Result<Credential> {
+    let mut actor = None;
+    for (permission, scope) in request.limit()?.capabilities {
+        actor = Some(caller.for_capability(
+            provider,
+            protocol::profiles::GROUP,
+            &permission,
+            &scope,
+        )?);
+    }
+    actor.context("missing group")
 }

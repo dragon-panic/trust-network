@@ -156,7 +156,8 @@ fn trial(root: &Path, providers: usize, round: usize) -> Result<Trial> {
         let target = Target::Item(item);
         let grant = ops.mira.sign(Grant {
             issuance: Id::new()?,
-            subject: ops.jo.id(),
+            network: ops.network.credential(),
+            subject: ops.jo.id().into(),
             service: ops.locator(host).ids.id,
             profile: "ids/2".into(),
             scope: target.scope()?,

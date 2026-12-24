@@ -11,7 +11,7 @@ use {
     crypto::{Address, Credential, Id, Signed, Statement},
     orders::Completion,
     protocol::{
-        authorization::{Grant, Permission, RevocationReceipt, Revoke, Scope},
+        authorization::{Grant, Membership, Permission, RevocationReceipt, Revoke, Scope, Subject},
         profiles,
     },
     store::{Aggregate, Stream},
@@ -95,30 +95,54 @@ impl Aggregate for Publication {
         }
     }
 }
-pub struct Collection {
+type MembershipCheck<'a> = dyn Fn(Credential, Id, Id) -> Result<bool> + 'a;
+
+pub struct Collection<'a> {
+    membership: Option<Box<MembershipCheck<'a>>>,
+    network: Credential,
     service: Credential,
     owner: Credential,
     id: Id,
     stream: Stream<Publication>,
 }
-impl Collection {
-    pub fn at(root: &Path, service: Credential, owner: Credential, id: Id) -> Self {
+impl<'a> Collection<'a> {
+    pub fn at(
+        root: &Path,
+        network: Credential,
+        service: Credential,
+        owner: Credential,
+        id: Id,
+    ) -> Self {
         let path = root
             .join(service.id.to_string())
             .join("collections")
+            .join(network.storage_key().to_string())
             .join(id.to_string());
         Self {
+            membership: None,
+            network,
             service,
             owner,
             id,
             stream: Stream::new(path),
         }
     }
+    /// The operator supplies a trusted, fresh check for (network, group, caller).
+    /// No membership answers are accepted from the publication request.
+    pub fn with_membership(
+        mut self,
+        check: impl Fn(Credential, Id, Id) -> Result<bool> + 'a,
+    ) -> Self {
+        self.membership = Some(Box::new(check));
+        self
+    }
+
     fn scope(&self) -> Scope {
         Scope::Id("Collection".into(), self.id)
     }
 
     fn actor(&self, caller: &Caller, permission: &Permission) -> Result<Credential> {
+        ensure!(caller.network() == self.network, "wrong collection network");
         caller.for_capability(
             self.service,
             profiles::COLLECTION,
@@ -165,7 +189,13 @@ impl Collection {
     pub fn grant(&self, caller: &Caller, grant: Signed<Grant>) -> Result<Address> {
         self.owner_command(caller, "Grant")?;
         let profile = profiles::find(profiles::COLLECTION).context("missing collection profile")?;
-        profile.verify_grant(&grant, self.owner, self.service.id, &self.scope())?;
+        profile.verify_grant(
+            &grant,
+            self.owner,
+            self.network,
+            self.service.id,
+            &self.scope(),
+        )?;
         for permission in grant.body.rights.permissions() {
             if let Permission::Command(name) = permission {
                 ensure!(
@@ -177,7 +207,23 @@ impl Collection {
         let reference = grant.reference()?;
         self.stream.decide(|s, _| {
             ensure!(!s.revoked.contains(&reference), "grant revoked");
-            ensure!(types::now()? <= grant.body.through, "grant expired");
+            let now = types::now()?;
+            ensure!(now <= grant.body.through, "grant expired");
+            if let Subject::MembersOf(group, _) = grant.body.subject {
+                ensure!(self.membership.is_some(), "group checks unavailable");
+                let mut candidates = BTreeSet::from([group]);
+                for other in s.grants.values() {
+                    if other.body.through >= now
+                        && let Subject::MembersOf(id, _) = other.body.subject
+                    {
+                        candidates.insert(id);
+                    }
+                }
+                ensure!(
+                    candidates.len() <= protocol::group::MAX_GROUPS,
+                    "too many group grants"
+                );
+            }
             let event = (!s.grants.contains_key(&reference)).then(|| PublicationEvent::Granted {
                 reference,
                 grant: Box::new(grant),
@@ -209,27 +255,61 @@ impl Collection {
         RevocationReceipt::sign(service, profiles::COLLECTION, reference)
     }
 
-    /// Bind the circuit check to the same permission we check against the
-    /// live publication snapshot, before returning data or retry receipts.
+    // Match direct grants even when the roster is unavailable. This test is
+    // repeated under the decision lock or on the snapshot returned to readers.
+    fn independent(
+        &self,
+        state: &Publication,
+        actor: Credential,
+        permission: &Permission,
+        now: u64,
+    ) -> bool {
+        actor == self.owner
+            || (state.read_access == ReadAccess::Admitted
+                && matches!(permission, Permission::Query(_) | Permission::Subscribe(_)))
+            || state
+                .grants
+                .values()
+                .any(|g| g.issuer == self.owner && g.body.covers(actor.id, permission, now))
+    }
+
     fn authorization(
         &self,
         caller: &Caller,
         permission: Permission,
     ) -> Result<impl FnOnce(&Publication) -> Result<()>> {
         let actor = self.actor(caller, &permission)?;
-        Ok(move |state: &Publication| {
-            if actor == self.owner
-                || (state.read_access == ReadAccess::Admitted
-                    && matches!(permission, Permission::Query(_) | Permission::Subscribe(_)))
-            {
-                return Ok(());
+        let mut eligible = BTreeSet::new();
+        if actor != self.owner
+            && let Some(check) = &self.membership
+        {
+            let state = self.stream.state()?;
+            let now = types::now()?;
+            if !self.independent(&state, actor, &permission, now) {
+                // state() has released its lock. Consult each relevant group at
+                // most once and bind answers to the exact grants we observed.
+                let mut answers = BTreeMap::new();
+                for (reference, grant) in &state.grants {
+                    if grant.issuer == self.owner
+                        && grant.body.permits(&permission, now)
+                        && let Subject::MembersOf(group, Membership::Direct) = grant.body.subject
+                        && *answers.entry(group).or_insert_with(|| {
+                            check(self.network, group, actor.id).unwrap_or(false)
+                        })
+                    {
+                        eligible.insert(*reference);
+                    }
+                }
             }
+        }
+        Ok(move |state: &Publication| {
             let now = types::now()?;
             ensure!(
-                state
-                    .grants
-                    .values()
-                    .any(|g| g.issuer == self.owner && g.body.covers(actor.id, &permission, now)),
+                self.independent(state, actor, &permission, now)
+                    || eligible.iter().any(|reference| state
+                        .grants
+                        .get(reference)
+                        .is_some_and(|grant| grant.body.permits(&permission, now))),
                 "collection permission denied"
             );
             Ok(())

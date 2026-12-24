@@ -333,7 +333,7 @@ fn laptop() -> Result<()> {
         "{denied:#}"
     );
 
-    let opening = Opening::begin(network.id, &mira, calculator, PROFILE)?;
+    let opening = Opening::begin(network, &mira, calculator, PROFILE)?;
     let intro = serde_json::to_vec(&opening.request)?;
     let introduce = |stream: &mut endpoint::Stream| -> Result<Signed<Welcome>> {
         endpoint::send(stream, &intro)?;

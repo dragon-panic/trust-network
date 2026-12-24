@@ -15,6 +15,7 @@ mod archive_trade;
 mod authorization;
 mod block_market;
 mod cas_swarm;
+mod channels;
 mod collection_cost;
 mod collection_exit;
 mod collection_resolution;
@@ -107,6 +108,7 @@ struct World {
     transfers: selective_transfer::Case,
     temp: Sandbox,
     authorization: authorization::Case,
+    workshop: Option<Box<channels::Workshop>>,
     contracts: Box<resource_contracts::Case>,
     resources: identity_resources::Case,
     access: Box<resource_access::Case>,

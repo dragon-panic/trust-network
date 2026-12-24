@@ -74,7 +74,7 @@ impl Contact {
             profile: PROFILE.into(),
         };
         let stream = link.open(CONTROL, node, &target, &self.binding)?;
-        let mut channel = stream.channel(node.id, manager, node, PROFILE)?;
+        let mut channel = stream.channel(node, manager, node, PROFILE)?;
         let command = manager.sign(Request {
             nonce: Id::new()?,
             agreement: self.agreement,
@@ -195,7 +195,7 @@ impl Standing {
         q.verify(self.manager)?;
         ensure!(
             q.body.profile == protocol::PROFILE
-                && q.body.network == owner.id()
+                && q.body.network == owner.credential()
                 && q.body.service == owner.credential()
                 && q.body.service_profile == PROFILE,
             "wrong management circuit"

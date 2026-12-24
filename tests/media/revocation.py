@@ -22,7 +22,7 @@ def trial(e):
     membership = e.file("jo/pass")
 
     def connect(name, pattern):
-        route = {"network": e.keys["library"]["id"], "host": e.keys[name],
+        route = {"network": e.keys["library"], "host": e.keys[name],
                  "command": [e.fixture, "operator", "relay", e.root / "library-client", e.key(name)]}
         profile = "membership/1"
         return Client(route, e.file("jo/new"), pattern, profile)

@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-23. Amends the confirmation rules in [local authority](0030-local-application-authority.md), [publication access](0063-publication-access.md) and the [personal feed](0081-personal-feed.md). Keeps [separate release recovery](0067-publication-release-recovery.md) and [host-owned views](0082-application-views.md).
 
+[ADR 0096](0096-private-channel-apps.md) applies these boundaries to shared channel views.
+
 [ADR 0084](0084-presentation-bindings.md) specifies the live control bindings.
 
 ## Problem

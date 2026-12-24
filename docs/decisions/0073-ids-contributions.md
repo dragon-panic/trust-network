@@ -2,6 +2,10 @@
 
 Accepted on 2026-12-22 for [ordered contributions](../services/identity.md#contribute-an-ordered-batch) on explicitly selected local IDS collections. Includes [prefix retirement](../services/identity.md#retain-or-summarize-a-prefix) and [verified local movement](../protocols/contribution-transfer.md). Extends [typed resources](0004-profile-resources.md), [collection assignment](0005-collection-resolution.md) and [private storage](0017-private-collections.md) for a new collection model.
 
+[ADR 0089](0089-network-grants.md) binds grants to the network credential and defines direct group membership checks.
+
+[ADR 0093](0093-private-channels.md) applies these decisions to private author streams under a workshop policy.
+
 ## Problem
 
 A phone should be able to contribute observations to its owner's activity history without reading other devices' records or holding the owner's signing key. A participant may want to keep totals long after discarding the observations. Today's [collection](../../services/identity/src/collections.rs) checks owner-signed revisions and retains them for retries and [complete transfers](../../crates/trust-protocol/src/resources/transfer.rs). A shorter history changes what a provider can prove after a lost reply.

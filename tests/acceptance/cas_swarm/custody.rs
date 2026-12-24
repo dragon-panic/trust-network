@@ -268,10 +268,7 @@ fn interrupted(w: &mut World) -> Result<()> {
     let mut channel = Channel::connect(
         server.stdout.take().context("server output")?,
         server.stdin.take().context("server input")?,
-        Lab::open(&d.join("network"))?
-            .attachment
-            .role("network")?
-            .id,
+        Lab::open(&d.join("network"))?.attachment.role("network")?,
         &actor,
         offer.issuer,
         "custody/2",

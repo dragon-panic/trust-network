@@ -362,7 +362,8 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
     pub fn grant(&mut self, target: Target, grant: Signed<Grant>) -> Result<Address> {
         let reference = grant.reference()?;
         ensure!(
-            grant.body.service == self.provider.id
+            grant.body.network == self.network
+                && grant.body.service == self.provider.id
                 && grant.body.scope == target.scope()?
                 && grant.body.profile == "ids/2"
                 && grant.issuer.id == target.collection().subject,
@@ -371,7 +372,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
         let item_read = matches!(target, Target::Item(_))
             && matches!(&grant.body.rights, protocol::authorization::Rights::Direct(rights)
                 if rights.as_slice() == [target.read()]);
-        let (reader, through) = (grant.body.subject, grant.body.through);
+        let (reader, through) = (grant.body.subject.identity()?, grant.body.through);
         let attempt = self.feed_attempt(Operation::Grant, target);
         crate::checked(&attempt, || {
             ensure!(
@@ -562,7 +563,8 @@ mod tests {
         let reader = crypto::Id::new()?;
         let grant = owner.sign(Grant {
             issuance: crypto::Id::new()?,
-            subject: reader,
+            network,
+            subject: reader.into(),
             service: provider.id(),
             profile: "ids/2".into(),
             scope: target.scope()?,

@@ -54,7 +54,7 @@ impl Attachment {
         )?;
         q.verify(q.issuer)?;
         ensure!(
-            q.body.network == owner.id()
+            q.body.network == owner.credential()
                 && q.body.service == owner.credential()
                 && q.body.service_profile == PROFILE
                 && q.body.profile == protocol::PROFILE,

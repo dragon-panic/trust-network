@@ -41,7 +41,7 @@ impl Request {
             },
             Request::ActivateTask { .. } => "activate_task",
             Request::Check { .. } => "check",
-            Request::Applications => "applications",
+            Request::Applications | Request::ApplicationsAt(_) => "applications",
             Request::Manage { .. } => "manage",
             Request::Choose { .. } => "choose",
             Request::Activate { .. } => "activate",

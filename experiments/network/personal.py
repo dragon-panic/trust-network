@@ -43,13 +43,18 @@ def trial(root, bins):
             assert offer["pending"] and offer["kind"] == "credential"
             family.tn("federation", "accept", home.root / "key", "--peer", "home", "--out", "receipt")
             home.tn("federation", "ack", "family", family.root / "receipt")
-            grant(family, "family", supper, offer["subject"])
+            home.tn("persona", "create", "guest")
+            guest = home.tn("network", "enroll", "guest", "--network", "family")["subject"]
+            assert guest != offer["subject"]
+            decision = grant(family, "family", supper, guest)
             remote = family.tn("address", supper)
-            assert home.tn("--context", "personal@family", "get", remote)["value"] == "Supper at seven"
+            assert home.tn("--context", "guest@family", "get", remote)["value"] == "Supper at seven"
             home.tn("federation", "withdraw", "family", "--out", "withdrawal")
             family.tn("federation", "accept", home.root / "withdrawal", "--peer", "home", "--out", "end")
             assert not home.tn("federation", "ack", "family", family.root / "end")["pending"]
-            assert subprocess.run(["tn", "--context", "personal@family", "get", remote],
+            assert home.tn("--context", "guest@family", "get", remote)["value"] == "Supper at seven"
+            family.tn("access", "withdraw", decision)
+            assert subprocess.run(["tn", "--context", "guest@family", "get", remote],
                                   env=home.env, capture_output=True).returncode
         assert home.tn("describe", "item", address)["evidence"] == original
         print("Verified reader withdrawal and scoped federation. Home evidence unchanged.")

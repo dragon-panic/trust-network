@@ -97,13 +97,6 @@ impl Work {
         }
         let attached: AttachedNetwork =
             serde_json::from_slice(&fs::read(home.join("networks").join(name))?)?;
-        let conflict = home
-            .join("pin-conflicts")
-            .join(attached.pin.issuer.id.to_string());
-        ensure!(
-            !conflict.try_exists()?,
-            "network suspended pending verification"
-        );
         let network = if !options.offline
             && let Some(endpoint) = attached.direct
         {
@@ -122,10 +115,12 @@ impl Work {
             .map(Into::into)
             .unwrap_or_else(|| home.join("agent.sock"));
         let signer = if options.guest.is_none() {
-            Some(Arc::new(Agent::new(socket).persona(
-                (!options.offline).then_some(&network),
-                different,
-            )?))
+            let agent = Agent::new(socket);
+            Some(Arc::new(if options.offline {
+                agent.offline_persona(network.issuer, different)?
+            } else {
+                agent.persona(Some(&network), different)?
+            }))
         } else {
             ensure!(!different, "a visitor has no local persona");
             None
@@ -192,6 +187,9 @@ impl Work {
     }
     fn draft_name(&self, input: Option<&Revision>) -> Result<String> {
         if let Some(input) = input {
+            if input.schema == super::channels::CHANNEL {
+                return Ok(format!("private-channel/{}/{}", input.id, input.version));
+            }
             if input.schema == super::files::SCHEMA {
                 let file = self
                     .files

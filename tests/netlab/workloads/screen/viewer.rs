@@ -18,7 +18,7 @@ fn open(
         destination: proof.body.destination,
     };
     link.open(binding, network, &target, proof)?
-        .channel(network.id, viewer, service, profile)
+        .channel(network, viewer, service, profile)
 }
 
 fn cached(session: &Path) -> Result<usize> {

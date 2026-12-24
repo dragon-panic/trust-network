@@ -130,10 +130,10 @@ def decrypt(key, data):
 
 def accept(claim, network, wallet, pinned, service_profile):
     supplied = claim["body"]
-    body = {"profile": PROFILE, "service_profile": service_profile, "network": network, "service": identity(wallet),
+    body = {"profile": PROFILE, "service_profile": service_profile, "network": credential(network), "service": identity(wallet),
             "recipient": list(octets(supplied["recipient"], 32))}
     require(body == supplied, "unrecognized circuit parameters")
-    signed = verify(claim, "ncs/connect/1", pinned, body)
+    signed = verify(claim, "ncs/connect/2", pinned, body)
     key, circuit = os.urandom(32), guid()
     buf = c.create_string_buffer(80)
     require(sodium.crypto_box_seal(buf, key, 32, bytes(body["recipient"])) == 0, "sealed key failed")

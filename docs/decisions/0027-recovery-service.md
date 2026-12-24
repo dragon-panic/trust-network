@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-13.
 
+[ADR 0092](0092-network-introductions.md) binds the introduction to the full network credential.
+
 A blank client cannot authenticate to the lost directory. A friend must be able to store and release opaque bytes without running Mira's network or replacing her signing credential.
 
 ## Decisions

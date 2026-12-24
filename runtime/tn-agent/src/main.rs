@@ -71,6 +71,9 @@ enum Command {
         /// Allow signatures on publication and review records.
         #[arg(long, requires = "desktop")]
         publications: bool,
+        /// Permit separately approved posts to private channels.
+        #[arg(long, requires = "desktop")]
+        channels: bool,
         /// Allow the selected persona to sign individually approved parts orders.
         #[arg(long, requires = "desktop")]
         orders: bool,
@@ -296,11 +299,14 @@ fn serve(
         if operation == "choose"
             && let (Ok(Reply::Selected(subject)), Some(app)) = (&result, peer)
         {
-            clients.retain(|(_, a)| a.application != app.name || a.subject == *subject);
+            let network = approval.as_ref().context("missing selection")?.network;
+            clients.retain(|(_, a)| {
+                a.application != app.name || a.network != network || a.subject == *subject
+            });
         }
-        if let Some(name) = invalidate {
-            choices.clear(&name);
-            clients.retain(|(_, a)| a.application != name);
+        if let Some((name, network)) = invalidate {
+            choices.clear(&vault::binding_name(&name, network));
+            clients.retain(|(_, a)| a.application != name || a.network != network);
         }
         let lock = matches!(result, Ok(Reply::Locked));
         if matches!(result, Ok(Reply::Signature(_))) {
@@ -369,6 +375,7 @@ fn main() -> Result<()> {
             files,
             desktop,
             publications,
+            channels,
             orders,
             reading_collection,
             idle_seconds,
@@ -378,6 +385,7 @@ fn main() -> Result<()> {
                 files,
                 desktop,
                 publications,
+                channels,
                 orders,
                 reading_collection,
             )?;

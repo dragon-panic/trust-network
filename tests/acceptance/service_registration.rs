@@ -146,7 +146,7 @@ fn query(ops: &Operators, profile: &str, path: &str, allowed: bool) -> Result<()
                 )
             });
             let call = match client {
-                Some(stream) => stream.channel(ops.network.id(), actor, target, profile),
+                Some(stream) => stream.channel(ops.network.credential(), actor, target, profile),
                 None => ops.authority.channel(actor, target, profile),
             };
             if allowed {

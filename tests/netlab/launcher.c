@@ -104,6 +104,7 @@ int main(int argc, char **argv) {
         PACKAGE(16, "publisher");
         PACKAGE(17, "reader");
         PACKAGE(18, "gazette");
+        PACKAGE(19, "chat");
 #undef PACKAGE
     } else if (!strcmp(argv[1], "quic")) {
         workload(4, ROOT "/target/debug/examples/direct-link", S_IXUSR);

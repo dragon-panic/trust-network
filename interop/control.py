@@ -32,9 +32,9 @@ class Client:
         try:
             public, private = c.create_string_buffer(32), c.create_string_buffer(32)
             require(sodium.crypto_box_keypair(public, private) == 0, "keypair failed")
-            body = {"profile": PROFILE, "service_profile": service_profile, "network": route["network"], "service": credential(route["host"]),
+            body = {"profile": PROFILE, "service_profile": service_profile, "network": credential(route["network"]), "service": credential(route["host"]),
                     "recipient": list(public.raw)}
-            intro = sign(wallet, "ncs/connect/1", body)
+            intro = sign(wallet, "ncs/connect/2", body)
             send(self.process.stdin, compact(intro))
             welcome = outcome(json.loads(packet(self.process.stdout)))
             raw = welcome["body"]

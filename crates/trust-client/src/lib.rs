@@ -94,8 +94,8 @@ pub struct Access {
     pub networks: BTreeMap<String, Authority>,
 }
 impl Access {
-    pub fn authority(&self, id: Id) -> Result<&Authority> {
-        let mut matches = self.networks.values().filter(|a| a.issuer.id == id);
+    pub fn authority(&self, pin: Credential) -> Result<&Authority> {
+        let mut matches = self.networks.values().filter(|a| a.issuer.id == pin.id);
         let first = matches
             .next()
             .context("network not accepted at this endpoint")?;
@@ -103,6 +103,7 @@ impl Access {
             matches.all(|a| a.same_pin(first)),
             "conflicting network pins"
         );
+        ensure!(first.issuer == pin, "wrong network authority");
         Ok(first)
     }
 }
@@ -254,11 +255,7 @@ impl Authority {
         ensure!(pins.profile == PROFILE, "expected an operator attachment");
         let access: Access = serde_json::from_slice(bytes)?;
         let expected = pins.role("network")?;
-        let authority = access.authority(expected.id)?;
-        ensure!(
-            authority.issuer == expected,
-            "network differs from attachment"
-        );
+        let authority = access.authority(expected)?;
         authority.endpoint.local_path()?;
         Ok(authority.clone())
     }
@@ -294,8 +291,13 @@ impl Authority {
         limit: Option<&protocol::authorization::CircuitLimit>,
     ) -> Result<RoutedChannel> {
         ensure!(
-            profile != protocol::profiles::CONTRIBUTIONS,
-            "open contributions through the assigned collection"
+            !matches!(
+                profile,
+                protocol::profiles::CONTRIBUTIONS
+                    | protocol::profiles::GROUP
+                    | protocol::profiles::CHANNEL
+            ),
+            "open this profile through the assigned collection"
         );
         let record = self.locate(service.id, profile)?;
         ensure!(
@@ -326,13 +328,15 @@ impl Authority {
         let recipient = match profile {
             protocol::profiles::IRS => Recipient::Irs(service.id),
             protocol::profiles::IDS => Recipient::Ids(service.id),
+            protocol::profiles::GROUP => Recipient::Group(service.id),
+            protocol::profiles::CHANNEL => Recipient::Channel(service.id),
             protocol::profiles::CONTRIBUTIONS => Recipient::Contributions(service.id),
             protocol::profiles::DIRECTORY => Recipient::Directory(service.id),
             protocol::profiles::ARCHIVE => Recipient::Archive(service.id),
             protocol::profiles::COLLECTION => Recipient::Collection(service.id),
             _ => {
                 ensure!(limit.is_none(), "unsupported circuit limit");
-                return connect()?.channel(self.issuer.id, actor, service, profile);
+                return connect()?.channel(self.issuer, actor, service, profile);
             }
         };
         let (operation, scope) = match limit {
@@ -343,9 +347,9 @@ impl Authority {
         checked(&attempt, || {
             let (input, output) = connect()?.split();
             let opening = if limit.is_some() {
-                protocol::Opening::restricted(self.issuer.id, actor, service, profile)?
+                protocol::Opening::restricted(self.issuer, actor, service, profile)?
             } else {
-                protocol::Opening::begin(self.issuer.id, actor, service, profile)?
+                protocol::Opening::begin(self.issuer, actor, service, profile)?
             };
             let mut channel = transport::Channel::open_with_dispatch(
                 input,
@@ -629,7 +633,7 @@ impl Authority {
     /// The network can explicitly authorize a short interval of public
     /// mirror queries. All other messages require a new admission decision.
     pub fn admission(&self, opening: &Signed<Connect>) -> Result<std::time::Duration> {
-        ensure!(self.issuer.id == opening.body.network, "wrong network");
+        ensure!(self.issuer == opening.body.network, "wrong network");
         match self.ask(Decision::Admit(Box::new(opening.clone())))? {
             Reply::Admitted => Ok(std::time::Duration::ZERO),
             Reply::DirectoryReadLease(seconds)

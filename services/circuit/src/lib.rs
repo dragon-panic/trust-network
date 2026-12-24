@@ -108,7 +108,7 @@ impl Ncs {
         service: &Wallet,
         profile: &str,
     ) -> Result<Circuit> {
-        let opening = Opening::begin(directory.authority.id, actor, service.credential(), profile)?;
+        let opening = Opening::begin(directory.authority, actor, service.credential(), profile)?;
         let (mut circuit, welcome) = self.accept(directory, service, &opening.request)?;
         circuit.session = opening.finish(&welcome)?;
         Ok(circuit)
@@ -120,15 +120,15 @@ impl Ncs {
         request: &Signed<Connect>,
     ) -> Result<(Circuit, Signed<Welcome>)> {
         ensure!(
-            request.body.supported() && request.body.network == directory.authority.id,
+            request.body.supported() && request.body.network == directory.authority,
             "unsupported circuit profile or network"
         );
         ensure!(
             request.body.service == service.credential()
-                && request.body.service == directory.credential(service.id())?,
+                && request.body.service == directory.admission_credential(service.id())?,
             "unrecognized service endpoint"
         );
-        let actor = directory.credential(request.issuer.id)?;
+        let actor = directory.admission_credential(request.issuer.id)?;
         request.verify(actor)?;
         self.check(actor.id, service.id())?;
         Circuit::admitted(
@@ -198,6 +198,7 @@ impl Circuit {
 
 /// Available only inside an authenticated service dispatch.
 pub struct Caller {
+    network: Credential,
     limit: Option<CircuitLimit>,
     profile: String,
     actor: Credential,
@@ -205,6 +206,11 @@ pub struct Caller {
     pattern: Pattern,
 }
 impl Caller {
+    /// The authority that admitted this circuit, including its pinned key.
+    pub fn network(&self) -> Credential {
+        self.network
+    }
+
     pub fn profile(&self) -> &str {
         &self.profile
     }
@@ -343,8 +349,8 @@ impl Circuit {
             Gate::Local(ncs, directory) => {
                 ncs.check(self.actor.id, self.service.id)?;
                 ensure!(
-                    directory.credential(self.actor.id)? == self.actor
-                        && directory.credential(self.service.id)? == self.service,
+                    directory.admission_credential(self.actor.id)? == self.actor
+                        && directory.admission_credential(self.service.id)? == self.service,
                     "credential changed"
                 );
             }
@@ -390,6 +396,10 @@ impl Circuit {
         };
         let (sequence, pattern, body) = self.receive(bytes)?;
         let caller = Caller {
+            network: match &self.gate {
+                Gate::Local(_, directory) => directory.authority,
+                Gate::Network(binding, _) => binding.0.issuer,
+            },
             limit,
             profile: self.profile.clone(),
             actor: self.actor,

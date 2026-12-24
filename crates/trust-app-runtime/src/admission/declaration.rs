@@ -9,6 +9,10 @@ use std::{collections::HashSet, io};
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, Hash, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Operation {
+    ListChannels,
+    ViewChannel,
+    PostChannel,
+    SaveChannelFile,
     ReadSnapshot,
     ReadText,
     CreateText,
@@ -30,7 +34,11 @@ pub enum Scope {
 }
 
 impl Operation {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 12] = [
+        Self::ListChannels,
+        Self::ViewChannel,
+        Self::PostChannel,
+        Self::SaveChannelFile,
         Self::ListApplications,
         Self::ReviewApplication,
         Self::ReadSnapshot,
@@ -41,7 +49,11 @@ impl Operation {
         Self::ReturnReference,
     ];
 
-    pub const DESKTOP: [Self; 7] = [
+    pub const DESKTOP: [Self; 11] = [
+        Self::ListChannels,
+        Self::ViewChannel,
+        Self::PostChannel,
+        Self::SaveChannelFile,
         Self::ListApplications,
         Self::ReviewApplication,
         Self::ReadText,
@@ -61,6 +73,9 @@ impl Operation {
 
     pub fn feature(self) -> &'static str {
         match self {
+            Self::ListChannels | Self::ViewChannel | Self::PostChannel | Self::SaveChannelFile => {
+                "intents"
+            }
             Self::ListItems => "library",
             Self::ListApplications | Self::ReviewApplication => "applications",
             _ => "text",
@@ -71,7 +86,8 @@ impl Operation {
         match self {
             Self::ReadSnapshot => Scope::Snapshot,
             Self::ReadText | Self::ReviseText | Self::ReviewApplication => Scope::Selected,
-            Self::ListApplications => Scope::Profile,
+            Self::ListApplications | Self::ListChannels => Scope::Profile,
+            Self::ViewChannel | Self::PostChannel | Self::SaveChannelFile => Scope::Selected,
             Self::CreateText | Self::ListItems => Scope::Collection,
             Self::ReturnReference => Scope::Result,
         }

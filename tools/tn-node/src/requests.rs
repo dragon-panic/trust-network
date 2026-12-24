@@ -1,6 +1,7 @@
 //! Serialize decisions at the trusted local console. Registration and
 //! assignment are independent of the owner's subsequent IDS requests.
 mod offers;
+mod workshop;
 use super::Pins;
 use anyhow::{Context, Result, ensure};
 use client::local_operator::Request;
@@ -62,10 +63,95 @@ pub fn handle(
     let dir = lab.directory()?;
     let request = serde_json::from_slice(&bytes)?;
     match request {
+        Request::ManageChannel(proposal) => {
+            return workshop::manage(console, pins, lab, admin, proposal);
+        }
+        Request::CreateChannel(proposal) => {
+            return workshop::create(console, pins, lab, admin, proposal);
+        }
+        Request::SetStatus(change) => {
+            use protocol::resolution::Participation;
+            ensure!(
+                change.subject != pins.ids.id && change.subject != admin.id(),
+                "cannot disable a core service"
+            );
+            let current = dir.subject_status(change.subject)?;
+            eprintln!(
+                "Network {} ({}), subject {}. Current status {:?} revision {}.",
+                pins.alias,
+                admin.id(),
+                change.subject,
+                current
+                    .as_ref()
+                    .map_or(Participation::Active, |r| r.body.status),
+                current.as_ref().map_or(0, |r| r.body.revision)
+            );
+            if change.status == Participation::Active {
+                let grants = super::subject::grants(pins, change.subject)?;
+                eprintln!(
+                    "Local IDS direct grants still on file: {grants}. Review other providers and group rights separately."
+                );
+            } else if change.status == Participation::Expelled {
+                eprintln!("Expulsion permanently prevents this GUID from acting on this network.");
+            }
+            eprintln!(
+                "Approve {:?} at revision {} or return the existing matching receipt?",
+                change.status, change.revision
+            );
+            approve(console)?;
+            return Ok(serde_json::to_value(dir.set_status(admin, change)?)?);
+        }
+        Request::PeerAuthority(peer) => {
+            eprintln!(
+                "Disclose the operator's current peer key for {peer} on {} ({})?",
+                pins.alias,
+                admin.id()
+            );
+            approve(console)?;
+            let (revision, current, _) = dir.peer_selection(admin, peer)?;
+            return Ok(serde_json::to_value((revision, current))?);
+        }
+        Request::ReplacePeer {
+            expected,
+            next,
+            revision,
+        } => {
+            let (head, current, prior) = dir.peer_selection(admin, next.id)?;
+            let current = current.context("unknown peer")?;
+            let updated = revision.checked_add(1).context("peer revision overflow")?;
+            let previous = if current == next {
+                ensure!(head == updated, "stale peer revision");
+                prior.context("no prior replacement")?
+            } else {
+                ensure!(head == revision, "stale peer revision");
+                current
+            };
+            ensure!(
+                previous.id == next.id
+                    && previous != next
+                    && Address::of(&previous.key) == expected,
+                "previous peer fingerprint mismatch"
+            );
+            eprintln!(
+                "Network {} ({}), peer {} at revision {head}. Installed key {}. Previous key {}. Proposed key {}.",
+                pins.alias,
+                admin.id(),
+                next.id,
+                Address::of(&current.key),
+                expected,
+                Address::of(&next.key)
+            );
+            eprintln!(
+                "Verify both fingerprints independently. Previous pins remain historical. Selecting a former key can reactivate unexpired evidence and mandates. Approve revision {updated} or confirm its retry?"
+            );
+            approve(console)?;
+            dir.replace_peer(admin, previous, next, revision)?;
+            return Ok(serde_json::to_value((updated, next))?);
+        }
         Request::OfferFederation(terms) => {
             let record = dir.preview_offer(admin, &terms)?;
             eprintln!(
-                "Disclose from {} to {} key {}. Exact terms and evidence {}",
+                "Disclose from {} to {} key {}. First approval pins this peer for federation and sponsorship. Exact terms and evidence {}",
                 admin.id(),
                 terms.recipient.id,
                 Address::of(&terms.recipient.key),
@@ -82,7 +168,7 @@ pub fn handle(
         } => {
             client::federation::Agreement::verify(&agreement, peer, admin.credential())?;
             eprintln!(
-                "{} recognition at {} from {} key {}. Exact terms and evidence {}",
+                "{} private evidence at {} from {} key {}. First approval pins this peer for federation and sponsorship. No local credential or assignment change. Exact terms and evidence {}",
                 if stop || agreement.body.withdraw {
                     "End"
                 } else {

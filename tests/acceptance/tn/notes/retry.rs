@@ -180,9 +180,9 @@ pub(crate) fn discard_reply_on(
     };
     let network = ops.authority.issuer;
     let opening = if limit.is_some() {
-        trust_network::Opening::restricted(network.id, actor, destination, profiles::IDS)?
+        trust_network::Opening::restricted(network, actor, destination, profiles::IDS)?
     } else {
-        trust_network::Opening::begin(network.id, actor, destination, profiles::IDS)?
+        trust_network::Opening::begin(network, actor, destination, profiles::IDS)?
     };
     let mut channel = Channel::open_with_dispatch(&mut link, output, opening, limit, || {}, || {})?;
     armed.set(true);
@@ -213,7 +213,7 @@ fn retry(ops: &Operators, actor: &Wallet, pending: &Pending, trace: &Trace) -> R
     let mut channel = Channel::connect(
         input,
         output,
-        network.id,
+        network,
         actor,
         pending.destination,
         profiles::IDS,

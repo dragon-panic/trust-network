@@ -3,7 +3,7 @@
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
 use client::{ConnectionMethod, recovery::Endpoint};
-use crypto::{Id, Signed, Wallet};
+use crypto::{Credential, Id, Signed, Wallet};
 use protocol::{Connect, Session, Welcome, recovery::*};
 use std::{
     fs,
@@ -35,7 +35,7 @@ enum Command {
         attempt: Id,
     },
 }
-fn serve(mut pipe: Stream, network: Id, provider: &Provider) -> Result<()> {
+fn serve(mut pipe: Stream, network: Credential, provider: &Provider) -> Result<()> {
     let q: Signed<Connect> =
         serde_json::from_slice(&packet(&mut pipe)?.context("expected introduction")?)?;
     q.verify(q.issuer)?;
@@ -121,12 +121,12 @@ fn main() -> Result<()> {
         connection: ConnectionMethod::from_path(&path)?,
     })?;
     println!("{}", serde_json::to_string(&endpoint)?);
-    let id = network.id();
+    let issuer = network.credential();
     loop {
         if let Ok(stream) = listener.accept() {
             let service = provider.clone();
             std::thread::spawn(move || {
-                let _ = serve(stream, id, &service);
+                let _ = serve(stream, issuer, &service);
             });
         }
     }

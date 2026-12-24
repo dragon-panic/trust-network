@@ -14,6 +14,7 @@ use trust_tests::{
 pub(super) struct Case {
     answer: Option<i64>,
     hill: Option<Wallet>,
+    local: Option<(Wallet, Wallet)>,
     coast: Option<Wallet>,
     foreign: Option<Signed<Recognition>>,
     rotated: Option<Wallet>,
@@ -39,7 +40,7 @@ fn answer(w: &mut World) {
     assert_eq!(w.net.answer, Some(42));
 }
 
-#[given("the hill network recognizes the village calculator record")]
+#[given("the hill network keeps a village calculator record as evidence")]
 fn hill(w: &mut World) -> Result<()> {
     w.init(false)?;
     let lab = w.lab()?;
@@ -91,12 +92,17 @@ fn unknown_on_coast(w: &mut World) -> Result<()> {
     );
     Ok(())
 }
-#[then("the hill can still resolve it")]
+#[then("the hill retains the evidence without recognizing a local calculator")]
 fn resolved_on_hill(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
-    let credential = Directory::attach(&lab.providers, w.net.hill.as_ref().unwrap().credential())
-        .credential(lab.attachment.role("calculator")?.id)?;
-    assert_eq!(credential, lab.attachment.role("calculator")?);
+    let hill = w.net.hill.as_ref().unwrap();
+    let dir = Directory::attach(&lab.providers, hill.credential());
+    let id = lab.attachment.role("calculator")?.id;
+    assert!(dir.credential(id).is_err());
+    assert_eq!(
+        dir.peer_evidence(hill, lab.attachment.role("network")?, id, None)?,
+        *w.net.foreign.as_ref().unwrap()
+    );
     Ok(())
 }
 
@@ -123,7 +129,7 @@ fn two_assignments(w: &mut World) -> Result<()> {
     w.net.hill = Some(hill);
     Ok(())
 }
-#[when("one network recognizes the other's collection assignment")]
+#[when("one network receives the other's collection assignment")]
 fn intersect(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     lab.directory()?.recognize(
@@ -132,16 +138,13 @@ fn intersect(w: &mut World) -> Result<()> {
         w.net.foreign.clone().unwrap(),
     )
 }
-#[then("the importing network refuses that collection lookup and still admits the calculator")]
+#[then("the importing network uses its local assignment and still admits the calculator")]
 fn conflict(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let id = lab.attachment.role("calculator")?.id;
-    assert!(
-        lab.directory()?
-            .placement(id, id)
-            .unwrap_err()
-            .to_string()
-            .contains("conflicting")
+    assert_eq!(
+        lab.directory()?.placement(id, id)?.locator.ids,
+        lab.attachment.role("ids")?
     );
     assert_eq!(lab.add(&lab.wallet("mira")?, 19, 23)?, 42);
     Ok(())
@@ -163,7 +166,7 @@ fn independent(w: &mut World) -> Result<()> {
     Ok(())
 }
 
-#[when("the calculator cooperative opens its own directory and recognizes the two village records")]
+#[when("the calculator cooperative enrolls two local identities after inspecting village evidence")]
 fn emerge(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let hill = Wallet::new()?;
@@ -174,13 +177,25 @@ fn emerge(w: &mut World) -> Result<()> {
             .local_record(lab.attachment.role(name)?.id, None)?;
         d.recognize(&hill, lab.attachment.role("network")?, r)?;
     }
-    Ncs::at(&lab.providers, hill.credential()).permit(
-        &hill,
-        trust_network::Id::new()?,
-        lab.attachment.role("mira")?.id,
-        lab.attachment.role("calculator")?.id,
-        true,
-    )?;
+    let ncs = Ncs::at(&lab.providers, hill.credential());
+    let old = lab.wallet("mira")?;
+    let previous = lab.wallet("calculator")?;
+    ncs.permit(&hill, Id::new()?, old.id(), previous.id(), true)?;
+    assert!(ncs.establish(&d, &old, &previous, "addition/1").is_err());
+    let client = Wallet::new()?;
+    let server = Wallet::new()?;
+    for actor in [&client, &server] {
+        d.register(
+            &hill,
+            actor.sign(Registration {
+                network: hill.id(),
+                recovery: hill.credential(),
+            })?,
+            None,
+        )?;
+    }
+    ncs.permit(&hill, Id::new()?, client.id(), server.id(), true)?;
+    w.net.local = Some((client, server));
     w.net.hill = Some(hill);
     Ok(())
 }
@@ -188,12 +203,12 @@ fn emerge(w: &mut World) -> Result<()> {
 fn hill_add(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let hill = w.net.hill.as_ref().unwrap();
-    let (client, server) = (lab.wallet("mira")?, lab.wallet("calculator")?);
+    let (client, server) = w.net.local.as_ref().unwrap();
     let ncs = Ncs::at(&lab.providers, hill.credential());
     let mut c = ncs.establish(
         &Directory::attach(&lab.providers, hill.credential()),
-        &client,
-        &server,
+        client,
+        server,
         "addition/1",
     )?;
     let answer = c.call(Pattern::Query, &(19i64, 23i64), |caller, (x, y)| {
@@ -207,8 +222,7 @@ fn hill_add(w: &mut World) -> Result<()> {
 fn local_governance(w: &mut World) -> Result<()> {
     let lab = w.lab()?;
     let hill = w.net.hill.as_ref().unwrap();
-    let client = lab.wallet("mira")?;
-    let server = lab.wallet("calculator")?;
+    let (client, server) = w.net.local.as_ref().unwrap();
     let ncs = Ncs::at(&lab.providers, hill.credential());
     ncs.permit(
         hill,
@@ -220,13 +234,13 @@ fn local_governance(w: &mut World) -> Result<()> {
     assert!(
         ncs.establish(
             &Directory::attach(&lab.providers, hill.credential()),
-            &client,
-            &server,
+            client,
+            server,
             "addition/1"
         )
         .is_err()
     );
-    assert_eq!(lab.add(&client, 19, 23)?, 42);
+    assert_eq!(lab.add(&lab.wallet("mira")?, 19, 23)?, 42);
     Ok(())
 }
 
@@ -236,8 +250,12 @@ fn recover(w: &mut World) -> Result<()> {
     let admin = lab.wallet("network")?;
     let old = lab.attachment.role("mira")?;
     let new = Wallet::for_id(old.id)?;
-    let claim = IdentityData::at(&lab.providers, lab.attachment.role("ids")?)
-        .publication(old.id, "mira")?;
+    let claim = IdentityData::at(
+        &lab.providers,
+        lab.attachment.role("ids")?,
+        lab.attachment.role("network")?,
+    )
+    .publication(old.id, "mira")?;
     let change = KeyChange {
         network: admin.id(),
         previous: old,
@@ -398,7 +416,7 @@ fn remote_calculator(w: &mut World) -> Result<()> {
         let mut channel = Channel::connect(
             client_input,
             client_output,
-            lab.attachment.role("network")?.id,
+            lab.attachment.role("network")?,
             &actor,
             server,
             "addition/1",
@@ -417,7 +435,7 @@ fn unknown_profile(w: &mut World) -> Result<()> {
     let actor = lab.wallet("mira")?;
     let service = lab.wallet("calculator")?;
     let opening = trust_tests::circuit::Opening::begin(
-        lab.attachment.role("network")?.id,
+        lab.attachment.role("network")?,
         &actor,
         service.credential(),
         "addition/1",

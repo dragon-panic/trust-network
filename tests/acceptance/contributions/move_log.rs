@@ -59,7 +59,7 @@ fn grant(ops: &Operators, actor: &Wallet, route: Route) -> Result<Signed<Change>
 fn stream(ops: &Operators, t: &Trial, i: usize) -> Result<Stream> {
     let writer = &t.writers[i];
     Stream::new(
-        t.route,
+        t.route.pin(ops.network.credential())?,
         ops.mira.credential(),
         writer.actor.credential(),
         &t.policy,
@@ -81,7 +81,7 @@ fn queue(ops: &Operators, t: &Trial, i: usize, mut report: Snapshot) -> Result<S
 
     let mut signer = ContributionSigner::new(
         &ops.mira,
-        t.route,
+        t.route.pin(ops.network.credential())?,
         &t.policy,
         &writer.approval,
         writer.actor.credential(),
@@ -99,7 +99,11 @@ fn queue(ops: &Operators, t: &Trial, i: usize, mut report: Snapshot) -> Result<S
 
 fn read_log(ops: &Operators, route: Route) -> Result<History> {
     let mut owner = open(ops, &ops.mira, route, &["History"])?;
-    History::read(route, ops.mira.credential(), |request| owner.call(request))
+    History::read(
+        route.pin(ops.network.credential())?,
+        ops.mira.credential(),
+        |request| owner.call(request),
+    )
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -120,7 +124,7 @@ impl Compactor {
             Key::activity(&stream(ops, t, 0)?, &t.writers[0].key),
             Key::activity(&stream(ops, t, 1)?, &t.writers[1].key),
             Key::summary(
-                t.route,
+                t.route.pin(ops.network.credential())?,
                 ops.mira.credential(),
                 t.writers[0].actor.credential(),
                 &t.policy,
@@ -138,7 +142,7 @@ impl Compactor {
         let before = page(ops, route, 0)?;
         let mut signer = ContributionSigner::new(
             &ops.mira,
-            route,
+            route.pin(ops.network.credential())?,
             &t.policy,
             &self.approval,
             actor.credential(),
@@ -670,11 +674,13 @@ fn station(w: &mut World) -> Result<()> {
     })?;
     assert!(refused(append(&mut station, &stale)).contains("authorized"));
     let approval = grant(ops, actor, route)?;
-    let (grant, terms) = approval.body.validate_grant(ops.mira.credential())?;
+    let (grant, terms) = approval
+        .body
+        .validate_grant(ops.mira.credential(), ops.network.credential())?;
     let key = crypto::random()?;
     let mut signer = ContributionSigner::new(
         &ops.mira,
-        route,
+        route.pin(ops.network.credential())?,
         &t.policy,
         &approval,
         actor.credential(),

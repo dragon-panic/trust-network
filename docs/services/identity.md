@@ -73,6 +73,18 @@ When two signed edits both expect revision 3, the service checks each under the 
 
 A removal keeps the signed history and retires the address. A delayed edit cannot restore the record. The provider prevents schema substitution at an existing key.
 
+## Host a group roster
+
+The local IDS serves [direct membership](../protocols/authorization.md#check-a-group-before-delivering-an-edition) under `group/1`. Keep the group's signing credential with its signer. Give the instructor permission to submit approved changes and the relying service permission to check eligibility. Grant roster listing and change history separately. The [service](../../services/identity/src/group.rs) checks the assignment and the signed change before committing it. Its operator can see the membership and the eligibility requests.
+
+## Host a workshop channel
+
+The [channel profile](../protocols/channels.md) separates the workshop’s control collection from each speaker’s stream. The assigned control provider holds the plaintext content keys and opaque discovery addresses. Its operator can read every message for which it has ciphertext and a key. A speaker’s provider receives a signed encrypted record and asks for a fresh decision on the local network. It learns the channel, author, sequence, reply links, sizes and timing. A control outage or a missing membership answer supplies no new authority.
+
+Each author retains their original provider’s acceptance evidence across an [ordinary handoff](#move-a-collection-and-reopen-it). Channel messages use the restricted profile for contribution, follow, reading and attachment data. An owner export includes the ciphertext for each live attachment. A signed withdrawal closes every new range request and excludes the attachment from later transfers. Ordinary reader grants and public releases cannot turn the encrypted channel history into a public collection.
+
+For setup, removal and rotation see [Change the workshop](../applications/channels.md#change-the-workshop). The [offline exercise](../experiments/channels.md) includes two author providers, an unavailable source and a separate workshop release.
+
 ## Contribute an ordered batch
 
 Use [`ids-contributions/1`](../../crates/trust-protocol/src/contributions.rs) for a new collection on a local operator. A contribution is immutable. Send a correction as a later contribution. Ordinary `ids/2` collection creation, replacement, removal and transfer cannot operate on this model. There is no implicit conversion. [The SDK](../../crates/trust-client/src/routing.rs) requires a restricted opening for both the current placement and the contribution service. Reader links cannot open this profile.
@@ -120,6 +132,8 @@ The journal checkpoint keeps authority decisions, writer cutoffs, active referen
 ## Public descriptors
 
 The public collection uses the subject's own GUID as its collection GUID. A descriptor uses SHA-256 of the exact UTF-8 profile name as its key. Each record contains a signed `ids/descriptor/1` value. Publishing a new [IRS endpoint](directory.md#look-up-a-key-or-a-route) leaves all descriptor records and their digests intact. A service can omit this collection entirely. Discovery remains a separate opt-in service.
+
+One provider can host [the same descriptor address for two networks](../../features/network/key_recognition.feature). It selects a history by the pinned network credential, including its public key. The same rule separates [private records, cursors and grants](../../tests/integration/identity_resources/collision.rs). An open circuit from Home cannot act at Workshop even if both networks use the same GUIDs. Each provider endpoint selects its own network at setup.
 
 ## Choose a destination and combine results
 

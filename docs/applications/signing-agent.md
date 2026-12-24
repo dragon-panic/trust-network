@@ -33,6 +33,8 @@ The status request needs no confirmation. For the first creation, type `yes` **i
 tail "$TN_HOME/audit.jsonl"
 ```
 
+For [a new local network](tn-node.md#create-another-network) or `tn network enroll --fresh`, the manager reserves a random GUID for a new persona before asking the agent to create its initial key. A retry with the same name and GUID recovers the public credential after a lost reply. A conflict stops enrollment. The agent still asks before signing each registration and invitation claim.
+
 Locking exits the foreground process. With the agent stopped, requests fail. To unlock, run `tn-agent serve` again. Use `tn-agent serve --idle-seconds 300` for five minutes of inactivity. The default is 900 seconds. Successful signatures and durable vault updates reset the timer. The agent handles one request at a time. A confirmation and any adapter call share the shorter of two minutes or the remaining idle time. A lock request waits behind the current request. Press Ctrl-C in the foreground agent to stop immediately. A stopped process may leave a socket behind. The next agent clears it under the vault lock.
 
 Both commands choose `--home`, then `TN_HOME`, then `~/.tn`. Set `TN_AGENT_SOCKET` for a client using a different home, for example `export TN_AGENT_SOCKET="$HOME/.tn-example/agent.sock"`. Keep the socket path short enough for Linux Unix sockets. Use a trusted path and account. The agent requires an owner-only directory and creates files and its socket with mode 0600.
@@ -99,13 +101,15 @@ On first use, enter `once new finch` in the agent terminal. Approve the introduc
 
 Use `--different` in place of `--persona` to reopen the chooser. Press Enter to decline. Refusal, timeout and an unattended terminal yield no new handle or binding. Cancellation preserves the previous default. A one-time choice leaves that default on disk. Only the trusted console sees the eligible names. Reusing an identity makes it recognizable across applications.
 
-The [management commands](tn.md#share-a-persona-with-a-program) bind two pen names, select one and withdraw access. `program show` reports the program path, flags, configured `allow` rules, bound `personas`, `active` default and `effective` rules before checks on the specific key and target. Adding a second binding leaves the first selected. Unbinding the default never selects a substitute. The participant must confirm changes. Remembered selections are tied to the configured name, absolute executable path and subject GUID.
+The [management commands](tn.md#share-a-persona-with-a-program) bind two pen names, select one and withdraw access. `program show` reports the program path, flags, configured `allow` rules, bound `personas`, `active` default and `effective` rules before checks on the specific key and target. Adding a second binding leaves the first selected. Unbinding the default never selects a substitute. The participant must confirm changes.
+
+The agent keeps separate selections for each program name, executable path and [pinned issuer](../decisions/0090-network-personas.md). The local probe above requests an unscoped selection. For the desktop on Home, use `tn program --network home show tn-app`. Check the network GUID and key fingerprint on the agent console. The SDK chooses a subject before asking that network's IRS to resolve it. A different authority requires its own choice, even if it uses the same GUID. A task or private collection request must match its parent's pin. The desktop can reopen its own offline work with the initial key and the same selection without calling the IRS.
 
 ### Check current signing access
 
 Use `tn program show publisher` while the application holds a signing connection. Check it again after an agent restart. The default can survive a restart even though the connection has ended. The optional `review` in `-o json` reports the agent's current view. Only a verified manager with unrestricted `list` access gets these details. Otherwise a rule naming a particular key could disclose whether the key exists.
 
-The agent counts activated connections under this executable. It withholds handles and the names of one-time selections. For each kind of request, `supported` says whether the agent offers it to this class of client. The one-based numbers in `rules` point to matching target scopes in `allow`, before key selection. `confirmation` gives the prompt requirement for an eligible request.
+The agent counts activated connections under this executable in the selected scope. It withholds handles and the names of one-time selections. For each kind of request, `supported` says whether the agent offers it to this class of client. The one-based numbers in `rules` point to matching target scopes in `allow`, before key selection. `confirmation` gives the prompt requirement for an eligible request.
 
 | Availability | What the agent checked |
 | --- | --- |
@@ -114,6 +118,10 @@ The agent counts activated connections under this executable. It withholds handl
 | `Unknown` | No activated persona connection, a matching external signer whose availability the agent has not tested, or additional [signing controls](#limit-signatures-within-the-allowlist) that depend on the exact request. |
 
 The [check](../../runtime/tn-agent/src/policy/review.rs) covers introductions, notes, orders, publication records, private values, initialization and item or collection reader changes. A publication may qualify through only one schema. Inspect the referenced rules to see which. The check never sends an introduction, prompts, tests a private collection key or asks a service for access. The exact target, current network credential, required keys and participant approval still matter. A connection can end while you read the result.
+
+### Private channel signatures
+
+Use `tn-agent serve --desktop --channels` for [private channel posts](channels.md). The agent checks the signed event header's author, channel credential, operation and derived item address. The host checks the audience and displays the exact proposed text. The signing prompt shows the channel and terms because the record body is encrypted. For a [local photograph](channels.md#share-one-photograph) the host reviews the original and the agent identifies the encrypted attachment by length and digest. Public publishing and private posting have separate policy switches.
 
 ### Policy rules
 
@@ -126,13 +134,13 @@ Each entry's `allow` array combines rules by **or**. The fields in one `scope` c
 | `list` | `identity`, `key` filter the returned keys | Automatic |
 | `lock` | None | Automatic |
 | `create`, `import` | `identity`, `key` | Always |
-| `connect` | `identity`, `key`, `network`, `service` | When the application's `confirm_connect` is true |
+| `connect` | `identity`, `key`, `issuer`, `service` | When the application's `confirm_connect` is true |
 | `register`, `rotate` | `identity`, `key`, `network` | Always |
-| `record` | `identity`, `key`, `collection`, `schema` | Always |
+| `record` | `identity`, `key`, `collection`, `schema`, `issuer` for channel events | Always |
 | `schema` | `identity`, `key`, `schema` | Always |
 | `audit` | `identity`, `key` | Always |
 
-A service pin is a full public credential, including both `id` and `key` byte arrays, as in the attachment. Record signatures are portable. They bind the owner, collection, item and contents. They omit the network and host. A network restriction on a record rule therefore cannot match. The [independent client test](../../tests/architecture/agent.py) builds a policy from actual attachment pins.
+For [introductions](../decisions/0092-network-introductions.md), set `issuer` to the network credential and `service` to the destination credential. Each includes both `id` and `key` byte arrays, as in the attachment. A `network` GUID alone cannot authorize an introduction. Ordinary record signatures bind the owner, collection, item and contents. They omit the network and host. A channel event also carries its full network credential in the signed header. To restrict a channel rule, use `schema` set to `tn/channel-event/1` and the exact `issuer`. The interactive signer requires the same network on the persona selection. A `network` GUID restriction on a record rule cannot match. The [independent client test](../../tests/architecture/agent.py) builds a policy from actual attachment pins.
 
 The agent checks the local account with [Linux peer credentials](https://man7.org/linux/man-pages/man7/unix.7.html) and matches the process executable in `/proc` against an open file by device and inode. Restart after replacing a binary or editing the policy. Do not allow a general interpreter on a real installation. Every script using that executable would share the permission. Trust the OS, user account, executable files, policy, console and adapters. Another process with control of the account can run an allowed executable or change files. Use separate OS accounts or isolation for hostile code.
 
@@ -180,7 +188,7 @@ Controls cover `connect`, `register`, `rotate`, `record`, `schema`, `audit`, `re
 
 ## SDK and local messages
 
-Use [Agent::persona](../../src/agent.rs) with a trusted network attachment. The SDK obtains a fresh IRS answer for the selected subject and requests the matching local credential. Without a network, `persona(None, false)` selects the initial key, useful for enrollment or a lab fixture. No other credential is tried after failure. A rotation can require a new handle.
+Use [Agent::persona](../../src/agent.rs) with a trusted network attachment. The SDK obtains a fresh IRS answer for the selected subject and requests the matching local credential. Use `offline_persona(network.issuer, false)` for the initial key under the same pin without a lookup. Without a network, `persona(None, false)` selects the initial key for an unscoped client such as the local signing probe. Task, item grant and private collection requests with a persona handle require a matching pin. No other credential is tried after failure. A rotation can require a new handle.
 
 ```rust
 let signer = agent.persona(Some(&network), false)?;
@@ -192,14 +200,14 @@ The local protocol uses one framed JSON request and response at a time. The SDK 
 
 | Request | Successful reply |
 | --- | --- |
-| `Choose { different }` | `Selected` with just the subject GUID. Set `different` to true to prompt again. |
+| `Choose { network, different }` | `Selected` with just the subject GUID. Supply an issuer credential or null for the unscoped binding. Set `different` to true to prompt again. |
 | `Activate { recognized }` | `Ready` with one credential and a random opaque handle. Supply the resolved credential or null for the initial key. |
 | `SignAs { handle, schema, body }` | `Signature` over the canonical typed statement. The agent checks the connection, application, selected key, operation, target and confirmation. The SDK verifies the result. |
-| `Applications`, `Manage { application, change }` | `Applications` with all entries or the affected entry. A manager with full inventory access receives the optional `review` on inspection. Changes are `Bind`, `Unbind`, `Use` or `Clear` and omit the review. |
+| `Applications`, `ApplicationsAt(issuer)`, `Manage { network, application, change }` | `Applications` with all entries in the requested scope or the affected entry. A manager with full inventory access receives the optional `review` on inspection. Changes are `Bind`, `Unbind`, `Use` or `Clear` and omit the review. |
 | `List`, `Create`, `Import`, `Sign` | Manager-only `Keys`, `Installed` or `Signature` under named-key policy. |
 | `Lock` | `Locked` when allowed, followed by agent exit. |
 
-An ordinary client cannot supply its application identity. Denials use a generic operation error such as `{"Err":"agent denied connect"}` even for an unknown or unshared key. Disconnect, explicit close, idle expiry, lock or restart ends the handle. A switch or unbinding invalidates previous handles for that program immediately. A handle works only on its own connection. A session answer can cover matching requests on another connection from the same program. Idle handles leave the agent available to other clients. A remembered choice permits a fresh request after restart under the loaded policy. A disconnected or interrupted update can have committed, so inspect `tn program show` and `tn persona list` before retrying.
+An ordinary client cannot supply its application identity. Denials use a generic operation error such as `{"Err":"agent denied connect"}` even for an unknown or unshared key. Disconnect, explicit close, idle expiry, lock or restart ends the handle. A switch or unbinding invalidates previous handles for that program in the selected scope immediately. A handle works only on its own connection. A session answer can cover matching requests on another connection from the same program in that scope. Idle handles leave the agent available to other clients. A remembered choice permits a fresh request after restart under the loaded policy. A disconnected or interrupted update can have committed, so inspect `tn program --network home show tn-app` and `tn persona list` before retrying.
 
 ## Disclosure
 

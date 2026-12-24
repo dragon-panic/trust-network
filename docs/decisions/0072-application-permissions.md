@@ -2,6 +2,8 @@
 
 Proposed on 2026-12-22. Extends [local application authority](0030-local-application-authority.md), [desktop intents](0057-desktop-intents.md) and the [portable host interface](0058-portable-host-interface.md).
 
+[ADR 0096](0096-private-channel-apps.md) applies these boundaries to shared channel views.
+
 [ADR 0078](0078-runtime-tasks.md) implements the text adapter and local signing tasks. [ADR 0079](0079-participant-rules.md) covers participant rules for those paths. [ADR 0080](0080-delegated-reads.md) covers queued reads.
 
 ## Problem

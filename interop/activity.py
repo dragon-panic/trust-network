@@ -12,11 +12,12 @@ def octets(start, count=16):
 owner = dict(id=octets(0), seed=octets(16, 32))
 device = dict(id=octets(48), seed=octets(64, 32))
 ids = dict(id=octets(96), seed=octets(112, 32))
+network = identity(dict(id=octets(160), seed=octets(208, 32)))
 collection = dict(subject=owner["id"], collection=octets(144))
-route = dict(network=octets(160), collection=collection, provider=identity(ids), assignment=1)
+route = dict(network=network["id"], collection=collection, provider=identity(ids), assignment=1)
 scope = digest(compact(["ids/collection/1", owner["id"], collection["collection"]]))
-grant = sign(owner, "authorization/grant/1", dict(
-    issuance=octets(176), subject=device["id"], service=ids["id"],
+grant = sign(owner, "authorization/grant/2", dict(
+    issuance=octets(176), network=network, subject={"Identity": device["id"]}, service=ids["id"],
     profile="ids-contributions/1", scope={"Reference": ["IdsCollection", scope]},
     rights={"Direct": [{"Command": "Append"}]}, through=100))
 terms = dict(stream=octets(192), bytes=32768, per_minute=1)
@@ -61,5 +62,5 @@ record = sign(owner, "ids/record/2", dict(
     inline=dict(length=len(envelope), sha256=digest(envelope))))
 batch = sign(owner, "ids-contributions/batch/1", dict(**position, records=[record]))
 receipt = sign(ids, "ids-contributions/receipt/1", dict(batch=digest(compact(batch))))
-print(compact(dict(owner=identity(owner), producer=identity(device), key=list(key), route=route,
+print(compact(dict(network=network, owner=identity(owner), producer=identity(device), key=list(key), route=route,
                    approval=approval, batch=batch, receipt=receipt, snapshot=snapshot)).decode())

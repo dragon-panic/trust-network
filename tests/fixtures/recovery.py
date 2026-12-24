@@ -146,6 +146,9 @@ def trial(root, mode, survivor):
             family.tn("federation", "accept", home.root / "offer", "--peer", "home", "--out", "receipt")
             home.tn("federation", "ack", "family", family.root / "receipt")
             meal = note(family, "host", "family", "Supper at seven")
+            # Recovery exercises an intentional second local registration of
+            # the key in the kit. Accepting evidence cannot enroll it.
+            home.tn("network", "enroll", "personal", "--network", "family")
             grant(family, "family", meal, who["identity"])
             remote = family.tn("address", meal)
             assert home.tn("--context", "personal@family", "whoami")["identity"] == who["identity"]

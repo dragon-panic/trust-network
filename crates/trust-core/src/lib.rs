@@ -83,6 +83,17 @@ pub struct Credential {
     pub id: Id,
     pub key: [u8; 32],
 }
+
+impl Credential {
+    /// Namespace local storage by a pinned authority, even when two issuers
+    /// use the same GUID. The input is the 16 GUID bytes followed by the key.
+    pub fn storage_key(self) -> Address {
+        let mut bytes = [0; 48];
+        bytes[..16].copy_from_slice(&self.id.0);
+        bytes[16..].copy_from_slice(&self.key);
+        Address::of(&bytes)
+    }
+}
 use std::time::{SystemTime, UNIX_EPOCH};
 pub fn now() -> Result<u64> {
     Ok(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs())

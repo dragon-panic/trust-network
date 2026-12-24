@@ -30,7 +30,11 @@ fn children(operation: Operation) -> &'static [Child] {
         Operation::CreateText => &[Submit],
         Operation::ReviseText => &[Read, Submit],
         Operation::ListItems => &[List],
-        Operation::ReadSnapshot
+        Operation::ListChannels
+        | Operation::ViewChannel
+        | Operation::PostChannel
+        | Operation::SaveChannelFile
+        | Operation::ReadSnapshot
         | Operation::ReturnReference
         | Operation::ListApplications
         | Operation::ReviewApplication => &[],
@@ -67,12 +71,16 @@ pub(super) fn review(declaration: &Declaration) -> Vec<Value> {
             "application_control": super::inspect::control(op),
             "host_support": if op.feature() == "applications" {
                 "trusted application controls"
+            } else if op.feature() == "intents" {
+                "private channel with a network and selected persona"
             } else if op == Operation::ReadSnapshot {
                 "isolated snapshot preview only"
             } else {
                 "desktop with the corresponding library feature enabled"
             },
             "decision": match op {
+                Operation::ListChannels | Operation::ViewChannel | Operation::SaveChannelFile => "fresh private channel approval",
+                Operation::PostChannel => "fresh host approval and separate signing confirmation for a new event",
                 Operation::ListApplications => "host asks before disclosing an inventory",
                 Operation::ReviewApplication => "host reviews and confirms changes independently",
                 Operation::ReadSnapshot => "explicit local preview",
@@ -82,6 +90,9 @@ pub(super) fn review(declaration: &Declaration) -> Vec<Value> {
                 Operation::ListItems | Operation::ReturnReference => "fresh host approval",
             },
             "guest_controls": match op {
+                Operation::ListChannels => "no arguments",
+                Operation::ViewChannel | Operation::SaveChannelFile => "live private reference",
+                Operation::PostChannel => "live private reference and proposed text",
                 Operation::ListApplications => "view",
                 Operation::ReviewApplication => "local selection or release address",
                 Operation::ReadText => "live selection",
@@ -91,7 +102,28 @@ pub(super) fn review(declaration: &Declaration) -> Vec<Value> {
                 Operation::ReturnReference => "accepted reference for the waiting caller",
             }
         });
-        if !calls.is_empty() {
+        if matches!(
+            op,
+            Operation::ViewChannel | Operation::PostChannel | Operation::SaveChannelFile
+        ) {
+            let mut agent = vec!["CheckPersona", "SignIntroduction"];
+            let operations = match op {
+                Operation::ViewChannel => vec!["OpenChannel", "ReadChannel"],
+                Operation::PostChannel => {
+                    agent.push("SignRecord");
+                    vec!["OpenChannel", "StoreAttachment", "Contribute"]
+                }
+                Operation::SaveChannelFile => vec!["OpenChannel", "ReadAttachment"],
+                _ => unreachable!(),
+            };
+            row["network_adapter"] = json!({
+                "local": [profiles::RUNTIME,"OpenCircuit"],
+                "signer": [profiles::AGENT,agent],
+                "issuer": [profiles::IRS,"ResolveCollection"],
+                "assigned_provider": [profiles::CHANNEL,operations],
+                "provider_sees": "persona, channel, event metadata and encrypted content. The workshop holds the key."
+            });
+        } else if !calls.is_empty() {
             let mut agent = vec!["SignIntroduction"];
             let edit = calls.iter().any(|c| matches!(c, Child::Submit));
             agent.insert(
@@ -157,6 +189,38 @@ mod tests {
     }
 
     #[test]
+    fn channel_review_separates_reading_files_and_new_signatures() -> Result<()> {
+        let chat = super::super::sandbox::verify(include_bytes!(
+            "../../../../applications/fixtures/chat.tnapp"
+        ))?;
+        let requests = review(&chat);
+        assert_eq!(requests.len(), 3);
+        for (op, downstream) in [
+            ("view-channel", vec!["OpenChannel", "ReadChannel"]),
+            (
+                "post-channel",
+                vec!["OpenChannel", "StoreAttachment", "Contribute"],
+            ),
+            ("save-channel-file", vec!["OpenChannel", "ReadAttachment"]),
+        ] {
+            let row = requests.iter().find(|r| r["operation"] == op).unwrap();
+            let adapter = &row["network_adapter"];
+            assert_eq!(
+                adapter["assigned_provider"],
+                json!([profiles::CHANNEL, downstream])
+            );
+            assert_eq!(
+                adapter["signer"][1]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!("SignRecord")),
+                op == "post-channel"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn a_text_permission_never_opens_a_collection_write() -> Result<()> {
         let collection = Collection::named(Id::new()?, "notes");
         let item = collection.item(Address::of(b"Friday"));
@@ -170,6 +234,10 @@ mod tests {
                 op,
                 Operation::ReturnReference
                     | Operation::ListItems
+                    | Operation::ListChannels
+                    | Operation::ViewChannel
+                    | Operation::PostChannel
+                    | Operation::SaveChannelFile
                     | Operation::ReadSnapshot
                     | Operation::ListApplications
                     | Operation::ReviewApplication

@@ -39,7 +39,8 @@ fn first(w: &World) -> Result<Item> {
 fn issue(lab: &Lab, subject: &str, target: Target, right: Permission) -> Result<Signed<Grant>> {
     lab.wallet("mira")?.sign(Grant {
         issuance: Id::new()?,
-        subject: lab.attachment.role(subject)?.id,
+        network: lab.attachment.role("network")?,
+        subject: lab.attachment.role(subject)?.id.into(),
         service: lab.attachment.role("ids")?.id,
         profile: "ids/2".into(),
         scope: target.scope()?,

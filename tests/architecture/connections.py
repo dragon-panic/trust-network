@@ -14,6 +14,8 @@ REVIEWED = {
     "tools/tn-node/src/main.rs": "UnixStream UnixListener bind connect pipe listen local_path local_path",
     "tools/tn-node/src/requests.rs": "UnixStream local_path local_path",
     "tools/tn-node/src/setup.rs": "local_path local_path",
+    "tools/tn-node/src/subject.rs": "local_path",
+    "runtime/tn/src/node/named.rs": "local_path",
     "tools/tn-node/src/provider.rs": "local_path local_path",
     "tools/tn-node/src/recovery.rs": "local_path",
     "tools/tn-node/src/standalone.rs": "pipe listen",

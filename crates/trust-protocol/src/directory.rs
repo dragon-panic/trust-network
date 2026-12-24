@@ -1,4 +1,5 @@
 //! Public signed records and pages for directory/1.
+pub mod topic;
 use anyhow::{Result, ensure};
 use crypto::{Address, Credential, Id, Signed, Statement};
 use serde::{Deserialize, Serialize};
@@ -57,8 +58,8 @@ impl Record {
 
 #[derive(Serialize, Deserialize)]
 pub enum Request {
-    Publish(Signed<Record>),
-    Withdraw(Signed<Record>),
+    Publish(Box<Signed<Record>>),
+    Withdraw(Box<Signed<Record>>),
     Lookup { key: Address, after: Option<Cursor> },
 }
 

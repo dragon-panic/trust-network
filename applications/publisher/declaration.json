@@ -4,7 +4,13 @@
     "intents"
   ],
   "interface": "tn:host@1.0.0",
-  "offers": [],
+  "offers": [
+    [
+      "view",
+      "tn/channel/1",
+      null
+    ]
+  ],
   "optional": [
     "text",
     "editions"
@@ -14,12 +20,25 @@
       [
         "read-text",
         "selected"
+      ],
+      [
+        "view-channel",
+        "selected"
+      ],
+      [
+        "save-channel-file",
+        "selected"
+      ],
+      [
+        "post-channel",
+        "selected"
       ]
     ],
     "profile": "application-runtime/1",
     "required": []
   },
-  "release": "1.0.0",
+  "release": "1.1.0",
   "state": "private-1",
-  "world": "sandbox"
+  "world": "sandbox",
+  "sequence": 2
 }

@@ -18,7 +18,7 @@ pub(super) mod window;
 pub(super) use turn::ThemeAction;
 use turn::{Interaction, Response};
 
-pub const USAGE: &str = "tn-app [--open-release ADDRESS] [--network NAME [--different | --guest LINK] [--private-link LINK | --community DESK] [--offline] [--supplier ID] [--quota BYTES] | --demo] [--import FILE] [--export NEW_FILE] [--shortcut APP] [--packages DIR] [--profile DIR] [--film PATH SECONDS ...] [--library [--test-provider] [--lose-reply]] [--home NAME|none|failed] [--no-activity | --activity-report NEW_FILE] [--language TAG[,TAG...]] [--region en-US|es-ES] [--theme journal|compact|reset|FILE] [--line|--tui|--gui]";
+pub const USAGE: &str = "tn-app [--open-release ADDRESS] [--network NAME [--different | --guest LINK] [--private-link LINK | --community DESK] [--offline] [--supplier ID] [--quota BYTES] | --demo] [--import FILE] [--export NEW_FILE] [--channel-attachment PHOTO] [--shortcut APP] [--packages DIR] [--profile DIR] [--film PATH SECONDS ...] [--library [--test-provider] [--lose-reply]] [--home NAME|none|failed] [--no-activity | --activity-report NEW_FILE] [--language TAG[,TAG...]] [--region en-US|es-ES] [--theme journal|compact|reset|FILE] [--line|--tui|--gui]";
 const SPLIT: usize = 72;
 const NAV: usize = 22;
 const LINE_WIDTH: usize = 120;
@@ -38,6 +38,7 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
     let mut screenings: Option<std::path::PathBuf> = None;
     let mut live = None;
     let mut export = None;
+    let mut channel_attachment = None;
     let mut import = None;
     let mut jobs = false;
     let mut lose_reply = false;
@@ -122,6 +123,11 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
                     args.next().ok_or_else(|| io::Error::other(USAGE))?,
                 ));
             }
+            Some("--channel-attachment") if channel_attachment.is_none() => {
+                channel_attachment = Some(std::path::PathBuf::from(
+                    args.next().ok_or_else(|| io::Error::other(USAGE))?,
+                ));
+            }
             Some("--screening-service")
                 if option_env!("TN_SCREEN_SHA256").is_some() && live.is_none() =>
             {
@@ -203,6 +209,11 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
         return Err(io::Error::other(USAGE));
     }
     if (import.is_some() || export.is_some()) && (demo || files.guest.is_some()) {
+        return Err(io::Error::other(USAGE));
+    }
+    if channel_attachment.is_some()
+        && (demo || network.is_none() || files.guest.is_some() || files.offline)
+    {
         return Err(io::Error::other(USAGE));
     }
     if demo && (jobs || !films.is_empty()) && (!library || packages.is_none())
@@ -335,6 +346,10 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
     let mut desk = Desktop::installed(home, packages, work, networks, activity, 1);
     desk.configure_session(observe);
     desk.export = export;
+    desk.channel_attachment = channel_attachment
+        .map(super::channels::Photo::select)
+        .transpose()
+        .map_err(io::Error::other)?;
     desk.import = import;
     desk.themes = super::theme::Preferences::open(profile.directory());
     if let Some(choice) = theme {
@@ -674,7 +689,7 @@ fn decode(key: u8, prompt: bool) -> io::Result<Event> {
     use Event::*;
     Ok(match key {
         3 | 4 => Quit,
-        14 if !prompt => Networks,
+        14 => Networks,
         5 if !prompt => Organize,
         15 => Host, // Ctrl-O for terminals that reserve F10.
         b'\t' => Next,

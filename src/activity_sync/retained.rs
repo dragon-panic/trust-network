@@ -41,7 +41,7 @@ impl<'a> Key<'a> {
     }
 
     pub fn summary(
-        route: Route,
+        route: PinnedRoute,
         owner: Credential,
         producer: Credential,
         policy: &Policy,
@@ -59,16 +59,18 @@ impl<'a> Key<'a> {
 /// provider switch, retirement or concurrent change of the confirmed head.
 pub struct History {
     route: Route,
+    network: Credential,
     owner: Credential,
     page: Page,
 }
 
 impl History {
     pub fn read(
-        route: Route,
+        pin: PinnedRoute,
         owner: Credential,
         mut call: impl FnMut(Request) -> Result<Reply>,
     ) -> Result<Self> {
+        let route = pin.route;
         ensure!(
             route.collection.subject == owner.id && route.assignment > 0,
             "wrong activity owner"
@@ -157,7 +159,12 @@ impl History {
                 "missing or incompatible activity summary"
             );
         }
-        Ok(Self { route, owner, page })
+        Ok(Self {
+            route,
+            network: pin.network,
+            owner,
+            page,
+        })
     }
 
     pub fn preview(&self) -> Option<&crate::contributions::retention::Preview> {
@@ -189,6 +196,7 @@ impl History {
                 .iter()
                 .find(|k| {
                     k.approval.route == body.route
+                        && k.approval.network == self.network
                         && k.approval.credential == self.owner
                         && k.approval.stream == body.stream
                         && k.approval.grant == body.grant
@@ -247,6 +255,7 @@ impl History {
         let a = &signer.approval;
         ensure!(
             a.route == self.route
+                && a.network == self.network
                 && a.credential == self.owner
                 && a.policy == self.page.policy
                 && a.schema == SCHEMA

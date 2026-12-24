@@ -117,7 +117,7 @@ with tempfile.TemporaryDirectory() as tmp:
             shutil.copyfile(release, fixtures / release.name)
         print(stem, hashlib.sha256(data).hexdigest())
     other = subprocess.run([bin_dir / "tn-compat", headless], input=json.dumps(bundle),
-                           check=True, text=True, timeout=15, capture_output=True)
+                           check=True, text=True, timeout=15, stdout=subprocess.PIPE)
     reports = {row["name"]: row["observed"] for row in map(json.loads, other.stdout.splitlines())}
     print("headless feed address", len(reports["feed-address"]), "bytes")
     if args.subscriptions:

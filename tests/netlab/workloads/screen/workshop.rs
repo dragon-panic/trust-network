@@ -423,7 +423,7 @@ pub fn fifo() -> Result<()> {
     let start = Instant::now();
     let stream = pipe::connect(&path)?;
     let connect_us = start.elapsed().as_micros();
-    let mut channel = stream.channel(network.id(), &viewer, provider, profiles::ARCHIVE)?;
+    let mut channel = stream.channel(network.credential(), &viewer, provider, profiles::ARCHIVE)?;
     let opened_us = start.elapsed().as_micros();
     let session = Path::new("local-view");
     let mut first_us = 0;

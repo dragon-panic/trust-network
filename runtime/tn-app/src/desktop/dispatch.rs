@@ -81,6 +81,7 @@ enum Choice {
     RemoveRule(Box<Rule>),
     Items(Vec<trust_network::Address>),
     Publication(Box<super::publications::Prompt>),
+    Channel(Box<super::channels::Prompt>),
     Commerce(u64, Box<super::commerce::Review>),
     Image(u64, app_runtime::selections::ImageRequest),
 }
@@ -143,6 +144,7 @@ impl Dialog {
                 | Choice::Seek(..)
                 | Choice::Commerce(..)
                 | Choice::Image(..)
+                | Choice::Channel(_)
                 | Choice::Publication(_)
         )
     }
@@ -180,6 +182,14 @@ impl Desktop {
             "Host approval".into(),
             rows,
             Choice::Image(self.page.instance, request),
+        );
+    }
+
+    pub(super) fn review_channel(&mut self, prompt: super::channels::Prompt, rows: Vec<String>) {
+        self.dialog(
+            "Host approval".into(),
+            rows,
+            Choice::Channel(Box::new(prompt)),
         );
     }
 
@@ -466,6 +476,7 @@ impl Desktop {
             };
             match d.kind {
                 Choice::Management(request) => self.finish_management(*request, yes),
+                Choice::Channel(prompt) => self.decide_channel(*prompt, yes),
                 Choice::RemoveRule(rule) => {
                     if yes {
                         self.notice = if self.library.rules.remove(*rule).is_ok() {

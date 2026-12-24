@@ -2,6 +2,8 @@
 
 The Linux desktop opens Home, where you can choose an application. Start with a private draft or [open a release link and take Notes offline](application-releases.md). You can also [save a note on a network](#save-a-note-on-a-network), [open Files and Viewer](files.md), [publish or follow an edition](#publish-and-read-an-edition), [play a local recording](#play-a-trusted-local-film) or [watch a cached film](#play-a-saved-recording-offline).
 
+For private conversations, [open a workshop channel](channels.md) in Publisher, Reader or Chat through Resources.
+
 To write a post as Mira and read it as Jo or Lee, [start three live desktops](../../tests/netlab/README.md#try-three-live-desktops) with `tests/netlab/desktops`. Each run starts with fresh keys and empty collections.
 
 The [native programs](../../runtime/) and [reference applications](../../applications/) build independently. The installer below includes the reviewed starter set. To choose every package yourself, [start with no applications](../../runtime/tn-app/linux/README.md#start-without-applications).
@@ -68,7 +70,7 @@ Press **Ctrl-E** (`organize` in line mode) or open **Applications → Organize s
 
 **Restore default sidebar** returns to the starting layout, including any `--shortcut` choices. You can specify `--shortcut Permissions` or `--shortcut Observer` to put either app earlier in that order. A saved layout takes precedence until you restore the default.
 
-Switching closes open applications and playback and starts a fresh activity view. Drafts and remembered rules stay with their network and persona. Offline mode stays offline. Visitor sessions stay on their original network. Launch again with any supplier, private link, community or import and export options needed on the other network.
+Opening Networks cancels any pending host approval. Even if you return to the same draft, save again to request a fresh signature. Switching closes open applications and playback and starts a fresh activity view. Drafts and remembered rules stay with their network and persona. Offline mode stays offline. Visitor sessions stay on their original network. Launch again with any supplier, private link, community or import and export options needed on the other network.
 
 If you see **Package or restricted worker unavailable**, check that you are running the host, worker, read-only approval list and packages from the same installation. Replacing the running executable can invalidate its path. Reopen the desktop from a complete installation. The [three-machine lab](../../tests/netlab/README.md#check-the-desktop-lab) takes a private copy of the installation at startup.
 
@@ -243,7 +245,7 @@ Follow [Start a personal network](../../GETTING_STARTED.md#start-a-personal-netw
 tn-app --network home --tui
 ```
 
-Select `once personal` or `remember personal` on the agent console. The [agent policy](signing-agent.md) binds the installed executable to that persona. To switch, exit and reopen with `--network home --different`. The host verifies the selected credential on this network. A different network or subject opens a separate workspace.
+Select `once personal` or `remember personal` on the agent console. The [agent policy](signing-agent.md) binds the installed executable to that persona under the selected network's issuer key and GUID. To switch, exit and reopen with `--network home --different`. The host verifies the selected credential on this network. When you open another network for the first time, choose the persona enrolled there. Returning to Home restores its remembered selection and its own drafts.
 
 Open **Applications → Notes**, enter text and choose Save. Review the host prompt and check the signature request on the agent console. **The IDS operator can read this inline note.** For a later edit choose **Resources → List my notes**, approve the listing, pick a revision and select an editor. Approve **Read original** separately. The menu shows up to 32 references. A new blank editor creates a new item on approval.
 

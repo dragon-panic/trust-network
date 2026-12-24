@@ -34,7 +34,7 @@ QUICK = [
 INTEGRATION = [
     Path("features", path + ".feature") for path in (
         "applications/private_collections", "applications/checked_edits", "services/block_market",
-        "applications/personas", "services/recovery", "services/media_operators",
+        "services/channels", "network/federation", "applications/personas", "services/recovery", "services/media_operators",
         "applications/tn", "network/devices", "services/archive_resources", "services/contributions",
         "applications/file_sharing", "applications/personal_network",
         "services/accounts", "services/archive", "applications/publications",

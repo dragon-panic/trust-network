@@ -138,7 +138,14 @@ impl Browser<'_> {
         ensure!(
             !matches!(
                 cli.command,
-                Command::Start { .. } | Command::Init { .. } | Command::Stop
+                Command::Start { .. }
+                    | Command::Init { .. }
+                    | Command::Stop
+                    | Command::Network(
+                        crate::Network::Create(_)
+                            | crate::Network::Start { .. }
+                            | crate::Network::Stop { .. }
+                    )
             ),
             "run operator commands outside the browser"
         );

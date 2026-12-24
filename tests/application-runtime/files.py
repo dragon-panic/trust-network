@@ -32,12 +32,12 @@ def activate(command):
 
 def desktop(app, supplier, persona, release, *options):
     if persona != "visitor":
-        binding = app.tn("program", "show", "tn-app")
+        binding = app.tn("program", "--network", "home", "show", "tn-app")
         assert not binding["manager"]
         if persona not in binding["personas"]:
-            app.tn("program", "bind", "tn-app", persona)
-        if app.tn("program", "show", "tn-app")["active"] != persona:
-            app.tn("program", "use", "tn-app", persona)
+            app.tn("program", "--network", "home", "bind", "tn-app", persona)
+        if app.tn("program", "--network", "home", "show", "tn-app")["active"] != persona:
+            app.tn("program", "--network", "home", "use", "tn-app", persona)
     return ["tn-app", "--network", "home", "--packages", PACKAGES,
             "--shortcut", release.title(), "--supplier", supplier, *options]
 

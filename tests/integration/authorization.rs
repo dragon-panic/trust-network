@@ -1,4 +1,10 @@
 //! Profile and claim semantics exercised through the public SDK.
+#[path = "authorization/channel_vectors.rs"]
+mod channel_vectors;
+#[path = "authorization/federation.rs"]
+mod federation;
+#[path = "authorization/groups.rs"]
+mod groups;
 #[path = "authorization/inventory.rs"]
 mod inventory;
 #[path = "authorization/opening.rs"]
@@ -153,11 +159,13 @@ fn each_bundled_service_has_a_permission_vocabulary() -> Result<()> {
 
 #[test]
 fn independent_profile_can_define_an_exact_reference_scope() -> Result<()> {
+    let network = Wallet::new()?.credential();
     let provider = Wallet::new()?;
     let owner = Wallet::new()?;
     let permission = Permission::Query("ViewProof".into());
     let profile = provider.sign(ServiceProfile {
         name: "printer/proofs/1".into(),
+        subjects: vec![trust_network::authorization::SubjectForm::Identity],
         resources: vec![ResourceDefinition {
             resource: Resource::Reference("Proof".into()),
             key: KeyRule::Sha256Raw {
@@ -192,7 +200,8 @@ fn independent_profile_can_define_an_exact_reference_scope() -> Result<()> {
     assert!(invalid.validate().is_err());
     let grant = owner.sign(Grant {
         issuance: Id::new()?,
-        subject: Id::new()?,
+        network,
+        subject: Id::new()?.into(),
         service: provider.id(),
         profile: profile.body.name.clone(),
         scope: scope.clone(),
@@ -202,7 +211,7 @@ fn independent_profile_can_define_an_exact_reference_scope() -> Result<()> {
     let check = |target: &Scope| {
         profile
             .body
-            .verify_grant(&grant, owner.credential(), provider.id(), target)
+            .verify_grant(&grant, owner.credential(), network, provider.id(), target)
     };
     check(&scope)?;
     assert!(check(&profile.body.resources[0].raw_scope(br#""first proof""#)?).is_err());
@@ -216,6 +225,7 @@ fn role_is_pinned_and_the_target_comes_from_the_relying_service() -> Result<()> 
     let owner = Wallet::new()?;
     let jo = Wallet::new()?;
     let profile = profiles::find("collection/1").unwrap();
+    let network = Wallet::new()?.credential();
     let service = Id::new()?;
     let scope = Scope::Id("Collection".into(), Id::new()?);
     let query = Permission::Query("GetEdition".into());
@@ -227,7 +237,8 @@ fn role_is_pinned_and_the_target_comes_from_the_relying_service() -> Result<()> 
     };
     let grant = Grant {
         issuance: Id::new()?,
-        subject: jo.id(),
+        network,
+        subject: jo.id().into(),
         service,
         profile: profile.name.clone(),
         scope: scope.clone(),
@@ -236,7 +247,7 @@ fn role_is_pinned_and_the_target_comes_from_the_relying_service() -> Result<()> 
     };
     let signed = owner.sign(grant.clone())?;
     let copy: Signed<Grant> = serde_json::from_slice(&serde_json::to_vec(&signed)?)?;
-    profile.verify_grant(&copy, owner.credential(), service, &scope)?;
+    profile.verify_grant(&copy, owner.credential(), network, service, &scope)?;
     // Expand the verified role before opening. Only concrete requests
     // and the approved resource appear on this circuit.
     let requested = trust_network::authorization::CircuitLimit {
@@ -265,17 +276,17 @@ fn role_is_pinned_and_the_target_comes_from_the_relying_service() -> Result<()> 
     );
     assert!(
         profile
-            .verify_grant(&copy, jo.credential(), service, &scope)
+            .verify_grant(&copy, jo.credential(), network, service, &scope)
             .is_err()
     );
     assert!(
         profile
-            .verify_grant(&copy, owner.credential(), Id::new()?, &scope)
+            .verify_grant(&copy, owner.credential(), network, Id::new()?, &scope)
             .is_err()
     );
     assert!(
         profile
-            .verify_grant(&copy, owner.credential(), service, &Scope::Service)
+            .verify_grant(&copy, owner.credential(), network, service, &Scope::Service)
             .is_err()
     );
 
@@ -289,7 +300,13 @@ fn role_is_pinned_and_the_target_comes_from_the_relying_service() -> Result<()> 
         .push(Permission::Command("PublishEdition".into()));
     assert!(altered.verify(owner.credential()).is_err());
     let check = |value: Grant| -> Result<()> {
-        profile.verify_grant(&owner.sign(value)?, owner.credential(), service, &scope)
+        profile.verify_grant(
+            &owner.sign(value)?,
+            owner.credential(),
+            network,
+            service,
+            &scope,
+        )
     };
     assert!(check(altered.body).is_err());
     assert!(
@@ -336,7 +353,7 @@ fn role_is_pinned_and_the_target_comes_from_the_relying_service() -> Result<()> 
     })?;
     assert!(
         profile
-            .verify_grant(&wrong, owner.credential(), service, &wrong_kind)
+            .verify_grant(&wrong, owner.credential(), network, service, &wrong_kind)
             .is_err()
     );
     let mut withdrawal = owner.sign(Revoke {
@@ -396,26 +413,28 @@ fn directory_and_irs_withdrawals_have_distinct_authority() -> Result<()> {
         }
     }
     let owner = Wallet::new()?;
+    let network = Wallet::new()?.credential();
     let service = Id::new()?;
     let peer = Scope::Id("Network".into(), Id::new()?);
     let key = Scope::Reference("DirectoryKey".into(), Address::of(b"opaque"));
     for (from, to, scope) in [(irs, directory, peer), (directory, irs, key)] {
         let grant = owner.sign(Grant {
             issuance: Id::new()?,
+            network,
             service,
             profile: from.name.clone(),
-            subject: Id::new()?,
+            subject: Id::new()?.into(),
             scope: scope.clone(),
             rights: Rights::Direct(vec![Permission::Command("Withdraw".into())]),
             through: 2_100_000_000,
         })?;
-        from.verify_grant(&grant, owner.credential(), service, &scope)?;
+        from.verify_grant(&grant, owner.credential(), network, service, &scope)?;
         assert!(
-            to.verify_grant(&grant, owner.credential(), service, &scope)
+            to.verify_grant(&grant, owner.credential(), network, service, &scope)
                 .is_err()
         );
         assert!(
-            from.verify_grant(&grant, owner.credential(), Id::new()?, &scope)
+            from.verify_grant(&grant, owner.credential(), network, Id::new()?, &scope)
                 .is_err()
         );
     }

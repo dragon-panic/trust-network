@@ -1,8 +1,9 @@
 //! Local consoles decide what to issue and what to recognize. Files are the
 //! explicit exchange between independent operators.
+mod peer;
 use super::{
     World,
-    tn::{self, denied, family_note, friday, installation, join_network, tn},
+    tn::{denied, family_note, friday, installation, join_network, tn},
 };
 use anyhow::{Result, ensure};
 use cucumber::{then, when};
@@ -99,13 +100,13 @@ fn offer(w: &mut World) -> Result<()> {
     assert_eq!(tn(root, &["federation", "list"])?[0]["pending"], false);
     Ok(())
 }
-#[then("family recognizes one subject without admission, other personas or transitive authority")]
+#[then("family keeps one assertion without recognizing the home subject or reissuing the key")]
 fn no_access(w: &mut World) -> Result<()> {
     let root = &w.temp.0;
     let family = root.join("family");
     let id = subject(root)?;
     let net = authority(root)?;
-    net.resolve(id)?;
+    assert!(net.resolve(id).is_err());
     assert!(net.public_provider(id).is_err());
     denied(root, &["--context", "personal@family", "collections"])?;
     assert_eq!(
@@ -130,48 +131,54 @@ fn no_access(w: &mut World) -> Result<()> {
     assert!(!family.join("transitive").exists());
     Ok(())
 }
-#[when("family separately permits introductions and grants its supper note")]
+#[when("family grants its supper note to a separate local persona")]
 fn supper(w: &mut World) -> Result<()> {
     let root = &w.temp.0;
     let family = root.join("family");
-    let id = subject(root)?.to_string();
-    let net = authority(root)?;
-    for service in [
-        net.issuer.id.to_string(),
-        tn(&family, &["status"])?["storage"]
-            .as_str()
-            .unwrap()
-            .into(),
-    ] {
-        tn(&family, &["network", "permit", "family", &id, &service])?;
-    }
-    let address = family_note(&family, &id)?;
-    let read = ["--context", "personal@family", "get", &address];
+    let foreign = subject(root)?.to_string();
+    denied(
+        &family,
+        &[
+            "network",
+            "permit",
+            "family",
+            &foreign,
+            &authority(root)?.issuer.id.to_string(),
+        ],
+    )?;
+    let local = tn(root, &["--context", "nightingale@family", "whoami"])?;
+    let id = local["identity"].as_str().unwrap();
+    assert_ne!(id, foreign);
+    let address = family_note(&family, id)?;
+    let read = ["--context", "nightingale@family", "get", &address];
     assert_eq!(tn(root, &read)?["value"], "Supper at seven");
     fs::write(root.join("address"), address)?;
     Ok(())
 }
-#[then("a source rotation requires a fresh offer before the new credential works at family")]
+#[then("a source rotation and a fresh offer leave the local credential untouched")]
 fn rotation(w: &mut World) -> Result<()> {
     let root = &w.temp.0;
-    let old = tn(root, &["--context", "personal@family", "whoami"])?;
+    let old = tn(root, &["--context", "nightingale@family", "whoami"])?;
     tn(root, &["key", "rotate", "--to", "winter"])?;
-    assert_eq!(tn(root, &["--context", "personal@family", "whoami"])?, old);
+    assert_eq!(
+        tn(root, &["--context", "nightingale@family", "whoami"])?,
+        old
+    );
     tn(root, &["federation", "refresh", "family", "--out", "new"])?;
     accept(root, "new", "home", "second")?;
     assert_eq!(
-        tn(root, &["--context", "personal@family", "whoami"])?["key"],
-        "winter"
+        tn(root, &["--context", "nightingale@family", "whoami"])?["key"],
+        "initial"
     );
     let address = fs::read_to_string(root.join("address"))?;
     assert_eq!(
-        tn(root, &["--context", "personal@family", "get", &address])?["value"],
+        tn(root, &["--context", "nightingale@family", "get", &address])?["value"],
         "Supper at seven"
     );
     ensure!(accept(root, "key", "home", "stale").is_err());
     Ok(())
 }
-#[then("withdrawal survives a lost reply and old evidence cannot restart recognition")]
+#[then("withdrawal survives a lost reply and ends only the evidence agreement")]
 fn end(w: &mut World) -> Result<()> {
     let root = &w.temp.0;
     let family = root.join("family");
@@ -180,7 +187,7 @@ fn end(w: &mut World) -> Result<()> {
         tn(root, &["federation", "show", "family"])?["pending"],
         true
     );
-    tn(root, &["--context", "personal@family", "whoami"])?;
+    tn(root, &["--context", "nightingale@family", "whoami"])?;
     accept(root, "end", "home", "lost")?;
     denied(root, &["--context", "personal@family", "whoami"])?;
     accept(root, "end", "home", "again")?;
@@ -206,16 +213,6 @@ fn placement(w: &mut World) -> Result<()> {
     let id = subject(root)?;
     let net = authority(root)?;
     tn(
-        &family,
-        &[
-            "network",
-            "permit",
-            "family",
-            &id.to_string(),
-            &net.issuer.id.to_string(),
-        ],
-    )?;
-    tn(
         root,
         &[
             "federation",
@@ -236,51 +233,32 @@ fn placement(w: &mut World) -> Result<()> {
         "placement"
     );
     let args = ["--context", "personal@family", "collections"];
-    let accepted = tn::client(root).args(args).output()?;
-    let value: Value = serde_json::from_slice(&accepted.stdout)?;
-    assert_eq!(value["collections"].as_array().unwrap().len(), 1);
+    denied(root, &args)?;
+    assert!(net.resolve(id).is_err());
     tn(
         &family,
         &["federation", "withdraw", "calendar", "--out", "stop"],
     )?;
     ensure!(accept(root, "location", "calendar", "stale").is_err());
-    assert_eq!(tn(root, &args)?["collections"], json!([]));
-    net.resolve(id)?;
+    denied(root, &args)?;
+    assert!(net.resolve(id).is_err());
     Ok(())
 }
-#[then("a credential dispute blocks introductions independently of that placement")]
+#[then("stopping the credential agreement leaves the family enrollment unchanged")]
 fn dispute(w: &mut World) -> Result<()> {
     let root = &w.temp.0;
     let family = root.join("family");
-    tn(root, &["key", "create", "personal", "winter"])?;
-    denied(
-        root,
-        &[
-            "network",
-            "enroll",
-            "personal",
-            "--network",
-            "family",
-            "--key",
-            "winter",
-        ],
-    )?;
-    let error = authority(root)?.resolve(subject(root)?).err().unwrap();
-    ensure!(
-        error.to_string().contains("conflicting recognized keys"),
-        "{error:#}"
-    );
+    let local = ["--context", "nightingale@family", "whoami"];
+    let before = tn(root, &local)?;
     tn(
         &family,
         &["federation", "withdraw", "home", "--out", "suspended"],
     )?;
-    assert_eq!(
-        tn(root, &["--context", "personal@family", "whoami"])?["key"],
-        "winter"
-    );
+    assert_eq!(tn(root, &local)?, before);
+    denied(root, &["--context", "personal@family", "whoami"])?;
     Ok(())
 }
-#[then("a short recognition decision expires locally with the source offline")]
+#[then("a short evidence agreement expires locally with the source offline")]
 fn expiry(w: &mut World) -> Result<()> {
     let root = &w.temp.0;
     let family = root.join("family");
@@ -306,7 +284,7 @@ fn expiry(w: &mut World) -> Result<()> {
     accept(root, "short", "home", "receipt")?;
     tn(root, &["stop"])?;
     ensure!(w.personal.node.take().unwrap().0.wait()?.success());
-    assert_eq!(net.resolve(id)?.credential.id, id);
+    assert!(net.resolve(id).is_err());
     super::wait_until(until + 1)?;
     ensure!(net.resolve(id).is_err());
     assert_eq!(

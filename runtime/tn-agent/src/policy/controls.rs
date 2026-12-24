@@ -143,7 +143,7 @@ pub(crate) struct Choice {
 
 impl Choices {
     pub fn scope(
-        app: &Application,
+        binding: &str,
         index: usize,
         key: &Key,
         op: Operation,
@@ -155,7 +155,7 @@ impl Choices {
             .then(|| Address::of(body.as_bytes()));
         let bytes = serde_json::to_vec(&(index, key, op, target, schema, exact))?;
         Ok(Choice {
-            app: app.name.clone(),
+            app: binding.to_owned(),
             subject: key.credential.id,
             digest: Address::of(&bytes),
         })
@@ -209,7 +209,7 @@ mod tests {
                 Operation::Connect,
                 &key,
                 &Target {
-                    network: Some(other.id),
+                    issuer: Some(other),
                     service: Some(provider),
                     ..Default::default()
                 },
@@ -253,13 +253,66 @@ mod tests {
     }
 
     #[test]
+    fn introductions_require_an_exact_issuer_when_scoped() -> Result<()> {
+        let mut app = Application::desktop()?;
+        let key = key()?;
+        let issuer = Wallet::new()?.credential();
+        let other = Wallet::for_id(issuer.id)?.credential();
+        app.allow = serde_json::from_value(json!([
+            {"operation":"connect","scope":{"issuer":issuer}},
+            {"operation":"connect","scope":{"network":issuer.id.to_string()}}
+        ]))?;
+        let request = |pin| {
+            app.control(
+                Operation::Connect,
+                &key,
+                &Target {
+                    issuer: Some(pin),
+                    ..Default::default()
+                },
+            )
+        };
+        assert!(request(issuer).is_ok());
+        assert!(request(other).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn channel_record_rules_can_require_a_pinned_issuer() -> Result<()> {
+        let mut app = Application::desktop()?;
+        let key = key()?;
+        let issuer = Wallet::new()?.credential();
+        let other = Wallet::for_id(issuer.id)?.credential();
+        let schema = trust_network::channel::EVENT;
+        app.allow = serde_json::from_value(json!([
+            {"operation":"record","scope":{"issuer":issuer, "schema":schema}}
+        ]))?;
+        let request = |pin| {
+            app.control(
+                Operation::Record,
+                &key,
+                &Target {
+                    issuer: pin,
+                    schema: Some(schema),
+                    ..Default::default()
+                },
+            )
+        };
+        assert!(request(Some(issuer)).is_ok());
+        assert!(request(Some(other)).is_err());
+        assert!(request(None).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn session_answers_bind_the_actual_key_and_route() -> Result<()> {
         let app = Application::desktop()?;
         let key = key()?;
         let mut rotated = key.clone();
         rotated.credential.key = Wallet::new()?.credential().key;
+        let issuer = Wallet::new()?.credential();
         let target = Target {
-            network: Some(Id::new()?),
+            issuer: Some(issuer),
             service: Some(Wallet::new()?.credential()),
             mode: Some(protocol::PROFILE),
             profile: Some(protocol::profiles::IDS),
@@ -267,7 +320,7 @@ mod tests {
         };
         let route = |k, t: &Target| {
             Choices::scope(
-                &app,
+                &app.name,
                 1,
                 k,
                 Operation::Connect,
@@ -281,6 +334,14 @@ mod tests {
         choices.insert(scope.clone());
         assert!(choices.contains(&scope));
         assert!(!choices.contains(&route(&rotated, &target)?));
+        let collision = Wallet::for_id(issuer.id)?.credential();
+        assert!(!choices.contains(&route(
+            &key,
+            &Target {
+                issuer: Some(collision),
+                ..target
+            }
+        )?));
         assert!(!choices.contains(&route(
             &key,
             &Target {

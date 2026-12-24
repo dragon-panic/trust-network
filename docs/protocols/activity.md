@@ -6,7 +6,7 @@ The [participant SDK](../../src/activity_sync.rs) offers this exchange to caller
 
 ## Who vouches for each fact?
 
-Select one [contribution collection](../services/identity.md#contribute-an-ordered-batch) for the pinned network and persona. Use outer schema `tn/private/1`. Pin the route, owner credential, policy, device credential and owner-signed approval in `Stream::new`. Give each device its own producer identity, Append grant, stream and random sealing key. Keep the key with the trusted owner signer and authorized readers. An append-only device needs neither this key nor a reader grant.
+Select one [contribution collection](../services/identity.md#contribute-an-ordered-batch) for the pinned network and persona. Use outer schema `tn/private/1`. Pass `route.pin(network)` to `Stream::new`, `ContributionSigner::new`, `Cache::new` and `Key::summary`. Take the network credential from the trusted attachment. Check it against the full credential in the signed [grant](authorization.md#signed-claims), even when two authorities use the same network GUID. Pin the owner credential, policy, device credential and owner-signed approval independently. Give each device its own producer identity, Append grant, stream and random sealing key. Keep the key with the trusted owner signer and authorized readers. An append-only device needs neither this key nor a reader grant.
 
 | Evidence | What a reader can check |
 | --- | --- |
@@ -58,7 +58,7 @@ Suppose a laptop reports two submissions of the same edit on Tuesday. The owner'
 
 The owner can read the full private history. A filtered reader must stay on its [authorized feed](../services/identity.md#follow-one-writer). Give the compactor a separate Append grant, stream and key. The owner's signing adapter uses the private outer policy and inner schema `tn/activity/daily/1`. The method name and input range are visible to the provider.
 
-1. Use `History::read(route, owner, |request| link.call(request))` on an owner circuit limited to History. Choose `Key::activity` and `Key::summary` from independently pinned credentials, original stream approvals and keys. The reader verifies each signed page, rejects mixed cutoffs and checks the eligible prefix against the IDS preview.
+1. Use `History::read(route.pin(network)?, owner, |request| link.call(request))` on an owner circuit limited to History. Choose `Key::activity` and `Key::summary` from independently pinned credentials, original stream approvals and keys. The reader verifies each signed page, rejects mixed cutoffs and checks the eligible prefix against the IDS preview.
 2. Choose a whole-batch prefix within that preview. Call `seal_through` with its last commit index, or `seal` for all visible entries. The [private value](../../src/activity_sync/retained/daily.rs) binds the method, policy revision, last input index, prior retirement and commitment to the ordered inputs. Save the signed batch and exact administrative instructions before sending. Restore issued batches in stream order after a restart.
 3. Have the owner submit `Action::Prepare` naming the grant, batch digest and summary. Deliver the exact sealed batch on the compactor's Append circuit. Recover a lost reply by retrying that batch. Until retirement the original inputs remain authoritative.
 4. Check the signed receipt against the batch and accepting IDS. The owner can now submit `Action::Retire` naming the same range and replacement digest. Refresh from the beginning. A concurrent append beyond that range survives even if the IDS accepted it before the summary arrived.

@@ -1,6 +1,8 @@
 # 0026. Bind recognition to a named recipient and one record
 
-Accepted on 2026-12-13.
+Accepted on 2026-12-13. [ADR 0097](0097-local-sponsorship.md) replaces the reliance rule. Foreign evidence no longer enters local resolution.
+
+[ADR 0100](0100-peer-authority.md) makes the peer key a shared operator decision across subjects, agreements and visits.
 
 Home can vouch for Mira's signing key without revealing where she keeps her notes. Family must be able to stop using that evidence even when home is unreachable. A signed record alone gives no delivery evidence or bound on reliance.
 

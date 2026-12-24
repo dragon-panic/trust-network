@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-21. Extends [item readers](0025-item-readers.md), [private readers](0018-private-readers.md), [desktop Files](0061-desktop-file-access.md) and [individual works](0068-individual-works.md).
 
+[ADR 0093](0093-private-channels.md) applies these decisions to private author streams under a workshop policy.
+
 ## Problem
 
 Jo leaves on Friday. His personal invitation to a rehearsal should keep working. His club seat should stop opening new programs. Lee joins on Saturday. The club offers its archive to newcomers, except for private rehearsals. A public notice can point to either program.

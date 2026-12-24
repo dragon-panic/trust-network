@@ -161,7 +161,10 @@ impl Frame {
             ) => post.matches(&shown.controls, work),
             (Some(_), _) | (None, Effect::Navigate(_)) => false,
             (None, Effect::SaveText { previous, value }) => {
-                previous.as_ref().is_none_or(|p| p.schema == "text/plain") && value.len() <= 4096
+                previous
+                    .as_ref()
+                    .is_none_or(|p| p.schema == "text/plain" || p.schema == "tn/channel-draft/1")
+                    && value.len() <= 4096
             }
             _ => true,
         }
@@ -228,6 +231,27 @@ impl Features {
 
     fn operation(&self, effect: &Effect) -> Option<Operation> {
         match effect {
+            Effect::Invoke(intent)
+                if intent.schema == "tn/channel/1" && intent.action == "Pick" =>
+            {
+                Some(Operation::ListChannels)
+            }
+            Effect::Invoke(intent) if intent.schema == "tn/channel/1" && intent.scope == "Read" => {
+                Some(Operation::ViewChannel)
+            }
+            Effect::Invoke(intent) if intent.schema == "tn/channel-file/1" => {
+                Some(Operation::SaveChannelFile)
+            }
+            Effect::Invoke(intent) if intent.schema == "tn/channel-write/1" => {
+                Some(Operation::PostChannel)
+            }
+            Effect::Invoke(intent) if intent.schema == "tn/channel-view/1" => {
+                Some(Operation::ViewChannel)
+            }
+            Effect::SaveText {
+                previous: Some(item),
+                ..
+            } if item.schema == "tn/channel-draft/1" => Some(Operation::PostChannel),
             Effect::ReadText(_) if self.requested.contains(&Operation::ReadSnapshot) => {
                 Some(Operation::ReadSnapshot)
             }
@@ -662,6 +686,42 @@ mod tests {
         ] {
             assert_eq!(available.check(&proposal), Err("Denied"));
         }
+    }
+
+    #[test]
+    fn channel_tokens_cannot_borrow_note_or_public_permissions() -> io::Result<()> {
+        let mut references = References::new()?;
+        let draft = references.bind("tn/channel-draft/1".into(), 7);
+        let private = Effect::SaveText {
+            previous: Some(draft.clone()),
+            value: "Friday".into(),
+        };
+        let note = Effect::SaveText {
+            previous: Some(Item {
+                schema: "text/plain".into(),
+                ..draft
+            }),
+            value: "Friday".into(),
+        };
+        let public = Effect::Editions(publications::EditionRequest::Reconcile);
+        let policy = |features: &[&str], operations: &[Operation]| Features {
+            available: features.iter().map(|f| (*f).into()).collect(),
+            requested: operations.to_vec(),
+            permitted: operations.to_vec(),
+        };
+        let composer = policy(
+            &["Editions", "Intents", "Text"],
+            &[Operation::ReviseText, Operation::ViewChannel],
+        );
+        assert!(composer.supports(&public) && composer.supports(&note));
+        assert_eq!(composer.check(&private), Err("Denied"));
+        assert_eq!(references.check(&note), Err("Denied"));
+        let chat = policy(&["Intents"], &[Operation::PostChannel]);
+        assert!(chat.supports(&private));
+        assert!(!chat.supports(&note) && !chat.supports(&public));
+        assert!(references.check(&private).is_ok());
+        assert!(References::<u64>::new()?.check(&private).is_err());
+        Ok(())
     }
 
     #[test]

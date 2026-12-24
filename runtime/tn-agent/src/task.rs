@@ -41,7 +41,7 @@ impl Step {
                     let opening: Connect = serde_json::from_str(body)?;
                     let route = route(task);
                     ensure!(
-                        opening.network == route.issuer.id
+                        opening.network == route.issuer
                             && opening.profile == protocol::RESTRICTED_PROFILE,
                         "expected restricted introduction on the selected network"
                     );
@@ -138,7 +138,7 @@ impl Session<'_> {
                     &key.identity,
                     &key.name,
                     &Target {
-                        network: Some(route.issuer.id),
+                        issuer: Some(route.issuer),
                         service: Some(service),
                         ..Default::default()
                     }
@@ -151,6 +151,7 @@ impl Session<'_> {
 
     pub fn prepare_task(&mut self, handle: Id, task: Task) -> Result<Reply> {
         let key = self.selected(handle)?;
+        self.check_issuer(route(task).issuer)?;
         self.allow_route(&key, route(task))?;
         let ticket = Id::new()?;
         self.approval.as_mut().context("missing persona")?.pending = Some((ticket, task));
@@ -174,7 +175,8 @@ impl Session<'_> {
         require_connected(stream)?;
         let (_, task) = persona.pending.take().context("no task")?;
         let (parent, key) = persona.signer.clone().context("missing persona")?;
-        self.bind_task(Some(parent), key, task)
+        let network = persona.network;
+        self.bind_task(Some(parent), network, key, task)
     }
 
     pub fn manager_read_task(&mut self, key: Key, route: ReadTask) -> Result<Reply> {
@@ -183,14 +185,21 @@ impl Session<'_> {
             "manager key required"
         );
         self.allow_route(&key, route)?;
-        self.bind_task(None, key, Task::Read(route))
+        self.bind_task(None, Some(route.issuer), key, Task::Read(route))
     }
 
-    fn bind_task(&mut self, parent: Option<Id>, key: Key, task: Task) -> Result<Reply> {
+    fn bind_task(
+        &mut self,
+        parent: Option<Id>,
+        network: Option<trust_network::Credential>,
+        key: Key,
+        task: Task,
+    ) -> Result<Reply> {
         let handle = Id::new()?;
         let credential = key.credential;
         *self.approval = Some(Approval {
             application: self.app.name.clone(),
+            network,
             subject: credential.id,
             signer: Some((handle, key)),
             pending: None,
@@ -230,7 +239,7 @@ mod tests {
         let lookup = Connect {
             profile: protocol::RESTRICTED_PROFILE.into(),
             service_profile: profiles::IRS.into(),
-            network: issuer.id,
+            network: issuer,
             service: issuer,
             recipient: [2; 32],
         };
@@ -266,7 +275,7 @@ mod tests {
                     ..lookup.clone()
                 }),
                 introduction(&Connect {
-                    network: provider.id,
+                    network: provider,
                     ..lookup.clone()
                 }),
                 introduction(&Connect {

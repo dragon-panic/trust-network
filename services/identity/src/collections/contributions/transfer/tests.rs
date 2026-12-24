@@ -108,7 +108,8 @@ fn exercise_move(history: History) -> Result<()> {
     apply(Action::Share {
         grant: Box::new(owner.sign(Grant {
             issuance: Id::new()?,
-            subject: phone.id(),
+            network: network.credential(),
+            subject: phone.id().into(),
             service: old.id(),
             profile: profiles::CONTRIBUTIONS.into(),
             scope: collection.scope()?,
@@ -122,7 +123,8 @@ fn exercise_move(history: History) -> Result<()> {
         let stream = Id::new()?;
         let grant = owner.sign(Grant {
             issuance: Id::new()?,
-            subject: phone.id(),
+            network: network.credential(),
+            subject: phone.id().into(),
             service: old.id(),
             profile: profiles::CONTRIBUTIONS.into(),
             scope: collection.scope()?,

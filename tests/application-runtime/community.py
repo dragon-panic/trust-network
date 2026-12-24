@@ -90,8 +90,8 @@ def trial(root):
             app.tn("persona", "use", name, "--network", "home")
             if app is chair:
                 continue
-            app.tn("program", "bind", "tn-app", name)
-            app.tn("program", "use", "tn-app", name)
+            app.tn("program", "--network", "home", "bind", "tn-app", name)
+            app.tn("program", "--network", "home", "use", "tn-app", name)
             desktop(app, "Files", "activate 2", "yes", "yes")
         author.tn("collection", "create", "tn-publications", "--schema", "tn/publication/1")
         home = author.tn("publication", "home")

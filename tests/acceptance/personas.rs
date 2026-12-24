@@ -245,6 +245,26 @@ fn editors(w: &mut World) -> Result<()> {
     trial(w, "observed")
 }
 
+#[when("the same host remembers separate personas under two different issuer keys")]
+fn two_pins(w: &mut World) -> Result<()> {
+    trial(w, "networks")
+}
+
+#[then("each selection survives restart and refuses the other directory and task route")]
+fn isolated_handles(w: &mut World) -> Result<()> {
+    decisions(
+        w,
+        &[
+            ("choose", "deny"),
+            ("choose", "allow"),
+            ("connect", "deny"),
+            ("connect", "allow"),
+            ("read_task", "deny"),
+            ("read_task", "allow"),
+        ],
+    )
+}
+
 #[then("the host can attribute each result and the agent records only the program")]
 fn unlinked(w: &mut World) -> Result<()> {
     use trust_network::activity::{Detail, Operation, Peer, Rule, Source};

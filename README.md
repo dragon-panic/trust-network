@@ -30,7 +30,7 @@ The **Trust Protocol** gives participants common rules for identifying one anoth
 
 Three decisions matter at the door.
 
-1. **Whose word do we accept?** The society can [accept the jazz club's word](docs/applications/federation.md) about Jo's signing key. The club can authorize Jo to book the band.
+1. **Whose word do we accept?** The jazz club can [sponsor Jo’s visit](docs/applications/federation.md). The society decides whether to enroll him with a local key. The club can authorize Jo to book the band.
 2. **What may Jo do here?** The society can let him contact its box office over an authenticated, encrypted connection called a circuit. The box office still checks his [authority](docs/protocols/authorization.md) to issue tickets.
 3. **Who owes what?** A seller's signed receipt can help the society honor a sale. Collecting the proceeds is a separate job. In the [file inspection example](docs/architecture/service-composition.md), a clearinghouse determines what a worker earned and a custodian holding the funds pays the worker.
 

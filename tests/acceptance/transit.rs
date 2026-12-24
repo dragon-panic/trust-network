@@ -582,7 +582,8 @@ fn subscriptions(w: &mut World) -> Result<()> {
             target,
             owner.sign(Grant {
                 issuance: Id::new()?,
-                subject: reader.id(),
+                network: ops.network.credential(),
+                subject: reader.id().into(),
                 service: ops.locator(host).ids.id,
                 profile: "ids/2".into(),
                 scope: target.scope()?,

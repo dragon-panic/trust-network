@@ -318,6 +318,7 @@ pub(super) fn publish_edition(
         |s, c, e| {
             Collection::at(
                 &lab.providers,
+                lab.attachment.role("network")?,
                 s.credential(),
                 mira.credential(),
                 lab.attachment.collection,
@@ -358,6 +359,7 @@ fn stale_write(w: &mut World) -> Result<()> {
     let service = lab.wallet("collection")?;
     let collection = Collection::at(
         &lab.providers,
+        lab.attachment.role("network")?,
         service.credential(),
         mira.credential(),
         lab.attachment.collection,

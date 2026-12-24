@@ -5,6 +5,7 @@ mod activity_review;
 mod backup;
 mod browser;
 mod catalog;
+mod channel;
 mod community;
 mod confined;
 mod display;
@@ -59,6 +60,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Create, follow or leave a local private channel view.
+    #[command(subcommand)]
+    Channel(channel::Command),
     /// Manage participant application bundles using the sibling Application Host.
     #[command(disable_help_flag = true)]
     App {
@@ -166,8 +170,13 @@ enum Command {
     #[command(subcommand)]
     Service(preferences::Service),
     /// Manage native program favorites and signing agent bindings.
-    #[command(subcommand)]
-    Program(Program),
+    Program {
+        /// Scope agent bindings and inspection to this pinned network.
+        #[arg(long)]
+        network: Option<String>,
+        #[command(subcommand)]
+        action: Program,
+    },
     /// Inspect public keys or rotate on one network.
     #[command(subcommand)]
     Key(Key),
@@ -387,6 +396,21 @@ enum Key {
 }
 #[derive(Subcommand)]
 enum Network {
+    /// Establish another local network and enroll a new founder.
+    Create(node::named::Create),
+    /// Run a named local network in the foreground.
+    Start {
+        network: String,
+        /// Run the local record Directory for channel discovery.
+        #[arg(long)]
+        records: bool,
+        #[arg(long, hide = true)]
+        console_stdin: bool,
+    },
+    /// Inspect a named local operator and its service pins.
+    Status { network: String },
+    /// Shut down one named local operator.
+    Stop { network: String },
     /// Request an independent circuit admission decision.
     Permit {
         /// Reuse the saved operation ID after an uncertain outcome.
@@ -413,6 +437,9 @@ enum Network {
     Enroll {
         #[arg(long)]
         offer: Option<trust_network::Id>,
+        /// Create a new persona for this offer. Retry with the same name.
+        #[arg(long, requires = "offer", conflicts_with = "key")]
+        fresh: bool,
         identity: String,
         #[arg(long)]
         network: String,
@@ -512,6 +539,7 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
         Command::Password(args) => private::passwords::password(home, ctx, args),
         Command::Community(action) => community::run(Session::open(home, ctx)?, action),
         Command::Publication(action) => publication::run(home, ctx, action),
+        Command::Channel(action) => channel::run(home, ctx, action),
         Command::Private(action) => private::run(home, ctx, action),
         Command::Init {
             network,
@@ -562,7 +590,19 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             Ok(json!({"status":"locked"}))
         }
         Command::Service(action) => return preferences::service(home, ctx, action),
-        Command::Program(action) => {
+        Command::Program { network, action } => {
+            ensure!(
+                network.is_none()
+                    || !matches!(
+                        action,
+                        Program::Remember { .. } | Program::Forget { .. } | Program::Default { .. }
+                    ),
+                "program favorites use --context"
+            );
+            let issuer = network
+                .as_deref()
+                .map(|name| home.issuer(name))
+                .transpose()?;
             let agent = home.agent();
             let (app, change) = match action {
                 Program::Remember { program } => {
@@ -577,10 +617,10 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
                     return preferences::favorite(home, ctx, &program, false, Some(&schema))
                         .map(Response::View);
                 }
-                Program::List => return Ok(Response::View(json!(agent.applications()?))),
+                Program::List => return Ok(Response::View(json!(agent.applications_at(issuer)?))),
                 Program::Show { program } => {
                     let app = agent
-                        .applications()?
+                        .applications_at(issuer)?
                         .into_iter()
                         .find(|a| a.name == program)
                         .context("unknown program")?;
@@ -592,7 +632,7 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
                     program, persona, ..
                 } => (program, persona.map_or(Change::Clear, Change::Use)),
             };
-            Ok(json!(agent.manage(&app, change)?))
+            Ok(json!(agent.manage_at(issuer, &app, change)?))
         }
         Command::Persona(action) | Command::Identity(action) => match action {
             Identity::Send {
@@ -640,6 +680,18 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             }
         },
         Command::Network(action) => match action {
+            Network::Create(args) => return node::named::create(home, args),
+            Network::Start {
+                network,
+                console_stdin,
+                records,
+            } => node::named::start(home, &network, console_stdin, records),
+            Network::Status { network } => {
+                return display::node(node::named::status(home, &network, false)?);
+            }
+            Network::Stop { network } => {
+                return display::node(node::named::status(home, &network, true)?);
+            }
             Network::Permit {
                 operation,
                 network,
@@ -668,12 +720,17 @@ fn execute(home: &Home, ctx: Option<&crate::local::Pin>, command: Command) -> Re
             }
             Network::Enroll {
                 offer,
+                fresh,
                 identity,
                 network,
                 key,
             } => {
                 let authority = home.authority(&network)?;
-                let signer = home.signer(&identity, &key)?;
+                let signer = if fresh {
+                    node::named::fresh(home, authority.issuer, offer, &identity)?
+                } else {
+                    home.signer(&identity, &key)?
+                };
                 eprintln!(
                     "Recovery signer for {network} is the operator {} key SHA-256 {}. It may approve a replacement credential.",
                     authority.issuer.id,

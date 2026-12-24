@@ -58,3 +58,8 @@ Feature: A participant controls which identity each application sees
     When the inventory reader declines cross-persona dispatch
     Then no block has been purchased by the auditor
     And explicit cross-persona dispatch charges only the auditor
+
+  Scenario: Home and Workshop happen to use the same network GUID
+    Given separate calendar and publisher executables
+    When the same host remembers separate personas under two different issuer keys
+    Then each selection survives restart and refuses the other directory and task route

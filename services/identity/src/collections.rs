@@ -1,5 +1,6 @@
 //! Every conditional write is decided against the same history it extends.
 mod access;
+mod channel;
 mod contributions;
 mod data;
 mod public;
@@ -75,6 +76,15 @@ impl Aggregate for State {
             commit.validate(self.log.as_ref())?;
         } else {
             ensure!(self.log.is_none(), "contribution collection");
+            if matches!(event, Event::Granted { .. } | Event::Release(_)) {
+                ensure!(
+                    !self
+                        .definition
+                        .as_ref()
+                        .is_some_and(|d| d.schemas.iter().any(|s| s == protocol::channel::EVENT)),
+                    "use channel policy"
+                );
+            }
         }
         Ok(())
     }
@@ -188,20 +198,32 @@ impl State {
     }
 }
 
-fn public_stream(root: &Path, provider: Credential, subject: crypto::Id) -> Stream<State> {
+fn journals(root: &Path, provider: Credential, network: Credential) -> std::path::PathBuf {
+    root.join(provider.id.to_string())
+        .join("collections")
+        .join(network.storage_key().to_string())
+}
+
+fn collection_stream(
+    root: &Path,
+    provider: Credential,
+    network: Credential,
+    collection: Collection,
+) -> Stream<State> {
     Stream::new(
-        root.join(provider.id.to_string())
-            .join("descriptors")
-            .join(subject.to_string()),
+        journals(root, provider, network)
+            .join(collection.subject.to_string())
+            .join(collection.collection.to_string()),
     )
 }
 
 pub(crate) fn public_record(
     root: &Path,
     provider: Credential,
+    network: Credential,
     item: Item,
 ) -> Result<Option<Stored>> {
-    let state = public_stream(root, provider, item.collection.subject).state()?;
+    let state = collection_stream(root, provider, network, item.collection).state()?;
     Ok(state.current(item.key).cloned())
 }
 
@@ -244,13 +266,11 @@ impl<'a> Collections<'a> {
     }
 
     fn stream(&self, collection: Collection) -> Stream<State> {
-        Stream::new(
-            self.root
-                .join(self.provider.id().to_string())
-                .join("collections")
-                .join(self.network.id.to_string())
-                .join(collection.subject.to_string())
-                .join(collection.collection.to_string()),
+        collection_stream(
+            self.root,
+            self.provider.credential(),
+            self.network,
+            collection,
         )
     }
 
@@ -284,16 +304,14 @@ impl<'a> Collections<'a> {
             Ok(())
         };
         let public = collection.subject == collection.collection;
-        let stream = if public {
+        if public {
             owner_only()?;
-            public_stream(self.root, self.provider.credential(), collection.subject)
-        } else {
-            self.stream(collection)
-        };
+        }
+        let stream = self.stream(collection);
         let feed = |state, target| {
             Feed::open(
                 state,
-                self.network.id,
+                self.network,
                 self.provider,
                 placement.revision,
                 session,
@@ -323,7 +341,9 @@ impl<'a> Collections<'a> {
                 stream.decide(|state, _| {
                     state.active()?;
                     ensure!(state.definition.is_some(), "unknown collection");
-                    state.access.grant(self.provider.id(), owner, target, grant)
+                    state
+                        .access
+                        .grant(self.network, self.provider.id(), owner, target, grant)
                 })
             }
             Request::Withdraw(_, claim) => {
@@ -357,6 +377,13 @@ impl<'a> Collections<'a> {
                 owner_only()?;
                 ensure!(!public, "reserved descriptor collection");
                 definition.validate()?;
+                ensure!(
+                    !definition
+                        .schemas
+                        .iter()
+                        .any(|s| s == protocol::channel::EVENT),
+                    "reserved channel collection"
+                );
                 stream.decide(|state, _| {
                     state.active()?;
                     if let Some(current) = &state.definition {
@@ -420,6 +447,10 @@ impl<'a> Collections<'a> {
                 ensure!(
                     expected_revision.checked_add(1) == Some(body.revision),
                     "revision conflict"
+                );
+                ensure!(
+                    body.schema != protocol::channel::EVENT,
+                    "use channel contribution"
                 );
                 let exact = Record::verify(&record, answer.credential, body.item, &body.schema)?;
                 if public {
@@ -489,8 +520,21 @@ impl<'a> Collections<'a> {
                 }
                 .context("item unavailable")?;
                 pin.verify(&stored.record, stored.resolution.body.credential)?;
-                let Some(payload) = stored.record.body.content.stream() else {
-                    anyhow::bail!("expected stream")
+                let payload = if export && pin.schema == protocol::channel::EVENT {
+                    let event = protocol::channel::Event::decode(&stored.record)?;
+                    let position = usize::try_from(event.header.sequence - 1)?;
+                    protocol::resources::transfer::payloads(&state.history)?
+                        .get(position)
+                        .copied()
+                        .flatten()
+                        .context("attachment unavailable")?
+                } else {
+                    stored
+                        .record
+                        .body
+                        .content
+                        .stream()
+                        .context("expected stream")?
                 };
                 if export && offset == u64::MAX {
                     return Ok(Reply::Source(
@@ -557,11 +601,7 @@ impl Collections<'_> {
         restoring: bool,
     ) -> Result<Vec<std::path::PathBuf>> {
         let mut files = Vec::new();
-        let stream = if collection.subject == collection.collection {
-            public_stream(self.root, self.provider.credential(), collection.subject)
-        } else {
-            self.stream(collection)
-        };
+        let stream = self.stream(collection);
         let state = stream.state()?;
         if let Some(log) = &state.log {
             ensure!(!restoring, "contribution restore requires reconciliation");
@@ -571,11 +611,15 @@ impl Collections<'_> {
             ensure!(d.collection == collection, "wrong definition");
         }
         let mut heads = BTreeMap::new();
-        for stored in &state.history {
+        for (stored, payload) in state
+            .history
+            .iter()
+            .zip(protocol::resources::transfer::payloads(&state.history)?)
+        {
             let r = &stored.record.body;
             ensure!(r.item.collection == collection, "wrong item history");
             let pin = stored.verify(self.network, stored.receipt.issuer, r.item, &r.schema)?;
-            if let Some(payload) = r.content.stream() {
+            if let Some(payload) = payload {
                 files.push(self.local_payload(&pin, payload).with_context(|| {
                     format!("cannot back up missing IDS payload {}", pin.digest)
                 })?);
@@ -597,4 +641,67 @@ impl Collections<'_> {
         }
         Ok(files)
     }
+}
+
+/// Private operator review, one collection snapshot at a time. No remote
+/// inventory or other providers' decisions are implied by this local list.
+pub fn direct_grants(
+    root: &Path,
+    provider: Credential,
+    network: Credential,
+    subject: crypto::Id,
+) -> Result<Vec<(Collection, Signed<Grant>)>> {
+    fn children(path: &Path) -> Result<Vec<crypto::Id>> {
+        let mut ids = Vec::new();
+        for entry in path.read_dir()? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                ids.push(
+                    entry
+                        .file_name()
+                        .to_str()
+                        .context("invalid journal path")?
+                        .parse()?,
+                );
+            }
+        }
+        ids.sort();
+        Ok(ids)
+    }
+    let now = types::now()?;
+    let parent = journals(root, provider, network);
+    let mut live = Vec::new();
+    if !parent.try_exists()? {
+        return Ok(live);
+    }
+    for owner in children(&parent)? {
+        for id in children(&parent.join(owner.to_string()))? {
+            if id == owner {
+                continue;
+            }
+            let collection = Collection {
+                subject: owner,
+                collection: id,
+            };
+            let state = collection_stream(root, provider, network, collection).state()?;
+            if state.frozen.is_some() {
+                continue;
+            }
+            for grant in state
+                .access
+                .grants()
+                .chain(state.log.iter().flat_map(contributions::Log::grants))
+            {
+                let g = &grant.body;
+                if g.network == network
+                    && g.service == provider.id
+                    && g.subject == subject.into()
+                    && g.through >= now
+                {
+                    live.push((collection, grant.clone()));
+                }
+            }
+        }
+    }
+    Ok(live)
 }

@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-13.
 
+[ADR 0096](0096-private-channel-apps.md) applies these boundaries to shared channel views.
+
 [ADR 0083](0083-feed-setup.md) amends the confirmation flow for an explicit post in a configured public feed.
 
 [ADR 0060](0060-application-sandbox.md) defines the worker and decoder roles in the Linux application sandbox.

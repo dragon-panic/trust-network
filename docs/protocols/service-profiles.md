@@ -19,7 +19,7 @@ A service identity tells the caller **who** will decide. A versioned profile nam
 
 ## Declare a permission vocabulary
 
-The signed [`ServiceProfile` record](../../crates/trust-protocol/src/authorization.rs) carries the versioned name, resource definitions and operations. The accompanying service documentation specifies the evidence, ordering and recovery rules. Those rules matter even when two services have identical operation names.
+The signed [`ServiceProfile` record](../../crates/trust-protocol/src/authorization.rs) carries the versioned name, accepted grant subject forms, resource definitions and operations. The accompanying service documentation specifies the evidence, ordering and recovery rules. Those rules matter even when two services have identical operation names.
 
 Each operation declares a permission and the kind of resource it concerns. The permission combines the interaction pattern with a name local to this profile. A subscription also identifies the schema of the public event it delivers.
 
@@ -55,6 +55,7 @@ A printer grants access to one proof. Here is the body of its [signed profile](.
 ```json
 {
   "name": "printer/proofs/1",
+  "subjects": ["Identity"],
   "resources": [{
     "resource": {"Reference": "Proof"},
     "key": {"sha256/raw-bytes/1": {"input_schema": "printer/proof-bytes/1"}}
@@ -135,12 +136,18 @@ The following providers check current authority on every attempt. They decide un
 | Service registration or withdrawal | Subject and service counter | Require the exact signed change under the current credential and credential revision. Return the original digest without republishing a withdrawn route. |
 | Assign | Subject, collection and expected revision zero | The operator supplies the original locator. Return the signed first assignment even after a move. |
 | Switch | Subject, collection and source assignment revision | Verify the signed checkpoint and destination acceptance. Match the entire handoff to return the original signed successor. |
-| Scoped federation reliance or stop | Exact agreement digest and decision | The pinned authority can recover the signed decision after a stop. Check current reliance separately. The CLI refuses to replace its newer decision with an older receipt. |
+| [Peer authority](../applications/federation.md#check-or-replace-a-peer-authority) | Operator, peer GUID and expected revision | First approved use selects revision 1. The console compares both fingerprints on replacement. Keep every choice for the installation lifetime. An identical retry returns the last switch until another change. After that, reject stale revisions and inspect the current key. Refusals consume no revision. |
+| [Local sponsorship](../applications/federation.md#sponsor-a-visit) | Source and destination pins, source subject, purpose and revision | A signed mandate binds the synchronizer, group, IDS and deadline. Keep the original application digest and local seat slot. Match exact inputs for retries of the current revision. Reject obsolete or expired requests. A local close prevents revival. |
+| Scoped federation evidence acceptance or stop | Exact agreement digest and decision | The pinned authority can recover the signed decision after a stop. Check current reliance separately. The CLI refuses to replace its newer decision with an older receipt. |
 | `community/1` Set | Club, member and seat revision | The club authority can recover its accepted record after removal. Status returns the current seat. |
 | Unscoped peer recognition or withdrawal | Operation, issuer, subject, optional collection and source revision | The local operator pins the issuer. Match the signed import or withdraw the active revision. A retry acknowledges the old decision without changing current reliance. Scoped federation excludes both commands. |
+| [`identity-directory/1` SetStatus](../../services/directory/src/status.rs) | Next status revision per authority and locally enrolled subject | The operator confirms the subject, status and next revision. The network retains each signed `irs/subject-status/1` receipt indefinitely. An identical retry returns it. Conflicting, skipped or invalid transitions consume no revision. |
 | [`identity-directory/1` PermitLookup](../../services/directory/src/lib.rs) | Operation UUID per authority and subject | The local authority decides collection, reader and visibility. A new decision needs a known assignment. The signed result uses `irs/lookup-permission/2`. |
 | [`ids-contributions/1` administration](../services/identity.md#contribute-an-ordered-batch) | Operation ID at the assigned provider for this collection | The owner signs route and change. Reuse must match the original instruction, including any policy revision or freeze index. The local journal retains successful decisions, including no-ops, across repacking without a time limit. The [handoff](contribution-transfer.md#verify-the-evidence) closes the old route. The new provider cannot replay the old administrative decisions. |
 | `ids-contributions/1` Append | Collection, stream generation and sequence | Recheck current delivery authority. During the retry window return the original signed receipt for the same owner-signed batch. Never reuse a retired sequence. |
+| [`channel/1` ReviseChannel](channels.md) | Workshop credential, channel and revision | The workshop signs each transition. The assigned control IDS checks the caller and the complete successor, including any secret commitments. An identical retry returns the original reference. |
+| [`channel/1` StoreAttachment and Contribute](channels.md) | Network, channel, author and operation GUID | Replace staged frames until acceptance. Require the current audience, next source sequence and exact signed event. Retry the same event to recover its acceptance. A withdrawal blocks retrieval including historical export. |
+| [`group/1` roster change](authorization.md#check-a-group-before-delivering-an-edition) | Network, group and next revision | The group signs the exact change and submitting actor. A currently authorized retry returns the original digest. Keep decisions indefinitely. |
 | [`collection/1` SetReadAccess](../../services/collection/src/lib.rs) | Operation UUID per collection | The owner chooses the read policy. The authenticated reply gives owner, collection, operation, policy and revision. It has no independent signature. |
 | `collection/1` PublishEdition and inspection attachment | Edition revision for publication, edition revision and signed completion reference for attachment | Require the caller's current command right. Check the owner's signed edition and preceding root, or the runner's signed completion for the current root. Exact retries return success even after a later edition. |
 | [`payment/1` Issue](../../services/payment/src/lib.rs) | Issuance UUID per demonstration ledger | The local operator fixes account and amount. Check supply overflow for a new credit. Return success once credited. Opening credit derives its ID from the account. Each deliberate top-up needs another ID. |
@@ -154,6 +161,12 @@ Admission, visibility and read policy revisions count changes for the affected p
 These journals keep the decision for their full lifetime with no time-based retirement. Recovery requires the relevant history and current access to the provider. An unavailable journal or changed assignment can leave the outcome unknown. Avoid issuing a replacement instruction on that evidence alone. When changing pre-release journal or signed formats, use [matching programs and fresh homes](../decisions/0006-pre-release-compatibility.md).
 
 ### Recover local commands
+
+[`tn channel create`](../applications/channels.md) persists an operation GUID under the selected persona and local name. The operator binds it to the exact proposed class, directory, title, administrator and term before issuing the roster, author placements, topic permissions and channel decision. A retry reuses the group signer, channel GUID and secrets. It can recover the original receipt after delivery failure. Refuse a different proposal under the same operation.
+
+For [additional local networks](../decisions/0095-named-networks.md), the client records the network alias, private operator path, founder and set of invitation labels under one installation ID. The operator directory is reserved for that installation before initialization. Keep its service pins and setup records for the installation lifetime. The initial enrollment uses the local subject at the pinned authority and stable circuit bootstrap decisions. A completed retry reads the original result and cannot restore withdrawn circuit access.
+
+A manager using `Create.fresh` saves a random subject GUID before asking the local agent to create an initial key. The enrollment scope includes the pinned issuer and the offer ID or founder role. The vault keeps the initial credential under the persona name. A repeat creation with the same name and GUID returns that public credential. Reusing the name with another GUID or the GUID with another name fails. A refused creation creates no key. Signing a registration or claim always requires fresh approval.
 
 The [enrollment offer](../applications/invitations.md) uses the offer UUID at the pinned network. The inviting CLI saves the attachment fingerprint, requested lifetime and absolute expiry before dispatch. The operator confirms publication once. The operator stream retains the ID and expiry across reservation, enrollment and withdrawal. A retry must match the expiry. The client accepts the signed reference only while available and unexpired. Each enrollment requires separate approval.
 
@@ -176,7 +189,7 @@ The SDK exposes the [catalog](../../crates/trust-protocol/src/profiles.rs) as `p
 | Context | Canonical profiles |
 | --- | --- |
 | Network and lookup | [`identity-directory/1`](../services/directory.md), [`directory/1`](../services/record-directory.md), [`tracker/1`](../services/record-directory.md#local-tracking), [`ids/2`](../services/identity.md#read-signed-item-data) including [Merkle editions](merkle-archives.md), [`ids-contributions/1`](authorization.md#open-a-restricted-circuit), `ncs/1`, `discovery/1`, `relay/1` |
-| Publication and work | [`community/1`](authorization.md#authorize-a-community-program), `collection/1`, `file-inspection/1`, `standing/1`, `addition/1`, `photography/1` |
+| Publication and work | [`channel/1`](channels.md), [`group/1`](authorization.md#check-a-group-before-delivering-an-edition), [`community/1`](authorization.md#authorize-a-community-program), `collection/1`, `file-inspection/1`, `standing/1`, `addition/1`, `photography/1` |
 | Storage and delivery | [`content-archive/3`](../services/archive.md#check-local-merkle-stock) including [root selection](../services/archive.md#discover-a-pinned-root) and [graph orders](../services/archive.md#buy-a-range-a-whole-graph-or-a-seed-term), `audit/1`, `custody/2`, `keydesk/1`, `metering/1` |
 | Accounts and evidence | `clearing/1`, `payment/1`, `arbitration/1`, `insurance/1`, `reputation/1` |
 | Paid access | `membership/1` |

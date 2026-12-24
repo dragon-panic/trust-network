@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-21. Extends [selections](0046-publications.md), [desktop publication access](0063-publication-access.md) and [release recovery](0067-publication-release-recovery.md).
 
+[ADR 0093](0093-private-channels.md) applies these decisions to private author streams under a workshop policy.
+
 ## Problem
 
 Nightingale corrects a sentence and keeps the same announcement. Jo can cite her original words. He can also put her film in another program without copying the film or receiving her Files credentials. A public copy of a private photograph can disclose its embedded location even if the original filename stays private.

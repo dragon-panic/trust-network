@@ -127,3 +127,7 @@ path = "netlab/workloads/relay.rs"
 [[example]]
 name = "workshop-screen"
 path = "netlab/workloads/screen.rs"
+
+[[example]]
+name = "channel-traffic"
+path = "fixtures/channel-traffic.rs"

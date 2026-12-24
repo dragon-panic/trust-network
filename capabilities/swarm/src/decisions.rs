@@ -70,7 +70,7 @@ impl Decision {
         if !peer.is_empty() {
             return transport::with_channel(
                 peer,
-                lab.authority()?.issuer.id,
+                lab.authority()?.issuer,
                 actor,
                 lab.attachment.role(role)?,
                 profile(role)?,

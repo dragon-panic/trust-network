@@ -51,6 +51,31 @@ tn whoami
 
 If approval takes longer than the reply window, the decision may already have taken effect. Retry the same offer and key to recover the receipt. Send Jo's public GUID to the owner. After [the four separate decisions](#share-fridays-note-with-a-separate-reader), run `tn get ADDRESS` with the original address the owner supplied. The laptop has no operator privileges. Its local agent signs introductions and its SDK checks the record signature and IDS acceptance.
 
+## Join a local workshop
+
+After [creating a workshop](tn-node.md#create-another-network), give Jo a copy of the printed Jo file and compare its SHA-256 fingerprint by another trusted route. Repeat with Lee and the Lee file. Both need local IPC access to the operator. An invitation includes the authority, endpoint and an expiring offer reference. It contains no participant key.
+
+On Jo's installation, use a separate empty `TN_HOME` for both the agent and the client. Initialize once with `tn-agent init` and keep `tn-agent serve` running in its own terminal. With the workshop running, replace `DIGEST` with the independently confirmed fingerprint and `OFFER_ID` with the offer GUID from inspection.
+
+```sh
+tn network join jo.json --inspect
+tn network join jo.json --name workshop --fingerprint DIGEST
+tn network enroll student --network workshop --fresh --offer OFFER_ID
+tn persona use student --network workshop
+tn whoami
+```
+
+Use a new persona name. The agent asks to create it, sign its registration with the workshop as recovery signer and claim the offer. The workshop operator checks the credential and offer before approving. If a reply goes missing, repeat the enrollment with the same name and offer. The agent reuses the exact initial key and asks again for the two signatures.
+
+The operator can now allow circuits to the workshop directory and IDS. On the operator's installation substitute Jo's workshop GUID and the two service IDs shown by `tn network status workshop`.
+
+```sh
+tn network permit workshop JO_ID NETWORK_ID
+tn network permit workshop JO_ID IDS_ID
+```
+
+After those approvals, run `tn collections` as Jo. Repeat the procedure for Lee with a different home and offer. Both installations can call their persona `student`. Each gets an independent GUID and public key. Opening another person's collection still requires their permission.
+
 ## Publish and check
 
 On the inviting installation run one of these commands. Start the local node and choose a new filename in a directory accessible to the intended recipient.
@@ -151,6 +176,6 @@ Pin the replacement as `barn` and follow the [operator procedure](private-collec
 
 ## Resolve a changed network key
 
-Inspection alone changes nothing. If a join with a matching invitation digest proposes a different key for the same network GUID, the client shows the installed and proposed key fingerprints and suspends use of the network across restarts. Retain the original files. Contact the operator independently, for example by calling a number you already know.
+Inspection alone changes nothing. If a join proposes a different key for an attached network GUID, the client shows both key fingerprints and [rejects the conflicting invitation](../decisions/0100-peer-authority.md). You can continue using the installed attachment in the CLI and desktop. No follow-up command is needed to keep it.
 
-To reject the change, join again using the verified original invitation and its fingerprint. To approve a replacement, confirm the new invitation digest and both key fingerprints independently. Run `tn network join family.json --name family --fingerprint NEW_INVITATION_DIGEST --replace-pin OLD_KEY_SHA256`. A changed endpoint also requires `--replace-endpoint`. A live answer from the proposed key is required after the comparison. The client keeps the old attachment under `pin-history/NETWORK_GUID/OLD_KEY_SHA256`. Select a context explicitly for the new key. Earlier records remain tied to the earlier pin.
+To approve a replacement, confirm the new invitation digest and both key fingerprints independently, for example by calling the operator at a number you already know. Use the existing local name. Run `tn network join family.json --name family --fingerprint NEW_INVITATION_DIGEST --replace-pin OLD_KEY_SHA256`. A changed endpoint or LAN contact also requires `--replace-endpoint`. A live answer from the proposed key is required after the comparison. The client keeps the old authority under `pin-history/NETWORK_GUID/OLD_KEY_SHA256`. Select a context explicitly for the new key. Earlier records remain tied to the earlier pin.

@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-12.
 
+[ADR 0090](0090-network-personas.md) scopes remembered selections and handles to a pinned network authority.
+
 [ADR 0078](0078-runtime-tasks.md) limits child handles to their live parent persona.
 
 A calendar needs a returning user's credential. A list of local key names would also teach it which pen names that user controls. Hiding the list alone leaves an application able to sign by supplying a known public key.

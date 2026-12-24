@@ -212,7 +212,8 @@ fn studio(w: &mut World) -> Result<()> {
     let target = Target::Item(flat);
     let grant = owner.sign(Grant {
         issuance: Id::new()?,
-        subject: composer.id(),
+        network: ops.network.credential(),
+        subject: composer.id().into(),
         service: ops.locator(FIRST).ids.id,
         profile: profiles::IDS.into(),
         scope: target.scope()?,

@@ -258,7 +258,7 @@ pub fn reconcile(reader: &Reader<'_>, pass: &Pass, dir: &Path) -> Result<Signed<
     let auth = pass.terms.reference()?;
     with_channel(
         reader.peer,
-        reader.attachment.role("network")?.id,
+        reader.attachment.role("network")?,
         reader.wallet,
         clearer,
         "clearing/1",

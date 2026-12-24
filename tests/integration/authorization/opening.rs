@@ -29,7 +29,7 @@ impl Fixture {
 
     fn opening(&self) -> Result<Opening> {
         Opening::restricted(
-            self.network.id(),
+            self.network.credential(),
             &self.actor,
             self.service.credential(),
             profiles::IDS,
@@ -69,10 +69,43 @@ fn no_delivery(client: &mut Session, server: &mut Circuit) -> Result<()> {
 }
 
 #[test]
+fn same_guid_and_service_cannot_replay_another_networks_introduction() -> Result<()> {
+    let f = Fixture::new()?;
+    let local = f.network.credential();
+    let other = Wallet::for_id(local.id)?.credential();
+    let service = f.service.credential();
+    let directory = f.lab.directory()?;
+    let ncs = f.lab.ncs()?;
+    for restricted in [false, true] {
+        let introduce = |network| {
+            if restricted {
+                Opening::restricted(network, &f.actor, service, profiles::IDS)
+            } else {
+                Opening::begin(network, &f.actor, service, profiles::IDS)
+            }
+        };
+        let opening = introduce(local)?;
+        let (_, welcome) = ncs.accept(&directory, &f.service, &opening.request)?;
+        opening.finish(&welcome)?;
+        let mut replay = introduce(other)?.request;
+        replay.verify(f.actor.credential())?;
+        assert!(ncs.accept(&directory, &f.service, &replay).is_err());
+        replay.body.network = local;
+        assert!(ncs.accept(&directory, &f.service, &replay).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn contributions_require_a_restricted_opening_at_the_local_data_operator() -> Result<()> {
     let f = Fixture::new()?;
     let target = f.service.credential();
-    let opening = Opening::restricted(f.network.id(), &f.actor, target, profiles::CONTRIBUTIONS)?;
+    let opening = Opening::restricted(
+        f.network.credential(),
+        &f.actor,
+        target,
+        profiles::CONTRIBUTIONS,
+    )?;
     let mut bytes = Vec::new();
     transport::send(&mut bytes, &serde_json::to_vec(&opening.request)?)?;
     let path = f.lab.path.join("reader-reply");

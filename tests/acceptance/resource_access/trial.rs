@@ -65,7 +65,8 @@ fn grant(
 ) -> Result<Signed<Grant>> {
     let grant = ops.mira.sign(Grant {
         issuance: Id::new()?,
-        subject: caller.id(),
+        network: ops.network.credential(),
+        subject: caller.id().into(),
         service: ops.locator(FIRST).ids.id,
         profile: profiles::IDS.into(),
         scope: target.scope()?,
@@ -293,9 +294,14 @@ fn open_direct(
         )?
         .split();
     let opening = if limit.is_some() {
-        trust_network::Opening::restricted(ops.network.id(), actor, locator.ids, profiles::IDS)?
+        trust_network::Opening::restricted(
+            ops.network.credential(),
+            actor,
+            locator.ids,
+            profiles::IDS,
+        )?
     } else {
-        trust_network::Opening::begin(ops.network.id(), actor, locator.ids, profiles::IDS)?
+        trust_network::Opening::begin(ops.network.credential(), actor, locator.ids, profiles::IDS)?
     };
     Channel::open_with_dispatch(input, output, opening, limit, || {}, || {})
 }

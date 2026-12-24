@@ -45,6 +45,18 @@ pub(in crate::desktop) fn control(effect: Operation) -> Control {
             host_checks: "Current context, disclosure and exact release",
             unknown: "How the application uses disclosed labels",
         },
+        Operation::ListChannels
+        | Operation::ViewChannel
+        | Operation::PostChannel
+        | Operation::SaveChannelFile => Control {
+            level: CHECKED,
+            address: "Current network, persona and selected private channel",
+            operation: "Request a local listing, a private view, a post or a file",
+            fields: "Host references, proposed plain text, separately selected original photo for a new post",
+            encryption_recipients: "Host, trusted workshop and readers with the content key",
+            host_checks: "Live selection, release, current terms, selected photo digest and separate confirmation",
+            unknown: "Recipients may keep copies. Guests can misrepresent displayed text",
+        },
         Operation::ReadSnapshot => Control {
             level: "Local snapshot only",
             address: "Host selects a filtered local copy",

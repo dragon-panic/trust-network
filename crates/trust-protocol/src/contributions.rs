@@ -16,6 +16,15 @@ pub use feed::{Cursor, Delivery, Notices, Records};
 use serde::{Deserialize, Serialize};
 
 impl Route {
+    /// Pair the wire route with the authority selected at attachment.
+    pub fn pin(self, network: Credential) -> Result<PinnedRoute> {
+        ensure!(self.network == network.id, "wrong contribution network");
+        Ok(PinnedRoute {
+            route: self,
+            network,
+        })
+    }
+
     /// A new custodian attests to bytes accepted under an earlier assignment.
     pub fn retained_at(self, current: Self) -> bool {
         self == current
@@ -42,6 +51,13 @@ pub struct Route {
     pub collection: Collection,
     pub provider: Credential,
     pub assignment: u64,
+}
+
+/// A local verification context for signing and opening a stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PinnedRoute {
+    pub route: Route,
+    pub network: Credential,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,17 +149,23 @@ impl Statement for Change {
 }
 
 impl Change {
-    pub fn validate_grant(&self, owner: Credential) -> Result<(&Signed<Grant>, &Terms)> {
+    pub fn validate_grant(
+        &self,
+        owner: Credential,
+        network: Credential,
+    ) -> Result<(&Signed<Grant>, &Terms)> {
         let Action::Grant { grant, terms } = &self.action else {
             anyhow::bail!("expected stream approval")
         };
         ensure!(owner.id == self.route.collection.subject, "wrong owner");
+        self.route.pin(network)?;
         terms.validate()?;
         profiles::find(profiles::CONTRIBUTIONS)
             .context("missing profile")?
             .verify_grant(
                 grant,
                 owner,
+                network,
                 self.route.provider.id,
                 &self.route.collection.scope()?,
             )?;

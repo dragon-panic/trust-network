@@ -63,7 +63,7 @@ class Screening(Operators):
         policy += [(v, h) for v in ["mira", "observer", *HOSTS] for h in HOSTS]
         self.enroll("society", [*public, "observer", "club"],
                     policy + [(v, "club") for v in VIEWERS])
-        self.enroll("library", ["shelves", "third", *VIEWERS],
+        self.enroll("library", ["shelves", "third", *public],
                     view + [(v, c) for v in VIEWERS for c in ["shelves", "third"]])
         self.recognize("library", "society", [p for p in public if p not in VIEWERS])
         for name in ["ids", *networks]:

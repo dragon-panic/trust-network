@@ -68,10 +68,10 @@ pub fn editors(agent: Agent) -> Result<()> {
 
 pub fn circuit(pins: Attachment, agent: Agent, peer: Vec<OsString>, lock: bool) -> Result<()> {
     let actor = agent.persona(None, false)?;
-    let network = pins.role("network")?.id;
+    let network = pins.role("network")?;
     let service = pins.role("calculator")?;
     let capture = Capture::new(Source::SdkTrial, 32);
-    let action = || capture.action(None, Operation::Open, Some(network), Some(actor.id()));
+    let action = || capture.action(None, Operation::Open, Some(network.id), Some(actor.id()));
     // No transport exists for this introduction.
     drop(Opening::begin(
         network,

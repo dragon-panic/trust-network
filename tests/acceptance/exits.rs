@@ -63,7 +63,8 @@ fn grant(ops: &Operators, item: Item, host: &str) -> Result<()> {
     let target = Target::Item(item);
     let proof = ops.mira.sign(Grant {
         issuance: Id::new()?,
-        subject: ops.jo.id(),
+        network: ops.network.credential(),
+        subject: ops.jo.id().into(),
         service: ops.locator(host).ids.id,
         profile: profiles::IDS.into(),
         scope: target.scope()?,

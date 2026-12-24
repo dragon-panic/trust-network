@@ -28,13 +28,16 @@ vocabulary! {
     Schema { #[serde(rename = "participant/activity/1")] V1 }
     Source { Cli, Desktop, Agent, SdkTrial }
     Peer { Cli, Desktop, Other }
-    Guest { Notes, Observe, Resources, Quill, Publisher, Reader, Gazette, Panels, Files, Viewer, Sessions, Other }
-    Recipient { Local, Agent, Irs(Id), Ids(Id), Contributions(Id), Directory(Id), Archive(Id), Collection(Id), Output, Guest(Guest), SimulatedDesk(Id) }
+    Guest { Notes, Observe, Resources, Quill, Publisher, Reader, Chat, Gazette, Panels, Files, Viewer, Sessions, Other }
+    Recipient { Local, Agent, Irs(Id), Ids(Id), Contributions(Id), Group(Id), Channel(Id), Directory(Id), Archive(Id), Collection(Id), Output, Guest(Guest), SimulatedDesk(Id) }
     Scope { Session, Persona, Item(Address), Collection(Id), Order(Address), Unknown }
     Operation {
+        ListChannels, ViewChannel, PostChannel, SaveChannelFile,
         ReadSnapshot, ReadText, CreateText, ReviseText, ListItems, ReturnReference, ListApplications, ReviewApplication,
         OpenCircuit, Render, ReturnTask, StartReadTask, StartEditTask, ActivateTask,
         SubmitAny, ItemChanged, CollectionChanged, Grant, Revoke, SetReadAccess, PublishEdition,
+        Admit, Remove, SetAccess, CheckMember, CheckGroups, ListRoster, GroupChanged,
+        ReviseChannel, OpenChannel, ObserveChannel, CheckChannel, StoreAttachment, Contribute, ReadChannel, ReadAttachment, SourceChanged,
         DefineLog, GrantStream, WithdrawStream, ChangePolicy, FreezeLog, SetRetention, PrepareSummary, RetireBatches, CancelReplacement, Append, History, ShareLog, UnshareLog, ReadBatches, Appended,
         AttachInspection, GetEdition, EditionPublished,
         Get, Put, Save, Reconcile, Launch, Output, Export, Cleanup, Invoke, Return, Draft,
@@ -125,6 +128,16 @@ pub struct Event {
 
 impl Event {
     pub fn public_event_schema(&self) -> Option<&'static str> {
+        if matches!(self.recipient, Recipient::Channel(_))
+            && self.operation == Operation::SourceChanged
+        {
+            return Some("tn/channel-pin/1");
+        }
+        if matches!(self.recipient, Recipient::Group(_))
+            && self.operation == Operation::GroupChanged
+        {
+            return Some(<protocol::group::Change as crypto::Statement>::SCHEMA);
+        }
         if matches!(self.recipient, Recipient::Contributions(_))
             && self.operation == Operation::Appended
         {
@@ -148,6 +161,8 @@ impl Event {
             }
             Recipient::Irs(_) => Some(protocol::profiles::IRS),
             Recipient::Ids(_) => Some(protocol::profiles::IDS),
+            Recipient::Group(_) => Some(protocol::profiles::GROUP),
+            Recipient::Channel(_) => Some(protocol::profiles::CHANNEL),
             Recipient::Contributions(_) => Some(protocol::profiles::CONTRIBUTIONS),
             Recipient::Directory(_) => Some(protocol::profiles::DIRECTORY),
             Recipient::Collection(_) => Some(protocol::profiles::COLLECTION),

@@ -15,6 +15,7 @@ const FRIDAY: u64 = TUESDAY + 3 * DAY;
 struct Log<'a> {
     owner: &'a Wallet,
     ids: Wallet,
+    network: Credential,
     route: Route,
     page: Page,
 }
@@ -22,8 +23,9 @@ struct Log<'a> {
 impl<'a> Log<'a> {
     fn new(owner: &'a Wallet) -> Result<Self> {
         let ids = Wallet::new()?;
+        let network = Wallet::new()?.credential();
         let route = Route {
-            network: Id::new()?,
+            network: network.id,
             collection: Collection::named(owner.id(), "activity"),
             provider: ids.credential(),
             assignment: 1,
@@ -31,6 +33,7 @@ impl<'a> Log<'a> {
         Ok(Self {
             owner,
             ids,
+            network,
             route,
             page: Page {
                 request: Address::of(b""),
@@ -53,7 +56,8 @@ impl<'a> Log<'a> {
     fn approval(&self, producer: &Wallet) -> Result<Signed<Change>> {
         let grant = self.owner.sign(Grant {
             issuance: Id::new()?,
-            subject: producer.id(),
+            network: self.network,
+            subject: producer.id().into(),
             service: self.ids.id(),
             profile: profiles::CONTRIBUTIONS.into(),
             scope: self.route.collection.scope()?,
@@ -78,7 +82,7 @@ impl<'a> Log<'a> {
         let approval = self.approval(producer)?;
         let policy = &self.page.policy;
         let stream = Stream::new(
-            self.route,
+            self.route.pin(self.network)?,
             self.owner.credential(),
             producer.credential(),
             policy,
@@ -87,7 +91,7 @@ impl<'a> Log<'a> {
         let key = &[7; 32];
         let mut signer = ContributionSigner::new(
             self.owner,
-            self.route,
+            self.route.pin(self.network)?,
             policy,
             &approval,
             producer.credential(),
@@ -128,9 +132,11 @@ impl<'a> Log<'a> {
     }
 
     fn read(&self) -> Result<History> {
-        History::read(self.route, self.owner.credential(), |request| {
-            self.reply(request, false)
-        })
+        History::read(
+            self.route.pin(self.network)?,
+            self.owner.credential(),
+            |request| self.reply(request, false),
+        )
     }
 
     fn reply(&self, request: Request, change: bool) -> Result<Reply> {
@@ -219,7 +225,7 @@ fn fixed_month_late_visit_replacement_and_provider_switch() -> Result<()> {
     let approval = log.approval(&summary_writer)?;
     let secret = [3; 32];
     let summary_key = Key::summary(
-        log.route,
+        log.route.pin(log.network)?,
         log.owner.credential(),
         summary_writer.credential(),
         &log.page.policy,
@@ -243,7 +249,7 @@ fn fixed_month_late_visit_replacement_and_provider_switch() -> Result<()> {
     let compactor = || {
         ContributionSigner::new(
             &owner,
-            approval.body.route,
+            approval.body.route.pin(log.network)?,
             &history.page.policy,
             &approval,
             summary_writer.credential(),
@@ -348,7 +354,11 @@ fn refresh_refuses_mixed_pages_and_suppresses_retired_replays() -> Result<()> {
     for _ in 0..5 {
         keys.push(log.record(&writer, &snapshot, TUESDAY)?);
     }
-    assert!(History::read(log.route, log.owner.credential(), |r| log.reply(r, true)).is_err());
+    assert!(
+        History::read(log.route.pin(log.network)?, log.owner.credential(), |r| log
+            .reply(r, true))
+        .is_err()
+    );
     let history = log.read()?;
     let day = history.review(&keys, FRIDAY)?.day(TUESDAY);
     assert_eq!(
@@ -360,7 +370,7 @@ fn refresh_refuses_mixed_pages_and_suppresses_retired_replays() -> Result<()> {
     let key = &[3; 32];
     let mut signer = ContributionSigner::new(
         log.owner,
-        log.route,
+        log.route.pin(log.network)?,
         &log.page.policy,
         &approval,
         actor.credential(),
@@ -368,7 +378,7 @@ fn refresh_refuses_mixed_pages_and_suppresses_retired_replays() -> Result<()> {
         key,
     )?;
     keys.push(Key::summary(
-        log.route,
+        log.route.pin(log.network)?,
         log.owner.credential(),
         actor.credential(),
         &log.page.policy,

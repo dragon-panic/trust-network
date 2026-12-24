@@ -146,7 +146,8 @@ fn staging_and_retries_require_one_scope_in_both_the_limit_and_the_live_grants()
     let issue = |target: Target| -> Result<_> {
         let grant = f.owner.sign(Grant {
             issuance: Id::new()?,
-            subject: writer.id(),
+            subject: writer.id().into(),
+            network: f.network.credential(),
             service: f.provider.id(),
             profile: profiles::IDS.into(),
             scope: target.scope()?,

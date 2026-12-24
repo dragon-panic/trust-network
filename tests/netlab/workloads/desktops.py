@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import termios
+import time
 
 NAME = {"relay": "Mira", "laptop": "Jo", "host": "Lee"}[sys.argv[1]]
 PERSON = NAME.lower()
@@ -97,11 +98,21 @@ def setup():
     home = tn("publication", "home")
     tn("agent", "lock")
     expect(first.wait(timeout=10) == 0, "agent shutdown")
-    agent, _ = console("tn-agent", "serve", "--desktop", "--publications", "--reading-collection",
+    agent, _ = console("tn-agent", "serve", "--desktop", "--publications", "--channels", "--reading-collection",
                        reading, "--idle-seconds", "86400", decisions=PASSWORD + b"yes\n" * 4096)
-    tn("program", "bind", "tn-app", PERSON)
-    tn("program", "use", "tn-app", PERSON)
+    tn("program", "--network", "home", "bind", "tn-app", PERSON)
+    tn("program", "--network", "home", "use", "tn-app", PERSON)
     send(dict(subject=subject, home=home, reading=reading, directory=directory))
+    request = receive()
+    if central:
+        members = [part for actor in request["authors"] if actor != subject
+                   for part in ("--member", actor)]
+        result = tn("channel", "create", "water", "--directory", directory, *members)
+    else:
+        authors = [part for actor in request["authors"] for part in ("--author", actor)]
+        result = tn("channel", "follow", request["channel"], *authors)
+    expect(set(result["authors"]) == set(request["authors"]), "channel source list")
+    send(result["channel"])
     expect(receive() == "seal", "missing setup boundary")
     for link in links.values():
         link.stdin.write(b"seal\n")
@@ -207,6 +218,27 @@ def check(home, source):
     send("ok")
 
 
+def check_channel(action):
+    steps = {"post": 0, "reply": 6, "catch-up": 3, "resume": 6}
+    events = ["activate 102", "yes", "activate 2", *(["next"] * steps[action]),
+              "enter", "activate 2", "yes"]
+    if action == "post":
+        events += ["change 1 Water crossed the road", "activate 12", "yes"]
+    elif action == "reply":
+        events += ["change 1 Turn uphill", "activate 15", "yes"]
+    started = time.monotonic()
+    output = desktop("Resources", *events)
+    elapsed = round((time.monotonic() - started) * 1000)
+    expect("0 source gaps" in output, output[-2200:])
+    if action in ("post", "reply"):
+        expect("Sent." in output, output[-2200:])
+    if action != "post":
+        expect("Water crossed the road" in output, output[-2200:])
+    if action in ("catch-up", "resume"):
+        expect("Turn uphill" in output and "reply to" in output, output[-2200:])
+    send(dict(action=action, participant=NAME, elapsed_ms=elapsed))
+
+
 def terminal(home, children):
     size = (30, 110)
     master, slave = os.openpty()
@@ -247,6 +279,8 @@ def main():
         request = receive()
         if request == "terminal":
             terminal(home, children)
+        elif isinstance(request, dict) and "private" in request:
+            check_channel(request["private"])
         elif request == "publish":
             check(home, None)
         else:

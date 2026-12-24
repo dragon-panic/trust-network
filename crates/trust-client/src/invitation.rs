@@ -202,7 +202,7 @@ fn decision(
             network.delivery(),
         )?;
         let mut channel = stream.channel(
-            network.issuer.id,
+            network.issuer,
             &crypto::Wallet::new()?,
             network.issuer,
             direct::PROFILE,

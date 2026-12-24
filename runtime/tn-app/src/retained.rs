@@ -43,6 +43,8 @@ fn party(recipient: Recipient) -> String {
         Irs(id) => format!("Irs:{id}"),
         Ids(id) => format!("Ids:{id}"),
         Contributions(id) => format!("Contributions:{id}"),
+        Group(id) => format!("Group:{id}"),
+        Channel(id) => format!("Channel:{id}"),
         Directory(id) => format!("Directory:{id}"),
         Archive(id) => format!("Archive:{id}"),
         Collection(id) => format!("Collection:{id}"),

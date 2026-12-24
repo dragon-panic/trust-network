@@ -2,7 +2,7 @@
 
 Start with the [workspace prerequisites and dependency fetch](../CONTRIBUTING.md#prepare-the-workspace). From the repository root, `cargo test --workspace --locked` runs unit tests, integration tests, dependency checks, acceptance scenarios and Rust documentation tests.
 
-To run the agent and participant tests with TCP and UDP disabled, use the [offline IPC launcher](sandbox/README.md). Run `~/.local/bin/tn-ipc-test probe` to check the boundary or `~/.local/bin/tn-ipc-test` for the architecture checks and 16 participant and persona scenarios.
+To run the agent and participant tests with TCP and UDP disabled, use the [offline IPC launcher](sandbox/README.md). Run `~/.local/bin/tn-ipc-test probe` to check the boundary or `~/.local/bin/tn-ipc-test` for the architecture checks and 24 participant and persona scenarios.
 
 Before using `spec`, [build the acceptance programs](sandbox/README.md#build-once-and-run-scenarios) with `python3 -B tests/sandbox/build_spec.py`. Repeat the build after changing compiled inputs. Select an offline tier with `~/.local/bin/tn-ipc-test spec --development`, `spec --integration` or `spec --system`. Each includes the smaller selections. Development exercises [tracker decisions](../features/services/tracker_time.feature) on a controlled clock. Integration adds real processes, restarts and short expiry checks. System discovers every feature, including real tracker recovery, large transfers and media. Plain `spec` runs all features in one process. Use the [timing report](sandbox/README.md#measure-a-run) to separate compilation from each scenario.
 
@@ -19,14 +19,14 @@ cargo test --locked --test spec -- --input features/network/networks.feature
 cargo test --locked --test spec -- --name 'The calculator works inside one village'
 ```
 
-The [personal network scenarios](../features/applications/personal_network.feature) cover setup, separate operator refusals, interrupted writes, exclusive startup, a signed note across restart, concurrent context choices and refusal after a provider conflict. Compare the IDs and SHA-256 fingerprints printed during setup, enrollment and service selection with the exact public credentials from `-o json`. Expect six scenarios and 22 steps. With the [sandbox launcher](sandbox/README.md) installed, check the [walkthrough](../experiments/network/local.py) and its independent SDK verification. Expect the same note, signature and receipt.
+The [personal network scenarios](../features/applications/personal_network.feature) cover setup, separate operator refusals, interrupted writes, exclusive startup, a signed note across restart, concurrent context choices and independent local assignment after a foreign claim. Compare the IDs and SHA-256 fingerprints printed during setup, enrollment and service selection with the exact public credentials from `-o json`. Expect nine scenarios and 35 steps, including suspension and explicit reinstatement, two independent local operators and [three participant homes](../docs/experiments/workshop-setup.md). With the [sandbox launcher](sandbox/README.md) installed, check the [walkthrough](../experiments/network/local.py) and its independent SDK verification. Expect the same note, signature and receipt.
 
 ```sh
 ~/.local/bin/tn-ipc-test spec features/applications/personal_network.feature
 ~/.local/bin/tn-ipc-test experiment experiments/network/local.py
 ```
 
-The [persona feature](../features/applications/personas.feature) runs nine scenarios. Its [steps](acceptance/personas.rs) share the participant and operator fixtures and use the outside client for the [Linux process trials](architecture/personas.py). These require executable temporary files, private sockets and Python 3. Run `python3 experiments/identity/tn.py` for a complete walkthrough after building the workspace.
+The [persona feature](../features/applications/personas.feature) runs 12 scenarios and 40 steps. Its [steps](acceptance/personas.rs) share the participant and operator fixtures and use the outside client for the [Linux process trials](architecture/personas.py). These require executable temporary files, private sockets and Python 3. Run `python3 experiments/identity/tn.py` for a complete walkthrough after building the workspace.
 
 `--name` matches scenario titles. Check the reported scenario count because a filter can select zero tests. The [long experiments](../experiments) require release binaries and explicit input paths.
 
@@ -35,6 +35,13 @@ The [persona feature](../features/applications/personas.feature) runs nine scena
 [Delegated access](../features/services/resource_access.feature) exercises the [separate client](architecture/consumer), a subscription on an open circuit, restart and refusal of a delegate-only signature. The [integration tests](integration/identity_resources.rs) check snapshot pagination, scoped cursors and expiry.
 
 The [authorization scenario](../features/services/authorization.feature) distinguishes filing a withdrawal in an IDS from delivering it to Collection. The [paid delegation scenario](../features/services/media_operators.feature) checks five independent receipts, a household outage and a second grant for the same film. [Run with process isolation](../docs/experiments/media-operators.md).
+
+The [private channel scenarios](../features/services/channels.feature) run seven scenarios and 28 steps, including an interrupted removal, suspension with independent grants, a stream handoff and a [screening with the author offline](acceptance/channels/week/screening.rs). The [federation scenarios](../features/network/federation.feature) run five scenarios and 30 steps. After building with `--apps`, check the signed Publisher, Reader and Chat packages separately. See the [workshop measurements](../docs/experiments/channels.md) for the three-desktop lab and simulated traffic.
+
+```sh
+~/.local/bin/tn-ipc-test spec features/services/channels.feature features/network/federation.feature
+~/.local/bin/tn-ipc-test apps channels
+```
 
 ## Write a scenario
 
@@ -48,12 +55,13 @@ Run these commands from the repository root with Python 3 and libsodium installe
 python3 interop/private_envelope.py | cmp - interop/private_envelope.json
 cargo test --locked --offline --test private_envelope
 python3 interop/identity_resources.py | cmp - interop/identity_resources.json
+python3 -B interop/groups.py | cmp - interop/groups.json
 cargo test --locked --offline --test identity_resources --test authorization --test archive_vectors
 cargo test --locked --offline --test spec -- --input features/services/resource_contracts.feature
 cargo test --locked --offline --test spec -- --input features/services/archive_interop.feature
 ```
 
-The [Python client](../interop/identity_resources.py) uses public test seeds and the archive's original signed inventory. The [SDK test](integration/identity_resources.rs) checks portable schemas, named links, owner assignment pages and the [fixed envelopes and scopes](../interop/identity_resources.json), including a watchlist entry, a bookmark pinned to that entry, its removal, both kinds of directory answer and a signed key history spanning rotation and recovery. The [resource scenarios](../features/services/resource_contracts.feature) run two cases with eight steps. The [archive scenarios](../features/services/archive_interop.feature) run fourteen cases across the Rust and SQLite hosts.
+The [Python client](../interop/identity_resources.py) uses public test seeds and the archive's original signed inventory. The [SDK test](integration/identity_resources.rs) checks portable schemas, named links, owner assignment pages and the [fixed envelopes and scopes](../interop/identity_resources.json), including a watchlist entry, a bookmark pinned to that entry, its removal, both kinds of directory answer, local participation decisions and a signed key history spanning rotation and recovery. The [resource scenarios](../features/services/resource_contracts.feature) run two cases with eight steps. The [archive scenarios](../features/services/archive_interop.feature) run fourteen cases across the Rust and SQLite hosts.
 
 ### Follow one contribution stream
 
@@ -91,7 +99,7 @@ Expect six device scenarios and 24 steps. The [shared note trial](netlab/README.
 
 Run `~/.local/bin/tn-ipc-test experiment experiments/network/personal.py` to verify the phone's one-use enrollment, one authorized note, subsequent refusal and the unchanged owner signature.
 
-Run `~/.local/bin/tn-ipc-test spec features/network/federation.feature` for the [one-way exchange](acceptance/federation.rs). The three cases cover the disclosed fields, third-party refusal, independent circuit and item grants, rotation, retry, disputes, expiry and withdrawal. The [personal journey](../experiments/network/personal.py) uses the installed CLI from separate homes.
+Run `~/.local/bin/tn-ipc-test spec features/network/federation.feature` for the [one-way exchange](acceptance/federation.rs). The five cases and 30 steps cover peer authority replacement, disclosure, local-only admission, rotation, retries, expiry, withdrawal and a [sponsored workshop visit](acceptance/channels/sponsorship.rs). The [personal journey](../experiments/network/personal.py) uses the installed CLI from separate homes.
 
 ## Live transit and wire formats
 

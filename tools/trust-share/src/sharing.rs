@@ -180,6 +180,7 @@ impl Draft {
             |s, c, edition| {
                 Collection::at(
                     &lab.providers,
+                    lab.attachment.role("network")?,
                     s.credential(),
                     owner.credential(),
                     terms.collection,

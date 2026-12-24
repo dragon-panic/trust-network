@@ -63,6 +63,7 @@ Choose the smallest [group or check](applications.py) that covers the change. Gr
 | `apps installed` | `draft`, `images`, `releases`, `desktop`, `preferences`, `roundtrip` cover installation, recovery and the four Home and editor pairs |
 | `apps releases` | Start with an [empty installation](../../runtime/tn-app/linux/#start-without-applications), sign and replace a private development build, install Sidebar and Letter, reopen a private draft, remove the applications and return to host settings. Also check updates, stale approvals and recovery with the starter set. |
 | `apps integration` | `notes`, `orders`, `publications`, `localization` use local services, scoped agents and interrupted work |
+| `apps channels` | Exercise [private channels](../application-runtime/channels.py) through Resources, Publisher, Reader and Chat, including a photo generated with FFmpeg |
 | `apps presentation` | Compare the window channel with line mode and drive the signed composer, reader, follow and restart through local services |
 | `apps localization` | [Offline language packs](../../docs/applications/languages.md), draft preservation, fallback and stale reviews |
 | `apps frozen` | Install [Seeds](../application-runtime/seeds/README.md), exercise the print display, keyboard, line mode and theme recovery |
@@ -100,7 +101,7 @@ The text-only host pins just the worker. The playback test host includes explici
 ~/.local/bin/tn-ipc-test workspace --standard
 ```
 
-Every invocation first [tests the boundary](probe.py), including a separate client process, Unix peer credentials, a FIFO, a refused socket bind outside the writable tree and four denied IP socket attempts. On its own the launcher runs the [architecture checks](../architecture/README.md), then the eight [participant](../../features/applications/tn.feature) and eight [persona](../../features/applications/personas.feature) scenarios.
+Every invocation first [tests the boundary](probe.py), including a separate client process, Unix peer credentials, a FIFO, a refused socket bind outside the writable tree and four denied IP socket attempts. On its own the launcher runs the [architecture checks](../architecture/README.md), then the 12 [participant](../../features/applications/tn.feature) and 12 [persona](../../features/applications/personas.feature) scenarios.
 
 These source checks build in private temporary storage. Use `ipc features/network/devices.feature` to run the architecture checks and one feature from source. Without paths, `ipc` selects the participant and persona features. Combine unattended experiments in one invocation to share a build. The workspace command copies the mounted source trees into `/work/target/checkout` before running `cargo test --workspace --locked --offline`. This keeps late documentation tests on the same sources as the initial build while you keep editing. Test output goes to the terminal. There is no interactive input from the host. The agent checks create their own controlling terminal.
 

@@ -6,6 +6,26 @@ use serde::{Deserialize, Serialize};
 mod history;
 pub use history::{KeyHistory, KeyHistoryRequest, MAX_KEY_CHANGES};
 
+/// Local enrollment begins active. Only the enrolling authority signs transitions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Participation {
+    Active,
+    Suspended,
+    Expelled,
+}
+
+/// The issuer, subject and next revision identify one local operator instruction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SubjectStatus {
+    pub subject: Id,
+    pub revision: u64,
+    pub status: Participation,
+}
+impl Statement for SubjectStatus {
+    const SCHEMA: &'static str = "irs/subject-status/1";
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Locator {

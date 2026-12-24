@@ -1,4 +1,5 @@
 //! A caller opens one provider circuit. Peering stays behind the provider.
+pub mod topic;
 use crate::activity::{
     Category, Claim, Direction, Evidence as Basis, Operation, Recipient, Scope as ObservedScope,
 };
@@ -105,12 +106,12 @@ impl DirectoryClient<'_> {
 
     pub fn publish(&mut self, record: &Signed<Record>) -> Result<Address> {
         ensure!(record.body.value.is_some(), "missing record value");
-        self.submit(record, Request::Publish(record.clone()))
+        self.submit(record, Request::Publish(Box::new(record.clone())))
     }
 
     pub fn withdraw(&mut self, record: &Signed<Record>) -> Result<Address> {
         ensure!(record.body.value.is_none(), "withdrawal cannot publish");
-        self.submit(record, Request::Withdraw(record.clone()))
+        self.submit(record, Request::Withdraw(Box::new(record.clone())))
     }
 
     fn submit(&mut self, record: &Signed<Record>, request: Request) -> Result<Address> {

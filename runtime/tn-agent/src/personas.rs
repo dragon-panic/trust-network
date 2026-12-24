@@ -6,21 +6,33 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use trust_network::{
-    Credential, Id,
+    Address, Credential, Id,
     agent::{self, Change, Key, Reply},
 };
 
 pub struct Approval {
     pub application: String,
+    pub network: Option<Credential>,
     pub subject: Id,
     pub signer: Option<(Id, Key)>,
     pub pending: Option<(Id, agent::task::Task)>,
     pub task: Option<crate::task::Bound>,
 }
 
+pub(crate) fn destination(network: Option<Credential>) -> String {
+    match network {
+        Some(issuer) => format!("network {} key {}", issuer.id, Address::of(&issuer.key)),
+        None => "without a network pin".into(),
+    }
+}
+
 impl Session<'_> {
-    fn describe(&self, app: &Application) -> Result<agent::Application> {
-        let binding = self.vault.binding(app);
+    fn describe(
+        &self,
+        app: &Application,
+        network: Option<Credential>,
+    ) -> Result<agent::Application> {
+        let binding = self.vault.binding(app, network);
         let mut personas = vec![];
         let mut active = None;
         let keys = self.keys();
@@ -48,14 +60,14 @@ impl Session<'_> {
         })
     }
 
-    pub fn applications(&self) -> Result<Reply> {
+    pub fn applications(&self, network: Option<Credential>) -> Result<Reply> {
         let local = self.app.can_review().then(|| self.vault.keys());
         Ok(Reply::Applications(
             self.policy
                 .applications
                 .iter()
                 .map(|a| {
-                    let mut application = self.describe(a)?;
+                    let mut application = self.describe(a, network)?;
                     let Some(local) = &local else {
                         return Ok(application);
                     };
@@ -63,7 +75,9 @@ impl Session<'_> {
                         .clients
                         .iter()
                         .filter(|(_, approval)| {
-                            approval.application == a.name && approval.task.is_none()
+                            approval.application == a.name
+                                && approval.network == network
+                                && approval.task.is_none()
                         })
                         .filter_map(|(_, approval)| approval.signer.as_ref().map(|(_, key)| key))
                         .collect::<Vec<_>>();
@@ -74,14 +88,19 @@ impl Session<'_> {
         ))
     }
 
-    pub fn manage(&mut self, name: String, change: Change) -> Result<Reply> {
+    pub fn manage(
+        &mut self,
+        name: String,
+        network: Option<Credential>,
+        change: Change,
+    ) -> Result<Reply> {
         let app = self
             .policy
             .applications
             .iter()
             .find(|a| a.name == name && !a.manager)
             .context("unknown application")?;
-        let mut binding = self.vault.binding(app);
+        let mut binding = self.vault.binding(app, network);
         let keys = self.keys();
         let subject = |label: &str| -> Result<Id> {
             Ok(keys
@@ -130,21 +149,22 @@ impl Session<'_> {
         };
         self.console.approve(
             &format!(
-                "{details} for {} {:?}\nPermissions {}",
+                "{details} for {} {:?} {}\nPermissions {}",
                 name,
                 app.program,
+                destination(network),
                 app.permissions()?
             ),
             self.until,
         )?;
-        self.vault.remember(&name, binding);
+        self.vault.remember(&name, network, binding);
         if invalidate {
-            *self.invalidate = Some(name);
+            *self.invalidate = Some((name, network));
         }
-        Ok(Reply::Applications(vec![self.describe(app)?]))
+        Ok(Reply::Applications(vec![self.describe(app, network)?]))
     }
 
-    fn prompt(&mut self) -> Result<Id> {
+    fn prompt(&mut self, network: Option<Credential>) -> Result<Id> {
         let app = self.app;
         ensure!(app.interactive, "selection disabled");
         let keys = self.keys();
@@ -159,9 +179,10 @@ impl Session<'_> {
             ""
         };
         let prompt = format!(
-            "\n{} {:?} requests a persona\nPermissions {}\nEligible {:?}\nSharing a persona lets applications correlate it. New personas need enrollment.\nType once NAME or remember NAME.{creation} Enter refuses > ",
+            "\n{} {:?} requests a persona {}\nPermissions {}\nEligible {:?}\nSharing a persona lets applications and networks correlate it. New personas need enrollment.\nType once NAME or remember NAME.{creation} Enter refuses > ",
             app.name,
             app.program,
+            destination(network),
             app.permissions()?,
             eligible
         );
@@ -198,23 +219,23 @@ impl Session<'_> {
                 .id
         };
         if mode == "remember" {
-            let mut binding = self.vault.binding(app);
+            let mut binding = self.vault.binding(app, network);
             if !binding.subjects.contains(&id) {
                 binding.subjects.push(id);
             }
             binding.active = Some(id);
-            self.vault.remember(&app.name, binding);
+            self.vault.remember(&app.name, network, binding);
         }
-        *self.invalidate = Some(app.name.clone());
+        *self.invalidate = Some((app.name.clone(), network));
         Ok(id)
     }
 
-    pub fn choose(&mut self, different: bool) -> Result<Reply> {
+    pub fn choose(&mut self, network: Option<Credential>, different: bool) -> Result<Reply> {
         ensure!(
             !self.app.manager && self.approval.is_none(),
             "invalid choice"
         );
-        let binding = self.vault.binding(self.app);
+        let binding = self.vault.binding(self.app, network);
         let subject =
             match binding.active {
                 Some(id) if !different => {
@@ -226,10 +247,11 @@ impl Session<'_> {
                     );
                     id
                 }
-                _ => self.prompt()?,
+                _ => self.prompt(network)?,
             };
         *self.approval = Some(Approval {
             application: self.app.name.clone(),
+            network,
             subject,
             signer: None,
             pending: None,

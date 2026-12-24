@@ -56,7 +56,7 @@ impl Stream {
     }
     pub fn channel(
         self,
-        network: Id,
+        network: Credential,
         actor: &impl Signer,
         service: Credential,
         profile: &str,

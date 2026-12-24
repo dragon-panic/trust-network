@@ -106,7 +106,8 @@ impl Action {
                     let target = Target::Item(item);
                     let grant = owner.sign(Grant {
                         issuance: Id::new()?,
-                        subject: lab.attachment.role(&reader)?.id,
+                        network: lab.attachment.role("network")?,
+                        subject: lab.attachment.role(&reader)?.id.into(),
                         service: provider.id(),
                         profile: "ids/2".into(),
                         scope: target.scope()?,

@@ -100,7 +100,7 @@ impl Weather {
     fn control(&self, instruction: Signed<Change>, now: u64) -> Result<Reply> {
         self.reopen().stream(self.route.collection).decide(|s, _| {
             s.log.as_ref().unwrap_or(&Log::default()).change(
-                &self.provider,
+                &self.reopen(),
                 self.owner.credential(),
                 Box::new(instruction),
                 now,
@@ -113,7 +113,8 @@ impl Weather {
         let stream = Id::new()?;
         let grant = self.owner.sign(Grant {
             issuance: Id::new()?,
-            subject: caller.id,
+            network: self.network,
+            subject: caller.id.into(),
             service: self.provider.id(),
             profile: profiles::CONTRIBUTIONS.into(),
             scope: self.route.collection.scope()?,

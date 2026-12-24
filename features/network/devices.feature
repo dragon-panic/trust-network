@@ -17,7 +17,7 @@ Feature: Access to other networks uses independently verified attachments
     And she publishes one home invitation as a file, link and QR code
     Then the three invitations attach empty clients without enrollment
     And a conflicting pin or unavailable endpoint cannot displace an attachment
-    And the reader must resolve a network key conflict before using the attachment
+    And the reader keeps the installed pin until explicitly replacing it under the same name
 
   Scenario: An interrupted invitation recovers one approved offer
     Given Mira initializes home without an external operator

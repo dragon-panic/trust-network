@@ -10,7 +10,7 @@ use std::{
 use {
     crate::sharing::{Ticket, now},
     archive::Inventory,
-    crypto::{Address, Credential, Id, Signed, Wallet},
+    crypto::{Address, Credential, Signed, Wallet},
     objects::unpack,
     service_host::Network,
     store::atomic_write,
@@ -22,7 +22,7 @@ use {
 /// Trusted local configuration. A custody receipt cannot choose an executable or a trust anchor.
 #[derive(Deserialize)]
 pub struct Replica {
-    network: Id,
+    network: Credential,
     host: Credential,
     command: Vec<String>,
     retention: Signed<Inventory>,

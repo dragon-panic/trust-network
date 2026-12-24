@@ -5,7 +5,9 @@ mod retention;
 mod transfer;
 use super::{Collections, Event};
 use anyhow::{Context, Result, ensure};
-use crypto::{Address, Credential, Id, Signed, Wallet};
+#[cfg(test)]
+use crypto::Wallet;
+use crypto::{Address, Credential, Id, Signed};
 use protocol::contributions::retention::{Retention, Summary};
 use protocol::{
     authorization::{Grant, Permission},
@@ -362,7 +364,7 @@ impl Log {
 
     fn change(
         &self,
-        provider: &Wallet,
+        ids: &Collections<'_>,
         owner: Credential,
         proposal: Box<Signed<Change>>,
         now: u64,
@@ -382,14 +384,14 @@ impl Log {
         }
         ensure!(self.frozen.is_none(), "collection frozen");
         if let Action::Share { grant, .. } = &change.action {
-            feed::validate(grant, owner, change.route, now)?;
+            feed::validate(grant, owner, ids.network, change.route, now)?;
         }
         if let Action::Grant { .. } = change.action {
-            let (grant, _) = change.validate_grant(owner)?;
+            let (grant, _) = change.validate_grant(owner, ids.network)?;
             ensure!(grant.body.through >= now, "expired writer grant");
         }
         let (index, policy_revision) = self.change_position(change, now)?;
-        let decision = provider.sign(Decision {
+        let decision = ids.provider.sign(Decision {
             request: reference,
             index,
             policy_revision,
@@ -424,6 +426,7 @@ impl Log {
             .context("writer not authorized")?;
         ensure!(
             !writer.closed
+                && writer.grant.body.network == ids.network
                 && writer.terms.stream == b.stream
                 && writer
                     .grant
@@ -524,6 +527,20 @@ impl Log {
         Ok(Reply::History(Box::new(ids.provider.sign(page)?)))
     }
 
+    pub(super) fn grants(&self) -> impl Iterator<Item = &Signed<Grant>> {
+        self.writers
+            .values()
+            .filter(|w| !w.closed)
+            .map(|w| &w.grant)
+            .chain(
+                self.readers
+                    .values()
+                    .filter(|r| !r.closed)
+                    .map(|r| &r.grant),
+            )
+            .filter(|_| self.frozen.is_none())
+    }
+
     pub(super) fn audit(
         &self,
         ids: &Collections<'_>,
@@ -559,7 +576,7 @@ impl Collections<'_> {
         self.root
             .join(self.provider.id().to_string())
             .join("contributions")
-            .join(self.network.id.to_string())
+            .join(self.network.storage_key().to_string())
             .join(collection.subject.to_string())
             .join(collection.collection.to_string())
             .join(digest.to_string())
@@ -660,12 +677,11 @@ impl Collections<'_> {
                     "ordinary collection"
                 );
                 let empty = Log::default();
-                state.log.as_ref().unwrap_or(&empty).change(
-                    self.provider,
-                    owner,
-                    proposal,
-                    types::now()?,
-                )
+                state
+                    .log
+                    .as_ref()
+                    .unwrap_or(&empty)
+                    .change(self, owner, proposal, types::now()?)
             }),
             Request::Append(batch) => stream.decide(|state, _| {
                 state

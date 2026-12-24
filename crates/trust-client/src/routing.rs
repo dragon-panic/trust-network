@@ -1,4 +1,5 @@
 //! Local destination selection followed by a fresh, authenticated IRS lookup.
+mod channel;
 use crate::activity::{Category, Direction, Operation, Recipient, Scope, Trace};
 use crate::{Authority, ConnectionMethod, ResourceClient, RoutedChannel};
 use anyhow::{Context, Result, ensure};
@@ -295,6 +296,90 @@ impl Authority {
             irs.call_with_dispatch(Pattern::Query, &lookup, sent)
         })?;
         Ok((lookup, resolution))
+    }
+
+    /// Check every candidate's private assignment before disclosing the member
+    /// to one group provider. The response belongs only to this fresh request.
+    pub fn group(
+        &self,
+        actor: &impl Signer,
+        expected: Credential,
+        request: &protocol::group::Request,
+    ) -> Result<protocol::group::Reply> {
+        use protocol::group::{self, Reply, Request};
+        let policy = self.policy()?;
+        ensure!(
+            matches!(policy, crate::Policy::Local(_)),
+            "local IDS required"
+        );
+        let limit = request.limit()?;
+        let groups = request.groups()?;
+        let mut destination = None;
+        let mut signer = None;
+        for &id in &groups {
+            let (_, resolution) =
+                self.limited_lookup(actor, group::collection(id), |_, _, _| Ok(()))?;
+            let assignment = assignment(&resolution.body, Some(expected))?;
+            ensure!(assignment.revision == 1, "group handoff unavailable");
+            let method = ConnectionMethod::decode(&assignment.locator.access_point)?;
+            ensure!(
+                destination.as_ref().is_none_or(|d| *d == method),
+                "different group providers"
+            );
+            destination = Some(method);
+            signer = Some(resolution.body.credential);
+            if let Request::Apply(change) = request {
+                change.verify(resolution.body.credential)?;
+                ensure!(
+                    change.body.network == self.issuer
+                        && change.body.provider == expected
+                        && change.body.actor == actor.id(),
+                    "wrong group change"
+                );
+            }
+        }
+        let profile = profiles::GROUP;
+        let method = destination.context("missing group")?;
+        let mut channel = self.introduce(
+            actor,
+            expected,
+            profile,
+            Some((&limit, Scope::Session)),
+            || policy.open(expected, profile, &method, self.delivery),
+        )?;
+        let reply = channel.call(request.permission().pattern(), request)?;
+        let matches = match (request, &reply) {
+            (Request::Apply(change), Reply::Applied(reference)) => {
+                change.reference()? == *reference
+            }
+            (Request::Check { .. } | Request::CheckGroups { .. }, Reply::Eligible(answers)) => {
+                answers.len() == groups.len()
+            }
+            (Request::Roster { .. }, Reply::Roster { members, .. }) => {
+                members.len() <= group::MAX_MEMBERS && members.windows(2).all(|w| w[0] < w[1])
+            }
+            (Request::Changes { group, after }, Reply::Changes(changes)) => {
+                ensure!(changes.len() <= group::MAX_PAGE, "oversized group page");
+                let mut previous = *after;
+                for change in changes {
+                    change.verify(signer.context("missing group signer")?)?;
+                    let body = &change.body;
+                    ensure!(
+                        change.issuer.id == *group
+                            && body.group == *group
+                            && body.provider == expected
+                            && body.network == self.issuer
+                            && previous.checked_add(1) == Some(body.revision),
+                        "wrong roster history"
+                    );
+                    previous = body.revision;
+                }
+                true
+            }
+            _ => false,
+        };
+        ensure!(matches, "unrelated group reply");
+        Ok(reply)
     }
 
     /// Resolve one collection and require the assigned local IDS to confirm

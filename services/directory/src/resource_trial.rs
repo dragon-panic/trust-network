@@ -208,7 +208,8 @@ fn pinned_bootstrap_and_competing_updates() -> Result<()> {
         let export = dir.preview_offer(&admin, &terms)?.unwrap();
         let agreement = dir.offer(&admin, terms, Some(export.reference()?))?;
         recipient.consider(&peer, admin.credential(), agreement, false)?;
-        assert_eq!(recipient.credential(owner.id())?, restored.credential());
+        assert!(recipient.credential(owner.id()).is_err());
+        assert!(recipient.peer_evidence(&peer, admin.credential(), owner.id(), None)? == export);
         assert!(
             recipient
                 .observe(&peer, &Lookup::new(owner.id(), None)?)

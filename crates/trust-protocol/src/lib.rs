@@ -1,9 +1,11 @@
 //! Signed introductions, service descriptors and encrypted request frames.
 pub mod authorization;
+pub mod channel;
 pub mod community;
 pub mod contributions;
 pub mod directory;
 pub mod federation;
+pub mod group;
 pub mod profiles;
 pub mod public;
 pub mod recovery;
@@ -29,12 +31,12 @@ pub const RESTRICTED_PROFILE: &str = "trust-internet/circuit-json-secretbox-rest
 pub struct Connect {
     pub profile: String,
     pub service_profile: String,
-    pub network: Id,
+    pub network: Credential,
     pub service: Credential,
     pub recipient: [u8; 32],
 }
 impl Statement for Connect {
-    const SCHEMA: &'static str = "ncs/connect/1";
+    const SCHEMA: &'static str = "ncs/connect/2";
 }
 impl Connect {
     pub fn supported(&self) -> bool {
@@ -42,7 +44,11 @@ impl Connect {
             PROFILE => {
                 !matches!(
                     self.service_profile.as_str(),
-                    profiles::RUNTIME | profiles::AGENT | profiles::CONTRIBUTIONS
+                    profiles::RUNTIME
+                        | profiles::AGENT
+                        | profiles::CONTRIBUTIONS
+                        | profiles::GROUP
+                        | profiles::CHANNEL
                 ) && resources::versioned(&self.service_profile)
             }
             RESTRICTED_PROFILE => {
@@ -83,7 +89,7 @@ pub struct Opening {
 }
 impl Opening {
     pub fn begin(
-        network: Id,
+        network: Credential,
         actor: &impl Signer,
         service: Credential,
         service_profile: &str,
@@ -94,7 +100,7 @@ impl Opening {
     /// Sign the requirement for an encrypted limit. Only the service receives
     /// the selected operations and resources after the welcome verifies.
     pub fn restricted(
-        network: Id,
+        network: Credential,
         actor: &impl Signer,
         service: Credential,
         service_profile: &str,
@@ -104,7 +110,7 @@ impl Opening {
 
     fn start(
         profile: &str,
-        network: Id,
+        network: Credential,
         actor: &impl Signer,
         service: Credential,
         service_profile: &str,

@@ -191,6 +191,7 @@ struct Approval {
 
 fn issue(
     owner: &Wallet,
+    network: trust_network::Credential,
     issued: &Space,
     policy: &Policy,
     w: &Approval,
@@ -198,7 +199,7 @@ fn issue(
 ) -> Result<Signed<Batch>> {
     let mut signer = ContributionSigner::new(
         owner,
-        w.grant.body.route,
+        w.grant.body.route.pin(network)?,
         policy,
         &w.grant,
         w.producer,
@@ -212,7 +213,7 @@ fn issue(
 
 fn sync(ops: &Operators, route: Route, devices: &[Approval]) -> Result<ReviewCopy> {
     let mut reader = readers::follow(ops, &ops.jo, route)?;
-    let mut cache = Cache::new(route, ops.mira.credential())?;
+    let mut cache = Cache::new(route.pin(ops.network.credential())?, ops.mira.credential())?;
     let mut through = None;
     for _ in 0..2 {
         let mut after = None;
@@ -295,7 +296,7 @@ fn run(root: &Path, mode: &str) -> Result<()> {
         {
             let writer = enroll(&ops, route, &recipient, 2 + devices.len() as u64)?;
             let stream = Stream::new(
-                route,
+                route.pin(ops.network.credential())?,
                 ops.mira.credential(),
                 writer.actor.credential(),
                 &policy,
@@ -340,6 +341,7 @@ fn run(root: &Path, mode: &str) -> Result<()> {
             .map(|(p, w)| {
                 issue(
                     &ops.mira,
+                    ops.network.credential(),
                     &vault,
                     &policy,
                     w,

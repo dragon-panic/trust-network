@@ -34,7 +34,11 @@ pub(super) struct Case {
 fn described(w: &mut World) -> Result<()> {
     w.init(true)?;
     let lab = w.lab()?;
-    let ids = IdentityData::at(&lab.providers, lab.attachment.role("ids")?);
+    let ids = IdentityData::at(
+        &lab.providers,
+        lab.attachment.role("ids")?,
+        lab.attachment.role("network")?,
+    );
     lab.ncs()?.permit(
         &lab.wallet("ncs")?,
         trust_network::Id::new()?,
@@ -365,6 +369,7 @@ fn subscribe(w: &mut World) -> Result<()> {
         |s, c, n| {
             Collection::at(
                 &lab.providers,
+                lab.attachment.role("network")?,
                 s.credential(),
                 lab.attachment.role("mira")?,
                 lab.attachment.collection,
@@ -398,6 +403,7 @@ fn observe(w: &mut World) -> Result<()> {
         |s, c, n| {
             Collection::at(
                 &lab.providers,
+                lab.attachment.role("network")?,
                 s.credential(),
                 lab.attachment.role("mira")?,
                 lab.attachment.collection,

@@ -408,6 +408,7 @@ impl Account {
                         self.network.resolve(reader)?;
                     }
                     let details = Reader {
+                        network: self.network.issuer,
                         collection: c,
                         access: ReaderAccess::Item(item.key),
                         provider,
@@ -486,7 +487,11 @@ impl Account {
         }
         let pin = client.submit(revision, job.record.clone())?;
         for signed in &job.grant {
-            let reader = signed.body.subject;
+            ensure!(
+                signed.body.network == self.network.issuer,
+                "wrong reader network"
+            );
+            let reader = signed.body.subject.identity()?;
             let reference = signed.reference()?;
             for service in [self.network.issuer.id, job.provider.id]
                 .into_iter()

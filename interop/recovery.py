@@ -245,7 +245,7 @@ def main():
                 writer = os.fdopen(fifo(ipc / (name+".out"), os.O_WRONLY), "wb", buffering=0)
                 writer.write(b"\x01")
                 threading.Thread(target=session, daemon=True, args=(
-                    reader, writer, path, network["id"], wallet, policy)).start()
+                    reader, writer, path, identity(network), wallet, policy)).start()
             except (ValueError, OSError):
                 continue
 

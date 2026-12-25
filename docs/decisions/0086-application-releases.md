@@ -4,6 +4,8 @@ Accepted on 2026-12-23 for online admission and reviewed packages. Extends [host
 
 The [independent builds](0087-application-builds.md) keep operator approval separate from participant selection. See the [design review](../../plans/application-release-review.md), [protocol](../protocols/application-releases.md), [publisher guide](../applications/publish-application.md) and [participant guide](../applications/application-releases.md).
 
+[ADR 0101](0101-notes-access.md) keeps collection allows for notes specific to the exact release.
+
 ## Problem
 
 Mira emails Jo an exact link to Notes. Lee finds the same release in a photographer's catalog. Jo wants to try it before boarding a train and keep working offline. Lee wants to keep the version the photographer reviewed and hear about fixes. Neither wants the photographer to choose which code runs next or which letters it can read.

@@ -38,6 +38,12 @@ Within a desktop use Tab or the vertical arrows to move, Enter to open, Ctrl-U t
 
 Press **Ctrl-L** directly in Mira, Jo or Lee to switch that desktop between English and Spanish. Look for **EN** or **ES** in the top bar. In Spanish, Home shows **Redes** and, in a wide terminal, **Elige una aplicación.** The lab starts each profile without [application translation packs](../../docs/applications/languages.md). The Publisher chooser and most application labels stay in English. On a fresh desktop choose **Publisher → Personal feed** to see the setup question in Spanish. Press **Esc** to cancel. The Help window and tmux controls stay in English.
 
+### Save and reopen a note
+
+On Mira’s **Home** desktop open **Notes**, type `Orchard gate`, then press Tab and Enter for **Save note**. At **Host approval**, press **c** to remember reads and writes for Notes in Mira’s `notes` collection. Use **New note** to write and save a second note. Choose **Open saved notes**, select **Orchard gate** and edit it with **Save changes**. Both notes stay in Mira’s collection. Neither appears in her feed.
+
+For separate read and write choices or to revoke access, see [local permission rules](../../docs/applications/tn-app.md#make-a-local-permission-rule). Each fresh lab starts with empty profiles and collections.
+
 ### Send your first post
 
 1. **Choose Mira’s feed.** Press Ctrl-b then 1 and open **Publisher** on Home. Choose **Personal feed**. Use Down to read each prompt, then y to allow or n to stop. Allow setup and let people find the servers for your feed and works. Setup alone publishes no posts.
@@ -59,7 +65,7 @@ With the [reviewed launcher installed](#install) and the programs already built,
 "$HOME/.local/bin/tn-ipc-test" experiment experiments/network/lab/test_desktops.py
 ```
 
-The first check uses the [same machines](workloads/desktops.py) and signed guests. Mira declines to share server locations and checks that neither a post nor a feed was saved. She retries setup, publishes twice without further desktop prompts and checks that both posts appear once. Jo and Lee each cancel setup, then approve it and write a draft. Each checks that nothing was posted before restarting Publisher and posting to the saved destination.
+The first check uses the [same machines](workloads/desktops.py) and signed guests. Mira saves two notes, reopens Notes and revises one. In Publisher she declines to share server locations and checks that neither a post nor a feed was saved. She retries setup, publishes twice without further desktop prompts and checks that both posts appear once. Jo and Lee each cancel setup, then approve it and write a draft. Each checks that nothing was posted before restarting Publisher and posting to the saved destination.
 
 The workshop also creates a private `#water` channel at setup. The unattended run posts through Publisher, replies through Chat, reads both in Reader and resumes in Chat. It reports [per-action times and separate link counters](../../docs/experiments/channels.md) for the private exchange. Use [Resources and the chooser](../../docs/applications/channels.md) in the interactive lab.
 

@@ -4,6 +4,8 @@ Accepted on 2026-12-22 for the Linux text adapter, selected desktop operations a
 
 [ADR 0086](0086-application-releases.md) extends saved rules to verified successors in the same participant installation. Session choices and handler defaults remain release-specific.
 
+[ADR 0101](0101-notes-access.md) adds explicit read and write rules for the notes collection.
+
 ## Problem
 
 Mira wants Notes to read one letter without asking every time. Quill uses the same desktop executable. Only the desktop knows which editor holds a reference. The agent can check the program and the credential. The IDS knows which service operation and item it was asked to serve. Revoking any one decision has different consequences while a reply is in flight.

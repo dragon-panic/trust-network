@@ -247,7 +247,11 @@ tn-app --network home --tui
 
 Select `once personal` or `remember personal` on the agent console. The [agent policy](signing-agent.md) binds the installed executable to that persona under the selected network's issuer key and GUID. To switch, exit and reopen with `--network home --different`. The host verifies the selected credential on this network. When you open another network for the first time, choose the persona enrolled there. Returning to Home restores its remembered selection and its own drafts.
 
-Open **Applications → Notes**, enter text and choose Save. Review the host prompt and check the signature request on the agent console. **The IDS operator can read this inline note.** For a later edit choose **Resources → List my notes**, approve the listing, pick a revision and select an editor. Approve **Read original** separately. The menu shows up to 32 references. A new blank editor creates a new item on approval.
+Open **Notes** on Home. Type a first line you’ll recognize and choose **Save note**. Review the host prompt and check the signature request on the agent console. This creates an item in the active persona’s `notes` collection on Home. **The IDS operator can read this inline note.** Saving it does not publish it.
+
+Choose **New note** to start another. Choose **Open saved notes** to browse up to 32 notes, then select one to read it. **Save changes** revises that item. The desktop remembers first lines privately for revisions this release has read or saved. Other entries show a text number and revision until you open them. **Refresh notes** fetches the list again. For a choice of editors, use **Resources → List my notes**.
+
+A draft in **Personal** stays on this device. If Notes recovers unsaved text on Home, **Save note** creates a separate item. Reopen the saved note to edit the original.
 
 Before approval you can inspect the editor and the host's service requests with `tn-app releases inspect "$bin/packages/notes.tnapp"`. The [text adapter](../decisions/0078-runtime-tasks.md) uses a separate signing task for each operation. The host resolves the notes collection through the IRS. Listing opens a collection list circuit. Reading opens a circuit for one item. A revision lets the host check the previous record and submit the approved text for that same item. Creation only needs submission. The agent can check the mode and destination of each introduction and the exact record it signs. The IDS enforces the private list of allowed operations.
 
@@ -260,22 +264,26 @@ python3 -B tests/sandbox/build_spec.py --apps
 
 ### Make a local permission rule
 
-Open an existing note in Notes. Select **Read original** twice. If you press **y** the first time, the desktop asks again. Press **r** instead and the same release can read that item again after a restart. Try **Save**. Revising the note needs its own decision.
+On the first **Save note** or **Open saved notes** approval, press **c** to let this release list, read, create and revise notes across restarts. In the graphical desktop, use **Notes access**. The choice covers existing and future notes. It lets the editor submit changes without another desktop review of the text.
 
-Scroll through the **Host approval** prompt with **Down** before answering. For a read or replacement of an existing note, use these keys or their line mode equivalents.
+Scroll through **Host approval** with **Down** to see the choices. **a** appears on a list or read and **w** on a create or revision. The item choices **s**, **r**, **b**, **p** and **x** appear when reading or revising an existing note.
 
 | Key | Line mode | Effect |
 | --- | --- | --- |
 | **y** or **n** | `yes` or `no` | Allow or deny just this request. |
+| **a** | `notes-read` | Always allow listing and reading notes. |
+| **w** | `notes-write` | Always allow creating and revising notes. |
+| **c** | `notes-both` | Remember both permissions together. |
+| **d** | `notes-block` | Block both groups for this app across providers of this notes collection. |
 | **s** | `session` | Allow this operation on this item until you change context or exit. |
 | **r** | `remember` | Save the same permission in the private desktop profile. |
 | **b** | `block` | Deny this operation on this item, including later attempts. |
 | **p** | `block-provider` | Block this release's text operations at this IDS across items. |
 | **x** | `block-app` | Block this release's text operations across items and providers. |
 
-Rules apply to the selected persona, pinned network, signed release and service profile version. An item permission follows the item across revisions at the same IDS credential. Each request still needs a live reference to the selected revision. A new release, another editor or a changed provider credential gets no automatic approval. Listing and creating have separate one-use prompts. Remembering a revision leaves the agent's signature checks in force.
+A collection allow belongs to this desktop profile, network, persona, exact signed release and the assigned IDS credential. On first use the host learns the credential from the verified request. A different release or provider needs new consent for collection access. An item permission follows one item across revisions at the same IDS and can [follow a verified update](../decisions/0086-application-releases.md). The agent still checks signing requests.
 
-Open **Permissions → Manage local rules**, select a rule and press **y** to remove it. The default editor and remote grants stay in place. A block wins over a question, and a question wins over an allow. Remove a saved **Ask** or expired rule before relying on a session allow for the same operation. The desktop stores persistent rules separately from exported preferences. In the simulation, blocks last only for the session.
+Open **Permissions → Manage local rules**, select a rule and press **y** to remove it. **c** saves two rules so you can remove write access and keep reading. Check for separate item rules too. The default editor and remote grants stay in place. A block wins over a question, and a question wins over an allow. Remove a saved **Ask** or expired rule before relying on a session allow for the same operation. The desktop stores persistent rules separately from exported preferences. In the simulation, blocks last only for the session.
 
 On a Directory lookup or simulated purchase prompt that offers **b**, the block covers that operation for the release across directories or desks. A purchase block still lets you check stock. None of these controls shuts off all network access. A listing by Resources and a read by Notes belong to separate releases.
 

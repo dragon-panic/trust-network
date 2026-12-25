@@ -67,9 +67,11 @@ These are operator packages. Find them with `releases list` and in the host choo
 
 Open [the editor](../../applications/notes/src/lib.rs) in the Notes package. The [WIT](../../guest-kit/wit-host/host.wit) generates the Rust types and the `Guest` trait. The host supplies private state and one event to `step`. The result holds new private state, controls and at most one proposed effect.
 
-1. Open without an input. Notes draws text field 7 and Save button 9. A change to field 7 edits the private draft. Drawing the frame again costs zero service writes.
+1. Invoke Notes from Caller with a Create request and no input. Notes draws text field 7 and Save button 9. A change to field 7 edits the private draft. Drawing the frame again costs zero service writes.
 2. Activate 9. Notes proposes `save-text` with the current text. A refusal keeps the text in the field. A successful reply carries a reference and makes Return button 10 available.
 3. Activate 10 inside a Create invocation. The host checks that the revision belongs to this request. [Caller](../../applications/caller/src/lib.rs) receives a fresh token and can ask to read using button 5. Refuse that read. The service still holds the revision.
+
+When opened directly with the `library` feature, Notes offers **Open saved notes** (11) and **New note** (12). Button 11 proposes `list-items`. Selecting a returned entry proposes `read-text` with its token. Button 9 then proposes a revision of that note. Only an invocation has a caller to receive a result.
 
 Inspect the [turn rules](../architecture/host-interface.md#one-turn) before adding a control. As a first change, give Save a different label and rebuild with `"$work/applications/build.sh" notes`. Keep the ID unique within the frame. The changed bytes need a separate admission decision. The compatibility exercise below uses the reviewed components and a second, read-only declaration over the same Notes bytes.
 
@@ -123,7 +125,7 @@ review=$(mktemp -d)
 "$bin/tn-app" releases inspect "$fixtures/notes.tnapp" "$review/previous.json"
 ```
 
-The `text_adapter` rows show which fields the guest controls, which operations require support and what a live adapter may ask of the signing agent, IRS and IDS. The extra argument to `tn-app releases inspect FILE [PREVIOUS_REPORT]` must be an earlier JSON inspection of the same network and application subject. The `added_or_changed` rows here show creation, revision and reference return. The two packages contain identical component bytes.
+The `text_adapter` rows show which fields the guest controls, which operations require support and what a live adapter may ask of the signing agent, IRS and IDS. The extra argument to `tn-app releases inspect FILE [PREVIOUS_REPORT]` must be an earlier JSON inspection of the same network and application subject. The `added_or_changed` rows here show listing, creation, revision and reference return. The two packages contain identical component bytes.
 
 Save a report before updating the host as well. Changes in recipients, helper calls or guest control can change a row even when the guest stays the same. The comparison depends on your saved report. It never authorizes a release or an operation.
 
@@ -139,7 +141,7 @@ With Rust 1.89.0 selected, reproduce the Letter component and the supplied signe
 python3 -B tests/application-runtime/editor.py
 bin="$PWD/target/tn-installed"
 letter=tests/application-runtime/letter.tnapp
-digest=98486f974587938425b81ff47cd0e44775d2bf26fab60b554243a8dfdfa8c684
+digest=905720d818f7ac5d750f6a635e50b8be2edaf6b6d3b70fbf02fa2dd53a5cefc3
 inbox=$(mktemp -d)
 "$bin/tn-app" releases inspect "$letter"
 "$bin/tn-app" releases receive "$letter" "$digest" "$inbox/letter.tnapp"

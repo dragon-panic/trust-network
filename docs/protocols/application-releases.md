@@ -109,10 +109,10 @@ Run `python3 -B tests/fixtures/applications/verify.py` with OpenSSL 3. The [veri
 
 | Input | Bytes | SHA-256 |
 | --- | ---: | --- |
-| Declaration | 876 | `b420ee3cedf2f56630c5bdf3b9c5b52cb32febda61fe1b28c512a7ebd9e19318` |
-| Signed message | 894 | `fd1d03f118d5557520f15ec76ba851f997d66f6c7b378de7412af792cdcb2c4b` |
-| Component | 61,614 | `8868525684e97fb030c5a20630c045d03d20f70013730925744c0ebf16654b79` |
-| Bundle | 62,558 | `2e83c9625c528b20de438c2ecb392d1570f2be673f858dd3e18f3f360230da1f` |
-| [Read-only bundle](../../applications/fixtures/notes-readonly.tnapp) | 62,472 | `f919d3887f404f4700073a5555ac2eda9cce3c1a1c0d886b74d3b61476a14d1d` |
+| Declaration | 942 | `c048fd14b56bd9c941a81285206e5b27b9d257256e9f4d5edf6b0d38a32d5a49` |
+| Signed message | 960 | `83a85198150ae9776d333e9f2c02d84c4754a1cee1b0e84c1a9a92b4530e06c1` |
+| Component | 74,043 | `beaf4d679732a6f2266e69f61633dcaeea90e3d51fd7a44d4ba8a73ccdbbe523` |
+| Bundle | 75,053 | `87f0e32cc0a36bb87039048633456caa0c958fd5e87b6aaaa628c6d9635270d7` |
+| [Read-only bundle](../../applications/fixtures/notes-readonly.tnapp) | 74,939 | `f9db7474aa3081921396232c54b715fe724667b9d6a74cfe857624d40bd9c07a` |
 
 The verifier rejects a changed key, domain, sequence, permission, whitespace or component. Both fixtures separately verify over the same component. Publishing them as successors with the same identity and sequence would conflict.

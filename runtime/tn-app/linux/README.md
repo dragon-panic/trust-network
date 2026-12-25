@@ -49,7 +49,7 @@ For those two reviewed releases, approve their exact bytes before installation.
 ```sh
 "$bin/tn-app" releases approve "$packages/sidebar.tnapp" 53b999cb4faab5e62cb161d21ce9e84d2d4f9d1f9b37c2242fe232b85d34ba86 home
 "$bin/tn-app" releases install "$packages/sidebar.tnapp"
-"$bin/tn-app" releases approve "$packages/notes.tnapp" 2e83c9625c528b20de438c2ecb392d1570f2be673f858dd3e18f3f360230da1f application
+"$bin/tn-app" releases approve "$packages/notes.tnapp" 87f0e32cc0a36bb87039048633456caa0c958fd5e87b6aaaa628c6d9635270d7 application
 "$bin/tn-app" releases install "$packages/notes.tnapp"
 "$bin/tn-app" --profile "$work/profile" --shortcut Notes --tui
 ```

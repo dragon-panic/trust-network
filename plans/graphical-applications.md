@@ -6,6 +6,8 @@ Mira opens a settlement game. She pans across the river, selects a mill and paus
 
 Try one graphical surface inside an ordinary declarative view. The application supplies the artwork, rules and simulation. The surrounding menus, settings, accessible controls and host reviews use the [shared presentation contract](presentation-and-localization.md). A map editor or chart should be able to use the same surface without running a game loop.
 
+Coordinate with the [A2UI compatibility plan](a2ui-compatibility.md#leave-room-for-graphics). Reuse its proposed drawing area description, capability cases and accessible alternative. This trial must establish how to draw and deliver focused input within that area. Keep the drawing session local and independently bounded. Replaying an exported form cannot restore a live graphics session.
+
 **Acceptance test.** Freeze two supporting renderers. Give an independent author the public kit. Install their signed application on both without changing either renderer or adding an application-specific host path. Then add a renderer from the contract and run the same package unchanged. Record the package and executable digests before and after each trial.
 
 ## 1. Establish the cost and the limits

@@ -24,8 +24,9 @@ paths.extend(subprocess.check_output(
     ["git", "ls-tree", "--name-only", revision, "--",
      "plans/desktop.md", "plans/application-platform.md", "plans/application-baseline.md",
      "plans/application-consolidation.md", "plans/application-presentation.md",
+     "plans/a2ui-compatibility.md", "plans/graphical-applications.md", "plans/presentation-and-localization.md",
      "plans/application-releases.md", "plans/application-release-review.md", "plans/content-publishing.md",
-     "site/concepts"],
+     "plans/group-channels.md", "site/concepts"],
     cwd=site.parent, text=True,
 ).splitlines())
 citations = {

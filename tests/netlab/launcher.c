@@ -71,6 +71,7 @@ static void workload(int expected, const char *path, int mode) {
 }
 
 int main(int argc, char **argv) {
+    int gtk = argc >= 2 && (!strcmp(argv[1], "desktops-gtk") || !strcmp(argv[1], "desktops-gtk-check"));
     if (argc < 2 || argc > 3 || (strcmp(argv[1], "probe") && strcmp(argv[1], "lab")
                                 && strcmp(argv[1], "direct") && strcmp(argv[1], "quic")
                                 && strcmp(argv[1], "note") && strcmp(argv[1], "relay")
@@ -78,20 +79,20 @@ int main(int argc, char **argv) {
                                 && strcmp(argv[1], "screen-exit")
                                 && strcmp(argv[1], "capacity") && strcmp(argv[1], "race")
                                 && strcmp(argv[1], "desktops") && strcmp(argv[1], "desktops-check")
-                                && strcmp(argv[1], "console"))
+                                && strcmp(argv[1], "console") && !gtk)
         || (argc == 3 && strlen(argv[2]) > 32))
-        errx(2, "usage: tn-net-test probe|lab|direct|quic|note|relay|console|screen-a|screen-b|screen-exit|capacity|race|desktops|desktops-check [veth|tun|tap|mixed|mediumA,mediumB,mediumC]");
+        errx(2, "usage: tn-net-test probe|lab|direct|quic|note|relay|console|screen-a|screen-b|screen-exit|capacity|race|desktops|desktops-check|desktops-gtk|desktops-gtk-check [veth|tun|tap|mixed|mediumA,mediumB,mediumC]");
     if (!getuid() || getuid() != geteuid() || getgid() != getegid())
         errx(1, "run as an ordinary user");
     if (chdir("/") || close_range(3, ~0U, 0))
         err(1, "isolating launcher");
     umask(0077);
     filter();
-    if (!strcmp(argv[1], "desktops") || !strcmp(argv[1], "desktops-check")) {
+    if (gtk || !strcmp(argv[1], "desktops") || !strcmp(argv[1], "desktops-check")) {
         workload(4, ROOT "/target/release/tn", S_IXUSR);
         workload(5, ROOT "/target/release/tn-node", S_IXUSR);
         workload(6, ROOT "/target/release/tn-agent", S_IXUSR);
-        workload(7, ROOT "/target/release/tn-app", S_IXUSR);
+        workload(7, gtk ? ROOT "/target/netlab/tn-app" : ROOT "/target/release/tn-app", S_IXUSR);
         workload(8, ROOT "/target/release/tn-worker", S_IXUSR);
         workload(9, ROOT "/target/release/admissions.json", S_IRUSR);
         workload(10, ROOT "/target/debug/examples/desktop-link", S_IXUSR);

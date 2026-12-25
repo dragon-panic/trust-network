@@ -4,15 +4,40 @@ One Linux host runs a laptop, a relay and a workshop host. Each gets a separate 
 
 ## Try three live desktops
 
-In a host terminal, from the repository root, run
+From the repository root, choose [three GTK windows](#open-three-gtk-windows) or [a private tmux session](#use-the-terminal-desktops). Both use the [Linux dependencies below](#install) and cached [desktop worker dependencies](../../docs/applications/tn-app.md#take-a-seat). The [script](desktops) builds offline. Allow time for the first release build.
+
+Each run creates three identities with empty Notes, posts, publications and private reading collections. Mira hosts the operator, IRS, IDS and public Directory. Jo and Lee reach those services over separate veth links. Each machine runs its own agent, vault, desktop and signed application workers. The lab supplies a finite set of **automatic agent and operator approvals** for disposable keys. You answer the desktop prompts. Use throwaway content. This setup supports text posts and feed reading. It has no Archive, file import, media player or external network.
+
+### Open three GTK windows
+
+In a Linux graphical session with GTK 4 and PyGObject available to `/usr/bin/python3`, run
+
+```sh
+tests/netlab/desktops --gtk
+```
+
+With the [current launcher installed](#install) and the GTK programs built, use `tests/netlab/desktops --installed --gtk` to skip the build. Each window names its participant. You can leave Jo’s Reader open while you write as Mira.
+
+With an app open, widen its window to see Home beside it. Tile the windows more narrowly and only the focused page stays visible. **F2** switches focus between Home and the app at either width. Shortcuts open in the same participant’s window. **Back** returns to the previous page.
+
+1. In **Mira**, open **Publisher → Personal feed**. Read the setup and location questions, scroll to the end of each review and allow both. Type `The roses are blooming.` in **Post** and choose **Post publicly to Personal feed**.
+2. Choose **Show my feed link**, allow the request and choose **Copy address to lab**. This puts the link in a buffer shared by these three windows. The button leaves the system clipboard alone.
+3. In **Jo**, open **Reader**. Choose **Paste lab link** beside the empty **Address** field, then **Read public edition or work**. Allow the read, choose **Open post 1** and approve opening and displaying the post.
+4. In **Lee**, open **Notes**, type `Orchard gate` and choose **Save note**. Allow listing, reading, creating and revising notes. Choose **Restart** at the top of Lee’s window. Reopen **Notes** and select **Orchard gate** under **My notes**.
+
+**Restart** reopens one desktop with its existing profile and cancels any unanswered review. Closing one window leaves the other windows and the network services running. **Quit lab**, closing the last window or stopping the launcher discards the entire session. Use the terminal desktops for tmux shortcuts, detaching or switching between Personal and Home.
+
+The [GTK relay](gtk_desktops.py) starts one trusted [renderer](../../runtime/tn-app/src/desktop/console/window.py) per participant outside the machines. The [window channel](../../docs/architecture/host-interface.md#linux-window-channel) carries private frames and replies over pipes. Only the host inside each machine checks the ticket and dispatches an action. The machines have no access to your display socket.
+
+### Use the terminal desktops
+
+In a host terminal with tmux installed, run
 
 ```sh
 tests/netlab/desktops
 ```
 
-The [script](desktops) builds offline and starts a private tmux server. You need tmux, the [Linux dependencies below](#install) and cached [desktop worker dependencies](../../docs/applications/tn-app.md#take-a-seat). Allow time for the first release build. An existing tmux server and personal Trust Network homes stay separate. A window around 110 columns by 32 rows gives Publisher room. Approval needs at least 60 columns.
-
-Each run creates three identities with empty Notes, posts, publications and private reading collections. Mira hosts the operator, IRS, IDS and public Directory. Jo and Lee reach those services over separate veth links. Each machine runs its own agent, vault, desktop and signed application workers. The lab supplies a finite set of **automatic agent and operator approvals** for disposable keys. You answer the desktop prompts. Use throwaway content. This setup supports text posts and feed reading. It has no Archive, file import, media player or external network.
+An existing tmux server and personal Trust Network homes stay separate. A window around 110 columns by 32 rows gives Publisher room. Approval needs at least 60 columns.
 
 Press **Ctrl-b**, release it, then press the indicated key. Capital letters use Shift.
 
@@ -75,13 +100,22 @@ All three publishers copy their feed links in line mode. Each of the other two r
 
 The [second check](../../experiments/network/lab/test_desktops.py) uses the [IPC launcher](../sandbox/README.md) with real tmux and simulated desktops. It checks Help, the shortcuts and manual selection. Mira’s simulated terminal answers Ctrl-Y with an address distinct from every shortcut. The check verifies that Jo’s paste arrives intact between bracketed paste markers and the outer terminal receives no clipboard write.
 
-The machine probe checks that the installation lives in each machine's read-only root. Building a replacement host during a session must leave those paths intact. The supervisor exchanges public bootstrap material, then closes setup access and routes terminal input and display output. The [lab transport](workloads/desktop_link.rs) carries the local service streams over pinned QUIC links. Only enrollment and initial placement requests are allowed on the temporary setup path. The [production reader link](../../docs/applications/tn-node.md#serve-one-reader-on-a-private-lan) keeps its existing limits.
+For GTK, run both checks after preparing the programs and installing the launcher.
+
+```sh
+"$HOME/.local/bin/tn-net-test" desktops-gtk-check veth
+"$HOME/.local/bin/tn-ipc-test" experiment experiments/network/lab/test_desktops_gtk.py
+```
+
+The network check uses the actual window streams without a display. Expect one publication, one read and one reopened note. The [widget check](../../experiments/network/lab/test_desktops_gtk.py) uses GTK 4, PyGObject, fonts and `gtk4-broadwayd` on a private display. A scripted lab splits frames across pipe writes. All three windows exercise the relay, including a link copied while Reader is open, a stale frame during restart, a multiline edit and shutdown.
+
+The machine probe checks that the installation lives in each machine's read-only root. Building a replacement host during a session must leave those paths intact. The supervisor exchanges public bootstrap material, then closes setup access and routes terminal or window data. The [lab transport](workloads/desktop_link.rs) carries the local service streams over pinned QUIC links. Only enrollment and initial placement requests are allowed on the temporary setup path. The [production reader link](../../docs/applications/tn-node.md#serve-one-reader-on-a-private-lan) keeps its existing limits.
 
 ## Install
 
 Use an ordinary user on Linux with unprivileged user and network namespaces, a merged `/usr`, `unshare` with `--kill-child`, Bubblewrap with `--disable-userns`, iproute2 with netem seed support, a C compiler, libseccomp headers and system Python with `os.setns`, `os.unshare` and `socket.IP_PKTINFO` (tested with Python 3.14). The kernel needs network namespaces, veth and netem. TUN and TAP also require the [TUN driver](https://docs.kernel.org/networking/tuntap.html) and access to `/dev/net/tun` at launch.
 
-Review the [entry point](launcher.c), [supervisor](supervisor.py), [packet forwarder](wire.py), [machine probe](machine.py) and [build](build.sh). From the repository root run
+Review the [entry point](launcher.c), [supervisor](supervisor.py), [packet forwarder](wire.py), [machine probe](machine.py) and [build](build.sh). To prepare both desktop modes, replace the first command below with `tests/netlab/desktops --gtk --build-only`. This builds the launcher and the programs, including the separate worker-pinned `target/netlab/tn-app` with the `lab-window` feature. Repeat that build after changing the desktop or its worker. From the repository root run
 
 ```sh
 tests/netlab/build.sh

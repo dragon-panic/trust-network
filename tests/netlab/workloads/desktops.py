@@ -15,6 +15,7 @@ NAME = {"relay": "Mira", "laptop": "Jo", "host": "Lee"}[sys.argv[1]]
 PERSON = NAME.lower()
 HOME = Path("/tmp", PERSON)
 PASSWORD = secrets.token_hex(24).encode() + b"\n"
+SHORTCUTS = ["--shortcut", "Publisher", "--shortcut", "Reader", "--shortcut", "Notes"]
 os.environ.update(TN_HOME=str(HOME), TERM="tmux-256color", PATH="/work:/usr/bin:/bin")
 os.umask(0o077)
 
@@ -247,12 +248,96 @@ def check_channel(action):
     send(dict(action=action, participant=NAME, elapsed_ms=elapsed))
 
 
+def window_host():
+    return subprocess.Popen(["tn-app", "--network", "home", "--view-stream", *SHORTCUTS],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+
+def window(children):
+    # No terminal, display sockets or keyboard shortcuts on this path. Each
+    # host owns fresh pipes. Never complete a partial reply after a restart.
+    while True:
+        with window_host() as app:
+            pending = bytearray()
+            while True:
+                expect(all(p.poll() is None for p in children), "operator, agent or link stopped")
+                ready = select.select([app.stdout, 0], [], [], 1)[0]
+                if app.stdout in ready:
+                    data = os.read(app.stdout.fileno(), 4096)
+                    expect(data, "window host stopped")
+                    send(base64.b64encode(data).decode())
+                if 0 not in ready:
+                    continue
+                action, *args = receive()
+                if action in ("restart", "close"):
+                    # EOF cancels a pending review. Drain the last frame so
+                    # a host blocked writing it can finish and close cleanly.
+                    app.communicate(timeout=30)
+                    expect(app.returncode == 0, "window shutdown failed")
+                    break
+                expect(action == "input", "unsupported window action")
+                pending.extend(base64.b64decode(args[0], validate=True))
+                expect(len(pending) <= 32768, "oversized window reply")
+                if pending.endswith(b"\n"):
+                    app.stdin.write(pending)
+                    app.stdin.flush()
+                    pending.clear()
+        if action == "close":
+            send(["closed"])
+            return
+        send(["restarted"])
+
+
+def check_window(home, address):
+    # Exercise the trusted display protocol without giving the supervisor
+    # the contents of a private frame, a review ticket or a GTK dependency.
+    def run(shortcut, *steps):
+        with window_host() as app:
+            view = json.loads(app.stdout.readline())
+            for step in (shortcut, *steps):
+                if isinstance(step, dict):
+                    reply = step
+                elif step in ("allow", "notes-both"):
+                    expect(view["kind"] == "review" and not view["controls"], "missing host review")
+                    reply = dict(action=step)
+                else:
+                    ids = [n for c in view["controls"] if "Button" in c
+                           for n, label in [c["Button"]] if label in (step, "Go to " + step)]
+                    expect(len(ids) == 1, f"missing or ambiguous button {step} in {view['title']}")
+                    reply = dict(action="activate", id=ids[0])
+                app.stdin.write(json.dumps(dict(ticket=view["ticket"], **reply)).encode() + b"\n")
+                app.stdin.flush()
+                view = json.loads(app.stdout.readline())
+            app.communicate(timeout=10)
+            expect(app.returncode == 0, "window check failed")
+            return view
+
+    post = "The roses are blooming."
+    if NAME == "Mira":
+        view = run("Publisher", "Personal feed", "allow", "allow",
+                   dict(action="change", id=116, value=post), "Post publicly to Personal feed",
+                   "Show my feed link", "allow", dict(action="copy", id=24))
+        expect(view["copied"] == home, "Publisher returned the wrong address")
+        send(view["copied"])
+    elif NAME == "Jo":
+        view = run("Reader", dict(action="change", id=100, value=address),
+                   "Read public edition or work", "allow", "Open post 1", "allow", "allow")
+        expect(post in json.dumps(view["controls"]), "Reader missed Mira's post")
+        send("read")
+    else:
+        note = "Orchard gate"
+        run("Notes", dict(action="change", id=7, value=note), "Save note", "notes-both")
+        view = run("Notes", dict(action="activate", id=100))
+        expect(any(c.get("Multiline", {}).get("value") == note for c in view["controls"]),
+               "Notes did not restore the saved text")
+        send("reopened")
+
+
 def terminal(home, children):
     size = (30, 110)
     master, slave = os.openpty()
     termios.tcsetwinsize(slave, size)
-    command = ["tn-app", "--network", "home", "--tui", "--shortcut", "Publisher",
-               "--shortcut", "Reader", "--shortcut", "Notes"]
+    command = ["tn-app", "--network", "home", "--tui", *SHORTCUTS]
     while True:
         app = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave)
         while app.poll() is None:
@@ -287,6 +372,10 @@ def main():
         request = receive()
         if request == "terminal":
             terminal(home, children)
+        elif request == "window":
+            window(children)
+        elif isinstance(request, dict) and "check-window" in request:
+            check_window(home, request["check-window"])
         elif isinstance(request, dict) and "private" in request:
             check_channel(request["private"])
         elif request == "publish":

@@ -177,7 +177,7 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
             Some("--line") if graphical.is_none() => keyboard = false,
             Some("--tui") if tty && graphical.is_none() => keyboard = true,
             Some("--gui") if graphical.is_none() => graphical = Some(true),
-            #[cfg(feature = "test-interrupt")]
+            #[cfg(any(feature = "test-interrupt", feature = "lab-window"))]
             Some("--view-stream") if graphical.is_none() => graphical = Some(false),
             #[cfg(feature = "test-interrupt")]
             Some("--a2ui-stream") if graphical.is_none() => {
@@ -1208,8 +1208,10 @@ impl Desktop {
                 };
             }
             None => {
+                // Returning focus to the app does not hide a paired Home
+                // when the viewport still has room for both pages.
                 if let Some(nav) = &self.nav
-                    && !self.collapsed
+                    && (!self.collapsed || self.companion_page().is_some())
                     && (width >= SPLIT || self.navigating)
                 {
                     if let Some(work) = &self.library.work {
@@ -1361,6 +1363,23 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn width_controls_the_split_without_changing_the_selected_page() {
+        let mut desk = Desktop::new(Home::Demo("Sidebar".into()));
+        desk.section(super::super::PageKind::Resources);
+        let instance = desk.page.instance;
+        for navigating in [false, true, false] {
+            assert_eq!(desk.navigating, navigating);
+            let narrow = desk.layout((SPLIT - 1, 24), false);
+            assert_eq!(narrow.navigation.is_empty(), !navigating);
+            assert_eq!(narrow.page.is_empty(), navigating);
+            let wide = desk.layout((SPLIT, 24), false);
+            assert!(!wide.navigation.is_empty() && !wide.page.is_empty());
+            assert_eq!(desk.page.instance, instance);
+            desk.handle(Event::Navigation);
+        }
+    }
 
     #[test]
     fn home_decorations_follow_live_shortcuts_even_with_repeated_captions() {

@@ -24,7 +24,8 @@ if len(media) != 3 or set(media) - {"veth", "tun", "tap"}:
 if mode in ("direct", "quic", "note") and requested not in {"veth", "tun", "tap"}:
     sys.exit("direct uses one link, choose veth, tun or tap")
 
-desktop = mode in ("desktops", "desktops-check")
+gtk = mode in ("desktops-gtk", "desktops-gtk-check")
+desktop = gtk or mode in ("desktops", "desktops-check")
 if desktop and requested != "veth":
     sys.exit("desktops use veth")
 
@@ -664,6 +665,21 @@ def desktops(links, mira, jo, lee):
         deliver(seat, "seal")
         require(output(seat) == "sealed", "unfinished enrollment")
 
+    if mode == "desktops-gtk-check":
+        # The confined test drivers handle the private window frames. Pass
+        # only the address that Publisher returned in response to Copy.
+        before = snapshot(links)
+        deliver(mira, {"check-window": None})
+        copied = output(mira)
+        require(copied == people["Mira"]["home"], "wrong feed address")
+        deliver(jo, {"check-window": copied})
+        require(output(jo) == "read", "Reader did not display Mira's post")
+        deliver(lee, {"check-window": None})
+        require(output(lee) == "reopened", "Notes did not reopen Lee's work")
+        traffic(before, "windows", 44443)
+        event("ready", renderer="gtk", publications=1, reads=1, notes=1, desktops=3)
+        return
+
     if mode == "desktops-check":
         before = snapshot(links)
         for name, seat in seats.items():
@@ -690,7 +706,7 @@ def desktops(links, mira, jo, lee):
         traffic(before, "channel", 44443)
 
     for seat in seats.values():
-        deliver(seat, "terminal")
+        deliver(seat, "window" if gtk else "terminal")
     if mode == "desktops-check":
         def frame(seat, text, keys=None, rows=32):
             if keys:
@@ -736,30 +752,44 @@ def desktops(links, mira, jo, lee):
         event("ready", publications=3, reads=6, desktops=3)
         return
 
-    event("desktops", people=people)
+    event("desktops", people=people, **({"renderer": "gtk"} if gtk else {}))
     pipes = {seat.worker.stdout: name for name, seat in seats.items()}
+    # Names in this table cannot send input or receive frames. The machine
+    # acknowledges only after retiring its previous host and both pipes.
+    stopping = {}
     pending = b""
     while True:
         for source in select.select([0, *pipes], [], [])[0]:
             if source != 0:
                 name = pipes[source]
                 data = output(seats[name])
-                require(isinstance(data, str) and len(data) <= 8192, "invalid frame")
-                event("output", name=name, data=data)
+                if name in stopping and data == [stopping[name]]:
+                    event(stopping.pop(name), name=name)
+                    if data == ["closed"]:
+                        del pipes[source]
+                else:
+                    require(isinstance(data, str) and len(data) <= 8192, "invalid frame")
+                    if name not in stopping:
+                        event("output", name=name, data=data)
                 continue
             data = os.read(0, 16384)
             if not data:
                 return
             *lines, pending = (pending + data).split(b"\n")
-            require(len(pending) <= 8192, "oversized terminal input")
+            require(len(pending) <= 8192, "oversized desktop input")
             for line in lines:
                 match json.loads(line):
                     case ["quit"]:
                         return
-                    case ["resize", name, int(rows), int(cols)] if 0 < rows <= 65535 and 0 < cols <= 65535:
+                    case ["resize", name, int(rows), int(cols)] if not gtk and 0 < rows <= 65535 and 0 < cols <= 65535:
                         deliver(seats[name], ["resize", rows, cols])
+                    case [("restart" | "close") as action, name] if gtk and name in pipes.values():
+                        require(name not in stopping, "desktop already stopping")
+                        stopping[name] = "restarted" if action == "restart" else "closed"
+                        deliver(seats[name], [action])
                     case ["input", name, str(keys)] if len(keys) <= 4096:
-                        deliver(seats[name], ["input", keys])
+                        if name not in stopping and name in pipes.values():
+                            deliver(seats[name], ["input", keys])
                     case _:
                         raise ValueError("bad desktop command")
 
@@ -846,7 +876,8 @@ def main():
 
 
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
-if mode in ("quic", "note", "relay", "desktops-check", "screen-a", "screen-b", "screen-exit", "capacity", "race"):
+if mode in ("quic", "note", "relay", "desktops-check", "desktops-gtk-check", "screen-a", "screen-b",
+            "screen-exit", "capacity", "race"):
     signal.signal(signal.SIGALRM, lambda *_: sys.exit("trial timeout"))
     signal.alarm(60 if mode == "quic" else 120)
 try:

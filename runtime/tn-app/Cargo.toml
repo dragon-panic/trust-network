@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [features]
+lab-window = ["desktop"]
 test-interrupt = []
 test-helpers = ["app-runtime/test-helpers"]
 default = ["desktop"]

@@ -131,6 +131,10 @@ def css(theme, zoom):
     .guest .list-row + .list-row {{ box-shadow:inset 0 1px {edge}; }}
     .guest .list-row:hover, .guest .list-row:focus {{ color:{theme['accent']}; background:{theme['soft']}; }}
     .guest .list-row:focus {{ outline-offset:-3px; border-radius:{radius//2}px; }}
+    .sidebar {{ border-right:1px solid {edge}; }}
+    .sidebar .body {{ padding:{inset}px; }}
+    .sidebar .title {{ font-size:1.18em; }}
+    .sidebar button {{ padding:8px 10px; }}
     .guest .choices scrollbar {{ background:transparent; }}
     .guest entry, .guest textview, .guest textview text {{
         color:{theme['ink']}; background:{theme['paper']}; caret-color:{theme['ink']};
@@ -164,6 +168,10 @@ def replace(widget, text):
 def structure(frame):
     # The native editor owns its caret, selection and input method. A normal
     # edit can update the accepted value without replacing its widget.
+    # An inactive pane has no local draft. Rebuild it even on value-only
+    # changes, but keep both panes mounted during a theme preview.
+    companion = frame.get("companion")
+    other = {k: v for k, v in companion.items() if k not in ("theme", "preview", "notice")} if companion else None
     controls = []
     for control in frame["controls"]:
         kind, data = next(iter(control.items()))
@@ -173,7 +181,7 @@ def structure(frame):
             # An echo of the input can change on every keypress.
             data = None
         controls.append((kind, data))
-    return (frame["kind"], frame["instance"], frame["navigating"], frame["context"],
+    return (other, frame["kind"], frame["instance"], frame["navigating"], frame["context"],
             frame["title"], frame["rows"], controls, frame.get("public_action"),
             frame.get("public_draft"), frame.get("public_description"), frame.get("language"),
             frame.get("host_language"), frame.get("translation_source"), frame.get("direction"),
@@ -199,10 +207,262 @@ def restore_selection(widget, positions):
         widget.select_region(anchor, cursor)
 
 
+class Pane:
+    """A single host-provided view. Control IDs and widgets are local to this pane."""
+
+    def __init__(self, desktop, frame, focus, active):
+        self.desktop = desktop
+        self.frame = frame
+        self.active = active
+        self.targets = {}
+        self.passive = {}
+        self.groups = []
+        self.columns = self.list_scroll = None
+        self.scroll = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.scroll.set_direction(Gtk.TextDirection.RTL if frame.get("direction") == "rtl"
+                                  else Gtk.TextDirection.LTR)
+        self.scroll.get_hadjustment().connect("notify::page-size", desktop.resize)
+        body = box("body", spacing=12)
+        self.scroll.set_child(body)
+        body.append(label(frame["title"], "title"))
+        self.body = body
+        if desktop.protected:
+            return
+        if not active:
+            source = frame.get("translation_source")
+            if source:
+                body.append(label(source, "text"))
+            if not frame["navigating"]:
+                # Focusing an app through its preview must never also press a
+                # button under the pointer or change an unfocused draft.
+                body.set_sensitive(False)
+                body.set_can_target(False)
+                click = Gtk.GestureClick(button=1)
+                change = self.command("nav")
+                click.connect("released", lambda *_: change())
+                self.scroll.add_controller(click)
+        if frame["kind"] == "form":
+            self.scroll.add_css_class("guest")
+            self.form(body, focus)
+            self.spacing()
+        else:
+            for i, text in enumerate(frame["rows"]):
+                item = button(text, self.command("choose", id=i), "row")
+                body.append(item)
+                self.targets[i] = item
+
+    def command(self, action, **fields):
+        if self.active:
+            return self.desktop.command(action, **fields)
+        if self.frame["navigating"] and action in ("activate", "choose"):
+            action = "home-" + action
+        else:
+            action, fields = "nav", {}
+        desk = self.desktop
+        send = desk.command(action, **fields)
+
+        def act():
+            if desk.companion and desk.companion.scroll.get_mapped():
+                send()
+        return act
+
+    def reflow(self):
+        width = self.scroll.get_hadjustment().get_page_size()
+        if self.columns:
+            # Move grid cells in place. Removing the editor loses its focus,
+            # current selection and input method during a resize.
+            grid, items, rest = self.columns
+            size = self.frame["theme"]["size"] + self.desktop.zoom
+            wide = width >= max(680, 40 * size)
+            layout = grid.get_layout_manager()
+            layout.get_layout_child(items).set_column_span(1 if wide else 3)
+            layout.get_layout_child(rest).set_properties(column=int(wide), row=int(not wide),
+                                                         column_span=2 if wide else 3)
+            if self.list_scroll:
+                # Make room for several rows when stacked. Leave the editor
+                # reachable even when there are dozens of choices.
+                self.list_scroll.set_min_content_height(-1)
+                self.list_scroll.set_max_content_height(size * (24 if wide else 12))
+                self.list_scroll.set_min_content_height(size * (10 if wide else 12))
+
+    def form(self, body, focus):
+        controls = self.frame["controls"]
+        first = controls[0].get("Group") if controls else None
+        stop = 1 + first["count"] if first else 0
+        if not (first and first["kind"] == "List"
+                and all("Button" in c for c in controls[1:stop])
+                and any("Multiline" in c or "TextField" in c for c in controls[stop:])):
+            self.group(body, 0, len(controls), focus)
+            return
+        grid = Gtk.Grid(column_homogeneous=True)
+        grid.set_direction(self.scroll.get_direction())
+        body.append(grid)
+        self.groups.append(body)
+        items = box("choices", valign=Gtk.Align.START)
+        rest = box()
+        grid.attach(items, 0, 0, 3, 1)
+        grid.attach(rest, 0, 1, 3, 1)
+        self.columns = grid, items, rest
+        self.group(items, 0, stop, focus)
+        self.group(rest, stop, len(controls), focus)
+
+    def spacing(self):
+        pad = self.frame["theme"]["spacing"]
+        for group in self.groups:
+            group.set_spacing(max(7, pad // 3) if group.has_css_class("panel") else max(9, pad // 2))
+        if self.columns:
+            grid, _, _ = self.columns
+            grid.set_column_spacing(max(10, pad * 2 // 3))
+            grid.set_row_spacing(max(9, pad // 2))
+
+    def group(self, body, start, end, focus, role=None):
+        controls = self.frame["controls"]
+        rows = controls[start:end]
+        buttons = sum("Button" in c for c in rows)
+        self.groups.append(body)
+        actions = body
+        if role == "Section" and buttons == len(rows) == 2:
+            actions = box(row=True, homogeneous=True, spacing=8)
+            body.append(actions)
+        elif role == "List" and buttons == len(rows):
+            actions = box()
+            if self.columns and start == 1 and buttons > 3:
+                self.list_scroll = Gtk.ScrolledWindow(
+                    child=actions, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                    propagate_natural_height=True, overlay_scrolling=False)
+                body.append(self.list_scroll)
+            else:
+                body.append(actions)
+        i = start
+        while i < end:
+            kind, field = next(iter(controls[i].items()))
+            if kind == "Group":
+                stop = i + 1 + field["count"]
+                child = box("panel")
+                heading = label(field["label"], "heading", "group-title")
+                if field["kind"] == "Details":
+                    details = Gtk.Expander(label_widget=heading, child=child)
+                    details.set_expanded(i < focus < stop)
+                    body.append(details)
+                else:
+                    if field["label"]:
+                        header = box(row=True, spacing=8)
+                        header.append(heading)
+                        if field["kind"] == "List" and all("Button" in c for c in controls[i+1:stop]):
+                            count = label(str(field["count"]), "count")
+                            count.set_hexpand(False)
+                            header.append(count)
+                        child.append(header)
+                    body.append(child)
+                self.group(child, i + 1, stop, focus, field["kind"])
+                i = stop
+                continue
+            if kind == "Button":
+                ident, text = field
+                style = "action"
+                if role == "List":
+                    style = "list-row"
+                elif buttons == 1:
+                    style = "primary"
+                item = button(text, self.command("activate", id=ident), style)
+                if style == "list-row" and "\n" in text:
+                    list_caption(item.get_child(), text)
+                elif style == "primary" or role == "Section":
+                    item.get_child().set_xalign(.5)
+                if ident == self.frame.get("public_action"):
+                    item.add_css_class("public-action")
+                actions.append(item)
+                self.targets[i] = item
+            elif kind in ("Multiline", "TextField"):
+                self.editor(body, i, field, kind == "Multiline")
+            elif kind == "Address":
+                panel = box("panel")
+                panel.set_spacing(10)
+                panel.append(label(field["label"], "caption"))
+                address = label(field["value"], "copy")
+                address.set_selectable(not self.desktop.lab_name)
+                panel.append(address)
+                caption = "Copy address to lab" if self.desktop.lab_name else "Copy address"
+                copy = button(caption, self.command("copy", id=field["id"]))
+                panel.append(copy)
+                self.targets[i] = copy
+                body.append(panel)
+            else:
+                self.passive[i] = label(field, {"Heading":"heading", "Label":"text", "Status":"status"}[kind])
+                body.append(self.passive[i])
+            i += 1
+
+    def editor(self, body, i, field, multiline):
+        name = label(field["label"], "caption")
+        body.append(name)
+        if multiline:
+            editor = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, accepts_tab=False)
+            area = Gtk.ScrolledWindow(child=editor, min_content_height=120, max_content_height=260,
+                                      propagate_natural_height=True)
+            body.append(area)
+        else:
+            editor = Gtk.Entry()
+            body.append(editor)
+        name.set_mnemonic_widget(editor)
+        editor.update_property([Gtk.AccessibleProperty.LABEL], [field["label"]])
+        if self.frame.get("public_draft") == field["id"]:
+            editor.update_property([Gtk.AccessibleProperty.DESCRIPTION],
+                                   [self.frame["public_description"]])
+        replace(editor, field["value"])
+        self.targets[i] = editor
+        if not self.active:
+            editor.set_editable(False)
+            editor.set_focusable(False)
+            return
+        desk = self.desktop
+        generation = desk.generation
+
+        def paste_lab_link():
+            if desk.ticket is None or generation != desk.generation:
+                return
+            if value(editor):
+                desk.message("Clear this field before pasting a lab link.")
+                return
+            link = desk.submit({"lab": "paste"})
+            if not link:
+                desk.message("Choose Copy address to lab in a lab window first.")
+                return
+            if len(link.encode()) > desk.frame["max_edit_bytes"]:
+                desk.message("This link is too long for the field.")
+                return
+            desk.send("change", id=field["id"], value=link)
+
+        if desk.lab_name or desk.has_copy:
+            if desk.lab_name:
+                paste = button("Paste lab link", paste_lab_link)
+            else:
+                paste = button("Paste copied address", self.command("paste-address", id=field["id"]))
+            paste.update_property([Gtk.AccessibleProperty.DESCRIPTION], [field["label"]])
+            body.append(paste)
+
+        def changed(_):
+            if desk.ticket is None or generation != desk.generation:
+                return
+            text = value(editor)
+            limit = desk.frame["max_edit_bytes"]
+            if len(text.encode()) > limit:
+                desk.ticket, original = None, desk.ticket
+                old = next(iter(desk.frame["controls"][i].values()))
+                replace(editor, old["value"])
+                desk.ticket = original
+                desk.message(f"That edit exceeds {limit:,} bytes. The previous text is still here.")
+                return
+            desk.send("change", id=field["id"], value=text)
+
+        (editor.get_buffer() if multiline else editor).connect("changed", changed)
+
+
 class Desktop:
-    def __init__(self, submit):
+    def __init__(self, submit, lab_name=None):
         self.submit = submit
-        self.window = Gtk.Window(title="Trust Network", default_width=890, default_height=740)
+        self.lab_name = lab_name
+        title = f"{lab_name} · Trust Network lab" if lab_name else "Trust Network"
+        self.window = Gtk.Window(title=title, default_width=890, default_height=740)
         self.window.connect("close-request", self.close)
         self.provider = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(self.window.get_display(), self.provider,
@@ -213,6 +473,8 @@ class Desktop:
         self.root = box()
         self.window.set_child(self.root)
         self.toolbar()
+        self.companion = None
+        self.resize_pending = False
         self.content = box()
         self.content.set_vexpand(True)
         self.root.append(self.content)
@@ -224,10 +486,17 @@ class Desktop:
         self.window.add_controller(keys)
 
     def close(self, *_):
-        self.send("quit")
+        if not self.lab_name:
+            self.send("quit")
         return False
 
     def toolbar(self):
+        if self.lab_name:
+            lab = box("toolbar", row=True, spacing=8)
+            lab.append(label(f"{self.lab_name}  ·  Disposable lab", "brand"))
+            lab.append(button("Restart", lambda: self.submit({"lab": "restart"})))
+            lab.append(button("Quit lab", lambda: self.submit({"lab": "quit"})))
+            self.root.append(lab)
         bar = box("bar", row=True)
         self.bar = bar
         brand_row = box(row=True, spacing=10)
@@ -399,11 +668,19 @@ class Desktop:
         self.preview.set_visible(frame["preview"] and kind != "file")
         self.message(frame["notice"])
         if self.pending == "copy" and frame.get("copied"):
-            self.window.get_clipboard().set(frame["copied"])
-            self.has_copy = True
+            if self.lab_name:
+                self.message("Link copied. Choose Paste lab link in any lab window.")
+            else:
+                self.window.get_clipboard().set(frame["copied"])
+                self.has_copy = True
         if same:
+            self.active.frame = frame
             if themed and kind == "form":
-                self.spacing()
+                self.active.spacing()
+            if self.companion:
+                self.companion.frame = frame["companion"]
+                if themed:
+                    self.companion.spacing()
             for i, control in enumerate(frame["controls"]):
                 if local and i in self.passive:
                     self.passive[i].set_text(next(iter(control.values())).replace("\0", "�"))
@@ -447,42 +724,36 @@ class Desktop:
 
     def build(self, focus):
         self.generation += 1
-        self.targets = {}
-        self.passive = {}
         self.file_choices = {}
         self.notes_choices = {}
         self.file_entry = None
-        self.groups = []
-        self.columns = self.list_scroll = None
         self.terms = []
         self.cancel = self.allow = None
         while child := self.content.get_first_child():
             self.content.remove(child)
         frame = self.frame
+        self.companion = None
+        self.active = Pane(self, frame, focus, True)
+        self.scroll = self.active.scroll
+        self.targets, self.passive = self.active.targets, self.active.passive
+        self.columns, self.list_scroll = self.active.columns, self.active.list_scroll
         if self.protected:
             self.content.append(label("Host review  ·  " + frame["context"] + "  ·  "
                                       + self.actual_language, "alert"))
-        self.scroll = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
-        self.scroll.set_direction(Gtk.TextDirection.RTL if frame.get("direction") == "rtl"
-                                  else Gtk.TextDirection.LTR)
-        self.content.append(self.scroll)
-        self.scroll.get_hadjustment().connect("notify::page-size", self.reflow)
-        body = box("body")
-        self.scroll.set_child(body)
-        body.set_spacing(12)
-        body.append(label(frame["title"], "title"))
-        if self.protected:
-            self.review(body)
+            self.content.append(self.scroll)
+            self.review(self.active.body)
             return
-        if frame["kind"] == "form":
-            self.scroll.add_css_class("guest")
-            self.form(body, focus)
-            self.spacing()
+        other = frame.get("companion")
+        if other:
+            self.companion = Pane(self, other, other["focus"], False)
+            home, page = (self.active, self.companion) if frame["navigating"] else (self.companion, self.active)
+            row = box(row=True)
+            row.append(home.scroll)
+            row.append(page.scroll)
+            self.content.append(row)
+            self.reflow()
         else:
-            for i, text in enumerate(frame["rows"]):
-                item = button(text, self.command("choose", id=i), "row")
-                body.append(item)
-                self.targets[i] = item
+            self.content.append(self.scroll)
         if self.targets:
             target = self.targets.get(focus, next(iter(self.targets.values())))
             if isinstance(target, Gtk.Entry):
@@ -491,175 +762,44 @@ class Desktop:
             else:
                 target.grab_focus()
 
-    def reflow(self, *_):
-        width = self.scroll.get_hadjustment().get_page_size()
-        if not width:
-            return
+    def resize(self, *_):
+        # The adjustment changes during allocation. Wait for both panes to
+        # finish before hiding a sibling and requesting the new width.
+        if not self.resize_pending:
+            self.resize_pending = True
+            GLib.idle_add(self.reflow)
+
+    def reflow(self):
+        self.resize_pending = False
+        # Use the whole allocation, independent of either pane's current
+        # width. Resizing never sends a key, rebuilds a form or spends a ticket.
+        width = self.content.get_width()
         compact_bar = width < 36 * (16 + self.zoom)
         self.bar.set_orientation(Gtk.Orientation.VERTICAL if compact_bar else Gtk.Orientation.HORIZONTAL)
         self.bar.set_spacing(6 if compact_bar else 12)
-        if self.columns:
-            # Move grid cells in place. Removing the editor loses its focus,
-            # current selection and input method during a resize.
-            grid, items, rest = self.columns
-            size = self.frame["theme"]["size"] + self.zoom
-            wide = width >= max(680, 40 * size)
-            layout = grid.get_layout_manager()
-            layout.get_layout_child(items).set_column_span(1 if wide else 3)
-            layout.get_layout_child(rest).set_properties(column=int(wide), row=int(not wide),
-                                                         column_span=2 if wide else 3)
-            if self.list_scroll:
-                # Make room for several rows when stacked. Leave the editor
-                # reachable even when there are dozens of choices.
-                self.list_scroll.set_min_content_height(-1)
-                self.list_scroll.set_max_content_height(size * (24 if wide else 12))
-                self.list_scroll.set_min_content_height(size * (10 if wide else 12))
-
-    def form(self, body, focus):
-        controls = self.frame["controls"]
-        first = controls[0].get("Group") if controls else None
-        stop = 1 + first["count"] if first else 0
-        if not (first and first["kind"] == "List"
-                and all("Button" in c for c in controls[1:stop])
-                and any("Multiline" in c or "TextField" in c for c in controls[stop:])):
-            self.group(body, 0, len(controls), focus)
-            return
-        grid = Gtk.Grid(column_homogeneous=True)
-        grid.set_direction(self.scroll.get_direction())
-        body.append(grid)
-        self.groups.append(body)
-        items = box("choices", valign=Gtk.Align.START)
-        rest = box()
-        grid.attach(items, 0, 0, 3, 1)
-        grid.attach(rest, 0, 1, 3, 1)
-        self.columns = grid, items, rest
-        self.group(items, 0, stop, focus)
-        self.group(rest, stop, len(controls), focus)
-
-    def spacing(self):
-        pad = self.frame["theme"]["spacing"]
-        for group in self.groups:
-            group.set_spacing(max(7, pad // 3) if group.has_css_class("panel") else max(9, pad // 2))
-        if self.columns:
-            grid, _, _ = self.columns
-            grid.set_column_spacing(max(10, pad * 2 // 3))
-            grid.set_row_spacing(max(9, pad // 2))
-
-    def group(self, body, start, end, focus, role=None):
-        controls = self.frame["controls"]
-        rows = controls[start:end]
-        buttons = sum("Button" in c for c in rows)
-        self.groups.append(body)
-        actions = body
-        if role == "Section" and buttons == len(rows) == 2:
-            actions = box(row=True, homogeneous=True, spacing=8)
-            body.append(actions)
-        elif role == "List" and buttons == len(rows):
-            actions = box()
-            if self.columns and start == 1 and buttons > 3:
-                self.list_scroll = Gtk.ScrolledWindow(
-                    child=actions, hscrollbar_policy=Gtk.PolicyType.NEVER,
-                    propagate_natural_height=True, overlay_scrolling=False)
-                body.append(self.list_scroll)
+        if self.companion:
+            # The host supplies the same thresholds in text columns as the
+            # terminal. Estimate a column at 10 px for the default 16 px UI.
+            column = 10 * (16 + self.zoom) / 16
+            frame = self.active.frame
+            split = width >= frame["split_columns"] * column
+            home = self.active if frame["navigating"] else self.companion
+            page = self.companion if frame["navigating"] else self.active
+            if not split and self.companion.scroll.get_visible():
+                focused = self.window.get_focus()
+                if focused and focused.is_ancestor(self.companion.scroll):
+                    target = self.targets.get(frame["focus"], self.nav)
+                    target.grab_focus()
+            self.companion.scroll.set_visible(split)
+            page.scroll.set_hexpand(True)
+            home.scroll.set_hexpand(not split)
+            home.scroll.set_size_request(round(frame["home_columns"] * column) if split else -1, -1)
+            if split:
+                home.scroll.add_css_class("sidebar")
             else:
-                body.append(actions)
-        i = start
-        while i < end:
-            kind, field = next(iter(controls[i].items()))
-            if kind == "Group":
-                stop = i + 1 + field["count"]
-                child = box("panel")
-                heading = label(field["label"], "heading", "group-title")
-                if field["kind"] == "Details":
-                    details = Gtk.Expander(label_widget=heading, child=child)
-                    details.set_expanded(i < focus < stop)
-                    body.append(details)
-                else:
-                    if field["label"]:
-                        header = box(row=True, spacing=8)
-                        header.append(heading)
-                        if field["kind"] == "List" and all("Button" in c for c in controls[i+1:stop]):
-                            count = label(str(field["count"]), "count")
-                            count.set_hexpand(False)
-                            header.append(count)
-                        child.append(header)
-                    body.append(child)
-                self.group(child, i + 1, stop, focus, field["kind"])
-                i = stop
-                continue
-            if kind == "Button":
-                ident, text = field
-                style = "action"
-                if role == "List":
-                    style = "list-row"
-                elif buttons == 1:
-                    style = "primary"
-                item = button(text, self.command("activate", id=ident), style)
-                if style == "list-row" and "\n" in text:
-                    list_caption(item.get_child(), text)
-                elif style == "primary" or role == "Section":
-                    item.get_child().set_xalign(.5)
-                if ident == self.frame.get("public_action"):
-                    item.add_css_class("public-action")
-                actions.append(item)
-                self.targets[i] = item
-            elif kind in ("Multiline", "TextField"):
-                self.editor(body, i, field, kind == "Multiline")
-            elif kind == "Address":
-                panel = box("panel")
-                panel.set_spacing(10)
-                panel.append(label(field["label"], "caption"))
-                address = label(field["value"], "copy")
-                address.set_selectable(True)
-                panel.append(address)
-                copy = button("Copy address", self.command("copy", id=field["id"]))
-                panel.append(copy)
-                self.targets[i] = copy
-                body.append(panel)
-            else:
-                self.passive[i] = label(field, {"Heading":"heading", "Label":"text", "Status":"status"}[kind])
-                body.append(self.passive[i])
-            i += 1
-
-    def editor(self, body, i, field, multiline):
-        name = label(field["label"], "caption")
-        body.append(name)
-        if multiline:
-            editor = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, accepts_tab=False)
-            area = Gtk.ScrolledWindow(child=editor, min_content_height=120, max_content_height=260,
-                                      propagate_natural_height=True)
-            body.append(area)
-        else:
-            editor = Gtk.Entry()
-            body.append(editor)
-        name.set_mnemonic_widget(editor)
-        editor.update_property([Gtk.AccessibleProperty.LABEL], [field["label"]])
-        if self.frame.get("public_draft") == field["id"]:
-            editor.update_property([Gtk.AccessibleProperty.DESCRIPTION],
-                                   [self.frame["public_description"]])
-        replace(editor, field["value"])
-        if self.has_copy:
-            paste = button("Paste copied address", self.command("paste-address", id=field["id"]))
-            paste.update_property([Gtk.AccessibleProperty.DESCRIPTION], [field["label"]])
-            body.append(paste)
-        self.targets[i] = editor
-        generation = self.generation
-
-        def changed(_):
-            if self.ticket is None or generation != self.generation:
-                return
-            text = value(editor)
-            limit = self.frame["max_edit_bytes"]
-            if len(text.encode()) > limit:
-                self.ticket, original = None, self.ticket
-                old = next(iter(self.frame["controls"][i].values()))
-                replace(editor, old["value"])
-                self.ticket = original
-                self.message(f"That edit exceeds {limit:,} bytes. The previous text is still here.")
-                return
-            self.send("change", id=field["id"], value=text)
-
-        (editor.get_buffer() if multiline else editor).connect("changed", changed)
+                home.scroll.remove_css_class("sidebar")
+            self.companion.reflow()
+        self.active.reflow()
 
     def focus_term(self, index):
         if 0 <= index < len(self.terms):
@@ -793,7 +933,7 @@ class Desktop:
         GLib.timeout_add(500, arm)
 
 
-def main():
+def main(lab_name=None):
     if not Gdk.Display.get_default():
         raise SystemExit("A local display is required for --gui")
     loop = GLib.MainLoop()
@@ -812,14 +952,21 @@ def main():
 
     def submit(response):
         print(json.dumps(response, ensure_ascii=False), flush=True)
-        if response["action"] == "quit":
+        if response.get("lab") == "paste":
+            # Another participant can copy a link while this field is open.
+            # Fetch it before spending the live ticket on an ordinary edit.
+            line = sys.stdin.buffer.readline()
+            if line:
+                return json.loads(line)["lab_link"]
+            loop.quit()
+        elif "lab" in response or response["action"] == "quit":
             loop.quit()
         elif response["action"] == "change":
             # No service call can follow a change. Consume the accepted draft
             # before processing another keystroke in the same native widget.
             receive()
 
-    desktop = Desktop(submit)
+    desktop = Desktop(submit, lab_name)
     desktop.window.connect("close-request", lambda _: loop.quit())
     GLib.io_add_watch(sys.stdin, GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, receive)
     loop.run()

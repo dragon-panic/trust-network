@@ -75,6 +75,7 @@ struct Target {
     context: super::super::Context,
     instance: u64,
     generation: Option<u64>,
+    companion: Option<(u64, Option<u64>)>,
     navigating: bool,
     prompt: bool,
 }
@@ -86,6 +87,9 @@ impl Target {
             context: desk.context,
             instance: page.instance,
             generation: page.guest.as_ref().map(|g| g.generation()),
+            companion: desk
+                .companion_page()
+                .map(|p| (p.instance, p.guest.as_ref().map(|g| g.generation()))),
             navigating: desk.navigating,
             prompt: desk.prompt(),
         }
@@ -126,6 +130,50 @@ impl Interaction {
             .expect("display counter exhausted");
         self.shown = Some((Target::current(desk), size));
         self.serial
+    }
+
+    // A click in the unfocused Home spends one ticket for both the focus
+    // change and the selection. The ordinary navigation turn checks both
+    // pages for replacement or worker loss before changing either one.
+    pub(super) fn dispatch_home(
+        &mut self,
+        desk: &mut Desktop,
+        ticket: u64,
+        event: Event,
+    ) -> Response {
+        if desk.navigating {
+            return Response::Refresh;
+        }
+        let Some(home) = desk.companion() else {
+            return Response::Refresh;
+        };
+        let valid = match event {
+            Event::Activate(id) => home
+                .controls
+                .iter()
+                .any(|c| matches!(c, app_runtime::Control::Button((button, _)) if *button == id)),
+            Event::SelectRow(i) => i < home.rows.len(),
+            _ => false,
+        };
+        if !valid
+            || !matches!(
+                self.dispatch(desk, ticket, Event::Navigation),
+                Response::Continue
+            )
+            || !desk.navigating
+        {
+            return Response::Refresh;
+        }
+        let event = if let Event::SelectRow(i) = event {
+            if !desk.select_row(i) {
+                return Response::Refresh;
+            }
+            Event::Enter
+        } else {
+            event
+        };
+        desk.handle(event);
+        Response::Continue
     }
 
     pub fn dispatch(&mut self, desk: &mut Desktop, ticket: u64, mut event: Event) -> Response {

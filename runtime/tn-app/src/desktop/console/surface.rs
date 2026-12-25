@@ -1,8 +1,7 @@
-//! One projection of the visible page. A review supersedes the guest entirely.
-//! The terminal can also show the inactive page beside Home. Neither renderer
-//! needs the worker state or a service request to build the view.
+//! Each page uses the same projection whether focused or shown beside Home.
+//! A review supersedes both pages entirely.
 use super::{Control, Desktop, Overlay, PublicPost};
-use crate::desktop::{Page, theme::Theme};
+use crate::desktop::{Home, Page, PageKind, theme::Theme};
 use serde::Serialize;
 use std::borrow::Cow;
 
@@ -58,6 +57,34 @@ impl Desktop {
     }
 
     pub(super) fn surface(&self) -> Surface<'_> {
+        self.page_surface(self.visible_page(), self.navigating)
+    }
+
+    pub(super) fn companion_page(&self) -> Option<&Page> {
+        let nav = self.nav.as_ref()?;
+        if self.overlay.is_some()
+            || self.file_request.is_some()
+            || self.networks.focus.is_some()
+            || self.imported.is_some()
+            || self.page.kind == PageKind::Host
+            || self.page.context != self.context
+            || nav.context != self.context
+            || (matches!(self.home, Home::None | Home::Failed) && self.collapsed)
+            || [nav, &self.page]
+                .iter()
+                .any(|p| p.guest.as_ref().is_some_and(|g| g.waiting()))
+        {
+            return None;
+        }
+        Some(if self.navigating { &self.page } else { nav })
+    }
+
+    pub(super) fn companion(&self) -> Option<Surface<'_>> {
+        let view = self.page_surface(self.companion_page()?, !self.navigating);
+        view.fits().then_some(view)
+    }
+
+    fn page_surface<'a>(&'a self, page: &'a Page, navigating: bool) -> Surface<'a> {
         let (place, subject) = self.labels();
         let mode = match self.library.work.as_ref() {
             None => "Simulation",
@@ -67,7 +94,6 @@ impl Desktop {
                 None => "Private",
             },
         };
-        let page = self.visible_page();
         let mut view = Surface {
             mode,
             context: format!("{place} / {subject}"),
@@ -80,7 +106,7 @@ impl Desktop {
             },
             theme: self.themes.active(),
             preview: self.themes.previewing(),
-            navigating: self.navigating,
+            navigating,
             instance: page.instance,
             title: &page.release,
             kind: Kind::List,
@@ -163,9 +189,7 @@ impl Desktop {
                     view.translation_source = rendered.source;
                     view.controls = rendered.controls;
                     view.host_language = rendered.host_language;
-                    if !self.navigating
-                        && let Some(post) = PublicPost::find(guest.bindings())
-                    {
+                    if !navigating && let Some(post) = PublicPost::find(guest.bindings()) {
                         view.public_action = Some(post.action);
                         view.public_draft = Some(post.draft);
                         view.public_description = Some(rendered.description.unwrap_or_else(|| {

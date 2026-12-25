@@ -92,6 +92,8 @@ def check():
                 self.desk.window.present()
             pump(60)
             assert self.desk.window.get_mapped()
+            if self.view["kind"] in ("review", "file"):
+                assert "companion" not in self.view and self.desk.companion is None
             for i, label in self.desk.passive.items():
                 kind, text = next(iter(self.view["controls"][i].items()))
                 if kind == "Heading":
@@ -132,6 +134,14 @@ def check():
             desk = self.desk
             if action in ("activate", "copy"):
                 self.target(fields["id"]).emit("clicked")
+            elif action == "home-activate":
+                home = desk.companion
+                assert home.scroll.get_mapped()
+                index, = [i for i, control in enumerate(home.frame["controls"])
+                          if "Button" in control and control["Button"][0] == fields["id"]]
+                home.targets[index].emit("clicked")
+            elif action == "nav":
+                desk.key(None, Gdk.KEY_F2, 0, 0)
             elif action == "change":
                 editor = self.target(fields["id"])
                 UI["replace"](editor, fields["value"])
@@ -201,8 +211,30 @@ def check():
     a2ui_import.window(Graphical)
     with tempfile.TemporaryDirectory() as folder:
         presentation.trial(Path(folder), Graphical, scenario=localization.graphical)
+
+    def desktop(app, home, reading, window):
+        # Use the signed Home to replace Reader. Back must resume the exact
+        # same instance and draft, whether Home has focus or sits beside it.
+        with window(app, "jo", "Reader", "--shortcut", "Publisher", profile="sidebar") as p:
+            original = p.view["instance"]
+            p.change(100, "Draft before switching")
+            p.send("nav")
+            assert p.view["navigating"] and p.view["companion"]["instance"] == original
+            p.send("nav")
+            assert p.view["instance"] == original
+            controls = p.view["companion"]["controls"]
+            publisher, = [c["Button"][0] for c in controls if "Button" in c and c["Button"][1] == "Publisher"]
+            stale = p.view["ticket"]
+            p.send("home-activate", id=publisher)
+            assert p.view["title"] == "Publisher" and not p.view["navigating"]
+            p.send("back")
+            p.send("home-activate", ticket=stale, id=publisher)
+            assert p.view["title"] == "Reader" and p.view["instance"] == original
+            assert UI["value"](p.target(100)) == "Draft before switching"
+        presentation.exercise(app, home, reading, window)
+
     with tempfile.TemporaryDirectory() as folder:
-        presentation.trial(Path(folder), Graphical)
+        presentation.trial(Path(folder), Graphical, scenario=desktop)
     with tempfile.TemporaryDirectory() as folder:
         files.trial(Path(folder), Graphical)
     print("Mapped GTK widgets drove signed Publisher, Reader and Files through local services.")

@@ -1,5 +1,6 @@
-//! The trusted GTK process receives one visible surface at a time. It never
-//! receives guest state, handles, proposals, credentials or a service socket.
+//! GTK receives the focused surface and, when available, its companion.
+//! Both disappear during host reviews. Neither carries private guest state,
+//! handles, proposals, credentials or a service socket.
 use super::super::files::question::{Answer, Prompt};
 use super::{Desktop, Event, Interaction, Response, ThemeAction};
 use serde::{Deserialize, de::DeserializeOwned};
@@ -26,6 +27,17 @@ struct Input {
 }
 
 impl Input {
+    fn home_event(&self) -> Option<Event> {
+        if self.value.is_some() {
+            return None;
+        }
+        match self.action.as_str() {
+            "home-activate" => Some(Event::Activate(self.id?)),
+            "home-choose" => Some(Event::SelectRow(self.id? as usize)),
+            _ => None,
+        }
+    }
+
     fn event(self, desk: &Desktop) -> Option<Event> {
         let view = desk.surface();
         if !view.fits() && !matches!(self.action.as_str(), "quit" | "deny" | "back" | "host") {
@@ -110,6 +122,11 @@ fn surface(desk: &Desktop, ticket: u64, copied: Option<String>) -> Value {
         if desk.imported.is_some() {
             view["local_form"] = json!(true);
         }
+        if let Some(companion) = desk.companion() {
+            view["companion"] = json!(companion);
+            view["split_columns"] = json!(super::SPLIT);
+            view["home_columns"] = json!(super::NAV);
+        }
         if desk.prompt() {
             let choices = desk.notes_choices();
             if !choices.is_empty() {
@@ -152,24 +169,32 @@ fn drive(desk: &mut Desktop, mut port: Port) -> io::Result<()> {
         if input.ticket != ticket {
             continue;
         }
-        #[cfg(feature = "test-interrupt")]
-        let event = if input.action == "a2ui" && input.id.is_none() {
-            shown.and_then(|s| s.submit(input.value.as_deref()?))
+        let response = if let Some(home) = input.home_event() {
+            interaction.dispatch_home(desk, ticket, home)
         } else {
-            input.event(desk)
+            #[cfg(feature = "test-interrupt")]
+            let event = if input.action == "a2ui" && input.id.is_none() {
+                shown.and_then(|s| s.submit(input.value.as_deref()?))
+            } else {
+                input.event(desk)
+            };
+            #[cfg(not(feature = "test-interrupt"))]
+            let event = input.event(desk);
+            let Some(event) = event else {
+                continue;
+            };
+            interaction.dispatch(desk, ticket, event)
         };
-        #[cfg(not(feature = "test-interrupt"))]
-        let event = input.event(desk);
-        let Some(event) = event else {
-            continue;
-        };
-        match interaction.dispatch(desk, ticket, event) {
+        match response {
             Response::Failed(err) => return Err(err),
             Response::Quit => return Ok(()),
             Response::Copied(value) => copied = Some(value),
             Response::Continue => {
-                if let Some((instance, request)) = desk.file_request.take() {
+                if desk.file_request.is_some() {
+                    // Keep the request pending during projection so even
+                    // the first file question cannot include another page.
                     let mut frame = surface(desk, ticket, None);
+                    let (instance, request) = desk.file_request.take().unwrap();
                     frame["controls"] = json!([]);
                     frame["kind"] = json!("file");
                     FILES.with(|slot| {
@@ -299,7 +324,110 @@ pub(in crate::desktop) fn file_input(question: &Prompt<'_>) -> Option<io::Result
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::desktop::Overlay;
+    use crate::desktop::{Home, Overlay, PageKind};
+
+    #[test]
+    fn both_pages_follow_focus_but_neither_survives_a_review() {
+        let mut desk = Desktop::new(Home::Demo("Sidebar".into()));
+        assert!(surface(&desk, 1, None).get("companion").is_none());
+        desk.section(PageKind::Resources);
+        let active = surface(&desk, 2, None);
+        assert_eq!(active["title"], "Resources");
+        assert_eq!(active["companion"]["title"], "Sidebar");
+        assert_eq!(active["companion"]["navigating"], true);
+        assert_eq!(active["split_columns"], super::super::SPLIT);
+        assert_eq!(active["home_columns"], super::super::NAV);
+        desk.handle(Event::Navigation);
+        let home = surface(&desk, 3, None);
+        assert_eq!(home["title"], "Sidebar");
+        assert_eq!(home["companion"]["rows"], active["rows"]);
+        assert_eq!(home["companion"]["navigating"], false);
+        desk.handle(Event::Back);
+        assert_eq!(surface(&desk, 4, None)["companion"], active["companion"]);
+        desk.handle(Event::Host);
+        assert!(surface(&desk, 5, None).get("companion").is_none());
+        desk.handle(Event::Back);
+        desk.overlay = Some(Overlay::Overview {
+            instance: desk.page.instance,
+        });
+        let prompt = surface(&desk, 6, None);
+        assert_eq!(prompt["kind"], "review");
+        assert!(prompt.get("companion").is_none());
+        desk.overlay = None;
+        desk.file_request = Some((
+            desk.page.instance,
+            app_runtime::files::FileRequest {
+                action: app_runtime::files::FileAction::Browse,
+                target: None,
+            },
+        ));
+        assert!(surface(&desk, 7, None).get("companion").is_none());
+    }
+
+    #[test]
+    fn a_home_click_requires_the_displayed_home_and_a_fresh_ticket() {
+        let mut desk = Desktop::new(Home::Demo("Sidebar".into()));
+        desk.section(PageKind::Resources);
+        let mut gate = Interaction::default();
+        let old = gate.show(&desk, SIZE);
+        desk.start_home(Home::Demo("Shortcuts".into()));
+        desk.handle(Event::Navigation);
+        let row = desk
+            .nav
+            .as_ref()
+            .unwrap()
+            .rows
+            .iter()
+            .position(|s| s == "People")
+            .unwrap();
+        assert!(matches!(
+            gate.dispatch_home(&mut desk, old, Event::SelectRow(row)),
+            Response::Refresh
+        ));
+        assert!(!desk.navigating);
+        assert_eq!(desk.page.kind, PageKind::Resources);
+        let ticket = gate.show(&desk, SIZE);
+        let input: Input = serde_json::from_value(json!({
+            "ticket":ticket, "action":"home-choose", "id":row
+        }))
+        .unwrap();
+        assert!(matches!(
+            gate.dispatch_home(&mut desk, ticket, input.home_event().unwrap()),
+            Response::Continue
+        ));
+        assert_eq!(desk.page.kind, PageKind::People);
+        assert!(!desk.navigating);
+        assert!(matches!(
+            gate.dispatch_home(&mut desk, ticket, Event::SelectRow(row)),
+            Response::Refresh
+        ));
+        desk.handle(Event::Back);
+        assert_eq!(desk.page.kind, PageKind::Resources);
+    }
+
+    #[test]
+    fn hidden_or_mismatched_home_actions_cannot_shift_focus() {
+        let mut desk = Desktop::new(Home::None);
+        desk.section(PageKind::Resources);
+        let mut gate = Interaction::default();
+        assert!(surface(&desk, 1, None).get("companion").is_none());
+        let ticket = gate.show(&desk, SIZE);
+        gate.dispatch_home(&mut desk, ticket, Event::SelectRow(0));
+        assert!(!desk.navigating);
+        desk.handle(Event::Navigation);
+        assert_eq!(surface(&desk, 2, None)["companion"]["title"], "Resources");
+        desk.handle(Event::Back);
+        desk.start_home(Home::Demo("Sidebar".into()));
+        desk.handle(Event::Navigation);
+        for event in [Event::Activate(0), Event::SelectRow(usize::MAX)] {
+            let ticket = gate.show(&desk, SIZE);
+            assert!(matches!(
+                gate.dispatch_home(&mut desk, ticket, event),
+                Response::Refresh
+            ));
+            assert!(!desk.navigating);
+        }
+    }
 
     #[test]
     fn approvals_are_exclusive_and_bound_to_one_presentation() {

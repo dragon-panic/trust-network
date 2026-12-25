@@ -4,7 +4,7 @@ The Linux desktop opens Home, where you can choose an application. Start with a 
 
 For private conversations, [open a workshop channel](channels.md) in Publisher, Reader or Chat through Resources.
 
-To write a post as Mira and read it as Jo or Lee, [start three live desktops](../../tests/netlab/README.md#try-three-live-desktops) with `tests/netlab/desktops`. Each run starts with fresh keys and empty collections.
+To write a post as Mira and read it as Jo or Lee, run `tests/netlab/desktops --gtk` for [three GTK windows](../../tests/netlab/README.md#open-three-gtk-windows) or `tests/netlab/desktops` for [a private tmux session](../../tests/netlab/README.md#use-the-terminal-desktops). Each run starts with fresh keys and empty collections.
 
 The [native programs](../../runtime/) and [reference applications](../../applications/) build independently. The installer below includes the reviewed starter set. To choose every package yourself, [start with no applications](../../runtime/tn-app/linux/README.md#start-without-applications).
 
@@ -35,7 +35,9 @@ The same installation can open the signed applications in a GTK 4 window. Use a 
 
 Open Notes. Type a sentence, select some text and choose **Try Compact**. **Save** keeps this look for every application in the profile. **Discard** returns to the saved look. Try the [local theme example](themes.md#make-a-local-theme). **Ctrl** with **+**, **−** or **0** changes or restores the window’s text size.
 
-Use **Home** or **F2** to choose an application and **Host** or **F10** to reach settings. **Esc** cancels a review or goes back.
+Once you open an application, a wide window shows Home beside it. Narrow the window and the focused page takes the full width. Widen it again to bring the other page back. Resizing keeps your draft and selection.
+
+Use **Home** or **F2** to move to Home and **Return** or **F2** to resume the app. You can also choose a shortcut directly in the sidebar. Opening another app replaces the current page in the same window. **Back** returns to the previous page. Use **Host** or **F10** for settings. **Esc** cancels a review or goes back. A host review always occupies the window on its own.
 
 In a host review, press **F6** to focus the first term. **Tab** and **Shift+Tab** move through the terms one at a time. Moving past either end returns to **Cancel**. You can also scroll with **Page Down**. Once the end is visible, choose **Allow** to proceed or **Cancel** to stop. The signing agent can still ask its own question. You can change themes in a publication review. Finish or cancel a private Files question before changing appearance.
 
@@ -181,7 +183,7 @@ work=$(mktemp -d)
 
 The mint highlight and **>** mark the row that receives your next keystroke. An amber **Host approval** heading means the host is asking for a decision. The desktop uses true color or 256 colors when the terminal advertises support. Set `NO_COLOR=1` to use monochrome highlighting. Line mode stays plain.
 
-Use **Tab** or the arrow keys to select Jazz Club and press **Enter** twice to open Resources. Choose the recording. Try denying the read with **n**, then approve once with **y**. **Esc** takes you back to the same row. **F2** opens or closes navigation. Below 72 columns the terminal shows one surface at a time. Enlarge the window to at least 60 columns and 7 rows for a question or cancel with **Esc**. **F10** opens host settings even if Home fails. **Ctrl-D** exits. Changing persona clears the history.
+Use **Tab** or the arrow keys to select Jazz Club and press **Enter** twice to open Resources. Choose the recording. Try denying the read with **n**, then approve once with **y**. **Esc** takes you back to the same row. **F2** moves focus between navigation and the open page. Below 72 columns the terminal shows one surface at a time. Enlarge the window to at least 60 columns and 7 rows for a question or cancel with **Esc**. **F10** opens host settings even if Home fails. **Ctrl-D** exits. Changing persona clears the history.
 
 Try the same loop with a script. Each line supplies one event. A pipe may answer simulated questions. This transcript refuses the overview and opens Resources.
 

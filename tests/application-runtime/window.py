@@ -344,6 +344,7 @@ def check():
         desk.has_copy = False
         desk.zoom = 0
         check_choices(desk, allocate, sent)
+        check_companion(desk, allocate, sent)
         print("GTK window mapped. Draft, selection, language, theme, reviews, copy and Files passed.")
     finally:
         window.destroy()
@@ -407,6 +408,77 @@ def check_choices(desk, allocate, sent):
     assert len(sent) == count
     desk.targets[2].emit("clicked")
     assert sent[count:] == [dict(ticket=36, action="activate", id=101)]
+
+
+def check_companion(desk, allocate, sent):
+    # The Home shortcut and Save deliberately have the same local button ID.
+    draft = "Bring café"
+    base = dict(kind="form", context="Home / Mira", mode="Network", notice="", preview=False,
+                theme=JOURNAL, max_edit_bytes=4000, rows=[], focus=0)
+    app = dict(base, title="Notes", instance=2, navigating=False, release_digest="ab" * 32,
+               controls=[dict(Multiline=dict(id=7, label="Text", value=draft)), dict(Button=[9, "Save"])])
+    home = dict(base, title="Home", instance=1, navigating=True, release_digest="cd" * 32,
+                controls=[dict(Button=[9, "Reader"]), dict(Button=[17, "Notes"])])
+
+    def show(primary, companion, ticket):
+        desk.display(dict(primary, ticket=ticket, companion=companion, split_columns=72, home_columns=22))
+
+    def resize(width, wide):
+        desk.root.set_size_request(width, 740)
+        for _ in range(3):
+            pump(60)
+            allocate()
+        assert desk.root.get_width() == width and desk.scroll.get_mapped()
+        if wide:
+            assert desk.companion.scroll.get_mapped()
+            main, other = desk.scroll.get_width(), desk.companion.scroll.get_width()
+            sidebar, page = (main, other) if desk.frame["navigating"] else (other, main)
+            assert 0 < sidebar < page, (sidebar, page)
+        else:
+            assert not desk.companion.scroll.get_mapped()
+            assert desk.scroll.get_width() >= width * .9, (width, desk.scroll.get_width(), desk.frame["title"])
+
+    count = len(sent)
+    show(app, home, 37)
+    editor = desk.targets[0]
+    UI["restore_selection"](editor, (6, 10))
+    for width, wide in [(890, True), (450, False), (890, True)]:
+        resize(width, wide)
+        assert desk.targets[0] == desk.window.get_focus() == editor
+        assert UI["selection"](editor) == (6, 10) and UI["value"](editor) == draft
+        if not wide:
+            desk.companion.targets[0].emit("clicked")
+        assert len(sent) == count
+    shortcut = desk.companion.targets[0]
+    shortcut.emit("clicked")
+    assert sent[count:] == [dict(ticket=37, action="home-activate", id=9)]
+
+    show(app, home, 38)
+    resize(890, True)
+    shortcut.emit("clicked")
+    assert desk.key(None, Gdk.KEY_F2, 0, 0)
+    assert sent[count + 1:] == [dict(ticket=38, action="nav")]
+    show(home, app, 39)
+    focused = desk.targets[0]
+    for width, wide in [(890, True), (450, False), (890, True)]:
+        resize(width, wide)
+        assert desk.targets[0] == desk.window.get_focus() == focused
+        assert len(sent) == count + 2
+    assert desk.key(None, Gdk.KEY_F2, 0, 0)
+    assert sent[-1] == dict(ticket=39, action="nav")
+
+    show(app, home, 40)
+    resize(890, True)
+    shortcut = desk.companion.targets[0]
+    desk.targets[1].emit("clicked")
+    assert sent[-1] == dict(ticket=40, action="activate", id=9)
+    desk.display(dict(app, ticket=41, kind="review", title="Save this note?", controls=[],
+                      allow_label="Allow", deny_label="Cancel", rows=[draft]))
+    allocate()
+    pump()
+    assert desk.companion is None and not shortcut.get_mapped()
+    shortcut.emit("clicked")
+    assert len(sent) == count + 4 and desk.window.get_focus() == desk.cancel
 
 
 if __name__ == "__main__":

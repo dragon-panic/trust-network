@@ -47,6 +47,7 @@ impl Input {
             "theme-reset" => Event::Theme(ThemeAction::Reset),
             "allow" if desk.prompt() => Event::Answer(true),
             "deny" if desk.prompt() => Event::Answer(false),
+            action if desk.prompt() => desk.notes_rule(action)?,
             "choose" if !desk.prompt() => Event::SelectRow(self.id? as usize),
             "nav" if in_form => Event::Navigation,
             "activate" if in_form && matches!(control, Some(app_runtime::Control::Button(_))) => {
@@ -100,7 +101,14 @@ impl Port {
 fn surface(desk: &Desktop, ticket: u64, copied: Option<String>) -> Value {
     let surface = desk.surface();
     let mut view = if surface.fits() {
-        json!(surface)
+        let mut view = json!(surface);
+        if desk.prompt() {
+            let choices = desk.notes_choices();
+            if !choices.is_empty() {
+                view["notes_choices"] = json!(choices);
+            }
+        }
+        view
     } else {
         json!({
             "kind": "list", "title": "View too large", "controls": [], "rows": [],
@@ -280,6 +288,14 @@ mod tests {
         let before = surface(&desk, first, None);
         assert_eq!(before["kind"], "review");
         assert_eq!(before["controls"], json!([]));
+        assert!(before.get("notes_choices").is_none());
+        let hidden = Input {
+            ticket: first,
+            action: "notes-both".into(),
+            id: None,
+            value: None,
+        };
+        assert!(hidden.event(&desk).is_none());
         gate.dispatch(&mut desk, first, Event::Theme(ThemeAction::Toggle));
         let next = gate.show(&desk, SIZE);
         let after = surface(&desk, next, None);

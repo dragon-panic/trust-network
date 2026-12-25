@@ -325,6 +325,22 @@ def check():
         desk.key(None, Gdk.KEY_F8, 0, 0)
         desk.display(dict(menu, ticket=30, rows=list(reversed(menu["rows"]))))
         assert window.get_focus() == desk.targets[0]
+        desk.display(dict(review, ticket=31, title="List notes?", notes_choices=[
+            ["notes-read", "Always list and read all notes"],
+            ["notes-both", "Always list, read, create and revise notes"],
+            ["notes-block", "Block all notes access at every provider"],
+        ]))
+        both = desk.notes_choices["notes-both"]
+        count = len(sent)
+        both.emit("clicked")
+        assert not both.get_sensitive() and len(sent) == count
+        allocate()
+        reach_end()
+        both.emit("clicked")
+        assert sent[count:] == [dict(ticket=31, action="notes-both")]
+        desk.display(dict(review, ticket=32))
+        both.emit("clicked")
+        assert not desk.notes_choices and len(sent) == count + 1
         print("GTK window mapped. Draft, selection, language, theme, reviews, copy and Files passed.")
     finally:
         window.destroy()

@@ -238,6 +238,80 @@ impl Work {
     }
 }
 
+/// A private hint for a revision this release already received or wrote.
+/// Listing alone must never disclose words from an unfamiliar record.
+pub(super) fn title(text: &str) -> String {
+    let mut title = text
+        .lines()
+        .map(str::trim)
+        .find(|s| !s.is_empty())
+        .unwrap_or("")
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(40)
+        .collect::<String>();
+    if title.is_empty() {
+        title.push_str("Untitled");
+    }
+    title
+}
+
+type Titles = Vec<(String, String)>;
+
+impl Work {
+    pub(super) fn note_titles(&self, pin: &Pin) -> Result<Titles> {
+        if pin.is_run_once() {
+            return Ok(vec![]);
+        }
+        if pin.lineage.is_some() {
+            let bytes =
+                self.managed_draft(pin, format!("titles/{}", pin.release_digest()), None)?;
+            return if bytes.is_empty() {
+                Ok(vec![])
+            } else {
+                Ok(serde_json::from_slice(&bytes)?)
+            };
+        }
+        Ok(self.drafts(pin)?.load("titles")?.unwrap_or_default())
+    }
+
+    pub(super) fn note_digest(&self, revision: &Revision) -> Option<String> {
+        Some(
+            self.notes
+                .as_ref()?
+                .target(revision)
+                .ok()?
+                .digest
+                .to_string(),
+        )
+    }
+
+    pub(super) fn remember_title(&self, pin: &Pin, revision: &Revision, title: String) {
+        if pin.is_run_once() {
+            return;
+        }
+        let (Some(digest), Ok(mut titles)) = (self.note_digest(revision), self.note_titles(pin))
+        else {
+            return;
+        };
+        titles.retain(|(key, _)| key != &digest);
+        titles.insert(0, (digest, title));
+        titles.truncate(64);
+        // A missing hint must never turn an accepted write into a retry.
+        if pin.lineage.is_some() {
+            if let Ok(bytes) = serde_json::to_vec(&titles) {
+                let _ = self.managed_draft(
+                    pin,
+                    format!("titles/{}", pin.release_digest()),
+                    Some(&bytes),
+                );
+            }
+        } else if let Ok(space) = self.drafts(pin) {
+            let _ = space.save("titles", &titles);
+        }
+    }
+}
+
 impl Notes {
     pub fn principal(&self) -> Principal {
         Principal::new(self.network.issuer, self.signer.id())

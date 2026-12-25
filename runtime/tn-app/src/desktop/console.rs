@@ -466,7 +466,7 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
                 20 => Event::Theme(ThemeAction::Toggle),
                 19 => Event::Theme(ThemeAction::Save),
                 18 => Event::Theme(ThemeAction::Cancel),
-                _ => decode(key, prompt)?,
+                _ => decode(key, &desk)?,
             };
             if !matches!(
                 event,
@@ -490,7 +490,7 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
                     continue;
                 }
             }
-            read(&mut input)?
+            read(&mut input, &desk)?
         };
         dirty = true;
         match interaction.dispatch(&mut desk, ticket, event) {
@@ -564,7 +564,25 @@ fn visible((w, h): (usize, usize), prompt: bool) -> bool {
     w >= if prompt { 60 } else { 32 } && h >= 7
 }
 
-fn read(input: &mut impl BufRead) -> io::Result<Event> {
+impl Desktop {
+    // All three renderers accept only choices offered for the current review.
+    fn notes_rule(&self, action: &str) -> Option<Event> {
+        use super::rules::Answer;
+        let answer = match action {
+            "notes-read" => Answer::NotesRead,
+            "notes-write" => Answer::NotesWrite,
+            "notes-both" => Answer::NotesBoth,
+            "notes-block" => Answer::NotesBlock,
+            _ => return None,
+        };
+        self.notes_choices()
+            .iter()
+            .any(|(choice, _)| *choice == action)
+            .then_some(Event::Rule(answer))
+    }
+}
+
+fn read(input: &mut impl BufRead, desk: &Desktop) -> io::Result<Event> {
     let mut line = Vec::new();
     if input.take(4097).read_until(b'\n', &mut line)? == 0 {
         return Ok(Event::Quit);
@@ -634,7 +652,7 @@ fn read(input: &mut impl BufRead) -> io::Result<Event> {
             "yes" => Answer(true),
             "no" => Answer(false),
             "quit" => Quit,
-            _ => Invalid,
+            action => desk.notes_rule(action).unwrap_or(Invalid),
         },
     )
 }
@@ -685,8 +703,9 @@ fn typed(first: u8, mut next: impl FnMut() -> io::Result<Option<u8>>) -> io::Res
     })
 }
 
-fn decode(key: u8, prompt: bool) -> io::Result<Event> {
+fn decode(key: u8, desk: &Desktop) -> io::Result<Event> {
     use Event::*;
+    let prompt = desk.prompt();
     Ok(match key {
         3 | 4 => Quit,
         14 => Networks,
@@ -699,6 +718,10 @@ fn decode(key: u8, prompt: bool) -> io::Result<Event> {
         b'b' if prompt => Rule(super::rules::Answer::Block),
         b'p' if prompt => Rule(super::rules::Answer::Provider),
         b'x' if prompt => Rule(super::rules::Answer::Application),
+        b'a' if prompt => desk.notes_rule("notes-read").unwrap_or(Invalid),
+        b'w' if prompt => desk.notes_rule("notes-write").unwrap_or(Invalid),
+        b'c' if prompt => desk.notes_rule("notes-both").unwrap_or(Invalid),
+        b'd' if prompt => desk.notes_rule("notes-block").unwrap_or(Invalid),
         b'y' if prompt => Answer(true),
         b'n' if prompt => Answer(false),
         8 | 127 => Erase,
@@ -1102,6 +1125,8 @@ impl Desktop {
                     } else {
                         "Down Review more  Esc Cancel"
                     }
+                } else if !self.notes_choices().is_empty() {
+                    "y Once  n Deny  c Always read and write  d Block notes"
                 } else if view.host_language == "es" {
                     "y Permitir  n Denegar  Esc Cancelar"
                 } else {
@@ -1424,15 +1449,39 @@ mod tests {
     }
 
     #[test]
+    fn notes_shortcuts_are_plain_text_outside_notes_reviews() {
+        let mut desk = Desktop::new(Home::None);
+        for key in b"awcd" {
+            assert!(
+                matches!(decode(*key, &desk).unwrap(), Event::Text(s) if s.as_bytes() == [*key])
+            );
+        }
+        desk.overlay = Some(Overlay::Overview {
+            instance: desk.page.instance,
+        });
+        for key in b"awcd" {
+            assert!(matches!(decode(*key, &desk).unwrap(), Event::Invalid));
+        }
+        let mut input = &b"notes-read\nnotes-write\nnotes-both\nnotes-block\n"[..];
+        for _ in 0..4 {
+            assert!(matches!(read(&mut input, &desk).unwrap(), Event::Invalid));
+        }
+    }
+
+    #[test]
     fn invalid_input_consumes_a_whole_line_and_eof_quits() {
+        let desk = Desktop::new(Home::None);
         let mut bytes = b"activate 2 extra\n\xff\n".to_vec();
         bytes.extend([b' '; 4097]);
         bytes.extend(b"yes\nactivate 2\n");
         let mut lines = &bytes[..];
         for _ in 0..3 {
-            assert!(matches!(read(&mut lines).unwrap(), Event::Invalid));
+            assert!(matches!(read(&mut lines, &desk).unwrap(), Event::Invalid));
         }
-        assert!(matches!(read(&mut lines).unwrap(), Event::Activate(2)));
-        assert!(matches!(read(&mut lines).unwrap(), Event::Quit));
+        assert!(matches!(
+            read(&mut lines, &desk).unwrap(),
+            Event::Activate(2)
+        ));
+        assert!(matches!(read(&mut lines, &desk).unwrap(), Event::Quit));
     }
 }

@@ -55,7 +55,7 @@ impl Request {
                     Rule::BlockOperation => "host blocks this operation",
                     _ => "host policy unavailable, refused",
                 },
-                Ok(Some(t)) if op.resource.id != 0 => {
+                Ok(Some(t)) => {
                     through = t.through();
                     match t.automatic_basis() {
                         Rule::RememberedAllow => "host remembers approval",

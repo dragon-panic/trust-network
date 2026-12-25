@@ -18,6 +18,7 @@ fn key() -> Result<Key> {
             key: [4; 32],
         }),
         scope: Scope::Item(Address::of(b"Friday")),
+        notes_item: None,
     })
 }
 
@@ -183,6 +184,195 @@ impl Drop for Profile {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+fn notes_keys() -> Result<[Key; 4]> {
+    let mut read = key()?;
+    let id = read.notes_id();
+    read.notes_item = Some(id);
+    let list = Key {
+        operation: Step::List,
+        scope: Scope::Collection(id),
+        notes_item: None,
+        ..read.clone()
+    };
+    let create = Key {
+        operation: Step::CreateText,
+        ..list.clone()
+    };
+    let edit = Key {
+        operation: Step::Submit,
+        ..read.clone()
+    };
+    Ok([list, read, create, edit])
+}
+
+#[test]
+fn notes_choices_survive_restart_and_revoke_independently() -> Result<()> {
+    let profile = Profile::new()?;
+    let mut rules = profile.open()?;
+    let [list, read, create, edit] = notes_keys()?;
+    assert!(rules.choose(list.clone(), Answer::NotesWrite).is_err());
+    assert!(rules.choose(create.clone(), Answer::NotesRead).is_err());
+    assert!(rules.choose(create.clone(), Answer::Remember).is_err());
+    rules.choose(read.clone(), Answer::NotesRead)?;
+    let mut other = read.clone();
+    other.scope = Scope::Item(Address::of(b"Sunday"));
+    for k in [&read, &list, &other] {
+        let ticket = rules.evaluate(k.clone())?.unwrap();
+        assert_eq!(ticket.automatic_basis(), Basis::RememberedAllow);
+        assert!(
+            ticket
+                .check(Some(Credential {
+                    id: Id::new()?,
+                    key: [13; 32]
+                }))
+                .is_err()
+        );
+    }
+    assert!(rules.evaluate(create.clone())?.is_none());
+    assert!(rules.evaluate(edit.clone())?.is_none());
+    rules.choose(create.clone(), Answer::NotesWrite)?;
+    let reopened = profile.open()?;
+    let ticket = reopened.evaluate(edit.clone())?.unwrap();
+    let saved = reopened.load()?;
+    assert_eq!(saved.rules.len(), 2);
+    assert!(saved.rules[0].label().contains("list and read all notes"));
+    assert!(
+        saved.rules[1]
+            .label()
+            .contains("create and revise all notes")
+    );
+    rules.remove(saved.rules[0].clone())?;
+    assert!(ticket.validate(&edit).is_err());
+    assert!(reopened.evaluate(read.clone())?.is_none());
+    assert!(reopened.evaluate(create.clone())?.is_some());
+    rules.choose(edit.clone(), Answer::NotesBoth)?;
+    assert_eq!(reopened.load()?.revision, saved.revision + 2);
+    assert_eq!(reopened.load()?.rules.len(), 2);
+    for k in [list, read, create, edit] {
+        assert!(reopened.evaluate(k)?.is_some());
+    }
+    Ok(())
+}
+
+#[test]
+fn collection_access_is_exclusive_to_assigned_notes_on_the_chosen_release() -> Result<()> {
+    let profile = Profile::new()?;
+    let mut rules = profile.open()?;
+    let [list, mut read, _, _] = notes_keys()?;
+    let lineage = Id::new()?;
+    read.release = release(lineage, 1)?;
+    assert!(
+        Rules::default()
+            .choose(read.clone(), Answer::NotesBoth)
+            .is_err()
+    );
+    rules.choose(read.clone(), Answer::NotesBoth)?;
+    let original = rules.load()?;
+    let mut foreign = read.clone();
+    foreign.principal.subject[0] ^= 1;
+    let mut rekeyed = read.clone();
+    rekeyed.provider.as_mut().unwrap().key[0] ^= 1;
+    for k in [
+        foreign,
+        rekeyed,
+        Key {
+            network: Some(Id::new()?),
+            ..read.clone()
+        },
+        Key {
+            release: release(lineage, 2)?,
+            ..read.clone()
+        },
+        Key {
+            release: read.release.clone().run_once(),
+            ..read.clone()
+        },
+    ] {
+        assert!(rules.evaluate(k)?.is_none());
+    }
+    for k in [
+        Key {
+            notes_item: None,
+            ..read.clone()
+        },
+        Key {
+            notes_item: Some(Id::new()?),
+            ..read.clone()
+        },
+        Key {
+            scope: Scope::Collection(Id::new()?),
+            release: read.release.clone(),
+            ..list
+        },
+        Key {
+            profile: profiles::DIRECTORY.into(),
+            ..read.clone()
+        },
+        Key {
+            network: None,
+            ..read.clone()
+        },
+        Key {
+            provider: None,
+            ..read.clone()
+        },
+        Key {
+            operation: Step::SubmitAny,
+            ..read.clone()
+        },
+    ] {
+        assert!(!k.notes_collection());
+        assert!(rules.evaluate(k.clone())?.is_none());
+        assert!(rules.choose(k, Answer::NotesBoth).is_err());
+    }
+    let mut invalid = original;
+    invalid.rules[0].key.scope = Scope::Collection(Id::new()?);
+    invalid.save(rules.store.as_ref().unwrap())?;
+    assert!(rules.evaluate(read).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_notes_allow_cannot_override_a_question_or_block() -> Result<()> {
+    let profile = Profile::new()?;
+    let mut rules = profile.open()?;
+    let [list, read, create, edit] = notes_keys()?;
+    rules.choose(read.clone(), Answer::Remember)?;
+    profile.change("ask", &rules.load()?, &[])?;
+    rules.choose(edit.clone(), Answer::Block)?;
+    rules.choose(list.clone(), Answer::NotesBoth)?;
+    assert!(rules.evaluate(read.clone())?.is_none());
+    assert!(rules.evaluate(edit.clone()).is_err());
+    assert!(rules.evaluate(create.clone())?.is_some());
+    let unbound = Key {
+        provider: None,
+        ..list.clone()
+    };
+    assert!(unbound.notes_scope());
+    assert!(!unbound.notes_collection());
+    rules.choose(unbound.clone(), Answer::NotesBlock)?;
+    let reassigned = Key {
+        provider: Some(Credential {
+            id: Id::new()?,
+            key: [14; 32],
+        }),
+        ..list.clone()
+    };
+    let other_collection = Key {
+        scope: Scope::Collection(Id::new()?),
+        ..create.clone()
+    };
+    let rules = profile.open()?;
+    assert!(rules.evaluate(other_collection)?.is_none());
+    for k in [list, read, create, edit, unbound, reassigned] {
+        assert_eq!(
+            refusal(&rules.ticket(k).err().unwrap()),
+            Basis::BlockOperation
+        );
+    }
+    Ok(())
 }
 
 #[test]

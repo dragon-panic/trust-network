@@ -393,6 +393,7 @@ class Desktop:
         self.generation += 1
         self.targets = {}
         self.file_choices = {}
+        self.notes_choices = {}
         self.file_entry = None
         self.groups = []
         self.terms = []
@@ -604,6 +605,22 @@ class Desktop:
             return
         positive = self.command("answer", answer="accept") if file else self.command("allow")
         allow = button(caption, lambda: allow.get_sensitive() and positive(), "allow")
+        gated = [allow]
+        if not file and frame.get("notes_choices"):
+            # Keep the decision row narrow even at large text sizes. Only
+            # host-provided actions for this review appear in the menu.
+            menu = Gtk.MenuButton(label="Notes access")
+            options = box()
+            options.set_spacing(6)
+            for action, title in frame["notes_choices"]:
+                submit = self.command(action)
+                item = button(title, lambda send=submit: menu.get_sensitive() and send())
+                item.get_child().set_max_width_chars(28)
+                options.append(item)
+                self.notes_choices[action] = item
+            menu.set_popover(Gtk.Popover(child=options))
+            decisions.append(menu)
+            gated.extend([menu, *self.notes_choices.values()])
         decisions.append(allow)
         if file:
             self.file_choices["accept"] = allow
@@ -611,11 +628,12 @@ class Desktop:
         description = "Host review. " + frame["context"] + ". " + self.actual_language + ". " + topic
         if self.terms:
             description += " Press F6 for the terms. Tab moves to the next line."
-        for decision in (cancel, allow):
+        for decision in (cancel, *gated):
             decision.update_property([Gtk.AccessibleProperty.DESCRIPTION], [description])
         cancel.grab_focus()
         self.allow = allow
-        allow.set_sensitive(False)
+        for decision in gated:
+            decision.set_sensitive(False)
         generation = self.generation
         adj = self.scroll.get_vadjustment()
         ready = False
@@ -624,7 +642,8 @@ class Desktop:
             visible = adj.get_page_size()
             bottom = visible > 0 and adj.get_value() + visible >= adj.get_upper() - 1
             hint.set_text("" if bottom else "Scroll to the end")
-            allow.set_sensitive(ready and bottom and generation == self.generation)
+            for decision in gated:
+                decision.set_sensitive(ready and bottom and generation == self.generation)
 
         def arm():
             nonlocal ready

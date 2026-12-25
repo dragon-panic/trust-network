@@ -13,7 +13,7 @@ def declaration(name):
     return json.loads((APPLICATIONS / name / "declaration.json").read_bytes())
 
 
-EDITOR = declaration("notes")["permissions"]
+EDITOR = declaration("quill")["permissions"]
 
 
 def permissions(*optional, required=()):
@@ -42,14 +42,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--update", action="store_true")
     update = parser.parse_args().update
+    # The same Notes source declaration is also used by independent publishers
+    # who assign their own sequence when signing.
+    notes = dict(declaration("notes"), sequence=2)
     for name in tomllib.loads((APPLICATIONS / "Cargo.toml").read_text())["workspace"]["members"]:
-        sign(name, declaration(name), update)
+        sign(name, notes.copy() if name == "notes" else declaration(name), update)
     # Compare releases and permissions independently of the installed set.
     sign("crop-previous", dict(declaration("crop"), release="1.3", sequence=1, features=["images"]), update)
-    sign("notes-readonly", dict(declaration("notes"), permissions=permissions(["read-text", "selected"])),
+    sign("notes-readonly", dict(notes, permissions=permissions(["read-text", "selected"])),
          update, component="notes")
     sign("resources-nolist", dict(declaration("resources"), permissions=permissions()),
          update, component="resources")
-    sign("observe", dict(declaration("notes"), app="Observe", features=["text"], optional=[],
+    sign("observe", dict(declaration("notes"), app="Observe", release="1.0.0", features=["text"], optional=[],
                          offers=[], permissions=permissions(required=[["read-snapshot", "snapshot"]])),
          update, component="notes")

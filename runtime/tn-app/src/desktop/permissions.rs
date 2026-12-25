@@ -84,10 +84,9 @@ pub(super) fn review(declaration: &Declaration) -> Vec<Value> {
                 Operation::ListApplications => "host asks before disclosing an inventory",
                 Operation::ReviewApplication => "host reviews and confirms changes independently",
                 Operation::ReadSnapshot => "explicit local preview",
-                Operation::ReadText => "host asks unless a local rule applies",
-                Operation::ReviseText => "host asks unless a local rule applies, separate network signing confirmation",
-                Operation::CreateText => "fresh host approval and separate network signing confirmation",
-                Operation::ListItems | Operation::ReturnReference => "fresh host approval",
+                Operation::ReadText | Operation::ListItems => "host asks unless a local rule applies",
+                Operation::ReviseText | Operation::CreateText => "host asks unless a local rule applies, separate network signing confirmation",
+                Operation::ReturnReference => "fresh host approval",
             },
             "guest_controls": match op {
                 Operation::ListChannels => "no arguments",
@@ -163,7 +162,17 @@ mod tests {
             "../../../../applications/fixtures/notes.tnapp"
         ))?;
         let requests = review(&notes);
-        assert_eq!(requests.len(), 4);
+        assert_eq!(requests.len(), 5);
+        let list = requests
+            .iter()
+            .find(|r| r["operation"] == "list-items")
+            .unwrap();
+        assert_eq!(list["required"], false);
+        assert_eq!(list["scope"], "collection");
+        assert_eq!(
+            list["network_adapter"]["assigned_provider"],
+            json!([profiles::IDS, ["List"]])
+        );
         let edit = requests
             .iter()
             .find(|r| r["operation"] == "revise-text")

@@ -175,6 +175,14 @@ def desktop(shortcut, *events, profile=None, review=(), prompts=0, copy=False):
 
 def check(home, source):
     if source is None:
+        if NAME == "Mira":
+            output = desktop("Notes", "change 7 Orchard gate", "activate 9", "notes-both",
+                             "activate 12", "change 7 Saturday", "activate 9")
+            expect("Save changes" in output, output[-1500:])
+            output = desktop("Notes", "activate 11", "activate 100", "change 7 New time", "activate 9")
+            expect("Orchard gate" in output and "Saturday" in output, output[-1500:])
+            expect(sorted(r["revision"] for r in tn("ls", "notes")["records"]) == [1, 2],
+                   "Notes did not retain both items and revise just one")
         setup = ("activate 25", "yes", "yes")
         if NAME == "Mira":
             stopped = desktop("Publisher", "activate 25", "yes", "no", prompts=1)

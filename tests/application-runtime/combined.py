@@ -115,7 +115,8 @@ def trial(root, film, nav, editor, seconds):
                       "change 108 photograph", "change 109 " + private, "activate 3",
                       "activate 6", "no", "activate 202", *pick("photograph", "hall.jpg"),
                       "activate 6", "no", "activate 6", "yes"])
-            for marker in ["Signed edition accepted", "Identity linkage", people["dragon"], editor+" 1.0.0",
+            version = json.loads((PACKAGES / f"{editor.lower()}.json").read_bytes())["release"]
+            for marker in ["Signed edition accepted", "Identity linkage", people["dragon"], f"{editor} {version}",
                            "Go to Publisher", "Denied", "Reference returned"]:
                 assert marker in out.replace("\n", ""), (marker, out[-3300:])
             assert text in out.split("Reference returned", 1)[1]

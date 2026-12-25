@@ -195,7 +195,7 @@ struct Page {
     channel: channels::Session,
     image: Option<Box<images::Selection>>,
     invocation: Option<dispatch::Invocation>,
-    accepted: Option<Revision>,
+    text_revision: Option<Revision>,
 }
 
 impl PageKind {
@@ -425,7 +425,7 @@ impl Desktop {
                 channel: Default::default(),
                 image: None,
                 invocation: None,
-                accepted: None,
+                text_revision: None,
             },
             history: vec![],
             overlay: None,
@@ -461,7 +461,7 @@ impl Desktop {
             channel: Default::default(),
             image: None,
             invocation: None,
-            accepted: None,
+            text_revision: None,
         }
     }
 
@@ -829,6 +829,7 @@ impl Desktop {
             _ => None,
         };
         let entries = matches!(input, Input::Reply(Outcome::Entries(_)));
+        let library_action = matches!(input, Input::Activate(_)) && guest.supports("Library");
         let address = !nav && matches!(input, Input::Reply(Outcome::Address(_)));
         match guest.send(guest.generation(), input) {
             Ok(effect) => {
@@ -875,6 +876,15 @@ impl Desktop {
                         .unwrap_or(0);
                 } else if entries {
                     page.focus = 0;
+                } else if library_action
+                    && effect.is_none()
+                    && let Some(index) = guest
+                        .controls()
+                        .iter()
+                        .position(|c| matches!(c, Control::Multiline(f) if f.value.is_empty()))
+                {
+                    // Starting a blank note should leave the caret in the editor.
+                    page.focus = index;
                 } else if let Some(id) = focused
                     && let Some(index) = guest.controls().iter().position(|c| c.id() == Some(id))
                 {

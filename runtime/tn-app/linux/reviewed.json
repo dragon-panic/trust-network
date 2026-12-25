@@ -1,7 +1,7 @@
 [
   {"app": "Sidebar", "kind": "home", "sha256": "53b999cb4faab5e62cb161d21ce9e84d2d4f9d1f9b37c2242fe232b85d34ba86"},
   {"app": "Shortcuts", "kind": "home", "sha256": "84bfb1807a0210315c2edf52750b2ef6264ff349e1190ca0c0f3d928c502d39d"},
-  {"app": "Notes", "kind": "application", "sha256": "2e83c9625c528b20de438c2ecb392d1570f2be673f858dd3e18f3f360230da1f"},
+  {"app": "Notes", "kind": "application", "sha256": "87f0e32cc0a36bb87039048633456caa0c958fd5e87b6aaaa628c6d9635270d7"},
   {"app": "Publisher", "kind": "publications", "sha256": "6029110224e37cbb75c15e4a220c6f254f05e99425b8646cbe117b7ef9f55fee"},
   {"app": "Quill", "kind": "application", "sha256": "c7cbbfc9fca55eafb97b2cf8244bfd34cbd318b37fef0bd4d68e2fc9e6204d15"},
   {"app": "Caller", "kind": "application", "sha256": "5ebaed8f591365ea2c2b1de41fa2d7a92ca690f15417e36064d1c4c2847b11cf"},

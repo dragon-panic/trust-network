@@ -94,7 +94,7 @@ fn inspect(
     let d: Declaration = serde_json::from_slice(raw).map_err(|_| "manifest")?;
     let bytes = &data[end..];
     let (release, sequence) = match stem {
-        "publisher" | "reader" | "resources-nolist" => ("1.1.0", 2),
+        "notes" | "notes-readonly" | "publisher" | "reader" | "resources-nolist" => ("1.1.0", 2),
         _ => ("1.0.0", 1),
     };
     if d.network == [0; 16]

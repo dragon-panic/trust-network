@@ -126,12 +126,16 @@ impl Studio {
             serde_json::from_slice(include_bytes!("../../applications/fixtures/notes.json"))?;
         d["sequence"] = json!(sequence);
         d["release"] = json!(format!("1.0.{}", sequence - 1));
-        if sequence == 3 {
-            d["optional"].as_array_mut().unwrap().push(json!("library"));
+        // The third release adds collection listing to the editor.
+        if sequence < 3 {
+            d["optional"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|f| f != "library");
             d["permissions"]["optional"]
                 .as_array_mut()
                 .unwrap()
-                .push(json!(["list-items", "collection"]));
+                .retain(|request| request[0] != "list-items");
         }
         self.sign_bundle(
             ops,

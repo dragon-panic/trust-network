@@ -13,9 +13,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use trust_network::{
-    Address, Credential,
+    Address, Credential, Id,
     activity::{Operation as Step, Rule as Basis, Scope},
     profiles,
+    resources::Collection,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,14 +26,27 @@ pub(super) enum Answer {
     Block,
     Provider,
     Application,
+    NotesRead,
+    NotesWrite,
+    NotesBoth,
+    NotesBlock,
 }
 
 impl Answer {
+    pub fn notes(self) -> bool {
+        matches!(
+            self,
+            Self::NotesRead | Self::NotesWrite | Self::NotesBoth | Self::NotesBlock
+        )
+    }
+
     pub fn basis(self) -> Basis {
         match self {
             Self::Session => Basis::SessionAllow,
-            Self::Remember => Basis::RememberedAllow,
-            Self::Block => Basis::BlockOperation,
+            Self::Remember | Self::NotesRead | Self::NotesWrite | Self::NotesBoth => {
+                Basis::RememberedAllow
+            }
+            Self::Block | Self::NotesBlock => Basis::BlockOperation,
             Self::Provider => Basis::BlockProvider,
             Self::Application => Basis::BlockRelease,
         }
@@ -71,10 +85,15 @@ pub(super) struct Key {
     pub operation: Step,
     pub provider: Option<Credential>,
     pub scope: Scope,
+    // Only the live text adapter can attest to the collection behind an
+    // opaque item digest. Never infer it from an operation or an app name.
+    #[serde(skip)]
+    notes_item: Option<Id>,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum Match {
     Exact,
+    Notes,
     Provider,
     Application,
 }
@@ -100,7 +119,8 @@ impl Rule {
         original == pin
             || (saved
                 && original.same_lineage(pin)
-                && (self.decision == Decision::Block || original.sequence < pin.sequence))
+                && (self.decision == Decision::Block
+                    || (self.pattern != Match::Notes && original.sequence < pin.sequence)))
     }
 
     fn applies(&self, k: &Key) -> bool {
@@ -113,7 +133,16 @@ impl Rule {
             Match::Provider => {
                 a.profile == k.profile && a.provider.is_some() && a.provider == k.provider
             }
-            Match::Exact => a == k,
+            Match::Notes => {
+                (self.decision == Decision::Block || a.provider == k.provider)
+                    && k.notes_access() == Some(a.operation)
+            }
+            Match::Exact => {
+                a.profile == k.profile
+                    && a.operation == k.operation
+                    && a.provider == k.provider
+                    && a.scope == k.scope
+            }
         }
     }
     fn vote(&self, k: &Key, now: u64, price: Option<u64>) -> Option<Decision> {
@@ -139,11 +168,14 @@ impl Rule {
             ));
         }
         match self.pattern {
-            Match::Exact => rows.extend(self.key.rows()),
+            Match::Exact | Match::Notes => rows.extend(self.key.rows()),
             Match::Provider => rows.push(format!("{} / all items", self.key.profile)),
             Match::Application => {
                 rows.push(format!("{} / all providers and items", self.key.profile))
             }
+        }
+        if self.pattern == Match::Notes && self.decision == Decision::Block {
+            rows.push("All providers of this notes collection".into());
         }
         if let Some(t) = self.through {
             rows.push(format!("Through Unix second {t}, then ask"));
@@ -154,6 +186,8 @@ impl Rule {
     pub fn label(&self) -> String {
         let scope = match self.pattern {
             Match::Exact => format!("{:?} {}", self.key.operation, self.key.label()),
+            Match::Notes if self.key.operation == Step::List => "list and read all notes".into(),
+            Match::Notes => "create and revise all notes".into(),
             Match::Provider => format!("all operations at {}", self.key.destination()),
             Match::Application => "all text operations".to_owned(),
         };
@@ -166,9 +200,38 @@ impl Rule {
     }
 }
 impl Key {
+    fn notes_id(&self) -> Id {
+        Collection::named(Id::from_bytes(self.principal.subject), "notes").collection
+    }
+
+    // Canonicalize the four adapter requests into two independently
+    // revocable decisions. No other IDS operation belongs to either set.
+    fn notes_access(&self) -> Option<Step> {
+        if self.network.is_none() || self.profile != profiles::IDS {
+            return None;
+        }
+        let collection = self.notes_id();
+        match (self.operation, self.scope) {
+            (op @ (Step::List | Step::CreateText), Scope::Collection(id)) if id == collection => {
+                Some(op)
+            }
+            (Step::Read, Scope::Item(_)) if self.notes_item == Some(collection) => Some(Step::List),
+            (Step::Submit, Scope::Item(_)) if self.notes_item == Some(collection) => {
+                Some(Step::CreateText)
+            }
+            _ => None,
+        }
+    }
+    pub fn notes_scope(&self) -> bool {
+        !self.release.is_run_once() && self.notes_access().is_some()
+    }
+    pub fn notes_collection(&self) -> bool {
+        self.provider.is_some() && self.notes_scope()
+    }
     fn label(&self) -> String {
         match self.scope {
             Scope::Item(d) => format!("item {}", &d.to_string()[..12]),
+            Scope::Collection(id) if id == self.notes_id() => format!("notes collection {id}"),
             _ => format!("{:?}", self.scope),
         }
     }
@@ -240,10 +303,14 @@ impl Rules {
             None => Saved::default(),
         };
         ensure!(
-            saved
-                .rules
-                .iter()
-                .all(|r| r.pattern == Match::Exact || r.decision == Decision::Block),
+            saved.rules.iter().all(|r| match r.pattern {
+                Match::Exact => true,
+                Match::Notes =>
+                    r.key.notes_scope()
+                        && r.key.notes_access() == Some(r.key.operation)
+                        && (r.key.provider.is_none() == (r.decision == Decision::Block)),
+                Match::Provider | Match::Application => r.decision == Decision::Block,
+            }),
             "unexpected broad allow"
         );
         Ok(saved)
@@ -320,22 +387,48 @@ impl Rules {
         saved.rules.remove(i);
         saved.save(space)
     }
-    pub fn choose(&mut self, key: Key, answer: Answer) -> Result<()> {
+    pub fn choose(&mut self, mut key: Key, answer: Answer) -> Result<()> {
         ensure!(
             !key.release.is_run_once(),
             "temporary launch requires a one-time decision"
         );
         let (pattern, decision) = match answer {
+            Answer::NotesRead | Answer::NotesWrite | Answer::NotesBoth | Answer::NotesBlock => {
+                let access = key.notes_access().context("expected notes collection")?;
+                ensure!(
+                    (answer != Answer::NotesRead || access == Step::List)
+                        && (answer != Answer::NotesWrite || access == Step::CreateText),
+                    "choice does not cover this operation"
+                );
+                key.scope = Scope::Collection(key.notes_id());
+                key.operation = access;
+                (
+                    Match::Notes,
+                    if answer == Answer::NotesBlock {
+                        key.provider = None;
+                        Decision::Block
+                    } else {
+                        ensure!(key.notes_collection(), "unknown provider");
+                        Decision::Allow
+                    },
+                )
+            }
             Answer::Provider => {
                 ensure!(key.provider.is_some(), "unknown provider");
                 (Match::Provider, Decision::Block)
             }
             Answer::Application => (Match::Application, Decision::Block),
             Answer::Block => (Match::Exact, Decision::Block),
-            _ => (Match::Exact, Decision::Allow),
+            Answer::Session | Answer::Remember => {
+                ensure!(
+                    !matches!(key.scope, Scope::Collection(_)),
+                    "choose a collection rule explicitly"
+                );
+                (Match::Exact, Decision::Allow)
+            }
         };
         ensure!(
-            answer != Answer::Remember || self.store.is_some(),
+            (!answer.notes() && answer != Answer::Remember) || self.store.is_some(),
             "no private storage"
         );
         ensure!(
@@ -344,6 +437,7 @@ impl Rules {
         );
         self.invalidate();
         ensure!(!self.unavailable, "rules unavailable");
+        key.notes_item = None;
         let rule = Rule {
             key,
             pattern,
@@ -351,27 +445,39 @@ impl Rules {
             through: None,
             max_price: None,
         };
-        let keep = |r: &Rule| r.key != rule.key || r.pattern != rule.pattern;
+        let mut choices = vec![rule];
+        if matches!(answer, Answer::NotesBoth | Answer::NotesBlock) {
+            // One storage transaction, two independent revocation handles.
+            choices[0].key.operation = Step::List;
+            let mut writes = choices[0].clone();
+            writes.key.operation = Step::CreateText;
+            choices.push(writes);
+        }
+        let keep = |r: &Rule| {
+            !choices
+                .iter()
+                .any(|c| r.key == c.key && r.pattern == c.pattern)
+        };
         if let Some(space) = &self.store
             && answer != Answer::Session
         {
             let _lock = space.lock()?;
             let mut saved = self.load()?;
             saved.rules.retain(|r| {
-                if r.pattern != rule.pattern || !r.matches_release(&rule.key.release, true) {
+                if r.pattern != pattern || !r.matches_release(&choices[0].key.release, true) {
                     return true;
                 }
                 let mut current = r.key.clone();
-                current.release = rule.key.release.clone();
-                current != rule.key
+                current.release = choices[0].key.release.clone();
+                !choices.iter().any(|c| current == c.key)
                     || (r.decision == Decision::Block && decision != Decision::Block)
             });
-            saved.rules.push(rule.clone());
+            saved.rules.extend(choices.iter().cloned());
             saved.save(space)?;
             self.session.retain(keep);
         } else {
             self.session.retain(keep);
-            self.session.push(rule);
+            self.session.extend(choices);
         }
         Ok(())
     }
@@ -455,7 +561,7 @@ impl Ticket {
             .find(|r| r.vote(&k, t, None) == Some(Decision::Block))
         {
             let basis = match rule.pattern {
-                Match::Exact => Basis::BlockOperation,
+                Match::Exact | Match::Notes => Basis::BlockOperation,
                 Match::Provider => Basis::BlockProvider,
                 Match::Application => Basis::BlockRelease,
             };
@@ -498,19 +604,23 @@ impl Rules {
 
 impl Library {
     pub fn key(&self, op: &Operation) -> Result<Key> {
-        let (principal, provider, scope) = if let Some(work) = &self.work {
+        let (principal, provider, scope, notes_item) = if let Some(work) = &self.work {
             let notes = work.notes.as_ref().context("no signed in persona")?;
-            let scope = if op.resource.id == 0 {
-                Scope::Session
+            ensure!(op.resource.schema == "text/plain", "expected text");
+            let (scope, item) = if op.resource.id == 0 {
+                let collection = Collection::named(notes.identities().1, "notes");
+                (Scope::Collection(collection.collection), None)
             } else {
-                Scope::item(notes.target(&op.resource)?.item)
+                let item = notes.target(&op.resource)?.item;
+                (Scope::item(item), Some(item.collection.collection))
             };
-            (notes.principal(), notes.provider(), scope)
+            (notes.principal(), notes.provider(), scope, item)
         } else {
             (
                 op.context.principal(),
                 None,
                 Scope::Item(Address::of(&op.resource.id.to_be_bytes())),
+                None,
             )
         };
         let operation = match op.verb {
@@ -531,26 +641,36 @@ impl Library {
             operation,
             provider,
             scope,
+            notes_item,
         })
     }
 }
 impl Library {
-    pub fn list_ticket(&self, pin: &Pin, context: super::Context) -> Result<Ticket> {
+    pub fn list_key(&self, pin: &Pin, context: super::Context) -> Key {
         let notes = self.work.as_ref().and_then(|w| w.notes.as_ref());
         let principal = notes
             .map(|n| n.principal())
             .unwrap_or_else(|| context.principal());
-        let key = Key {
+        Key {
             principal,
             network: notes.map(|n| n.identities().0),
             release: pin.clone(),
             profile: profiles::IDS.into(),
             operation: Step::List,
-            provider: None,
-            scope: Scope::Session,
-        };
+            provider: notes.and_then(|n| n.provider()),
+            scope: notes.map_or(Scope::Session, |n| {
+                Scope::Collection(Collection::named(n.identities().1, "notes").collection)
+            }),
+            notes_item: None,
+        }
+    }
+    pub fn list_ticket(&self, pin: &Pin, context: super::Context) -> Result<Ticket> {
+        // A one-time list can discover a changed assignment. Check blocks
+        // against the cached and actual provider. Automatic lists stay pinned.
+        let mut key = self.list_key(pin, context);
+        let known = key.provider.take();
         let ticket = self.rules.ticket(key)?;
-        ticket.check(notes.and_then(|n| n.provider()))?;
+        ticket.check(known)?;
         Ok(ticket)
     }
 }
@@ -574,6 +694,7 @@ impl Library {
             operation,
             provider: None,
             scope: Scope::Session,
+            notes_item: None,
         })
     }
     pub fn directory_ticket(&self, pin: &Pin) -> Result<Ticket> {
@@ -645,8 +766,16 @@ pub fn manage(args: &[std::ffi::OsString]) -> Result<()> {
                 let operation=match e.recipient {
                     Recipient::Ids(provider) if k.profile==profiles::IDS=>{
                         if r.pattern==Match::Application{return true}
-                        if k.provider.is_none_or(|p|p.id!=provider){return false}
+                        if !(r.pattern==Match::Notes && r.decision==Decision::Block)
+                            && k.provider.is_none_or(|p|p.id!=provider){return false}
                         if r.pattern==Match::Provider{return true}
+                        // An item digest alone cannot establish the collection.
+                        // Preview possible item requests only, never use these
+                        // partial observations as authority for dispatch.
+                        if r.pattern==Match::Notes && matches!(e.scope, Scope::Item(_)) {
+                            return matches!((k.operation, e.operation),
+                                (Step::List, Step::Read) | (Step::CreateText, Step::Submit));
+                        }
                         if e.scope!=k.scope{return false}
                         e.operation
                     }
@@ -663,7 +792,9 @@ pub fn manage(args: &[std::ffi::OsString]) -> Result<()> {
             return Ok(());
         }
         (Some("block-provider"), [])
-            if r.pattern == Match::Exact && k.provider.is_some() && k.profile == profiles::IDS =>
+            if matches!(r.pattern, Match::Exact | Match::Notes)
+                && k.provider.is_some()
+                && k.profile == profiles::IDS =>
         {
             r.decision = Decision::Block;
             r.pattern = Match::Provider;

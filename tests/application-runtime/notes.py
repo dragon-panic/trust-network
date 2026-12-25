@@ -75,7 +75,7 @@ def offline_review(app, first, second, revisions):
     if len(revisions) == 2:
         observe = PACKAGES / "observe.tnapp"
         run("tn-app", "releases", "approve", observe,
-            "fe6fc6c748b6003d67050ce308a40bca6b87a5e95f09f0ff9ff7e111dd86a9ae", "application")
+            "7abbe2aaf4eb84c908d28f8caf96c3e1c8b4eb93a49dece533cf118c21122fba", "application")
         try:
             preview = ["releases", "preview-snapshot"]
             assert run("tn-app", *preview, observe, network, subject, first) == {
@@ -480,6 +480,73 @@ def friday(root, mode):
     print(f"Friday revision 2 {mode}. Restart made no further signature or submission.", flush=True)
 
 
+def notebook(root):
+    """Manage several saved notes directly. Check each result outside the editor."""
+    app = install(root, BIN, "home")
+
+    def open_notes(*events, profile="notebook"):
+        result = subprocess.run(
+            ["tn-app", "--packages", PACKAGES, "--line", "--network", "home",
+             "--profile", app.home / profile, "--shortcut", "Notes"],
+            env=app.env, cwd=app.root, timeout=30, text=True, capture_output=True,
+            input="\n".join(["enter", *events, "quit", ""]), check=True)
+        assert "Worker lost" not in result.stdout, result.stdout[-1200:]
+        return result.stdout
+
+    with app.operator(100):
+        with app.agent(50):
+            app.tn("persona", "create", "mira")
+            app.tn("network", "enroll", "mira", "--network", "home")
+            app.tn("persona", "use", "mira", "--network", "home")
+            app.tn("collection", "create", "notes", "--schema", "personal/note/1")
+            assert not app.tn("collections")["incomplete"]
+        with app.console(["tn-agent", "serve", "--desktop"],
+                         app.password + b"remember mira\n" + b"yes\n" * 200, ["agent", "lock"]):
+            new = ["change 7 Orchard gate", "activate 9"]
+            out = open_notes("activate 11", "notes-block", profile="blocked")
+            assert "Block all notes access" in out, out
+            out = open_notes(*new, "activate 11", "activate 14", profile="blocked")
+            assert "Host approval" not in out and "Denied" in out, out
+            assert not app.tn("ls", "notes")["records"]
+            out = open_notes("activate 11", "notes-read")
+            assert "No notes saved here yet" in out, out
+            out = open_notes("activate 12", *new, "no", "activate 12", "activate 13")
+            assert "Discard unsaved changes?" in out and "Orchard gate" in out.rsplit("TN Network", 1)[-1], out
+            out = open_notes("activate 9", "notes-write")
+            assert out.count("Host approval") == 1 and "Service accepted" in out, out
+            first, = app.tn("ls", "notes")["records"]
+            out = open_notes("activate 11", "activate 100", "change 7 Garden gate", "activate 9",
+                             "activate 12", "change 7 Saturday", "activate 9", "activate 11")
+            last = out.rsplit("TN Network", 1)[-1]
+            assert "Host approval" not in out and "Text: Orchard gate" in out, out
+            assert all(word in last for word in ("Garden gate", "Saturday", "r2", "r1")), last
+            assert "Orchard gate" not in last
+            records = app.tn("ls", "notes")["records"]
+            assert len(records) == 2
+            assert app.tn("get", "notes/" + first["key"])["value"] == "Garden gate"
+            # A different profile starts without labels or remembered approvals.
+            out = open_notes("activate 11", "yes", "activate 100", "no", profile="other")
+            assert out.count("Host approval") == 2 and "Garden gate" not in out and "Saturday" not in out, out
+            out = open_notes(*new, "notes-both", profile="both")
+            assert "Service accepted" in out, out
+            out = open_notes("activate 11", "activate 100", "change 7 Friday", "activate 9", profile="both")
+            assert "Host approval" not in out and "Service accepted" in out, out
+            assert len(app.tn("ls", "notes")["records"]) == 3
+            with patch.dict(os.environ, app.env, clear=True), Terminal(
+                    BIN / "tn-app", "--packages", PACKAGES, "--profile", app.home / "keyboard",
+                    "--network", "home", "--shortcut", "Notes") as t:
+                t.resize(32, 110)
+                t.frame(None, "> Notes")
+                t.frame(b"\r", "Open saved notes")
+                t.frame(b"\t", "Save note")
+                t.frame(b"\t", "Open saved notes")
+                t.frame(b"\r", "Host approval", "Always list", "Always read and write")
+                t.frame(b"c", "My notes")
+                t.frame(b"\r", "Save changes")
+                t.exit(b"\x04")
+    print("Notes listed, read, revised and created directly with independent remembered access.", flush=True)
+
+
 def trial(root):
     app = Installation(root, BIN)
     other = Installation(root / "second", BIN)
@@ -636,6 +703,8 @@ def trial(root):
 
 if __name__ == "__main__":
     require_offline()
+    with tempfile.TemporaryDirectory() as folder:
+        notebook(Path(folder))
     compare_month(EDIT)
     for mode in ("lost", "success", "accepted", "disabled", "refused", "unresolved", "agent", "journal", "gap"):
         with tempfile.TemporaryDirectory() as folder:

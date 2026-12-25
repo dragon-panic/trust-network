@@ -42,13 +42,13 @@ assert "Session recording is off" in out and "write=1" in out
 
 for home in ("sidebar", "shortcuts"):
     deny = ["previous", "enter", "no", "next"] if home == "sidebar" else []
-    for editor, select, change, save, finish in [
-            ("Notes", [], 7, 9, 10), ("Quill", ["next"] * 3, 41, 42, 43)]:
+    for editor, version, select, change, save, finish in [
+            ("Notes", "1.1.0", [], 7, 9, 10), ("Quill", "1.0.0", ["next"] * 3, 41, 42, 43)]:
         events = deny + write + select + ["enter", f"change {change} Friday at six",
                   f"activate {save}", "yes", f"activate {finish}", "yes", "activate 5", "yes",
                   "activate 2", "enter", "activate 3", "enter"]
         out = play(events, "--home", home)
-        assert f"{editor} 1.0.0" in out and "Return text 3 revision 1" in out
+        assert f"{editor} {version}" in out and "Return text 3 revision 1" in out
         assert "Friday at six" in out.split("Reference returned")[-1]
         assert "Three references selected" in out and "list=0 read=1 write=1 pending=false" in out
         assert all("Friday" not in line.partition("|")[0] for line in out.splitlines() if "|" in line)

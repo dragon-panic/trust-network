@@ -404,13 +404,99 @@ impl Desktop {
         self.dialog(format!("Activity - {title}"), rows, Choice::Information);
     }
 
+    // A collection choice is available only to a live editor that requested
+    // all four operations. A picker or an editor with one item stays narrow.
+    fn notes_key(&self, kind: &Choice) -> Option<super::rules::Key> {
+        let guest = self.page.guest.as_ref()?;
+        if !matches!(kind, Choice::Read(_) | Choice::List(_) | Choice::Save(..)) {
+            return None;
+        }
+        if ![
+            Effect::ListItems,
+            Effect::ReadText,
+            Effect::CreateText,
+            Effect::ReviseText,
+        ]
+        .into_iter()
+        .all(|op| self.permits(op))
+        {
+            return None;
+        }
+        let key = match kind {
+            Choice::List(id) if *id == self.page.instance => {
+                self.library.list_key(&guest.pin, self.context)
+            }
+            Choice::Read(op) | Choice::Save(op, _)
+                if op.instance == self.page.instance
+                    && op.context == self.context
+                    && op.package == guest.pin =>
+            {
+                self.library.key(op).ok()?
+            }
+            _ => return None,
+        };
+        key.notes_scope().then_some(key)
+    }
+
+    fn notes_actions(key: &super::rules::Key) -> [(&'static str, &'static str); 3] {
+        [
+            if matches!(key.operation, Step::List | Step::Read) {
+                ("notes-read", "A  Always list and read all notes")
+            } else {
+                ("notes-write", "W  Always create and revise notes")
+            },
+            (
+                "notes-both",
+                "C  Always list, read, create and revise notes",
+            ),
+            ("notes-block", "D  Block all notes access at every provider"),
+        ]
+    }
+
+    pub(super) fn notes_choices(&self) -> Vec<(&'static str, &'static str)> {
+        if let Some(Overlay::Dialog(dialog)) = &self.overlay
+            && let Some(key) = self.notes_key(&dialog.kind)
+        {
+            return Self::notes_actions(&key).to_vec();
+        }
+        Vec::new()
+    }
+
+    fn text_dialog(&mut self, mut rows: Vec<String>, kind: Choice) {
+        if let Some(key) = self.notes_key(&kind) {
+            rows.push("Remember access to all notes for this app and persona".into());
+            rows.push(match key.provider {
+                Some(p) => format!("For this IDS only    {}", p.id),
+                None => "Use the IDS verified by this request.".into(),
+            });
+            if !self.graphical {
+                rows.extend(Self::notes_actions(&key).map(|(_, caption)| caption.into()));
+            }
+        }
+        self.dialog("Host approval".into(), rows, kind);
+    }
+
     pub fn decide_dialog(&mut self, mut d: Dialog, event: Event) {
         if d.approval() {
             let basis = match event {
                 Event::Rule(answer) => answer.basis(),
                 _ => Basis::Once,
             };
+            let mut first_use = None;
             let yes = match event {
+                Event::Rule(answer) if answer.notes() => {
+                    let Some(key) = self.notes_key(&d.kind) else {
+                        return self.refuse("Rule unavailable");
+                    };
+                    let allow = answer != Answer::NotesBlock;
+                    if allow && key.provider.is_none() {
+                        // A failed or denied first request grants no authority.
+                        first_use = Some((key, answer));
+                    } else if self.library.rules.choose(key, answer).is_err() {
+                        return self.refuse("Rule unavailable");
+                    }
+                    allow
+                }
                 Event::Rule(answer) => {
                     if answer == Answer::Block {
                         let step = match &d.kind {
@@ -506,7 +592,9 @@ impl Desktop {
                 }
                 Choice::Publication(prompt) if yes => self.accept_publication(*prompt),
                 Choice::Publication(prompt) => self.decline_publication(*prompt),
-                Choice::List(instance) if instance == self.page.instance => self.list(yes),
+                Choice::List(instance) if instance == self.page.instance => {
+                    self.list(yes, basis, None)
+                }
                 Choice::Save(op, text) => self.save(op.clone(), text, op.decide(yes), basis),
                 Choice::Return(id, r)
                     if self.page.invocation.as_ref().is_some_and(|v| v.id == id) =>
@@ -518,6 +606,19 @@ impl Desktop {
                     }
                 }
                 _ => self.refuse("Denied"),
+            }
+            if let Some((mut key, answer)) = first_use
+                && let Some(provider) = self
+                    .library
+                    .work
+                    .as_ref()
+                    .and_then(|w| w.notes.as_ref())
+                    .and_then(|n| n.provider())
+            {
+                key.provider = Some(provider);
+                if self.library.rules.choose(key, answer).is_err() {
+                    self.notice = "Could not remember notes access";
+                }
             }
             return;
         }
@@ -793,7 +894,7 @@ impl Desktop {
             ),
         ];
         match self.routine(&op, &mut rows) {
-            Ok(None) => self.dialog("Host approval".into(), rows, Choice::Read(op)),
+            Ok(None) => self.text_dialog(rows, Choice::Read(op)),
             Ok(Some((permit, basis))) => self.read(op, Some(permit), basis),
             Err(e) => self.read(op, None, super::rules::refusal(&e)),
         }
@@ -806,8 +907,12 @@ impl Desktop {
     ) -> anyhow::Result<Option<(Permit, Basis)>> {
         let key = self.library.key(op)?;
         let ticket = self.library.rules.evaluate(key.clone())?;
+        let automatic = ticket.map(|t| {
+            let basis = t.automatic_basis();
+            (op.clone().automatic(t), basis)
+        });
         if op.resource.id == 0 {
-            return Ok(None);
+            return Ok(automatic);
         }
         rows.extend(key.rows());
         if op.package.is_run_once() {
@@ -823,10 +928,7 @@ impl Desktop {
         } else {
             "X block this release for all text operations".into()
         });
-        Ok(ticket.map(|t| {
-            let basis = t.automatic_basis();
-            (op.clone().automatic(t), basis)
-        }))
+        Ok(automatic)
     }
     fn read(&mut self, op: Operation, permit: Option<Permit>, basis: Basis) {
         let Some(g) = &self.page.guest else { return };
@@ -854,10 +956,23 @@ impl Desktop {
             Some(text) if self.permits(Effect::ReadText) => {
                 let recipient = super::observe::guest(&op.package);
                 let mut delivered = false;
+                let notebook = self.permits(Effect::ListItems);
+                let title = notebook.then(|| super::work::title(&text));
                 self.send_checked(false, Input::Reply(Outcome::Content(text)), || {
                     delivered = true;
                     trace.handoff(recipient, trust_network::activity::Category::Text);
                 });
+                if delivered
+                    && self.page.instance == op.instance
+                    && let Some(title) = title
+                {
+                    if self.page.invocation.is_none() {
+                        self.page.text_revision = Some(op.resource.clone());
+                    }
+                    if let Some(w) = &self.library.work {
+                        w.remember_title(&op.package, &op.resource, title);
+                    }
+                }
                 self.library
                     .result(&trace, Some(Effect::ReadText), delivered);
             }
@@ -958,20 +1073,19 @@ impl Desktop {
     }
 
     pub fn ask_list(&mut self) {
-        if !self.permits(Effect::ListItems) {
+        if !self.permits(Effect::ListItems) || self.page.invocation.is_some() {
             return self.refuse("Denied");
         }
-        if self
-            .library
-            .list_ticket(&self.page.guest.as_ref().unwrap().pin, self.context)
-            .is_err()
-        {
-            return self.list(false);
+        let pin = &self.page.guest.as_ref().unwrap().pin;
+        let key = self.library.list_key(pin, self.context);
+        match self.library.rules.evaluate(key) {
+            Ok(Some(ticket)) => return self.list(true, ticket.automatic_basis(), Some(ticket)),
+            Err(e) => return self.list(false, super::rules::refusal(&e), None),
+            Ok(None) => (),
         }
-        self.dialog(
-            "Host approval".into(),
+        self.text_dialog(
             vec![
-                self.page.guest.as_ref().unwrap().pin.label(),
+                pin.label(),
                 format!("{} / {}", self.labels().0, self.labels().1),
                 "List personal text references once?".into(),
             ],
@@ -979,43 +1093,50 @@ impl Desktop {
         );
     }
 
-    fn list_notes(&mut self, owner: Context, yes: bool) -> Option<Vec<Revision>> {
-        let pin = &self.page.guest.as_ref()?.pin;
-        let trace = self
-            .library
-            .decision(pin, Step::List, Effect::ListItems, Basis::Once, yes);
-        if !yes {
-            return None;
-        }
-        let ticket = self.library.list_ticket(pin, owner).ok()?;
-        let items = self.library.list_for(owner, &trace, Some(&ticket));
-        self.library
-            .result(&trace, Some(Effect::ListItems), items.is_some());
-        items
-    }
-
-    fn list(&mut self, yes: bool) {
+    fn list(&mut self, yes: bool, basis: Basis, ticket: Option<super::rules::Ticket>) {
         if !self.permits(Effect::ListItems) {
             return self.refuse("Denied");
         }
-        if yes {
-            self.page.guest.as_mut().unwrap().revoke_all();
+        let pin = &self.page.guest.as_ref().unwrap().pin;
+        let trace = self
+            .library
+            .decision(pin, Step::List, Effect::ListItems, basis, yes);
+        if !yes {
+            return self.refuse("Denied");
         }
-        let Some(items) = self.list_notes(self.context, yes) else {
-            if !yes {
-                return self.refuse("Denied");
-            }
+        let items = ticket
+            .or_else(|| self.library.list_ticket(pin, self.context).ok())
+            .and_then(|t| self.library.list_for(self.context, &trace, Some(&t)));
+        self.library
+            .result(&trace, Some(Effect::ListItems), items.is_some());
+        let Some(items) = items else {
             return self.refuse("Unavailable");
         };
         if !self.permits(Effect::ListItems) {
             return self.refuse("Denied");
         }
+        let titles = self
+            .library
+            .work
+            .as_ref()
+            .and_then(|w| w.note_titles(pin).ok())
+            .unwrap_or_default();
+        self.page.guest.as_mut().unwrap().revoke_all();
+        self.page.text_revision = None;
         let entries = items
             .into_iter()
             .take(32)
-            .map(|r| Entry {
-                label: format!("text {} r{}", r.id, r.version),
-                target: self.reference(r),
+            .map(|r| {
+                let mut label = format!("text {} r{}", r.id, r.version);
+                if let Some(digest) = self.library.work.as_ref().and_then(|w| w.note_digest(&r))
+                    && let Some((_, title)) = titles.iter().find(|(key, _)| *key == digest)
+                {
+                    label = format!("{title}  /  {label}");
+                }
+                Entry {
+                    label,
+                    target: self.reference(r),
+                }
             })
             .collect();
         self.send(false, Input::Reply(Outcome::Entries(entries)));
@@ -1039,13 +1160,15 @@ impl Desktop {
             }
             _ => return self.refuse("Denied"),
         };
-        let expected = self.page.accepted.as_ref().or_else(|| {
+        let expected = self.page.text_revision.as_ref().or_else(|| {
             self.page
                 .invocation
                 .as_ref()
                 .and_then(|v| v.original.as_ref())
         });
-        if target.as_ref() != expected || value.len() > 4000 {
+        let fresh =
+            target.is_none() && self.page.invocation.is_none() && self.permits(Effect::ListItems);
+        if (!fresh && target.as_ref() != expected) || value.len() > 4000 {
             return self.refuse("Denied");
         }
         let resource = target.unwrap_or(Revision {
@@ -1086,7 +1209,7 @@ impl Desktop {
                 .map(|part| String::from_utf8(part.to_vec()).unwrap()),
         );
         match self.routine(&op, &mut rows) {
-            Ok(None) => self.dialog("Host approval".into(), rows, Choice::Save(op, value)),
+            Ok(None) => self.text_dialog(rows, Choice::Save(op, value)),
             Ok(Some((permit, basis))) => self.save(op, value, Some(permit), basis),
             Err(e) => self.save(op, value, None, super::rules::refusal(&e)),
         }
@@ -1116,12 +1239,18 @@ impl Desktop {
         let Some(permit) = permit else {
             return self.refuse("Denied");
         };
+        let title = self
+            .permits(Effect::ListItems)
+            .then(|| super::work::title(&text));
         let result = self.library.save(permit, &op, text, &trace);
         self.library.result(&trace, Some(effect), result.is_ok());
         match result {
             Ok(r) => {
                 self.notice = "Service accepted";
-                self.page.accepted = Some(r.clone());
+                if let (Some(w), Some(title)) = (&self.library.work, title) {
+                    w.remember_title(&op.package, &r, title);
+                }
+                self.page.text_revision = Some(r.clone());
                 self.deliver(r);
             }
             Err(reason) => self.refuse(reason),
@@ -1140,7 +1269,7 @@ impl Desktop {
             || (r.schema == "text/plain" && !self.permits(Effect::ReturnReference))
             || r.schema != v.action.schema
             || !self.library.contains(r)
-            || (v.action.verb != Verb::Pick && Some(r) != self.page.accepted.as_ref())
+            || (v.action.verb != Verb::Pick && Some(r) != self.page.text_revision.as_ref())
         {
             return self.resume(Err("Denied"));
         }
@@ -1183,7 +1312,7 @@ impl Desktop {
                 .as_ref()
                 .is_some_and(|g| g.waiting() && g.live());
         let sender = self.page.guest.as_ref().map(|guest| guest.pin.clone());
-        let accepted = self.page.accepted.take();
+        let accepted = self.page.text_revision.take();
         let picked = v.action.verb == Verb::Pick
             && result
                 .as_ref()

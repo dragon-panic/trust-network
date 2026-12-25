@@ -17,7 +17,7 @@ from terminal import Terminal
 sys.path.insert(0, str(HERE.parents[1] / "runtime/tn-app/linux"))
 import install
 
-LETTER = "98486f974587938425b81ff47cd0e44775d2bf26fab60b554243a8dfdfa8c684"
+LETTER = "905720d818f7ac5d750f6a635e50b8be2edaf6b6d3b70fbf02fa2dd53a5cefc3"
 
 
 def developer(run, work):
@@ -354,7 +354,7 @@ def test(home):
     assert row["required"] and "network_adapter" not in row
     release("preview-snapshot", observe, ok=False)
     release("preview-snapshot", packages / "notes.tnapp", ok=False)
-    pin = "fe6fc6c748b6003d67050ce308a40bca6b87a5e95f09f0ff9ff7e111dd86a9ae"
+    pin = "7abbe2aaf4eb84c908d28f8caf96c3e1c8b4eb93a49dece533cf118c21122fba"
     release("approve", observe, pin, "application")
     release("preview", observe, ok=False)
     assert json.loads(release("preview-snapshot", observe)) == {

@@ -206,7 +206,7 @@ mod tests {
         let mut envelope = Envelope::new(NOTES, Encoding::Identity)?;
         let d = envelope.inspect()?;
         assert_eq!(d.app, "Notes");
-        assert_eq!(d.sequence, 1);
+        assert_eq!(d.sequence, 2);
         assert_eq!(d, envelope.verify(NOTES)?);
         let other = include_bytes!("../../../applications/fixtures/notes-readonly.tnapp");
         assert_eq!(d.sha256, Package::parse(other)?.declaration.sha256);

@@ -33,6 +33,7 @@ fn idle(output: &impl AsFd) -> bool {
 
 pub struct Worker {
     child: Option<Child>,
+    wire: usize,
 }
 
 impl Worker {
@@ -58,7 +59,10 @@ impl Worker {
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null());
         })?;
-        let mut worker = Self { child: Some(child) };
+        let mut worker = Self {
+            child: Some(child),
+            wire: 0,
+        };
         let child = worker.child.as_mut().unwrap();
         nonblocking(child.stdin.as_ref().unwrap())?;
         nonblocking(child.stdout.as_ref().unwrap())?;
@@ -76,6 +80,32 @@ impl Worker {
             return false;
         };
         idle(child.stdout.as_ref().unwrap())
+    }
+
+    /// Scheduled and runnable-but-waiting nanoseconds for the single worker
+    /// thread. Only sample while the Child is owned and has not been reaped.
+    pub fn scheduled(&self) -> Option<(u64, u64)> {
+        let pid = self.child.as_ref()?.id();
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/schedstat")).ok()?;
+        let mut fields = stat.split_ascii_whitespace();
+        Some((fields.next()?.parse().ok()?, fields.next()?.parse().ok()?))
+    }
+
+    /// Current resident and virtual sizes in KiB and the last turn's two
+    /// encoded frames in bytes. Shared mappings may appear in several samples.
+    pub fn footprint(&self) -> Option<(u64, u64, usize)> {
+        let pid = self.child.as_ref()?.id();
+        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+        let kib = |key| -> Option<u64> {
+            status
+                .lines()
+                .find_map(|line| line.strip_prefix(key))?
+                .split_ascii_whitespace()
+                .next()?
+                .parse()
+                .ok()
+        };
+        Some((kib("VmRSS:")?, kib("VmSize:")?, self.wire))
     }
 
     pub fn watch(&self) -> io::Result<Watch> {
@@ -115,6 +145,7 @@ impl Worker {
         }
         let mut bytes = vec![0; len];
         receive(output, &mut bytes, end)?;
+        self.wire = request.len() + len + 8;
         let reply = serde_json::from_slice(&bytes)?;
         if Instant::now() >= end || !self.idle() {
             return Err(io::ErrorKind::InvalidData.into());

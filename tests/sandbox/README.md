@@ -61,6 +61,9 @@ Choose the smallest [group or check](applications.py) that covers the change. Gr
 | --- | --- |
 | `apps` or `apps contracts` | `forms`, `player`, `editions` use real signed guests with scripted replies. `forms` compares native and A2UI turns for every workspace member |
 | `apps installed` | `draft`, `images`, `releases`, `desktop`, `preferences`, `roundtrip` cover installation, recovery and the four Home and editor pairs |
+| `apps desktop-launch` | Start the [temporary desktop](../../docs/applications/tn-app.md#try-all-the-apps) with the prepared test programs, launch the catalogue entries, check automatic permissions in Observer and switch networks. Requires FFmpeg. |
+| `apps managers` | Signed Application Manager and Network Manager, host controls, saved pins, network activity, context change and offline access |
+| `apps resources` | Competing workers, separate desktops, delayed display, admitted and refused launches, cancellation, lost save reply and restart |
 | `apps releases` | Start with an [empty installation](../../runtime/tn-app/linux/#start-without-applications), sign and replace a private development build, install Sidebar and Letter, reopen a private draft, remove the applications and return to host settings. Also check updates, stale approvals and recovery with the starter set. |
 | `apps integration` | `notes`, `orders`, `publications`, `localization` use local services, scoped agents and interrupted work |
 | `apps channels` | Exercise [private channels](../application-runtime/channels.py) through Resources, Publisher, Reader and Chat, including a photo generated with FFmpeg |
@@ -73,7 +76,7 @@ Choose the smallest [group or check](applications.py) that covers the change. Gr
 | `apps renderer` | [JavaScript display](../../docs/experiments/presentation-chromium.md) with JavaScriptCore GI 4.1, PyGObject and in-memory elements |
 | `apps chromium` | Same optional display with sandboxed Chromium at `/usr/lib/chromium/chromium`. Requires a working nested browser sandbox |
 | `apps replacement` | [Replace a Linux installation](../../docs/experiments/presentation-replacement.md), restore selected data and compare withdrawal for independent and copied readers |
-| `apps graphical` | [GTK widgets and local services](../application-runtime/README.md#check-the-graphical-desktop) on a private Unix-socket display. Requires GTK 4, PyGObject and gtk4-broadwayd |
+| `apps graphical` | [GTK widgets and local services](../application-runtime/README.md#check-the-graphical-desktop) on a private Unix-socket display. Includes the temporary desktop. Requires GTK 4, PyGObject, gtk4-broadwayd and FFmpeg. |
 | `apps text-playlist` | Publish three recordings with the text-only host and decline playback before the first delivery |
 | `apps playlist` | Three recordings, named readers, reorder, resume in another player and withdraw while retaining an offline copy |
 | `apps community` | Four installations, separate editor and reader seats, new and former members, changed programs, desk outage, restart and withdrawal |

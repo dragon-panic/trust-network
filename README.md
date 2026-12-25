@@ -18,6 +18,8 @@ This repository contains a Rust reference implementation, a public client librar
 
 [Run your own network](GETTING_STARTED.md) · [Build an application](docs/guides/application-development.md) · [Contribute](CONTRIBUTING.md) · [Read the design](docs/design/trust-network-design.md) · [Browse the docs](docs/README.md)
 
+On Linux, run `./desktop` from the repository root to [try all 19 apps](docs/applications/tn-app.md#try-all-the-apps) in **Applications**. Each run starts a fresh local network with automatic permissions for sample data.
+
 ## Who gets to decide?
 
 You like Jo's taste in jazz. His views on city politics can wait. You follow his Friday list, and your reader decides where his picks appear alongside the other people you follow. A friend using a different reader might put the same music in a different order.

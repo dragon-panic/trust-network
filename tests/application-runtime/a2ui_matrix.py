@@ -128,7 +128,8 @@ def presentation_traces(home):
         print("Standalone native checks only. Run tn-ipc-test apps forms for A2UI interchange.")
     with tempfile.TemporaryDirectory() as tmp:
         for name, case in cases.items():
-            packages = FIXTURES if name == "applications" else home / "packages"
+            optional = name in ("applications", "networkmanager")
+            packages = FIXTURES if optional else home / "packages"
             package = packages / f"{name}.tnapp"
             data = package.read_bytes()
             assert sha256(data).hexdigest() == case["sha256"], name
@@ -136,9 +137,10 @@ def presentation_traces(home):
             assert declaration["app"].lower() == name
             defaults = {e["key"]: e["other"] for e in declaration.get("inventory", {}).get("entries", [])}
             trial = home
-            if name == "applications":
-                # The optional manager gets a disposable copy of the admission list.
-                trial = Path(tmp)
+            if optional:
+                # Each optional manager gets a separate copy of the admission list.
+                trial = Path(tmp) / name
+                trial.mkdir()
                 for filename in ("tn-app", "tn-worker", "admissions.json"):
                     shutil.copy(home / filename, trial)
                 subprocess.run([trial / "tn-app", "releases", "approve", package,

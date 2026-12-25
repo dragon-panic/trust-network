@@ -7,6 +7,7 @@ pub mod files;
 pub mod helper;
 pub mod messages;
 pub mod publications;
+pub mod resources;
 pub mod selections;
 mod view;
 pub mod worker;
@@ -300,6 +301,9 @@ impl Features {
                 return Err("Unavailable");
             }
             Effect::Files(_) => "Files",
+            // Private host panels use the intent shape without enabling
+            // handler dispatch, inventory reads or release changes.
+            Effect::Invoke(intent) if intent.schema.starts_with("tn/desktop/") => "Applications",
             Effect::Invoke(_) => "Intents",
             Effect::Editions(_) => "Editions",
             Effect::Reading(_) => "Reading",
@@ -475,6 +479,12 @@ impl<P, R> Instance<P, R> {
     }
     pub fn requested(&self, operation: Operation) -> bool {
         self.features.requested.contains(&operation)
+    }
+    pub fn scheduled(&self) -> Option<(u64, u64)> {
+        self.worker.scheduled()
+    }
+    pub fn footprint(&self) -> Option<(u64, u64, usize)> {
+        self.worker.footprint()
     }
     pub fn watch(&self) -> io::Result<worker::Watch> {
         self.worker.watch()
@@ -723,6 +733,34 @@ mod tests {
         assert!(references.check(&private).is_ok());
         assert!(References::<u64>::new()?.check(&private).is_err());
         Ok(())
+    }
+
+    #[test]
+    fn private_navigation_grants_no_inventory_or_handler_access() {
+        let view = |schema: &str| {
+            Effect::Invoke(Intent {
+                action: "View".into(),
+                input: None,
+                schema: schema.into(),
+                scope: "Reference".into(),
+            })
+        };
+        let manager = Features {
+            available: vec!["Applications".into()],
+            requested: vec![],
+            permitted: vec![],
+        };
+        let panel = view("tn/desktop/activity/1");
+        assert!(manager.supports(&panel));
+        assert!(!manager.supports(&view("text/plain")));
+        assert_eq!(
+            manager.check(&Effect::Manage(ApplicationRequest::Show(
+                ApplicationView::Installed
+            ))),
+            Err("Denied")
+        );
+        let caller = negotiate(vec!["intents".into()], vec![], &["intents"]).unwrap();
+        assert!(!caller.supports(&panel));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 --- src/present.rs
 +++ src/present.rs
-@@ -413,6 +413,11 @@
+@@ -413,6 +413,12 @@
              _ => sleep(Duration::from_millis(5)),
          }
      }
@@ -8,11 +8,12 @@
 +    let mut first_frame_us = 0;
 +    let mut first_audio_us = 0;
 +    let mut empty_refills = 0;
++    let mut peak_queued = 0;
 +    let mut max_lag_bytes = 0;
      let mut source = Source::new(Input::open(path, revision, slot, start)?);
      let mut pair = Pair {
          picture: vec![0; VIDEO + 4],
-@@ -464,6 +469,9 @@
+@@ -464,8 +470,12 @@
                      progress = Instant::now();
                      continue;
                  }
@@ -20,9 +21,12 @@
 +                    empty_refills += 1;
 +                }
                  display.sound(&pair.sound[4..])?;
++                peak_queued = peak_queued.max(display.queued()?);
                  pictures.push_back(pair.picture[4..].to_vec());
                  received += 1;
-@@ -479,8 +487,11 @@
+             }
+         }
+@@ -479,8 +489,11 @@
              if shown < received && played >= shown * AUDIO {
                  let frame = pictures.pop_front().unwrap();
                  display.frame(Some(&frame), ((shown + skip) / 25) as u32, false)?;
@@ -34,11 +38,11 @@
                  }
                  if shown % 25 == 0 {
                      println!("PLAYING {}", (shown + skip) / 25);
-@@ -489,6 +500,7 @@
+@@ -489,6 +502,7 @@
                  progress = Instant::now();
              }
              if finished && shown + skip == total && queued == 0 {
-+                eprintln!("{first_frame_us} {first_audio_us} {empty_refills} {max_lag_bytes} {shown}");
++                eprintln!("{first_frame_us} {first_audio_us} {empty_refills} {max_lag_bytes} {shown} {peak_queued}");
                  println!("ENDED");
                  return Ok(());
              }

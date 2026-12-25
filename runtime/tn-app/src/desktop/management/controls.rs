@@ -2,13 +2,56 @@
 //! underlying report, actions, and confirmation text for this page.
 use super::*;
 use crate::desktop::sandbox::{Entry, Item};
+use crate::desktop::{Kind, Pin};
 use app_runtime::ApplicationRequest;
+use std::collections::VecDeque;
 use trust_network::resources::address::ResourceAddress;
+
+// A continuation holds the rest of this approved snapshot in the originating
+// page. An untrusted guest gets a fresh opaque item for each visible row.
+type Pending = VecDeque<(String, Value)>;
+
+pub(in crate::desktop) enum Selection {
+    Release(Value),
+    More(Pending),
+}
+
+// Keep enough fuel to edit a full link with the list on screen. In addition
+// to these labels, the guest carries a schema and token per row.
+fn page_rows(mut pending: Pending) -> Vec<(String, Selection)> {
+    const MAX_ROWS: usize = 10;
+    const MAX_LABEL_BYTES: usize = 1152;
+    let mut budget = MAX_LABEL_BYTES;
+    let mut rows = Vec::new();
+    while rows.len() < MAX_ROWS
+        && let Some((label, _)) = pending.front()
+    {
+        if !rows.is_empty() && label.len() > budget {
+            break;
+        }
+        let (mut label, row) = pending.pop_front().unwrap();
+        if label.len() > budget {
+            let mut end = budget - '…'.len_utf8();
+            while !label.is_char_boundary(end) {
+                end -= 1;
+            }
+            label.truncate(end);
+            label.push('…');
+        }
+        budget -= label.len();
+        rows.push((label, Selection::Release(row)));
+    }
+    if !pending.is_empty() {
+        rows.push(("More".into(), Selection::More(pending)));
+    }
+    rows
+}
 
 pub(in crate::desktop) struct Action {
     label: String,
     args: Vec<String>,
     facts: Vec<String>,
+    starter: Option<Pin>,
 }
 
 impl Action {
@@ -17,6 +60,7 @@ impl Action {
             label: label.into(),
             args: args.iter().map(|s| s.to_string()).collect(),
             facts: vec![],
+            starter: None,
         }
     }
 
@@ -29,6 +73,16 @@ pub(in crate::desktop) struct Approval {
     instance: u64,
     principal: Principal,
     action: Action,
+}
+
+impl Approval {
+    pub(in crate::desktop) fn playground_permission(&self) -> Option<&'static str> {
+        match self.action.args.first()?.as_str() {
+            "show" => Some("View application inventory"),
+            "inspect" | "browse" => Some("Inspect releases"),
+            _ => None,
+        }
+    }
 }
 
 fn text<'a>(value: &'a Value, key: &str) -> &'a str {
@@ -150,7 +204,7 @@ impl Desktop {
         match request {
             ApplicationRequest::Show(view) => {
                 self.confirm_management(Action::new(
-                    &format!("Show this instance the {view:?} list for this profile and persona?"),
+                    &format!("Show this instance the {view:?} list for this profile and persona, including local packages?"),
                     &["show", &format!("{view:?}")],
                 ));
             }
@@ -159,8 +213,20 @@ impl Desktop {
                 let Some((_, row)) = rows.into_iter().find(|(key, _)| *key == item) else {
                     return self.refuse("Conflict");
                 };
-                self.send(false, Input::Reply(Outcome::Completed(None)));
-                self.release_actions(row);
+                match row {
+                    Selection::Release(row) => {
+                        let instance = self.page.instance;
+                        self.send(false, Input::Reply(Outcome::Completed(None)));
+                        if self.page.instance == instance && !self.page.lost() {
+                            self.release_actions(row);
+                        }
+                    }
+                    Selection::More(pending) => {
+                        if self.send_inventory(pending).is_err() {
+                            self.refuse("Unavailable");
+                        }
+                    }
+                }
             }
         }
     }
@@ -189,6 +255,15 @@ impl Desktop {
         }
         if action.args.first().is_some_and(|v| v == "permissions") {
             self.permissions();
+            return;
+        }
+        if action.args.first().is_some_and(|v| v == "details") {
+            let rows = action
+                .facts
+                .iter()
+                .flat_map(|row| crate::desktop::console::guest_rows(row, 56))
+                .collect();
+            self.information("Reviewed starter package", rows);
             return;
         }
         let mut rows = action.facts.clone();
@@ -237,21 +312,27 @@ impl Desktop {
     }
 
     fn execute_management(&mut self, action: Action) -> Result<()> {
+        if let Some(pin) = action.starter {
+            let app = self.starter(&pin).context("starter changed")?;
+            ensure!(
+                app.kind != Kind::Home
+                    && app
+                        .declaration
+                        .compatible(&self.features(), &Operation::DESKTOP),
+                "unsupported requirements"
+            );
+            self.open_app(crate::desktop::App::Installed(pin));
+            return Ok(());
+        }
         let args = action.args.iter().map(String::as_str).collect::<Vec<_>>();
         if let ["show", view] = args.as_slice() {
-            let rows = self.inventory_rows(view)?;
-            let mut entries = Vec::new();
-            self.page.application_rows.clear();
-            for (label, row) in rows {
-                let target = Item {
-                    token: u64::from_le_bytes(crypto::random()?),
-                    schema: SCHEMA.into(),
-                };
-                self.page.application_rows.push((target.clone(), row));
-                entries.push(Entry { label, target });
+            if *view == "Updates" && !self.has_update_sources() {
+                self.refuse("Unavailable");
+                self.notice = "Choose a network and persona to review saved updates";
+                return Ok(());
             }
-            self.send(false, Input::Reply(Outcome::Entries(entries)));
-            return Ok(());
+            let rows = self.inventory_rows(view)?;
+            return self.send_inventory(rows.into());
         }
         // Confirmed removal can target the manager itself. Release only this
         // session's lease. Other running instances still prevent the change.
@@ -283,6 +364,22 @@ impl Desktop {
         Ok(())
     }
 
+    fn send_inventory(&mut self, pending: Pending) -> Result<()> {
+        let mut entries = Vec::new();
+        let mut selections = Vec::new();
+        for (label, selection) in page_rows(pending) {
+            let target = Item {
+                token: u64::from_le_bytes(crypto::random()?),
+                schema: SCHEMA.into(),
+            };
+            selections.push((target.clone(), selection));
+            entries.push(Entry { label, target });
+        }
+        self.page.application_rows = selections;
+        self.send(false, Input::Reply(Outcome::Entries(entries)));
+        Ok(())
+    }
+
     fn inventory_rows(&mut self, view: &str) -> Result<Vec<(String, Value)>> {
         if view == "Updates" {
             let report = self
@@ -306,7 +403,7 @@ impl Desktop {
             return Ok(rows);
         }
         let mut rows = vec![];
-        for row in self.installed_reports()? {
+        for row in self.profile_reports()? {
             let label = format!(
                 "{} {} · {}",
                 text(&row, "app"),
@@ -321,7 +418,23 @@ impl Desktop {
             };
             rows.push((format!("{label} · {suffix}"), row));
         }
+        self.append_starters(&mut rows, view);
         Ok(rows)
+    }
+
+    fn profile_reports(&self) -> Result<Vec<Value>> {
+        if self.library.work.is_none() {
+            return Ok(vec![]);
+        }
+        self.installed_reports()
+    }
+
+    fn has_update_sources(&self) -> bool {
+        self.library
+            .work
+            .as_ref()
+            .and_then(|w| w.files.as_ref())
+            .is_some_and(|settings| settings.signer.is_some())
     }
 
     fn catalog_actions(&mut self, report: Value) {
@@ -419,6 +532,32 @@ impl Desktop {
     }
 
     fn release_actions(&mut self, row: Value) {
+        if let Some(starter) = row.get("starter") {
+            let Some(app) = serde_json::from_value::<Pin>(starter.clone())
+                .ok()
+                .and_then(|pin| self.starter(&pin))
+            else {
+                return self.refuse("Conflict");
+            };
+            let compatible = app
+                .declaration
+                .compatible(&self.features(), &Operation::DESKTOP);
+            let mut facts = reviewed::facts(&app, compatible);
+            prose(&mut facts, "Author", &app.declaration.description);
+            let mut actions = vec![];
+            if app.kind != Kind::Home && compatible {
+                let mut launch = Action::new("Launch reviewed package", &[]);
+                launch.starter = Some(app.pin.clone());
+                launch.facts = facts.clone();
+                actions.push(launch);
+            }
+            let mut details = Action::new("Review package details", &["details"]);
+            details.facts = facts;
+            actions.push(details);
+            actions.push(Action::new("Open permission controls", &["permissions"]));
+            self.management_menu(&format!("{} · starter", app.pin.label()), actions);
+            return;
+        }
         if row["sources_menu"] == true {
             if let Ok(Some(report)) = self.application_command(&["updates"]) {
                 self.source_actions(report);
@@ -515,7 +654,7 @@ impl Desktop {
     }
 
     pub(in crate::desktop) fn recovery_apps(&mut self) {
-        let Ok(rows) = self.installed_reports() else {
+        let Ok(rows) = self.profile_reports() else {
             return self.refuse("Unavailable");
         };
         let mut choices = vec![];
@@ -530,14 +669,69 @@ impl Desktop {
                 row,
             ));
         }
-        choices.push((
-            "Sources and check timing".into(),
-            json!({"sources_menu":true}),
-        ));
+        self.append_starters(&mut choices, "Installed");
+        if self.has_update_sources() {
+            choices.push((
+                "Sources and check timing".into(),
+                json!({"sources_menu":true}),
+            ));
+        }
+        if choices.is_empty() {
+            self.notice = "No reviewed applications available";
+            return;
+        }
         self.management_recovery(choices);
     }
 
     pub(in crate::desktop) fn select_application(&mut self, row: Value) {
         self.release_actions(row)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn continuations_preserve_the_approved_order_and_progress_on_large_labels() {
+        for count in [0, 1, 10, 11, 21, 129] {
+            let mut pending = (0..count)
+                .map(|i| {
+                    let label = if i == 25 {
+                        "ä".repeat(4096)
+                    } else {
+                        format!("App {i}")
+                    };
+                    (label, json!(i))
+                })
+                .collect::<Pending>();
+            let mut next = 0;
+            loop {
+                let page = page_rows(pending);
+                assert!(page.len() <= 11);
+                assert!(page.iter().map(|(s, _)| s.len()).sum::<usize>() <= 1156);
+                let mut more = None;
+                for (label, selection) in page {
+                    assert!(more.is_none());
+                    match selection {
+                        Selection::Release(row) => {
+                            assert_eq!(row, json!(next));
+                            if next == 25 {
+                                assert!(label.ends_with('…'));
+                            }
+                            next += 1;
+                        }
+                        Selection::More(rest) => {
+                            assert_eq!(label, "More");
+                            assert!(!rest.is_empty());
+                            more = Some(rest);
+                        }
+                    }
+                }
+                let Some(rest) = more else { break };
+                pending = rest;
+            }
+            assert_eq!(next, count);
+        }
     }
 }

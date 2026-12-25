@@ -1,6 +1,7 @@
 //! The host owns the stack, keyboard focus and the exclusive settings/approval surface.
 mod activity;
 mod authority;
+mod capacity;
 mod channels;
 mod commerce;
 mod console;
@@ -13,9 +14,11 @@ mod installed;
 pub mod language;
 mod library;
 pub mod management;
+mod managers;
 mod networks;
 mod observe;
 mod permissions;
+mod playground;
 mod policy;
 mod publications;
 pub mod publisher;
@@ -148,6 +151,9 @@ impl Context {
 enum Event {
     Host,
     Networks,
+    SelectNetwork(usize),
+    SwitchPage(managers::Target),
+    ReviewClose(managers::Target),
     Organize,
     Navigation,
     Next,
@@ -213,10 +219,11 @@ impl Event {
 }
 
 struct Page {
+    suspended: bool,
     kind: PageKind,
     release: String,
     launches: Vec<App>,
-    application_rows: Vec<(sandbox::Item, serde_json::Value)>,
+    application_rows: Vec<(sandbox::Item, management::controls::Selection)>,
     permissions: Option<review::Section>,
     instance: u64,
     context: Context,
@@ -289,6 +296,23 @@ impl Page {
         }
     }
 
+    // The sample Sidebar appends a simulation-only overview after its
+    // shortcuts. Keep the signed controls and their focus indices aligned.
+    fn refresh_navigation(&mut self, playground: bool) {
+        self.refresh();
+        if playground && let Some(guest) = &self.guest {
+            let end = guest.controls().iter().rposition(|c| {
+                guest.bindings().iter().any(|binding| {
+                    matches!(
+                        binding, app_runtime::Binding::Navigate((id, _)) if c.id() == Some(*id)
+                    )
+                })
+            });
+            self.rows.truncate(end.map_or(0, |i| i + 1));
+            self.focus = self.focus.min(self.rows.len().saturating_sub(1));
+        }
+    }
+
     fn resolve(&self, item: &sandbox::Item) -> Option<&Revision> {
         self.guest.as_ref()?.resolve(item)
     }
@@ -308,13 +332,14 @@ fn cycle(current: usize, len: usize, forward: bool) -> usize {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Menu {
     Host,
+    Limits,
     Persona,
     Home,
 }
 
 impl Menu {
-    fn entries(self, desk: &Desktop) -> Vec<&str> {
-        match self {
+    fn rows(self, desk: &Desktop) -> Vec<String> {
+        let entries = match self {
             Self::Host => {
                 let mut entries = vec![
                     "Persona",
@@ -323,7 +348,7 @@ impl Menu {
                     "Stop Home",
                     "Switch Home",
                     "Navigation",
-                    "Stop page",
+                    "Stop page · unsaved changes may be lost",
                     "Reconcile save",
                 ];
                 if desk
@@ -337,22 +362,27 @@ impl Menu {
                 if desk.library.work.is_some() {
                     entries.push("Manage applications");
                 }
+                entries.push("Network connection");
+                entries.push("App limits");
                 entries.push("Exit");
                 entries
             }
             Self::Persona => PERSONAS.to_vec(),
+            Self::Limits => return desk.limits_rows(),
             Self::Home => desk
                 .homes
                 .iter()
                 .map(Home::name)
                 .chain(["No Home"])
                 .collect(),
-        }
+        };
+        entries.into_iter().map(str::to_owned).collect()
     }
 
     fn title(self) -> &'static str {
         match self {
             Self::Host => "Host settings",
+            Self::Limits => "App limits",
             Self::Persona => "Choose persona",
             Self::Home => "Choose Home",
         }
@@ -366,6 +396,7 @@ enum Overlay {
 }
 
 struct Desktop {
+    capacity: capacity::Capacity,
     context: Context,
     personas: [usize; 4],
     next_id: u64,
@@ -374,6 +405,8 @@ struct Desktop {
     themes: theme::Preferences,
     languages: language::Languages,
     graphical: bool,
+    playground: bool,
+    permission_log: std::collections::VecDeque<String>,
     library: Library,
     activity: activity::Activity,
     text: bool,
@@ -409,6 +442,7 @@ impl Desktop {
             None,
             networks::Networks::default(),
             activity::Activity::default(),
+            false,
             1,
         )
     }
@@ -419,10 +453,12 @@ impl Desktop {
         work: Option<work::Work>,
         networks: networks::Networks,
         activity: activity::Activity,
+        playground: bool,
         next_id: u64,
     ) -> Self {
         let online = work.as_ref().is_some_and(|w| w.notes.is_some());
         let mut desk = Self {
+            capacity: Default::default(),
             context: Context::default(),
             personas: [0; 4],
             next_id,
@@ -432,6 +468,8 @@ impl Desktop {
             themes: theme::Preferences::default(),
             languages: language::Languages::default(),
             graphical: false,
+            playground,
+            permission_log: Default::default(),
             library: Library::open(work),
             shortcuts: Vec::new(),
             activity,
@@ -449,6 +487,7 @@ impl Desktop {
                 release: "Host".into(),
                 launches: vec![],
                 application_rows: vec![],
+                suspended: false,
                 permissions: None,
                 instance: 0,
                 context: Context::default(),
@@ -488,6 +527,7 @@ impl Desktop {
             release: kind.title().into(),
             launches: vec![],
             application_rows: vec![],
+            suspended: false,
             permissions: None,
             instance,
             context: self.context,
@@ -544,7 +584,7 @@ impl Desktop {
                 enabled.extend(["text", "library", "editions", "orders"]);
             }
         } else if self.text {
-            enabled.extend(["text", "library", "intents"]);
+            enabled.extend(["text", "library", "intents", "applications"]);
             if self.activity.provider.is_some() {
                 enabled.push("jobs");
             }
@@ -559,6 +599,7 @@ impl Desktop {
     }
 
     fn start_home(&mut self, home: Home) {
+        self.nav = None;
         self.home = home.clone();
         self.notice = match home {
             Home::Failed => "Home failed. F10 for settings",
@@ -589,13 +630,13 @@ impl Desktop {
                 if app.kind != Kind::Home {
                     return Err(std::io::ErrorKind::PermissionDenied.into());
                 }
-                app.open(vec![], shortcuts, None, &self.features())
+                self.start_guest(app, shortcuts, None)
             }) {
                 Ok(guest) => {
                     let mut nav = self.build(PageKind::Navigation, vec![]);
                     nav.release = name.into();
                     nav.guest = Some(guest);
-                    nav.refresh();
+                    nav.refresh_navigation(self.playground);
                     self.nav = Some(nav);
                     self.navigating = true;
                     self.collapsed = false;
@@ -624,6 +665,8 @@ impl Desktop {
         self.last_permission = None;
         self.history.clear();
         self.page = self.build(PageKind::Host, vec![]);
+        self.nav = None;
+        self.capacity.new_context();
         self.start_home(self.home.clone());
         if let Some(nav) = &mut self.nav {
             nav.focus = if let Some(g) = &nav.guest {
@@ -718,7 +761,13 @@ impl Desktop {
                 return;
             }
             PageKind::Applications if self.packages.is_some() => {
-                let apps = self.available_apps();
+                let mut apps = self.available_apps();
+                if self.playground {
+                    if self.text {
+                        apps.push(App::Resources);
+                    }
+                    apps.sort_by(|a, b| a.name().cmp(b.name()));
+                }
                 self.open(section, &[]);
                 self.page.rows = apps.iter().map(|app| app.caption()).collect();
                 if self.can_organize() {
@@ -775,13 +824,19 @@ impl Desktop {
 
     fn launch(&mut self, pin: Pin, kind: PageKind) {
         let Some(dir) = &self.packages else { return };
-        let Ok(state) = self.draft(&pin, None) else {
-            self.notice = "Private draft unavailable";
-            return;
-        };
+        self.capacity.last_refusal = None;
+        if self.playground {
+            let running = self
+                .workers()
+                .find(|(p, g)| p.context == self.context && g.pin == pin)
+                .map(|(p, g)| managers::Target::of(p, g));
+            if let Some(target) = running {
+                return self.manager_command(managers::Command::Resume(target));
+            }
+        }
         match self.selected(dir, &pin).and_then(|app| {
             let list = app.declaration.list_on_open;
-            app.open(state, vec![], None, &self.features())
+            self.start_guest(app, vec![], None)
                 .map(|guest| (guest, list))
         }) {
             Ok((guest, list)) => {
@@ -797,7 +852,12 @@ impl Desktop {
             Err(e) if e.kind() == std::io::ErrorKind::Unsupported => {
                 self.notice = "Required feature unavailable"
             }
-            Err(_) => self.notice = "Package or restricted worker unavailable",
+            Err(_) => {
+                self.notice = self
+                    .capacity
+                    .last_refusal
+                    .unwrap_or("Package or restricted worker unavailable")
+            }
         }
     }
 
@@ -858,6 +918,7 @@ impl Desktop {
     }
 
     fn send_checked(&mut self, nav: bool, input: Input, received: impl FnOnce()) -> Option<Effect> {
+        self.refresh_capacity();
         let page = if nav {
             self.nav.as_mut()?
         } else {
@@ -873,7 +934,7 @@ impl Desktop {
         let entries = matches!(input, Input::Reply(Outcome::Entries(_)));
         let library_action = matches!(input, Input::Activate(_)) && guest.supports("Library");
         let address = !nav && matches!(input, Input::Reply(Outcome::Address(_)));
-        match guest.send(guest.generation(), input) {
+        match self.capacity.turn(guest, input) {
             Ok(effect) => {
                 received();
                 let input = page.invocation.as_ref().and_then(|v| v.original.as_ref());
@@ -940,7 +1001,11 @@ impl Desktop {
                 {
                     page.focus = index;
                 }
-                page.refresh();
+                if nav {
+                    page.refresh_navigation(self.playground);
+                } else {
+                    page.refresh();
+                }
                 effect
             }
             Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => {
@@ -964,6 +1029,24 @@ impl Desktop {
         let Some(guest) = &page.guest else {
             return false;
         };
+        if page.suspended && !matches!(event, Event::Back | Event::Navigation | Event::Quit) {
+            if matches!(
+                event,
+                Event::Enter
+                    | Event::OpenWith
+                    | Event::Activate(_)
+                    | Event::FrameButton(..)
+                    | Event::Change(..)
+                    | Event::Text(_)
+                    | Event::Clear
+                    | Event::Erase
+            ) {
+                self.running_apps();
+                self.notice = "Page suspended. Select it to resume.";
+                return true;
+            }
+            return false;
+        }
         let focus = guest.controls().get(page.focus);
         let instance = page.instance;
         let input = match (event, focus) {
@@ -987,6 +1070,15 @@ impl Desktop {
                 }
             },
         };
+        if nav
+            && self.playground
+            && let Input::Activate(id) = input
+            && !guest.controls()[..page.rows.len()]
+                .iter()
+                .any(|c| c.id() == Some(id))
+        {
+            return true;
+        }
         let gesture = if !nav && let Input::Activate(id) = input {
             publications::Gesture::capture(guest.controls(), guest.bindings(), id)
         } else {
@@ -1026,6 +1118,9 @@ impl Desktop {
                 if self.nav.as_ref().is_some_and(|p| p.instance == instance) {
                     self.select(id as usize - 1);
                 }
+            }
+            Some(Effect::Invoke(intent)) if !nav && intent.schema.starts_with("tn/desktop/") => {
+                self.manager_intent(intent)
             }
             Some(Effect::Manage(request)) if !nav => self.manage_request(request),
             Some(Effect::Price(part)) if !nav => self.ask_price(part),
@@ -1070,7 +1165,36 @@ impl Desktop {
         use Menu::*;
         let mut next = None;
         match menu {
-            Host if menu.entries(self).get(index) == Some(&"Manage applications") => {
+            Limits if index == 9 => {
+                self.running_apps();
+                return true;
+            }
+            Host if menu
+                .rows(self)
+                .get(index)
+                .is_some_and(|s| s == "Network connection") =>
+            {
+                self.network_panel("connection");
+                return true;
+            }
+            Limits => {
+                self.limits_choice(index);
+                self.overlay = Some(Overlay::Menu(Limits, index));
+                return true;
+            }
+            Host if menu
+                .rows(self)
+                .get(index)
+                .is_some_and(|s| s == "App limits") =>
+            {
+                self.refresh_capacity();
+                next = Some(Limits);
+            }
+            Host if menu
+                .rows(self)
+                .get(index)
+                .is_some_and(|s| s == "Manage applications") =>
+            {
                 self.recovery_apps();
                 return true;
             }
@@ -1195,7 +1319,7 @@ impl Desktop {
                 }
                 _ => {
                     if matches!(event, Next | Previous) {
-                        index = cycle(index, menu.entries(self).len(), matches!(event, Next));
+                        index = cycle(index, menu.rows(self).len(), matches!(event, Next));
                     }
                     self.overlay = Some(Overlay::Menu(menu, index));
                 }

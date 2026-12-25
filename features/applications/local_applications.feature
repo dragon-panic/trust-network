@@ -11,3 +11,11 @@ Feature: One-use approvals on a local desktop with no packages or network
   Scenario: Old decisions cannot follow a context change
     When Jo changes persona from a recording approval and tries the old answer
     Then the other persona starts without a selection and needs a fresh approval
+
+  Scenario: Changing a worker budget cannot approve a preview
+    When Jo opens App limits during a preview, chooses Economical and restores Automatic
+    Then the old answer opens nothing and the same recording still needs approval
+
+  Scenario: A participant can inspect the desktop with both managers absent
+    When Jo opens service usage and network connection separately from the host controls
+    Then the desktop reports no workers or network and reveals no private work

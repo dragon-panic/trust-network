@@ -18,3 +18,8 @@ anyhow = "1"
 crypto = { package = "trust-crypto", path = "../../crates/trust-crypto" }
 protocol = { package = "trust-protocol", path = "../../crates/trust-protocol" }
 storage = { package = "trust-local-storage", path = "../../crates/trust-local-storage" }
+app-runtime = { package = "trust-app-runtime", path = "../../crates/trust-app-runtime", optional = true }
+
+[[bin]]
+name = "shared-media"
+required-features = ["app-runtime"]

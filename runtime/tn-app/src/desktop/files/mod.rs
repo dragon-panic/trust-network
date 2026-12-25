@@ -78,7 +78,36 @@ struct Draft {
     bytes: u64,
 }
 
+// This permission lasts for one synchronous file request. A decision about
+// audience, a path or replacement still goes through the ordinary picker.
+#[derive(Default)]
+struct Permission(Option<std::cell::Cell<usize>>);
+
+impl Permission {
+    fn for_request(playground: bool, action: FileAction) -> Self {
+        use FileAction::*;
+        Self(
+            (playground
+                && matches!(
+                    action,
+                    Browse | Setup | Unlock | Verify | Download | Play | Save
+                ))
+            .then(Default::default),
+        )
+    }
+
+    fn confirm(&self, label: &str) -> Result<()> {
+        if let Some(count) = &self.0 {
+            count.set(count.get() + 1);
+            Ok(())
+        } else {
+            confirm(label)
+        }
+    }
+}
+
 pub(super) struct Desk {
+    permission: Permission,
     _lock: fs::File,
     organizer: bool,
     single: bool,
@@ -117,7 +146,7 @@ impl Desk {
     }
     fn approve(&self, message: &str) -> Result<()> {
         self.live()?;
-        let result = confirm(&format!(
+        let result = self.permission.confirm(&format!(
             "{} · {} @ {} · {message}",
             self.app,
             self.account.signer.id(),
@@ -393,12 +422,14 @@ impl Settings {
     fn open(
         &self,
         guest: &Sandbox,
-        setup: bool,
+        action: FileAction,
         single: Option<&Exact>,
         picker: bool,
-        browse: bool,
+        permission: &Permission,
         trace: &Trace,
     ) -> Result<Desk> {
+        let setup = action == FileAction::Setup;
+        let browse = action == FileAction::Browse;
         let network = self.network.observed(trace);
         let organizer = guest.supports("Organize");
         let offline = self.options.offline;
@@ -453,7 +484,7 @@ impl Settings {
             } else {
                 "private library and local files".into()
             };
-            confirm(&format!(
+            permission.confirm(&format!(
                 "Open {} as {} on {} · {mode} · {scope}",
                 guest.pin.label(),
                 signer.id(),
@@ -477,7 +508,7 @@ impl Settings {
         let lock = space.lock()?;
         let cache = installation.cache(self.options.quota.unwrap_or(512 << 20))?;
         if setup {
-            confirm(
+            permission.confirm(
                 "Set up private library, protection key and empty share collection at the assigned IDS",
             )?;
             ensure!(worker.idle(), "worker lost");
@@ -491,6 +522,7 @@ impl Settings {
             Some(account.current_key(&space)?)
         };
         let mut desk = Desk {
+            permission: Permission::default(),
             _lock: lock,
             account,
             home: self.home.clone(),
@@ -778,7 +810,15 @@ impl super::Desktop {
         let trace = self
             .library
             .action(self.page.guest.as_ref().map(|g| &g.pin), step);
-        match self.file_operation(request, &trace) {
+        let action = request.action;
+        let mut permission = Permission::for_request(self.playground, action);
+        let result = self.file_operation(request, &trace, &mut permission);
+        if let Some(count) = permission.0 {
+            for _ in 0..count.get() {
+                self.log_permission(&format!("Files {action:?}"));
+            }
+        }
+        match result {
             Ok((outcome, status)) => {
                 trace.finish(status);
                 self.send(false, super::Input::Reply(outcome));
@@ -800,6 +840,7 @@ impl super::Desktop {
         &mut self,
         request: FileRequest,
         trace: &Trace,
+        permission: &mut Permission,
     ) -> Result<(super::Outcome, Observed)> {
         let mut status = Observed::Acknowledged;
         use super::policy::Verb;
@@ -832,7 +873,7 @@ impl super::Desktop {
                     target.is_none() && page.invocation.is_none() && page.files.is_none(),
                     "unexpected file request"
                 );
-                let desk = config.open(guest, false, None, false, true, trace)?;
+                let desk = config.open(guest, request.action, None, false, permission, trace)?;
                 guest.revoke_all();
                 let mut entries = vec![];
                 for personal in desk.library.iter().take(32) {
@@ -852,20 +893,17 @@ impl super::Desktop {
                 let selected = original
                     .map(|r| config.resolve(r).context("unknown file"))
                     .transpose()?;
-                let desk = config.open(
-                    guest,
-                    request.action == FileAction::Setup,
-                    selected,
-                    picker,
-                    false,
-                    trace,
-                )?;
+                let desk =
+                    config.open(guest, request.action, selected, picker, permission, trace)?;
                 page.files = Some(Box::new(desk));
             }
             action => {
                 let desk = page.files.as_mut().context("open library first")?;
                 desk.account.network = desk.account.network.observed(trace);
-                if let Err(e) = desk.request(action, target.as_ref()) {
+                desk.permission = std::mem::take(permission);
+                let result = desk.request(action, target.as_ref());
+                *permission = std::mem::take(&mut desk.permission);
+                if let Err(e) = result {
                     status = Observed::Unknown;
                     report!("Unavailable · {e:#}");
                     self.notice = "File request failed or declined";
@@ -882,5 +920,27 @@ impl super::Desktop {
             );
         }
         Ok((super::Outcome::Files(snapshot), status))
+    }
+}
+
+#[test]
+fn playground_files_require_disposable_mode_and_a_safe_request() {
+    use FileAction::*;
+    for action in [Unlock, Setup, Browse, Play, Verify, Save, Download] {
+        assert!(Permission::for_request(false, action).0.is_none());
+        let auto = Permission::for_request(true, action);
+        auto.confirm("Private file name").unwrap();
+        assert_eq!(auto.0.unwrap().get(), 1);
+    }
+    for action in [
+        Replace,
+        Withdraw,
+        Remove,
+        Share,
+        Link,
+        OpenLink,
+        CreateShare,
+    ] {
+        assert!(Permission::for_request(true, action).0.is_none());
     }
 }

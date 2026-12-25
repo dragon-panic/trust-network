@@ -72,7 +72,8 @@ def mark(_, pen, width, height):
 
 def css(theme, zoom):
     # Rust validates colours, font names, spacing and contrast. Guest roles
-    # stop at .guest. Host identity, decisions and focus use fixed colours.
+    # use .guest except for draft textviews, which cache ink and font before
+    # parenting. Host identity, decisions and focus use fixed colours.
     size = theme["size"] + zoom
     pad = theme["spacing"]
     radius = theme["radius"]
@@ -131,12 +132,27 @@ def css(theme, zoom):
     .guest .list-row + .list-row {{ box-shadow:inset 0 1px {edge}; }}
     .guest .list-row:hover, .guest .list-row:focus {{ color:{theme['accent']}; background:{theme['soft']}; }}
     .guest .list-row:focus {{ outline-offset:-3px; border-radius:{radius//2}px; }}
-    .sidebar {{ border-right:1px solid {edge}; }}
-    .sidebar .body {{ padding:{inset}px; }}
-    .sidebar .title {{ font-size:1.18em; }}
-    .sidebar button {{ padding:8px 10px; }}
+    .host-page {{ color:#21362e; background:#faf9f3; }}
+    .observations {{ padding:16px; background:#edf2ed; border-radius:10px;
+        color:#21362e; font-family:sans-serif; }}
+    .tn-sidebar {{ border-right:1px solid #ccd6ce; }}
+    .tn-sidebar .body {{ padding:{inset}px; }}
+    .tn-sidebar .title {{ font-size:1.18em; }}
+    .tn-navigation, .places {{ color:#21362e; background:#edf2ed; }}
+    .places {{ padding:16px 12px 8px; }}
+    .places .heading {{ color:#203e32; font-weight:700; }}
+    .places .section {{ margin-top:14px; }}
+    .places .current {{ color:#fffefa; background:#145640; border-color:#145640; font-weight:600; }}
+    .tn-navigation .guest .body {{ padding:0 12px 12px; }}
+    .tn-navigation .guest {{ background:transparent; }}
+    .tn-sidebar button {{ padding:8px 10px; }}
+    .tn-navigation button {{ padding:9px 10px; }}
+    .tn-navigation .running button {{ padding:7px 8px; font-weight:600; }}
+    .tn-navigation .running .close-page {{ min-width:24px; padding:5px; font-size:1.15em;
+        background:transparent; border-color:transparent; }}
+    .tn-navigation .running .close-page:hover {{ color:#852d20; background:#ffe6d9; }}
     .guest .choices scrollbar {{ background:transparent; }}
-    .guest entry, .guest textview, .guest textview text {{
+    .guest entry, textview, textview text {{
         color:{theme['ink']}; background:{theme['paper']}; caret-color:{theme['ink']};
         font:{size}px {theme['font']}; }}
     .guest entry, .guest textview {{ padding:{max(6,pad//2)}px; border-radius:{radius//2}px;
@@ -146,7 +162,7 @@ def css(theme, zoom):
         padding:10px 14px; border:1px solid #145640; }}
     .guest button.public-action:hover {{ background:#21362e; }}
     selection {{ background:#195eaf; color:white; }}
-    .review-term:focus, button:focus, entry:focus-within, textview:focus, expander:focus {{
+    .observations label:focus, .review-term:focus, button:focus, entry:focus-within, textview:focus, expander:focus {{
         outline:3px solid #cc6328; outline-offset:1px; box-shadow:0 0 0 2px white; }}
     """
 
@@ -185,7 +201,8 @@ def structure(frame):
             frame["title"], frame["rows"], controls, frame.get("public_action"),
             frame.get("public_draft"), frame.get("public_description"), frame.get("language"),
             frame.get("host_language"), frame.get("translation_source"), frame.get("direction"),
-            frame.get("allow_label"), frame.get("deny_label"), frame.get("max_edit_bytes"))
+            frame.get("allow_label"), frame.get("deny_label"), frame.get("max_edit_bytes"),
+            frame.get("action_count"), frame.get("playground"), frame.get("networks"), frame.get("system"), frame.get("running"))
 
 
 def selection(widget):
@@ -207,6 +224,56 @@ def restore_selection(widget, positions):
         widget.select_region(anchor, cursor)
 
 
+def running_apps(desktop, places, pane):
+    pages = desktop.frame.get("running", [])
+    places.append(label("Running", "heading", "section"))
+    if not pages:
+        places.append(label("No open apps", "meta"))
+    for i, page in enumerate(pages):
+        name = page["name"]
+        caption = name + (" · suspended" if page["suspended"] else "")
+        row = box("running", row=True, spacing=4, sensitive=page["movable"])
+        switch = button(caption, pane.command("switch-page", id=i) if pane else lambda: None)
+        switch.set_hexpand(True)
+        if page["active"]:
+            switch.add_css_class("current")
+        close = button("×", pane.command("close-page", id=i) if pane else lambda: None, "close-page")
+        close.set_tooltip_text("Close " + name)
+        close.update_property([Gtk.AccessibleProperty.LABEL], ["Close " + name])
+        row.append(switch)
+        row.append(close)
+        places.append(row)
+        desktop.running_buttons.append((switch, close))
+
+
+def sidebar_content(desktop, pane=None):
+    # Network buttons belong to the host, outside Home's control ID space.
+    # Exclusive host interactions carry only labels, never guest controls.
+    column = box(sensitive=pane is not None)
+    places = box("places", spacing=8)
+    places.append(label("Networks", "heading"))
+    for i, network in enumerate(desktop.frame.get("networks", [])):
+        caption = network["label"] + (" · current" if network["current"] else "")
+        item = button(caption, pane.command("network", id=i) if pane else lambda: None)
+        if network["current"]:
+            item.add_css_class("current")
+        places.append(item)
+        if pane:
+            pane.network_buttons.append(item)
+    running_apps(desktop, places, pane)
+    places.append(label("System", "heading", "section"))
+    column.append(places)
+    guest = box("guest")
+    column.append(guest)
+    if pane is None:
+        body = box("body", spacing=12)
+        for name in desktop.frame["system"]:
+            body.append(button(name, lambda: None))
+        guest.append(body)
+    desktop.sidebar.set_child(column)
+    return guest
+
+
 class Pane:
     """A single host-provided view. Control IDs and widgets are local to this pane."""
 
@@ -215,16 +282,25 @@ class Pane:
         self.frame = frame
         self.active = active
         self.targets = {}
+        self.network_buttons = []
         self.passive = {}
         self.groups = []
         self.columns = self.list_scroll = None
-        self.scroll = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        body = box("body", spacing=12)
+        if not active and desktop.frame.get("playground"):
+            self.scroll = desktop.sidebar
+            guest = sidebar_content(desktop, self)
+            guest.append(body)
+        else:
+            self.scroll = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+            self.scroll.get_hadjustment().connect("notify::page-size", desktop.resize)
+            guest = self.scroll
+            if frame["kind"] != "form":
+                self.scroll.add_css_class("host-page")
+            self.scroll.set_child(body)
+            body.append(label(frame["title"], "title"))
         self.scroll.set_direction(Gtk.TextDirection.RTL if frame.get("direction") == "rtl"
                                   else Gtk.TextDirection.LTR)
-        self.scroll.get_hadjustment().connect("notify::page-size", desktop.resize)
-        body = box("body", spacing=12)
-        self.scroll.set_child(body)
-        body.append(label(frame["title"], "title"))
         self.body = body
         if desktop.protected:
             return
@@ -242,21 +318,30 @@ class Pane:
                 click.connect("released", lambda *_: change())
                 self.scroll.add_controller(click)
         if frame["kind"] == "form":
-            self.scroll.add_css_class("guest")
+            guest.add_css_class("guest")
             self.form(body, focus)
             self.spacing()
         else:
-            for i, text in enumerate(frame["rows"]):
+            rows = frame["rows"]
+            actions = frame.get("action_count", len(rows))
+            for i, text in enumerate(rows[:actions]):
                 item = button(text, self.command("choose", id=i), "row")
                 body.append(item)
                 self.targets[i] = item
+            if actions < len(rows):
+                facts = box("observations", spacing=10)
+                body.append(facts)
+                for text in rows[actions:]:
+                    line = label(text)
+                    line.set_focusable(True)
+                    facts.append(line)
 
     def command(self, action, **fields):
         if self.active:
             return self.desktop.command(action, **fields)
         if self.frame["navigating"] and action in ("activate", "choose"):
             action = "home-" + action
-        else:
+        elif action not in ("network", "switch-page", "close-page"):
             action, fields = "nav", {}
         desk = self.desktop
         send = desk.command(action, **fields)
@@ -472,12 +557,19 @@ class Desktop:
         self.has_copy = False
         self.root = box()
         self.window.set_child(self.root)
+        self.sidebar_hidden = False
         self.toolbar()
         self.companion = None
         self.resize_pending = False
-        self.content = box()
-        self.content.set_vexpand(True)
-        self.root.append(self.content)
+        self.workspace = box(row=True, vexpand=True)
+        self.root.append(self.workspace)
+        self.sidebar = Gtk.ScrolledWindow(visible=False, hexpand=False,
+                                          hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.sidebar.set_css_classes(["tn-navigation", "tn-sidebar"])
+        self.sidebar.get_hadjustment().connect("notify::page-size", self.resize)
+        self.workspace.append(self.sidebar)
+        self.content = box(hexpand=True)
+        self.workspace.append(self.content)
         self.notice = label("", "notice")
         self.root.append(self.notice)
         keys = Gtk.EventControllerKey()
@@ -524,6 +616,10 @@ class Desktop:
         self.root.append(bar)
         self.tools = box("toolbar", row=True)
         self.tools.set_spacing(6)
+        self.sidebar_toggle = button("Show sidebar", self.toggle_sidebar, "nav")
+        self.sidebar_toggle.set_visible(False)
+        self.sidebar_toggle.set_focus_on_click(False)
+        self.tools.append(self.sidebar_toggle)
         for text, action in (("Back", "back"), ("Home · F2", "nav"), ("Host · F10", "host")):
             item = button(text, lambda a=action: self.send(a), "nav")
             self.tools.append(item)
@@ -572,7 +668,22 @@ class Desktop:
         elif self.protected and key in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab) and self.window.get_focus() in self.terms:
             back = key == Gdk.KEY_ISO_Left_Tab or state & Gdk.ModifierType.SHIFT_MASK
             self.focus_term(self.terms.index(self.window.get_focus()) + (-1 if back else 1))
-        elif not self.protected and self.nav.get_visible() and key in (Gdk.KEY_F2, Gdk.KEY_F10):
+        elif (self.frame.get("playground") and self.companion and key == Gdk.KEY_Tab
+              and state & Gdk.ModifierType.CONTROL_MASK):
+            # Most recently used first. The OS owns Alt+Tab.
+            for i, page in enumerate(self.frame.get("running", [])):
+                if page["movable"] and not page["active"]:
+                    self.send("switch-page", id=i)
+                    break
+        elif key == Gdk.KEY_F2 and self.frame.get("playground"):
+            if self.companion and not self.sidebar_hidden:
+                focused = self.window.get_focus()
+                if focused and focused.is_ancestor(self.sidebar):
+                    (self.return_focus or self.sidebar_toggle).grab_focus()
+                else:
+                    self.return_focus = focused
+                    self.sidebar.child_focus(Gtk.DirectionType.TAB_FORWARD)
+        elif not self.protected and self.host.get_visible() and key in (Gdk.KEY_F2, Gdk.KEY_F10):
             self.send("nav" if key == Gdk.KEY_F2 else "host")
         elif self.protected and (key in (Gdk.KEY_Page_Down, Gdk.KEY_Page_Up)
                                  or key == Gdk.KEY_End and self.frame["kind"] == "review"):
@@ -590,6 +701,15 @@ class Desktop:
         self.pending = action
         self.editing = fields.get("id") if action == "change" else None
         self.submit(dict(ticket=ticket, action=action, **fields))
+
+    def toggle_sidebar(self):
+        if self.ticket is None or not self.frame.get("playground"):
+            return
+        focused = self.window.get_focus()
+        if focused and focused.is_ancestor(self.sidebar):
+            (self.return_focus or self.sidebar_toggle).grab_focus()
+        self.sidebar_hidden = not self.sidebar_hidden
+        self.reflow()
 
     def command(self, action, **fields):
         # A callback from a removed button cannot consume a newer ticket.
@@ -646,9 +766,12 @@ class Desktop:
         self.host_language = frame.get("host_language", "en")
         self.actual_language = frame.get("language", "en")
         local = frame.get("local_form", False)
+        playground = frame.get("playground", False)
         self.language.set_visible(kind != "file" and not local)
-        self.nav.set_visible(not local)
-        self.host.set_visible(not local)
+        self.nav.set_visible(not local and not playground)
+        self.host.set_visible(not local and not (playground and self.protected))
+        self.back.set_visible(not (playground and self.protected))
+        self.sidebar_toggle.set_visible(playground)
         self.back.get_child().set_text("Cancel edits" if local else "Back")
         self.language.get_child().set_text(frame.get("requested_language", self.host_language).upper() + " · F8")
         identity = [frame["mode"], frame["context"]]
@@ -662,7 +785,7 @@ class Desktop:
         self.release.set_text("Release  ·  " + digest if digest else "")
         self.release.set_visible(bool(digest))
         self.nav.get_child().set_text("Return · F2" if frame["navigating"] else "Home · F2")
-        self.tools.set_visible(not self.protected)
+        self.tools.set_visible(playground or not self.protected)
         self.theme.set_visible(kind != "file")
         self.theme.get_child().set_text("Try Journal" if frame["theme"]["compact"] else "Try Compact")
         self.preview.set_visible(frame["preview"] and kind != "file")
@@ -728,7 +851,9 @@ class Desktop:
         self.notes_choices = {}
         self.file_entry = None
         self.terms = []
-        self.cancel = self.allow = None
+        self.cancel = self.allow = self.decisions = None
+        self.return_focus = None
+        self.running_buttons = []
         while child := self.content.get_first_child():
             self.content.remove(child)
         frame = self.frame
@@ -737,23 +862,28 @@ class Desktop:
         self.scroll = self.active.scroll
         self.targets, self.passive = self.active.targets, self.active.passive
         self.columns, self.list_scroll = self.active.columns, self.active.list_scroll
+        other = frame.get("companion")
+        playground = frame.get("playground")
+        if other:
+            self.companion = Pane(self, other, other["focus"], False)
+        elif playground:
+            sidebar_content(self)
         if self.protected:
             self.content.append(label("Host review  ·  " + frame["context"] + "  ·  "
                                       + self.actual_language, "alert"))
             self.content.append(self.scroll)
             self.review(self.active.body)
+            self.reflow()
             return
-        other = frame.get("companion")
-        if other:
-            self.companion = Pane(self, other, other["focus"], False)
+        if other and not playground:
             home, page = (self.active, self.companion) if frame["navigating"] else (self.companion, self.active)
             row = box(row=True)
             row.append(home.scroll)
             row.append(page.scroll)
             self.content.append(row)
-            self.reflow()
         else:
             self.content.append(self.scroll)
+        self.reflow()
         if self.targets:
             target = self.targets.get(focus, next(iter(self.targets.values())))
             if isinstance(target, Gtk.Entry):
@@ -769,20 +899,35 @@ class Desktop:
             self.resize_pending = True
             GLib.idle_add(self.reflow)
 
+    def wide(self):
+        # The host supplies the same thresholds in text columns as the
+        # terminal. Estimate a column at 10 px for the default 16 px UI.
+        return self.content.get_width() >= self.active.frame["split_columns"] * 10 * (16 + self.zoom) / 16
+
     def reflow(self):
         self.resize_pending = False
         # Use the whole allocation, independent of either pane's current
         # width. Resizing never sends a key, rebuilds a form or spends a ticket.
-        width = self.content.get_width()
+        width = self.workspace.get_width()
         compact_bar = width < 36 * (16 + self.zoom)
         self.bar.set_orientation(Gtk.Orientation.VERTICAL if compact_bar else Gtk.Orientation.HORIZONTAL)
         self.bar.set_spacing(6 if compact_bar else 12)
-        if self.companion:
-            # The host supplies the same thresholds in text columns as the
-            # terminal. Estimate a column at 10 px for the default 16 px UI.
+        frame = self.active.frame
+        playground = frame.get("playground", False)
+        self.sidebar.set_visible(playground and not self.sidebar_hidden)
+        if playground:
+            # Only the user changes visibility. Leave most of even a narrow
+            # window for the application, and let long labels wrap.
+            tray = min(round(250 * (16 + self.zoom) / 16), width * 35 // 100)
+            self.sidebar.set_size_request(tray, -1)
+            self.sidebar_toggle.get_child().set_text("Show sidebar" if self.sidebar_hidden else "Hide sidebar")
+            if self.decisions:
+                available = width if self.sidebar_hidden else width - tray
+                self.decisions.set_orientation(Gtk.Orientation.VERTICAL if available < 24 * (16 + self.zoom)
+                                               else Gtk.Orientation.HORIZONTAL)
+        elif self.companion:
             column = 10 * (16 + self.zoom) / 16
-            frame = self.active.frame
-            split = width >= frame["split_columns"] * column
+            split = self.wide()
             home = self.active if frame["navigating"] else self.companion
             page = self.companion if frame["navigating"] else self.active
             if not split and self.companion.scroll.get_visible():
@@ -793,11 +938,13 @@ class Desktop:
             self.companion.scroll.set_visible(split)
             page.scroll.set_hexpand(True)
             home.scroll.set_hexpand(not split)
-            home.scroll.set_size_request(round(frame["home_columns"] * column) if split else -1, -1)
+            columns = frame["home_columns"]
+            home.scroll.set_size_request(round(columns * column) if split else -1, -1)
             if split:
-                home.scroll.add_css_class("sidebar")
+                home.scroll.add_css_class("tn-sidebar")
             else:
-                home.scroll.remove_css_class("sidebar")
+                home.scroll.remove_css_class("tn-sidebar")
+        if self.companion:
             self.companion.reflow()
         self.active.reflow()
 
@@ -857,7 +1004,7 @@ class Desktop:
             self.terms.append(line)
         if frame["rows"]:
             body.append(terms)
-        decisions = box("decisions", row=True)
+        self.decisions = decisions = box("decisions", row=True)
         decisions.set_spacing(10)
         self.content.append(decisions)
         cancel = button(frame.get("deny_label") or "Cancel", self.command("deny"))

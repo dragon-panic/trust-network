@@ -1,6 +1,8 @@
 //! The CLI and the replaceable Applications guest enter the same trusted host.
 //! A pending decision identifies the exact release reviewed in this context.
 pub(super) mod controls;
+pub(super) mod infrastructure;
+mod reviewed;
 use super::{
     Desktop, Input, Outcome, PageKind,
     files::Settings,
@@ -282,7 +284,7 @@ impl Desktop {
             checked.session = Some(store.lease(app)?.shared_lock()?);
             drop(store);
             let pin = checked.pin.clone();
-            let guest = checked.open(vec![], vec![], None, &self.features())?;
+            let guest = self.start_guest(checked, vec![], None)?;
             self.open(PageKind::Installed, &[]);
             self.page.release = pin.app;
             self.library.admission(&guest);

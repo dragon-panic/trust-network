@@ -39,11 +39,11 @@ commands = {
     "deny-save": ["activate 9", "no"], "save": ["activate 9", "yes"],
     "return": ["activate 10", "yes"], "read": ["activate 5", "yes"],
     "deny-read": ["activate 5", "no"], "switch": ["host", "enter", "next", "enter"],
-    "lose": ["activate 9", "yes"], "reconcile": ["host", "previous", "previous", "enter"],
+    "lose": ["activate 9", "yes"], "reconcile": ["host", "previous", "previous", "previous", "enter"],
 }
 
 
-def terminal(case, fixtures, programs):
+def terminal(case, fixtures, programs, economical=False):
     args = [programs / "tn-app", "--demo", "--packages", fixtures, "--line"]
     if not case["events"][0].startswith("core-"):
         args.append("--library")
@@ -54,7 +54,8 @@ def terminal(case, fixtures, programs):
         return subprocess.run(args, input="\n".join(events + ["quit", ""]), text=True,
                               capture_output=True, timeout=12, check=True).stdout
 
-    lines = []
+    lines = (["host", "previous", "previous", "enter", "next", "enter", "back", "back"]
+             if economical else [])
     for event in case["events"]:
         if event == "replay":
             frames = re.findall(r"^Frame (\d+) (\d+)$", run(lines), re.M)
@@ -154,6 +155,9 @@ with tempfile.TemporaryDirectory() as tmp:
                        check=True, timeout=10)
     for case in bundle["cases"]:
         limited = case["events"][0] in ("readonly-editor", "resources")
-        observed = terminal(case, trial, trial) if limited else terminal(case, fixtures, bin_dir)
-        assert observed == reports[case["name"]] == case["expect"], (case, observed, reports)
+        source, programs = (trial, trial) if limited else (fixtures, bin_dir)
+        observed = terminal(case, source, programs)
+        reduced = terminal(case, source, programs, economical=True)
+        assert reduced == observed == reports[case["name"]] == case["expect"], (
+            case, reduced, observed, reports)
         print(case["name"], *observed)

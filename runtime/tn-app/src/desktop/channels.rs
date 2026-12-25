@@ -98,6 +98,23 @@ pub(super) struct Prompt {
     draft: Option<Draft>,
 }
 
+impl Prompt {
+    pub(super) fn playground_permission(&self) -> Option<&'static str> {
+        match self.selection.as_ref().map(|(_, task)| task) {
+            None => Some("List channels"),
+            Some(Task::Refresh | Task::Page(_)) => Some("Read channel"),
+            Some(Task::Post | Task::Photo | Task::Reply(_) | Task::Correct(_)) => {
+                Some("Post to channel")
+            }
+            Some(Task::Mark(_) | Task::Pin(_) | Task::Hide(_) | Task::Follow(_)) => {
+                Some("Update channel view")
+            }
+            Some(Task::File(_)) => Some("Save attachment"),
+            Some(Task::Withdraw(_) | Task::Retry(..) | Task::Retire(_)) => None,
+        }
+    }
+}
+
 struct Draft {
     text: String,
     photo: Option<Photo>,

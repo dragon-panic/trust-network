@@ -13,10 +13,20 @@ pub(super) enum App {
     Observer,
 }
 
+impl Pin {
+    pub(super) fn display_name(&self) -> &str {
+        match self.app.as_str() {
+            "Applications" => "Application Manager",
+            "NetworkManager" => "Network Manager",
+            name => name,
+        }
+    }
+}
+
 impl App {
     pub(super) fn name(&self) -> &str {
         match self {
-            Self::Installed(pin) => &pin.app,
+            Self::Installed(pin) => pin.display_name(),
             Self::Applications => "Applications",
             Self::Resources => "Resources",
             Self::Permissions => "Permissions",
@@ -64,6 +74,14 @@ impl Edit {
 impl Desktop {
     fn default_sidebar(&self) -> Vec<App> {
         let mut apps = self.networks.shortcuts(&self.features());
+        if self.playground {
+            apps.insert(0, App::Applications);
+            if self.text {
+                apps.insert(1, App::Resources);
+            }
+            apps.push(App::Observer);
+            return apps;
+        }
         apps.push(App::Applications);
         if self.text && !apps.contains(&App::Resources) {
             apps.push(App::Resources);
@@ -77,6 +95,9 @@ impl Desktop {
     }
 
     pub(super) fn load_sidebar(&self) -> Vec<App> {
+        if self.playground {
+            return self.default_sidebar();
+        }
         let Some(work) = &self.library.work else {
             return vec![];
         };
@@ -165,6 +186,7 @@ impl Desktop {
             }
             PageKind::Observer => {
                 self.page.rows = vec!["All observed work".into()];
+                self.page.rows.extend(self.permission_log.iter().cloned());
                 self.page.rows.extend(self.library.review(View::All));
             }
             _ => return,
@@ -188,10 +210,12 @@ impl Desktop {
     }
 
     pub(super) fn can_organize(&self) -> bool {
-        self.library
-            .work
-            .as_ref()
-            .is_some_and(|work| work.files.as_ref().is_none_or(|f| f.signer.is_some()))
+        !self.playground
+            && self
+                .library
+                .work
+                .as_ref()
+                .is_some_and(|work| work.files.as_ref().is_none_or(|f| f.signer.is_some()))
     }
 
     fn organizer_rows(&mut self, selected: Option<&App>) {

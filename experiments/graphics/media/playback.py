@@ -252,23 +252,26 @@ def fixture(root):
     return (directory / "film.webm").read_bytes()
 
 
-def measure(app, film):
+def measure(app, film, on_start=None):
     started = time.monotonic_ns()
     with app.play(film) as player:
         ready = time.monotonic_ns()
         player.start()
         playing = time.monotonic_ns()
         decoder_peak = status(player.decoder)["VmHWM"]
+        if on_start:
+            on_start()
         for second in range(1, 4):
             player.expect(f"PLAYING {second}")
         presenter_peak = status(player.child.pid)["VmHWM"]
         player.expect("ENDED")
         assert player.child.wait(timeout=2) == 0
-        video, audio, empty, lag, frames = map(int, player.child.stderr.read(256).split())
+        video, audio, empty, lag, frames, queued = map(int, player.child.stderr.read(256).split())
         assert frames == 100 and video <= audio
         return dict(spawn_to_ready_us=(ready - started) // 1000,
                     go_to_report_us=(playing - ready) // 1000, first_picture_us=video,
                     audio_resume_us=audio, empty_refills=empty, frames=frames,
+                    peak_audio_queue_ms=round(queued / 96, 3),
                     max_picture_lag_ms=round(lag / 96, 3), dropped=100 - frames,
                     decoder_peak_kib_at_start=decoder_peak, presenter_peak_kib_at_3s=presenter_peak,
                     grant_bytes=app.reserved)

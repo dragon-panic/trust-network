@@ -2,6 +2,10 @@
 
 Accepted on 2026-12-21.
 
+[ADR 0105](0105-manager-views.md) defines the private management views and their navigation boundary.
+
+[ADR 0104](0104-desktop-budgets.md) keeps desktop scheduling and resource observations local.
+
 [ADR 0103](0103-list-on-open.md) permits an optional list activation after direct launch.
 
 [ADR 0102](0102-a2ui-compatibility.md) defines local A2UI interchange for these typed views.

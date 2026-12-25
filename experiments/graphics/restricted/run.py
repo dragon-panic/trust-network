@@ -82,12 +82,14 @@ def pipes(*args):
 
 
 @contextmanager
-def worker(directory, name, report, timed=False):
-    package = (TARGET / "workload.tnapp" if name == "Valley" else
-               ROOT / "applications/fixtures/notes.tnapp").read_bytes()
+def worker(directory, name, report, timed=False, *, fixture=None, binary=None):
+    if fixture is None:
+        fixture = (TARGET / "workload.tnapp" if name == "Valley" else
+                   ROOT / "applications/fixtures/notes.tnapp")
+    package = fixture.read_bytes()
     assert sha256(package).hexdigest() == DIGESTS[name]
     start = now()
-    with pipes(directory / ("observer" if timed else "stock"), "--load") as proc:
+    with pipes(directory / (binary or ("observer" if timed else "stock")), "--load") as proc:
         remaining = 2 - (now() - start) / 1e9
         assert remaining > 0
         with deadline(remaining):
@@ -113,7 +115,7 @@ def resources(proc):
                 peak_mapped_kib=int(info["VmPeak"].split()[0]))
 
 
-def call(proc, state, event, samples, timed=False):
+def call(proc, state, event, samples, timed=False, *, split_pipe=False):
     with deadline(CALL):
         start = now()
         assert not select.select([proc.stdout], [], [], 0)[0]
@@ -121,6 +123,8 @@ def call(proc, state, event, samples, timed=False):
         assert len(request) <= 256 * 1024
         encoded = now()
         send(proc, request)
+        if split_pipe:
+            sent = now()
         if timed:
             inner = struct.unpack("<5Q", read(proc, 40))
         reply = response(proc)
@@ -131,6 +135,8 @@ def call(proc, state, event, samples, timed=False):
         end = now()
     row = dict(request_bytes=len(request), reply_bytes=len(reply), encode_ns=encoded - start,
                round_trip_ns=received - encoded, decode_ns=end - received, total_ns=end - start)
+    if split_pipe:
+        row.update(write_ns=sent - encoded, wait_and_read_ns=received - sent)
     if timed:
         row.update(zip(("parse_ns", "instantiate_ns", "call_and_lift_ns", "serialize_ns",
                         "fuel_used"), inner))

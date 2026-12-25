@@ -117,6 +117,8 @@ The [two map encodings](../experiments/graphics/river/) use the same [resource t
 
 The [delivery report](../experiments/graphics/results/distribution.json) compares both routes through the signed IDS and Archive services in a disposable process. The [trial release](../experiments/graphics/delivery/README.md#what-the-trial-checks) binds the exact catalog and graphics package. The hosts use zero-price orders. The Linux playback check reopens the game and media from Jo’s encrypted pins after delivery exits. The [disk test](../experiments/graphics/delivery/full.sh) fills a private filesystem. Rollback restores the prior offline pack selection within the same release.
 
+The [runtime allocation replay](../docs/experiments/graphical-applications.md#give-the-editor-the-map-texture) brings the two trials together. The editor reused the entire map texture during playback. The live game recovered the picture and the offline installation kept every pin.
+
 ## 7. Replace a runtime extension
 
 Try independently distributed codecs, audio engines and presenters behind the portable capabilities. The installation selects the implementation. A game can require a format. It cannot select an executable or install native code.

@@ -122,6 +122,14 @@ def test_empty(starter, home):
     run(*args, events=("enter", "change 7 First draft", "quit", ""))
     view = run(*args, events=("enter", "quit", ""))
     assert "Letter (1 lines): First draft" in view, view
+    # Only Sidebar fits. The editor must not see its saved private text.
+    restrict = ("host", "previous", "previous", "enter", "next", "enter",
+                "next", "next", "enter", "enter", "back", "back", "enter")
+    blocked = run(*args, events=(*restrict, "quit", ""))
+    assert "Need 1 worker" in blocked and "First draft" not in blocked, blocked[-1500:]
+    restored = run(*args, events=(*restrict, "host", "previous", "previous", "enter",
+                                  "enter", "back", "back", "enter", "quit", ""))
+    assert "Letter (1 lines): First draft" in restored, restored[-1500:]
     for name in ("Letter", "Sidebar"):
         run("releases", "remove", name)
     recovery()

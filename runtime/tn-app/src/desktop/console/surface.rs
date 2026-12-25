@@ -57,12 +57,12 @@ impl Desktop {
     }
 
     pub(super) fn surface(&self) -> Surface<'_> {
-        self.page_surface(self.visible_page(), self.navigating)
+        self.page_surface(self.visible_page(), self.navigating, self.overlay.as_ref())
     }
 
     pub(super) fn companion_page(&self) -> Option<&Page> {
         let nav = self.nav.as_ref()?;
-        if self.overlay.is_some()
+        if (self.overlay.is_some() && !(self.graphical && self.playground && !self.prompt()))
             || self.file_request.is_some()
             || self.networks.focus.is_some()
             || self.imported.is_some()
@@ -80,11 +80,16 @@ impl Desktop {
     }
 
     pub(super) fn companion(&self) -> Option<Surface<'_>> {
-        let view = self.page_surface(self.companion_page()?, !self.navigating);
+        let view = self.page_surface(self.companion_page()?, !self.navigating, None);
         view.fits().then_some(view)
     }
 
-    fn page_surface<'a>(&'a self, page: &'a Page, navigating: bool) -> Surface<'a> {
+    fn page_surface<'a>(
+        &'a self,
+        page: &'a Page,
+        navigating: bool,
+        overlay: Option<&'a Overlay>,
+    ) -> Surface<'a> {
         let (place, subject) = self.labels();
         let mode = match self.library.work.as_ref() {
             None => "Simulation",
@@ -126,7 +131,7 @@ impl Desktop {
             public_draft: None,
             public_description: None,
         };
-        match &self.overlay {
+        match overlay {
             Some(Overlay::Dialog(d)) => {
                 if d.approval() {
                     view.kind = Kind::Review;
@@ -169,7 +174,11 @@ impl Desktop {
             Some(Overlay::Menu(menu, focus)) => {
                 view.title = menu.title();
                 view.focus = *focus;
-                view.rows = Cow::Owned(menu.entries(self).into_iter().map(String::from).collect());
+                view.rows = Cow::Owned(menu.rows(self));
+            }
+            None if page.suspended => {
+                view.focus = 0;
+                view.rows = Cow::Owned(vec!["Suspended · open Running apps to resume".into()]);
             }
             None => {
                 if let Some(local) = &self.imported {
@@ -188,6 +197,9 @@ impl Desktop {
                     };
                     view.translation_source = rendered.source;
                     view.controls = rendered.controls;
+                    if self.playground && navigating && page.rows.len() < view.controls.len() {
+                        view.controls.to_mut().truncate(page.rows.len());
+                    }
                     view.host_language = rendered.host_language;
                     if !navigating && let Some(post) = PublicPost::find(guest.bindings()) {
                         view.public_action = Some(post.action);

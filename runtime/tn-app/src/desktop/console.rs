@@ -39,6 +39,8 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
     let mut different = false;
     let mut files = super::files::Options::default();
     let mut demo = false;
+    let playground =
+        cfg!(feature = "playground") && args.next_if(|a| a == "--playground").is_some();
     let mut command = None;
     let mut release_link = None;
     let mut shortcuts = Vec::new();
@@ -62,6 +64,14 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
     let mut region = None;
     let mut theme = None;
     while let Some(arg) = args.next() {
+        if playground
+            && !matches!(
+                arg.to_str(),
+                Some("--network" | "--supplier" | "--gui" | "--line" | "--tui" | "--view-stream")
+            )
+        {
+            return Err(io::Error::other("Unsupported disposable desktop option"));
+        }
         match arg.to_str() {
             Some("--profile") => {
                 profile_path = Some(std::path::PathBuf::from(
@@ -254,6 +264,34 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
     {
         return Err(io::Error::other(USAGE));
     }
+    if playground {
+        // The trial installation, profile and fresh participant home must
+        // belong to the same private launcher directory. Never use ~/.tn.
+        let executable = std::env::current_exe()?;
+        let root = executable
+            .parent()
+            .and_then(std::path::Path::parent)
+            .ok_or_else(|| io::Error::other(USAGE))?;
+        if !root
+            .file_name()
+            .is_some_and(|s| s.as_encoded_bytes().starts_with(b"tn-desk-"))
+            || std::env::var_os("TN_HOME").as_deref() != Some(root.join("client").as_os_str())
+            || std::env::var_os("TN_AGENT_SOCKET").is_some()
+            || network.as_deref() != Some("home")
+            || files.suppliers.len() != 1
+        {
+            return Err(io::Error::other("Run ./desktop for the disposable session"));
+        }
+        profile_path = Some(root.join("profile"));
+        import = Some(root.join("photo"));
+        export = Some(root.join("rendition"));
+        films.push(crate::media::Entry::local(
+            root.join("sample/film.webm"),
+            4,
+            1,
+        )?);
+        shortcuts.extend(["Applications".to_owned(), "NetworkManager".to_owned()]);
+    }
     let mut pins = vec![];
     let mut network_home = std::path::PathBuf::new();
     let (profile, work) = if demo {
@@ -358,7 +396,7 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
         .map(crate::media::screening::Service::open)
         .transpose()?;
     activity.provider = jobs.then(Default::default);
-    let mut desk = Desktop::installed(home, packages, work, networks, activity, 1);
+    let mut desk = Desktop::installed(home, packages, work, networks, activity, playground, 1);
     #[cfg(feature = "test-interrupt")]
     {
         desk.exchange = exchange;
@@ -409,6 +447,10 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
             desk.notice = "Application announcements available";
         }
     }
+    if playground {
+        desk.remember_samples();
+        desk.section(super::PageKind::Applications);
+    }
     display(desk, terminal, graphical, activity_report.as_deref())
 }
 
@@ -437,6 +479,7 @@ fn display(
     loop {
         dirty |= desk.poll();
         dirty |= desk.poll_playback();
+        desk.settle_permissions();
         let size = if keyboard {
             dimensions()?
         } else {
@@ -1232,6 +1275,8 @@ impl Desktop {
                         rail_break = navigation.len();
                         navigation.push(RailRow::heading(if spanish {
                             format!("En {place}")
+                        } else if self.playground {
+                            "System".into()
                         } else {
                             format!("In {place}")
                         }));
@@ -1240,7 +1285,8 @@ impl Desktop {
                         .library
                         .work
                         .as_ref()
-                        .and_then(|_| self.page.shortcut());
+                        .and_then(|_| self.page.shortcut())
+                        .filter(|app| !self.playground || self.shortcuts.contains(app));
                     let target = |i| match &nav.guest {
                         Some(guest) => {
                             shortcut(guest.controls().get(i)?, guest.bindings(), &self.shortcuts)
@@ -1258,7 +1304,11 @@ impl Desktop {
                             inactive = self.languages.render(home);
                             inactive.controls.as_ref()
                         };
-                        labels = controls.iter().map(super::sandbox::display).collect();
+                        labels = controls
+                            .iter()
+                            .take(nav.rows.len())
+                            .map(super::sandbox::display)
+                            .collect();
                         &labels
                     } else {
                         &nav.rows
@@ -1273,7 +1323,10 @@ impl Desktop {
                     ));
                 }
                 if navigation.is_empty() || width >= SPLIT {
-                    if let Some(section) = self.page.permissions {
+                    if self.page.suspended {
+                        lines.push(self.page.release.clone());
+                        lines.push("> Suspended · open Running apps to resume".into());
+                    } else if let Some(section) = self.page.permissions {
                         lines = self.permission_list(section, width, h);
                     } else if transcript && (self.page.guest.is_some() || self.imported.is_some()) {
                         lines.push(self.page.release.clone());

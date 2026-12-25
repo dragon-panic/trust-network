@@ -14,11 +14,11 @@ Only the trusted test display sees the full window stream. The exported projecti
 
 ## Signed applications
 
-Run `apps forms` with the [IPC launcher](../../tests/sandbox/README.md#check-local-applications). The [matrix](../../tests/application-runtime/a2ui_matrix.py) compares the [case keys and complete signed package digests](../../tests/application-runtime/presentation-traces.json) with the application workspace and inspected packages. The optional Applications manager receives its own temporary approval. Each row uses `urn:trust-network:a2ui:forms:1`. The digest prefix identifies the exact entry in the case file. Field and button IDs are in interaction order, including repeated activations.
+Run `apps forms` with the [IPC launcher](../../tests/sandbox/README.md#check-local-applications). The [matrix](../../tests/application-runtime/a2ui_matrix.py) compares the [case keys and complete signed package digests](../../tests/application-runtime/presentation-traces.json) with the application workspace and inspected packages. Application Manager and Network Manager each receive a separate temporary approval. Each row uses `urn:trust-network:a2ui:forms:1`. The digest prefix identifies the exact entry in the case file. Field and button IDs are in interaction order, including repeated activations.
 
 A native match checks the proposed operation at each turn. An exchange match also requires an independently reconstructed view and bindings, identical input events and a second worker producing the same frames, proposals and private state. Refusals here are scripted host replies. Private state stays on the test side of the comparison.
 
-Across 20 signed packages the two paths matched on 132 frames, 53 activations, 9 edits and 23 refusals.
+The 21 signed packages exercise 149 frames, 61 activations, 9 edits and 25 refusals. The two managers can request [private host views](../decisions/0105-manager-views.md). Their buttons travel in the form. The host keeps the connection details and per-application readings.
 
 | Application | SHA-256 prefix | Frames | Roles | Edit | Activate | Reply | Native | Exchange |
 | --- | --- | ---: | --- | --- | --- | --- | --- | --- |
@@ -28,7 +28,8 @@ Across 20 signed packages the two paths matched on 132 frames, 53 activations, 9
 | sidebar | `53b999cb4faab5e6` | 5 | Button | — | 6, 74 | Denied | matched | matched |
 | shortcuts | `84bfb1807a021031` | 5 | Button | — | 100, 101 | Denied | matched | matched |
 | resources | `8dc972c463053c0f` | 5 | Button | — | 1, 2 | Denied | matched | matched |
-| applications | `100da668f2115a20` | 7 | Button, Status, TextField | — | 1, 100, 2 | Cancelled | matched | matched |
+| applications | `7e81081dffe4af36` | 13 | Button, Heading, Status, TextField | — | 1, 100, 2, 7, 8, 9 | Cancelled, Unavailable | matched | matched |
+| networkmanager | `7d79b506ab0089da` | 11 | Button, Heading, Status | — | 1, 2, 3, 4, 6 | Denied | matched | matched |
 | publisher | `6029110224e37cbb` | 10 | Address, Button, Heading, Label, Multiline, PublicFeed, Status, TextField | 118, 116 | 26, 26, 20, 21 | Denied | matched | matched |
 | reader | `a699494171d81954` | 4 | Button, Details, Status, TextField | 100 | 2 | Cancelled | matched | matched |
 | gazette | `ea461076019f7c96` | 6 | Button, Label, List, Status, TextField | 100 | 2, 1003 | Denied | matched | matched |

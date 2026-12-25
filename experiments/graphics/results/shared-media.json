@@ -1,0 +1,53 @@
+{
+  "decoder": "dav1d",
+  "loss": {
+    "stop_after_loss_us": 62979,
+    "events": [
+      "READY",
+      "PLAYING 0",
+      "STOPPED"
+    ]
+  },
+  "recovery": {
+    "chunk_bytes": 65536,
+    "film_bytes": 637358,
+    "media_bytes": 538145628,
+    "editor_admission_us": 379,
+    "return_and_repaint_us": 2212,
+    "playback": {
+      "spawn_to_ready_us": 5926,
+      "go_to_report_us": 18140,
+      "first_picture_us": 13327,
+      "audio_resume_us": 13328,
+      "empty_refills": 0,
+      "frames": 100,
+      "peak_audio_queue_ms": 160.0,
+      "max_picture_lag_ms": 18.667,
+      "dropped": 0,
+      "decoder_peak_kib_at_start": 6708,
+      "presenter_peak_kib_at_3s": 7872,
+      "grant_bytes": 538145628
+    },
+    "editor_bytes": 1440000,
+    "offline_bytes": 823459,
+    "pins": {
+      "images/mill.rgba": "069fb86eb620dad823a5a47c6b4cfeb811d55f6bc7b91f599e565325ae8c3b05",
+      "maps/chapter.bin": "f6fd5100f5f300afec1d92071a3579248f7615ff477af94d292cf7622a571176",
+      "maps/valley.bin": "1c0be432dfe9bfa9f7e2f3cf6fa7952a8adcf8bd8b4eb39383fadd95ec2c6243",
+      "media/cue.opus": "9f52c3e0115fafaa1d8cd6f73b2c31d56f148ae7499da3a8d84b1195424f9d71",
+      "media/film.webm": "9150fe3fbe8efe7c74f49c554e002296702b6e90160d8aacad1607d0719fcfa7",
+      "media/music.opus": "f4d155bb8069805c12ab7c75505d93aed53f9db9edf2ec201ff34c1ee81034ed",
+      "media/photo.png": "b872ce618d0648fe5b89bbaecb61670f9189c1b2980f9e24207bbfa41ec19cb8"
+    },
+    "pixels": "62f100a9daa3d0cfc3b1172e4141c183cc66d085e5d343ff4e52ea8315b114b0",
+    "pool_bytes": 539587401,
+    "protected_bytes": 1773,
+    "state": [
+      1,
+      2,
+      0,
+      0,
+      80
+    ]
+  }
+}

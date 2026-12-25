@@ -61,7 +61,26 @@ impl Input {
             "deny" if desk.prompt() => Event::Answer(false),
             action if desk.prompt() => desk.notes_rule(action)?,
             "choose" if !desk.prompt() => Event::SelectRow(self.id? as usize),
-            "nav" if in_form => Event::Navigation,
+            "network"
+                if desk.playground && desk.companion_page().is_some() && self.value.is_none() =>
+            {
+                Event::SelectNetwork(self.id? as usize)
+            }
+            "switch-page" | "close-page"
+                if desk.playground && desk.companion_page().is_some() && self.value.is_none() =>
+            {
+                // Resolve the displayed index before polling for worker loss.
+                let page = desk
+                    .running_pages()
+                    .nth(self.id? as usize)
+                    .filter(|p| p.movable)?;
+                if self.action == "switch-page" {
+                    Event::SwitchPage(page.target)
+                } else {
+                    Event::ReviewClose(page.target)
+                }
+            }
+            "nav" if in_form && !desk.playground => Event::Navigation,
             "activate" if in_form && matches!(control, Some(app_runtime::Control::Button(_))) => {
                 Event::Activate(self.id?)
             }
@@ -119,6 +138,11 @@ fn surface(desk: &Desktop, ticket: u64, copied: Option<String>) -> Value {
     let surface = desk.surface();
     let mut view = if surface.fits() {
         let mut view = json!(surface);
+        if let Some(super::Overlay::Dialog(dialog)) = &desk.overlay
+            && let Some(count) = dialog.manager_actions()
+        {
+            view["action_count"] = json!(count);
+        }
         if desk.imported.is_some() {
             view["local_form"] = json!(true);
         }
@@ -142,6 +166,27 @@ fn surface(desk: &Desktop, ticket: u64, copied: Option<String>) -> Value {
             "context": surface.context, "mode": surface.mode,
         })
     };
+    if desk.playground {
+        view["playground"] = json!(true);
+        view["running"] = json!(desk.running_pages().collect::<Vec<_>>());
+        // During exclusive interactions only host labels remain in the tray.
+        if view.get("companion").is_none() {
+            view["system"] = json!(
+                desk.shortcuts
+                    .iter()
+                    .map(|app| app.name())
+                    .collect::<Vec<_>>()
+            );
+        }
+        if let Some(work) = &desk.library.work {
+            view["networks"] = desk
+                .networks
+                .rows(work, usize::MAX)
+                .map(|row| json!({"label": row.label, "current": row.current}))
+                .collect::<Vec<_>>()
+                .into();
+        }
+    }
     view["ticket"] = json!(ticket);
     view["copied"] = json!(copied);
     view
@@ -155,6 +200,16 @@ fn drive(desk: &mut Desktop, mut port: Port) -> io::Result<()> {
     loop {
         desk.poll();
         desk.poll_playback();
+        desk.settle_permissions();
+        if desk.playground {
+            // Home is always a companion. Its focus is local to GTK, even
+            // when Back or closing the last page reaches the desktop root.
+            desk.navigating = false;
+            desk.collapsed = false;
+            if desk.page.kind == crate::desktop::PageKind::Host && desk.overlay.is_none() {
+                desk.section(crate::desktop::PageKind::Applications);
+            }
+        }
         let ticket = interaction.show(desk, SIZE);
         let frame = surface(desk, ticket, copied.take());
         #[cfg(feature = "test-interrupt")]

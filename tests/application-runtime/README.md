@@ -11,7 +11,7 @@ python3 -B tests/sandbox/build_spec.py --apps
 "$HOME/.local/bin/tn-ipc-test" --timings apps
 ```
 
-The default drives signed Panels, Crop, Square, Player, Screenings and publication components with scripted replies. It needs no supplier or playback delay. Try `apps forms` for the signed [A2UI comparison](a2ui_matrix.py) across all 20 applications and the price and image forms. Choose `apps installed` for desktop and package changes, `apps integration` for note, purchase and publication recovery, or `apps story` for a single two-installation invitation.
+The default drives signed Panels, Crop, Square, Player, Screenings and publication components with scripted replies. It needs no supplier or playback delay. Try `apps forms` for the signed [A2UI comparison](a2ui_matrix.py) across all 21 applications, including the two optional managers, and the price and image forms. Choose `apps installed` for desktop and package changes, `apps integration` for note, purchase and publication recovery, or `apps story` for a single two-installation invitation.
 
 The [presentation traces](presentation-traces.json) run in `apps forms`. Each case opens the signed component with the listed features and shortcuts. Each turn pairs one input with the exact proposal or `null`. Replies are scripted. Membership must match the application workspace. The IPC check runs the independent consumer, replays the returned edits and activations on a fresh worker and compares each frame and proposal. See the [results](../../docs/experiments/a2ui-compatibility.md) and the [baseline](../../docs/experiments/presentation-and-localization.md) for the corresponding line commands, display observations and service checks.
 
@@ -45,9 +45,13 @@ The [local A2UI producer](a2ui_import.py) opens the [shopping form](../../guest-
 
 `apps presentation` also runs [signed Notes and Publisher](a2ui_export.py) on a disposable network. The [independent Python consumer](../../guest-kit/compat/a2ui/consumer.py) reads only exported A2UI messages to reconstruct the controls and generate actions. The test compares the native controls separately. Notes adds an unsaved status on the first edit, so saving needs a fresh activation. Check the host's exact review, refuse once, then approve and replay the old input. Expect one revision. Publish the same multiline post through the native and A2UI paths. Reader must find two intact posts after replaying the second activation.
 
-The optional [second check](graphical.py) uses GTK 4, PyGObject, installed fonts and `gtk4-broadwayd` from the system. It runs the [widget checks](window.py) below and then connects mapped GTK widgets to the test host on the same stream. The disposable display uses a private Unix socket inside the IPC launcher. The test exercises the publication sequence and [Files](files.py) with Sidebar and Shortcuts. It emits widget signals and checks the responses. Agent and operator approvals use finite scripts. No personal desktop or clipboard is involved.
+Run `"$HOME/.local/bin/tn-ipc-test" apps desktop-launch` for the [single desktop](../../docs/applications/tn-app.md#try-all-the-apps) with the prepared test programs. It checks keyboard and line input, opens each workspace application from the catalogue, verifies the release digest, saves a note, checks the Observer log and switches networks. FFmpeg supplies the sample film.
 
-The resize check moves between wide and narrow windows with each pane focused. The editor retains its selection. A Home shortcut and a Save button share a numeric ID, and each sends its own action. Hidden and retired buttons send nothing. With signed guests, choose Publisher from the sidebar while editing Reader, then go Back. Expect the same Reader instance and draft, including after replay of the old shortcut ticket.
+The optional [graphical check](graphical.py) uses GTK 4, PyGObject, installed fonts, FFmpeg and `gtk4-broadwayd` from the system. It repeats the sidebar and draft checks with GTK buttons. It runs the [widget checks](window.py) below and then connects mapped GTK widgets to the test host on the same stream. The disposable display uses a private Unix socket inside the IPC launcher. The test exercises the publication sequence and [Files](files.py) with Sidebar and Shortcuts. It emits widget signals and checks the responses. Agent and operator approvals use finite scripts. No personal desktop or clipboard is involved.
+
+The [disposable desktop check](desktop_launch.py) follows the sidebar through Applications, both manager menus, network changes and Files. In GTK it stays beside the app at 450 and 890 pixels. Hiding it survives a trip through the host menu. Toggling it during a review sends no answer. Reopening Notes from Applications or Network Manager from System returns to the same instance. The test switches between them with an unsaved draft, rejects a stale close, cancels a review and closes both active and background pages.
+
+The regular desktop resize check moves between wide and narrow windows with each pane focused. The editor retains its selection. A Home shortcut and a Save button share a numeric ID, and each sends its own action. Hidden and retired buttons send nothing. With signed guests, choose Publisher from the sidebar while editing Reader, then go Back. Expect the same Reader instance and draft, including after replay of the old shortcut ticket.
 
 The final command maps [the renderer](../../runtime/tn-app/src/desktop/console/window.py) on a local graphical display with synthetic responses and a stub clipboard. It checks wide and narrow viewports, zoom, stale callbacks and approval gating. The Notes example verifies equal list rows, the separate Save action, right-to-left column order and text selection while the layout switches between side-by-side and stacked sections. F8 changes the language. The check moves the draft in the translated form and verifies focus and both selection ends. Changing language during a review must return focus to Cancel and scroll to the top. F6 reaches the review terms and tabbing past either end returns to Cancel without submitting. Set `TN_WINDOW_SHOTS` to an existing directory to capture only its own test widgets. See [results and limits](../../docs/experiments/application-presentation.md#graphical-desktop).
 
@@ -105,6 +109,35 @@ The [letter exercise](letter.py) in `apps notes` loses the submission reply, ret
 The [same suite](notes.py) opens reviews during an edit from Resources. It checks that inspection preserves the editor, adds no prompt, read or agent operation, and handles loss of either process while the review covers the editor.
 
 The [monthly comparison](monthly_review.py) in `apps notes` repeats four reads and two revisions on three fresh installations. Approving each request once takes ten host questions. Remembering reads and revisions takes six. Blocking reads and remembering revisions also takes six. The block keeps text out of the editor. The host still reads the current revision before each write. All three runs check two independent record confirmations in the agent audit, both digests at the IDS and a refused save by the signed read-only editor. After shutdown, the CLI and desktop review copies of the local reports dated March 1, 15 and 31. Only those copies use simulated dates.
+
+## Follow a running application to its network
+
+After the [application build](../sandbox/README.md#check-local-applications), run from the checkout root.
+
+```sh
+cargo test --locked --offline -p tn-app --bin tn-app desktop::manag
+"$HOME/.local/bin/tn-ipc-test" apps managers forms graphical
+"$HOME/.local/bin/tn-ipc-test" spec features/applications/local_applications.feature
+```
+
+The [manager checks](managers.py) install two optional signed packages in a temporary desktop. Deny the inventory, follow a Notes page to its activity, resume its draft, decline a close and try a stale answer. Reopen the draft through the approved starter list. A 2,000-byte release link must survive a page change. A longer paste clears the old link. The network exercise saves a local storage provider, lists real notes and checks the release and recipient in Service usage. The saved alias appears only in Network Manager. Refresh the filtered view and change context. Repeat offline with recording disabled. The [GTK exercise](graphical.py) checks the same host views using a Reader draft.
+
+[The participant guide](../../docs/applications/managers.md) gives the installation digests. The [portable contract](../../docs/architecture/host-interface.md#private-management-views) describes the navigation replies. The host keeps **F10 → App limits** and **F10 → Network connection** available without either manager.
+
+## Exercise desktop budgets
+
+After the [application build](../sandbox/README.md#check-local-applications), run from the checkout root.
+
+```sh
+cargo test --locked --offline -p trust-app-runtime --lib resources
+cargo test --locked --offline -p tn-app --bin tn-app desktop::capacity
+"$HOME/.local/bin/tn-ipc-test" apps resources activity graphical releases compat
+"$HOME/.local/bin/tn-ipc-test" spec features/applications/local_applications.feature
+```
+
+The [resource driver](resources.py) runs two independent desktops. With Home and Notes filling a two-worker limit, Quill waits. Give it one more slot and reduce the limit again. Notes keeps its draft. A review larger than a one-page display pipe waits while the other editor takes 64 turns on the same CPU. Drain the pipe, deny the save and submit a stale answer. Only a new activation can save. The terminal check stops a worker before an edit and expects just the preceding edit on recovery.
+
+[Activity](activity_check.py) stops background playback under Economical. [GTK](graphical.py) changes the priority of Reader without replacing the draft. [Releases](releases.py) checks refusal before a private Letter opens. The [independent comparison](../architecture/compat/compare.py) checks all signed cases on Automatic and Economical. See the [worker measurements](../../docs/experiments/runtime-resources.md), [allocator tests](../../docs/experiments/desktop-allocation.md) and [participant guide](../../docs/applications/tn-app.md#give-an-application-more-room).
 
 ## Test a restricted worker
 

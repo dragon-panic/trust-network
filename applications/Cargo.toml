@@ -6,6 +6,7 @@ members = [
     "crop",
     "files",
     "gazette",
+    "networkmanager",
     "notes",
     "panels",
     "player",

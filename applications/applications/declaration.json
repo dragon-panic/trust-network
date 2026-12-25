@@ -1,6 +1,6 @@
 {
   "app": "Applications",
-  "description": "Review installed applications, updates, permissions and storage. Open a release link for inspection.",
+  "description": "Review installed applications, updates, permissions and storage. Inspect a release link or open the desktop’s running apps, limits and service usage views.",
   "features": [
     "applications"
   ],
@@ -21,7 +21,7 @@
       ]
     ]
   },
-  "release": "1.0.0",
+  "release": "1.1.0",
   "state": "private-1",
   "world": "sandbox"
 }

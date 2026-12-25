@@ -83,7 +83,7 @@ out = play(saved + ["host", "enter", "next", "enter", "yes", "back"])
 assert "Nightingale" in out and "Reference returned" not in out and "write=1" in out
 out = play(saved + ["no", "nav", "previous", "enter", "enter", "yes"])
 assert "Edit text 3 r1" in out and "list=1 read=0 write=1" in out
-out = play(notes + ["yes", "activate 9", "yes", "host", "previous", "previous", "enter"],
+out = play(notes + ["yes", "activate 9", "yes", "host", "previous", "previous", "previous", "previous", "enter"],
            "--lose-reply")
 assert "Indeterminate" in out and "Save confirmed" in out and "write=1 pending=false" in out
 out = play(["enter", "enter", "enter", "yes", "enter", "enter", "change 7 updated", "activate 9",

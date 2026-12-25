@@ -32,6 +32,26 @@ The [audio-only decoder](audio.c) installs the same Linux decoder policy before 
 
 The harness checks caption timing and content without painting subtitles. It runs the four media sessions in sequence. It does not demonstrate concurrent mixing, background playback, hardware audio focus or a human response. Ready-to-play timing starts after preloading and ends at the device acknowledgement. Grant-to-play includes local reading, verification and helper startup. Neither measures acoustic onset.
 
+## Share the map texture
+
+From the checkout root, with the graphics, delivery and Linux media prerequisites above, run
+
+```sh
+python3 -B experiments/graphics/media/shared.py
+python3 -B experiments/graphics/media/shared.py --choose
+```
+
+Use `--choose` for the participant exercise. Cut Room has an export waiting. Try to finish it and return to River with the same watermill selected. Repeat when both programs have the same publisher. The publisher names and Cut Room’s single export frame are synthetic. Cut Room writes no output file. The game runs its real Wasm turns and the four-second clip plays on virtual devices. Each exercise starts from Jo’s temporary offline save.
+
+The [driver](shared.py) builds the optional [host](../src/bin/shared-media.rs) with the [runtime allocator](../../../crates/trust-app-runtime/src/resources/). It delivers the reviewed River game, discards Jo’s staging files and starts from encrypted pins. The editor’s first request fails while the game holds the only picture buffer. On a decision to lend it, a separate scripted approval starts the film. A 64 KiB window carries one chunk at a time to the test harness. The guest gets only a handle. After the presenter reports playback, the host pauses River and lets the editor use the picture buffer.
+
+Without `--choose` the driver runs two checks unattended.
+
+1. Lose the game while the editor owns the buffer. The driver observes process exit, stops the player and checks that the decoder is gone.
+2. Reopen the same installation. Hold the editor buffer for 250 ms during playback. The game keeps its live world and cannot charge a second texture. Release the editor, compare the repainted pixels, finish playback and check the seven pack hashes and the saved selection against the original installation.
+
+Look for `STOPPED` in the first run and `state` equal to `[1, 2, 0, 0, 80]` in the second. Compare [one run](../results/shared-media.json) and [its limits](../../../docs/experiments/graphical-applications.md#give-the-editor-the-map-texture). The driver uses the graphics trial’s in-process Wasmtime host and the separately confined Linux decoder. It exercises no installed guest interface.
+
 ## What can run
 
 - The installer compares the received bytes against a separate local build of the reviewed source. Scripted installation approval covers the pair. A digest mismatch, denied approval or withdrawn decoder leaves the candidate inactive. Try only these fixtures in a disposable checkout.

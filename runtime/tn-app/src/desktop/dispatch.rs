@@ -57,7 +57,11 @@ pub struct Dialog {
 
 use super::management::controls::{Action as ManagementAction, Approval as ManagementApproval};
 
+use super::managers::{Command as ManagerCommand, Target as PageTarget};
 enum Choice {
+    Manager(Vec<ManagerCommand>),
+    ClosePage(PageTarget),
+    SwitchNetwork(String),
     Management(Box<ManagementApproval>),
     ReleaseMenu(Vec<ManagementAction>),
     Recovery(Vec<serde_json::Value>),
@@ -87,6 +91,37 @@ enum Choice {
 }
 
 impl Dialog {
+    // Manager menus put actions first and read-only observations after them.
+    pub(super) fn manager_actions(&self) -> Option<usize> {
+        match &self.kind {
+            Choice::Manager(commands) => Some(commands.len()),
+            _ => None,
+        }
+    }
+
+    // Only application permissions. Host choices, purchases, rule changes
+    // and destructive actions remain with the participant.
+    pub(super) fn playground_permission(&self) -> Option<&'static str> {
+        use app_runtime::selections::ImageRequest;
+        Some(match &self.kind {
+            Choice::Read(_) => "Read text",
+            Choice::Save(op, _) if op.resource.id == 0 => "Create text",
+            Choice::Save(..) => "Revise text",
+            Choice::List(_) => "List notes",
+            Choice::Return(..) => "Return reference",
+            Choice::Recordings(_) => "List recordings",
+            Choice::Session(_, Some(_)) => "Play recording",
+            Choice::Image(_, ImageRequest::Select) => "Open sample image",
+            Choice::Image(_, ImageRequest::Preview(_)) => "Preview crop",
+            Choice::Image(_, ImageRequest::SaveRecipe) => "Save crop recipe",
+            Choice::Image(_, ImageRequest::ExportRendition) => "Export sample crop",
+            Choice::Management(a) => return a.playground_permission(),
+            Choice::Channel(p) => return p.playground_permission(),
+            Choice::Publication(p) => return p.playground_permission(),
+            _ => return None,
+        })
+    }
+
     fn wrap(rows: Vec<String>, graphical: bool) -> Vec<String> {
         if graphical {
             rows
@@ -131,7 +166,9 @@ impl Dialog {
     pub fn approval(&self) -> bool {
         matches!(
             self.kind,
-            Choice::Management(_)
+            Choice::SwitchNetwork(_)
+                | Choice::ClosePage(_)
+                | Choice::Management(_)
                 | Choice::Read(_)
                 | Choice::RemoveRule(_)
                 | Choice::Save(..)
@@ -216,6 +253,29 @@ impl Desktop {
         self.reflow_review();
     }
 
+    pub(super) fn information(&mut self, title: &str, rows: Vec<String>) {
+        self.dialog(title.into(), rows, Choice::Information);
+    }
+
+    pub(super) fn manager_menu(
+        &mut self,
+        title: &str,
+        choices: Vec<(String, ManagerCommand)>,
+        info: Vec<String>,
+    ) {
+        let (mut rows, commands): (Vec<_>, _) = choices.into_iter().unzip();
+        rows.extend(Dialog::wrap(info, self.graphical));
+        self.dialog(title.into(), rows, Choice::Manager(commands));
+    }
+
+    pub(super) fn confirm_network(&mut self, name: String, rows: Vec<String>) {
+        self.dialog("Change network".into(), rows, Choice::SwitchNetwork(name));
+    }
+
+    pub(super) fn confirm_close(&mut self, target: PageTarget, rows: Vec<String>) {
+        self.dialog("Close this page?".into(), rows, Choice::ClosePage(target));
+    }
+
     pub(super) fn management_dialog(&mut self, approval: ManagementApproval, rows: Vec<String>) {
         self.dialog(
             "Host approval".into(),
@@ -241,7 +301,8 @@ impl Desktop {
     fn dialog(&mut self, title: String, rows: Vec<String>, kind: Choice) {
         let rows = if matches!(
             kind,
-            Choice::ReleaseMenu(_)
+            Choice::Manager(_)
+                | Choice::ReleaseMenu(_)
                 | Choice::Recovery(_)
                 | Choice::Handler(..)
                 | Choice::Pick(..)
@@ -561,6 +622,20 @@ impl Desktop {
                 }
             };
             match d.kind {
+                Choice::SwitchNetwork(name) => {
+                    if yes {
+                        self.switch_network(&name);
+                    } else {
+                        self.notice = "Kept the current network";
+                    }
+                }
+                Choice::ClosePage(target) => {
+                    if yes {
+                        self.manager_command(ManagerCommand::Close(target));
+                    } else {
+                        self.notice = "Page kept open";
+                    }
+                }
                 Choice::Management(request) => self.finish_management(*request, yes),
                 Choice::Channel(prompt) => self.decide_channel(*prompt, yes),
                 Choice::RemoveRule(rule) => {
@@ -624,6 +699,13 @@ impl Desktop {
         }
         match event {
             Event::Enter => match d.kind {
+                Choice::Manager(ref commands) => {
+                    if let Some(command) = commands.get(d.focus) {
+                        self.manager_command(*command);
+                    } else {
+                        self.overlay = Some(Overlay::Dialog(Box::new(d)));
+                    }
+                }
                 Choice::ReleaseMenu(actions) => {
                     if let Some(action) = actions.into_iter().nth(d.focus) {
                         self.confirm_management(action);
@@ -826,16 +908,12 @@ impl Desktop {
         let intent = req.intent;
         let id = self.next_invocation;
         self.next_invocation += 1;
-        let Ok(state) = self.draft(&c.pin, req.input.as_ref()) else {
-            return self.refuse("Failed");
-        };
-        let Ok(guest) = app.open(
-            state,
-            vec![],
-            Some((intent, req.input.clone())),
-            &self.features(),
-        ) else {
-            return self.refuse("Failed");
+        let Ok(guest) = self.start_guest(app, vec![], Some((intent, req.input.clone()))) else {
+            self.refuse("Failed");
+            if let Some(reason) = self.capacity.last_refusal {
+                self.notice = reason;
+            }
+            return;
         };
         if guest.pin != c.pin {
             return self.refuse("Failed");
@@ -1669,5 +1747,31 @@ impl Desktop {
         } else {
             self.refuse("Failed");
         }
+    }
+}
+
+#[test]
+fn playground_answers_depend_on_the_typed_action_only() {
+    let classify = |kind| {
+        Dialog {
+            title: "Host approval".into(),
+            rows: vec!["Private details".into()],
+            focus: 0,
+            language: "en",
+            kind,
+        }
+        .playground_permission()
+    };
+    assert_eq!(classify(Choice::List(1)), Some("List notes"));
+    assert_eq!(classify(Choice::Recordings(1)), Some("List recordings"));
+    for choice in [
+        Choice::Session(1, None),
+        Choice::SwitchNetwork(String::new()),
+        Choice::Pick(1, vec![]),
+        Choice::Permissions(vec![]),
+        Choice::Manager(vec![]),
+        Choice::Information,
+    ] {
+        assert_eq!(classify(choice), None);
     }
 }

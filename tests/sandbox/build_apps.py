@@ -53,7 +53,7 @@ def compile_apps(target, stage, programs, profile):
     variant("tn-present", "-fault", "headless,test-helpers")
     variant("tn-present", "", "headless", pins)
     pins["TN_PRESENTER_SHA256"] = install.sha256(files["tn-present"])
-    subprocess.run([*cargo, "-p", "tn-app", "--features", "desktop,test-interrupt"],
+    subprocess.run([*cargo, "-p", "tn-app", "--features", "desktop,test-interrupt,playground"],
                    env={**os.environ, **pins}, check=True)
     if set(files) != set(PROGRAMS):
         raise ValueError("incomplete application installation")

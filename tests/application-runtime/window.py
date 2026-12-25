@@ -480,6 +480,64 @@ def check_companion(desk, allocate, sent):
     shortcut.emit("clicked")
     assert len(sent) == count + 4 and desk.window.get_focus() == desk.cancel
 
+    # In ./desktop the tray stays beside the app, even at narrow widths.
+    options = dict(playground=True, networks=[dict(label="Home", current=True)],
+                   split_columns=72, home_columns=22)
+    desk.display(dict(app, ticket=42, companion=home, **options))
+    editor = desk.targets[0]
+    UI["restore_selection"](editor, (6, 10))
+    tray = desk.sidebar
+    for width in (890, 450):
+        resize(width, True)
+        assert desk.sidebar_toggle.get_mapped() and tray == desk.companion.scroll
+        assert desk.key(None, Gdk.KEY_F2, 0, 0)
+        assert desk.window.get_focus().is_ancestor(tray)
+        assert desk.key(None, Gdk.KEY_F2, 0, 0)
+        assert desk.window.get_focus() == editor
+        assert UI["selection"](editor) == (6, 10)
+    assert desk.key(None, Gdk.KEY_plus, 0, Gdk.ModifierType.CONTROL_MASK)
+    resize(450, True)
+    place = desk.companion.network_buttons[0]
+    assert place.get_mapped() and place.has_css_class("current")
+    desk.sidebar_toggle.emit("clicked")
+    resize(450, False)
+    place.emit("clicked")
+    assert desk.ticket == 42
+    desk.display(dict(app, ticket=43, companion=home, **options))
+    resize(890, False)
+    desk.sidebar_toggle.emit("clicked")
+    resize(890, True)
+    place.emit("clicked")
+    assert desk.ticket == 43
+    desk.display(dict(app, ticket=44, kind="review", title="Switch network?", system=["Applications"],
+                      controls=[], allow_label="Allow", deny_label="Cancel", rows=["Close pages?"], **options))
+    desk.root.set_size_request(450, 740)
+    for _ in range(3):
+        pump(60)
+        allocate()
+    assert desk.companion is None and desk.sidebar_toggle.get_mapped()
+    assert tray.get_mapped() and 0 < tray.get_width() < desk.scroll.get_width()
+    buttons = [w for w in children(tray) if isinstance(w, Gtk.Button)]
+    assert len(buttons) == 2 and not any(w.is_sensitive() for w in buttons)
+    for item in buttons:
+        item.emit("clicked")
+    desk.sidebar_toggle.emit("clicked")
+    assert not tray.get_mapped() and desk.window.get_focus() == desk.cancel
+    desk.sidebar_toggle.emit("clicked")
+    assert tray.get_mapped() and desk.ticket == 44 and len(sent) == count + 4
+    desk.cancel.emit("clicked")
+    assert sent[-1] == dict(ticket=44, action="deny")
+
+    running = [dict(name="Notes", page=2, active=True, suspended=False, movable=True),
+               dict(name="Reader", page=3, active=False, suspended=False, movable=True)]
+    desk.display(dict(app, ticket=45, companion=home, running=running, **options))
+    resize(450, True)
+    desk.sidebar_toggle.emit("clicked")
+    desk.running_buttons[1][1].emit("clicked")
+    assert desk.ticket == 45
+    assert desk.key(None, Gdk.KEY_Tab, 0, Gdk.ModifierType.CONTROL_MASK)
+    assert sent[-1] == dict(ticket=45, action="switch-page", id=1) and desk.sidebar_hidden
+
 
 if __name__ == "__main__":
     check()

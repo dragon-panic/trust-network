@@ -36,7 +36,7 @@ def seed_inventory(out, *, empty=False):
     path.replace(out / "admissions.json")
 
 
-def build(target, *, playback=None):
+def build(target, *, playback=None, playground=False):
     """Build the host with its selected helpers and return the program directory."""
     target = target.resolve()
     out = target / "release"
@@ -48,7 +48,7 @@ def build(target, *, playback=None):
         pins["TN_DECODER_SHA256"] = sha256(out / "tn-decode")
         cargo(target, media, "--bin", "tn-present", "--features", playback, pins=pins)
         pins["TN_PRESENTER_SHA256"] = sha256(out / "tn-present")
-    cargo(target, ROOT, "-p", "tn-app", "--features", "desktop", pins=pins)
+    cargo(target, ROOT, "-p", "tn-app", "--features", "playground" if playground else "desktop", pins=pins)
     return out
 
 
@@ -75,8 +75,8 @@ def provision(stage, *, empty=False):
     copy_packages(stage / "admissions.json", stage / "packages")
 
 
-def install(destination, target, playback, participant=False, *, empty=False):
-    out = build(target, playback=playback)
+def install(destination, target, playback, participant=False, *, empty=False, playground=False):
+    out = build(target, playback=playback, playground=playground)
     programs = ["tn-app", "tn-worker"]
     if participant:
         cargo(target, ROOT, "-p", "tn", "-p", "tn-agent", "-p", "tn-node")

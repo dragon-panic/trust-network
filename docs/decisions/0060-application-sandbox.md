@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-21.
 
+[ADR 0104](0104-desktop-budgets.md) adds admission and pacing across the desktop’s restricted workers.
+
 A participant opens one recording in Viewer. Even a trusted player can encounter a malformed recording. A faulty player could also ask for every other item in the library. Running the application and the codec together would expose application state to a parser failure and give both programs the combined permissions of the process.
 
 ## Decisions

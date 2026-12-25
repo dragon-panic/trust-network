@@ -212,6 +212,12 @@ impl Activity {
         ))
     }
 
+    pub(super) fn playing_for(&self, instance: u64) -> bool {
+        self.playback
+            .as_ref()
+            .is_some_and(|p| p.instance == instance)
+    }
+
     pub fn running(&self) -> bool {
         self.playback.as_ref().is_some_and(|p| !p.paused)
     }
@@ -293,9 +299,17 @@ impl Desktop {
     }
 
     pub fn poll_playback(&mut self) -> bool {
+        if self.activity.playback.is_some() {
+            self.observe_device();
+        }
         let Some(p) = &mut self.activity.playback else {
             return false;
         };
+        if !self.capacity.background() && p.instance != self.page.instance {
+            self.activity.playback = None;
+            self.notice = "Background playback off. Return to the app to play again";
+            return true;
+        }
         let owner = std::iter::once(&self.page)
             .chain(&self.history)
             .find(|page| page.instance == p.instance && page.context == p.owner && !page.lost());

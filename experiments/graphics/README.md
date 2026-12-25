@@ -42,7 +42,7 @@ python3 -B "$g/media/guests.py" --network
 
 ## Try the worker and memory limits
 
-The [restricted worker comparison](restricted/) puts the same simulation in a disposable test component and measures both pipes. The [shared pool replay](pool.md) gives an editor part of the map cache and checks which mill remains selected. Both use synthetic data. Neither changes the installed desktop.
+The [restricted worker comparison](restricted/) puts the same simulation in a disposable test component and measures both pipes. The [shared pool replay](pool.md) gives an editor part of the map cache and checks which mill remains selected. The [shared media trial](media/README.md#share-the-map-texture) reclaims a real map texture during offline playback and tests recovery after losing the game. All three use reviewed fixtures outside the installed desktop.
 
 ## Use the trial
 

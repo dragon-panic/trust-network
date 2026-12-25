@@ -57,6 +57,12 @@ with tempfile.TemporaryDirectory() as tmp:
     out = run(sessions + ["activate 1", "enter", "activate 2", "yes", "wait"],
               "--film", film / "film.webm", "4")
     assert "Playing Local film 1" in out and "Playback complete" in out, out
+    out = run(sessions + ["activate 1", "enter", "activate 2", "yes",
+                          "host", "previous", "previous", "enter", "next", "enter",
+                          "back", "back", "nav", "next", "enter", "wait"],
+              "--film", film / "film.webm", "4")
+    assert "Owns playback" in out and "Background playback off" in out, out[-2400:]
+    assert "Playback complete" not in out
     for stop in ("manual", "loss", "pending"):
         with Terminal(*base, "--film", film / "film.webm", "4", "--test-provider") as t:
             def children():

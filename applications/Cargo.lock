@@ -230,6 +230,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tn-networkmanager"
+version = "0.1.0"
+dependencies = [
+ "wit-bindgen",
+]
+
+[[package]]
 name = "tn-notes"
 version = "0.1.0"
 dependencies = [

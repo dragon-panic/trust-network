@@ -42,7 +42,7 @@ impl Desktop {
         }
         let count = match &self.overlay {
             Some(Overlay::Dialog(d)) => d.rows.len(),
-            Some(Overlay::Menu(menu, _)) => menu.entries(self).len(),
+            Some(Overlay::Menu(menu, _)) => menu.rows(self).len(),
             Some(Overlay::Overview { .. }) => return false,
             None => {
                 let page = if self.navigating {
@@ -50,6 +50,9 @@ impl Desktop {
                 } else {
                     Some(&self.page)
                 };
+                if page.is_some_and(|p| p.suspended) {
+                    return index == 0;
+                }
                 let Some(p) = page.filter(|p| p.guest.is_none()) else {
                     return false;
                 };
@@ -228,6 +231,24 @@ impl Interaction {
             desk.reflow_review();
             return Response::Refresh;
         }
+        if let Event::SwitchPage(target) | Event::ReviewClose(target) = event {
+            if desk.graphical && desk.playground && desk.companion_page().is_some() {
+                use super::super::managers::Command;
+                desk.overlay = None;
+                desk.manager_command(if matches!(event, Event::SwitchPage(_)) {
+                    Command::Resume(target)
+                } else {
+                    Command::AskClose(target)
+                });
+            }
+            return Response::Refresh;
+        }
+        if let Event::SelectNetwork(index) = event {
+            if desk.playground && desk.companion_page().is_some() {
+                desk.review_network(index);
+            }
+            return Response::Refresh;
+        }
         if desk.imported.is_none()
             && let Event::SelectRow(index) = event
         {
@@ -306,6 +327,15 @@ impl Interaction {
         #[cfg(feature = "test-interrupt")]
         if let Event::Exchange(activation) = event {
             return activation.dispatch(desk);
+        }
+        // A validated Home selection can leave a menu. Reviews and
+        // outstanding requests never have a selectable companion.
+        if desk.playground
+            && desk.graphical
+            && matches!(event, Event::Navigation)
+            && desk.companion_page().is_some()
+        {
+            desk.overlay = None;
         }
         if desk.handle(event) {
             Response::Continue

@@ -92,6 +92,12 @@ def check():
                 self.desk.window.present()
             pump(60)
             assert self.desk.window.get_mapped()
+            if self.view.get("playground"):
+                assert not self.view["navigating"] and self.desk.scroll.get_mapped()
+                assert self.desk.sidebar_toggle.get_mapped()
+                assert self.desk.sidebar.get_mapped() == (not self.desk.sidebar_hidden)
+                shortcuts = [w for w in children(self.desk.sidebar) if isinstance(w, Gtk.Button)]
+                assert shortcuts and all(w.is_sensitive() == ("companion" in self.view) for w in shortcuts)
             if self.view["kind"] in ("review", "file"):
                 assert "companion" not in self.view and self.desk.companion is None
             for i, label in self.desk.passive.items():
@@ -134,6 +140,17 @@ def check():
             desk = self.desk
             if action in ("activate", "copy"):
                 self.target(fields["id"]).emit("clicked")
+            elif action == "host":
+                desk.host.emit("clicked")
+            elif action == "choose":
+                desk.targets[fields["id"]].emit("clicked")
+            elif action in ("switch-page", "close-page"):
+                control = desk.running_buttons[fields["id"]][int(action == "close-page")]
+                assert control.get_mapped() and control.is_sensitive()
+                control.emit("clicked")
+            elif action == "network":
+                home = desk.active if self.view["navigating"] else desk.companion
+                home.network_buttons[fields["id"]].emit("clicked")
             elif action == "home-activate":
                 home = desk.companion
                 assert home.scroll.get_mapped()
@@ -206,6 +223,9 @@ def check():
         with tempfile.TemporaryDirectory() as folder:
             frozen.run(Path(folder), Graphical)
         return
+    import desktop_launch
+    with tempfile.TemporaryDirectory(prefix="tn-desk-") as folder:
+        desktop_launch.check(Path(folder), Graphical)
     import a2ui_import
     import localization
     a2ui_import.window(Graphical)
@@ -218,6 +238,17 @@ def check():
         with window(app, "jo", "Reader", "--shortcut", "Publisher", profile="sidebar") as p:
             original = p.view["instance"]
             p.change(100, "Draft before switching")
+            p.send("host")
+            p.send("choose", id=p.view["rows"].index("App limits"))
+            p.contains("Resident")
+            p.contains("CPU limit delay")
+            assert not p.view["controls"] and "companion" not in p.view
+            favor, = [i for i, row in enumerate(p.view["rows"]) if row.startswith("Favor Reader")]
+            p.send("choose", id=favor)
+            p.contains("Weight 2")
+            p.send("back")
+            p.send("back")
+            assert p.view["instance"] == original
             p.send("nav")
             assert p.view["navigating"] and p.view["companion"]["instance"] == original
             p.send("nav")
@@ -231,6 +262,37 @@ def check():
             p.send("home-activate", ticket=stale, id=publisher)
             assert p.view["title"] == "Reader" and p.view["instance"] == original
             assert UI["value"](p.target(100)) == "Draft before switching"
+        import managers
+        with managers.installed(), window(
+                app, "jo", "Reader", "--shortcut", "Applications",
+                "--shortcut", "NetworkManager", profile="managers") as p:
+            p.change(100, "Keep this private")
+            original = p.view["instance"]
+            p.send("nav")
+            p.button("Application Manager")
+            p.button("Service usage")
+            managers.usage(p)
+            assert list(p.desk.targets) == [0, 1]
+            assert p.view["rows"][:2] == ["Refresh this view", "Running apps"]
+            assert "Keep this private" not in str(p.view)
+            managers.row(p, "Running apps")
+            managers.row(p, "Reader · page")
+            managers.row(p, "Suspend page")
+            assert "Keep this private" not in str(p.view)
+            managers.row(p, "Reader · page")
+            managers.row(p, "Resume this page")
+            assert p.view["instance"] == original
+            assert UI["value"](p.target(100)) == "Keep this private"
+            p.send("nav")
+            p.button("Network Manager")
+            p.button("Connection")
+            p.contains("Pinned IRS")
+            managers.row(p, "Compute and costs")
+            p.contains("new spending ceiling")
+            managers.row(p, "Switch network")
+            managers.row(p, "Personal")
+            p.decide(False)
+            p.contains("Kept the current network")
         presentation.exercise(app, home, reading, window)
 
     with tempfile.TemporaryDirectory() as folder:

@@ -1,11 +1,11 @@
 //! The host owns this buffer. Guests, including Home, have no history request.
 use super::{Library, Pin, sandbox::Sandbox};
 use app_runtime::admission::Operation as Effect;
-use trust_network::Signer;
 use trust_network::activity::{
     Authority, Capture, Detail, Event, Guest, Operation, Outcome, Recipient, Review, Rule, Scope,
     Source, Trace,
 };
+use trust_network::{Id, Signer};
 
 pub(super) fn session() -> Capture {
     #[cfg(feature = "test-interrupt")]
@@ -103,12 +103,9 @@ impl Library {
         }
     }
 
-    pub(super) fn action(&self, pin: Option<&Pin>, step: Operation) -> Trace {
-        let Some(capture) = &self.capture else {
-            return Trace::default();
-        };
+    pub(super) fn activity_context(&self) -> (Option<Id>, Option<Id>) {
         let work = self.work.as_ref();
-        let (network, subject) = if let Some(notes) = work.and_then(|w| w.notes.as_ref()) {
+        if let Some(notes) = work.and_then(|w| w.notes.as_ref()) {
             let (network, subject) = notes.identities();
             (Some(network), Some(subject))
         } else if let Some(files) = work.and_then(|w| w.files.as_ref()) {
@@ -118,7 +115,14 @@ impl Library {
             )
         } else {
             (None, None)
+        }
+    }
+
+    pub(super) fn action(&self, pin: Option<&Pin>, step: Operation) -> Trace {
+        let Some(capture) = &self.capture else {
+            return Trace::default();
         };
+        let (network, subject) = self.activity_context();
         capture.action_for_release(
             pin.map(guest),
             pin.map(Pin::release_digest),

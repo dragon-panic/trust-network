@@ -25,6 +25,7 @@ Build release binaries with `cargo build --release --locked` from the repository
 | Area | What to run |
 | --- | --- |
 | [Graphical applications](graphics/) | [Replay the valley and chart, compare displays and measure software drawing](../docs/experiments/graphical-applications.md) |
+| [Runtime resources](resources/) | [Measure competing restricted workers, recovery and live data sizes](../docs/experiments/runtime-resources.md) |
 | [Local applications](local-applications/) | [Measure desktop startup, memory, idle CPU and selection times](../docs/experiments/local-applications.md) |
 | [Identity](identity) | [Changing a player, routing to two providers and moving a collection](../docs/experiments/identity-resources.md) |
 | [Network](network) | [Screening costs and season economics](../docs/experiments/kerux-experiments.md) |

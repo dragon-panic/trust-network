@@ -31,6 +31,12 @@ Use the [signed release protocol](../protocols/application-releases.md) for pack
 
 Keep the core interface usable when adding features. A new variant in an existing WIT type changes the binding even if a guest never selects that variant. Give an incompatible world its own version. A host that also implements the original world can continue to run the unchanged editor. An application that needs the new world declares that requirement explicitly.
 
+### Local resource decisions
+
+A release in this version needs no resource declaration. The host checks whether it can support the complete required turn before passing private state or document references. Recheck the selected release on update or rollback. A local shortage can prevent launch or lead to an ordinary refusal of an optional operation. Offer only features the host can supply. A small text host can run a core form and decline an incompatible workload.
+
+The guest receives no scheduling event, resource handle or other application's observations. Changing focus, returning capacity and retrying admission cannot supply a service activation. Keep worker fuel, time slices, battery state, queue limits and enforcement behind the host. The [Linux policy](../decisions/0104-desktop-budgets.md) uses the existing turn and refusal outcomes.
+
 ### Release declarations and navigation
 
 The [Notes declaration](../../applications/fixtures/notes.json) names the release and state version. Its offers describe which calls the editor can handle. They give no access to any item. Check both the required features and the required operations before offering a handler. Changing an offer or a request changes the release even when the component stays identical. See the [editor replacement](../applications/portable-guest.md#install-another-editor).
@@ -87,12 +93,31 @@ The optional `applications` feature adds the `manage(application-request)` effec
 | Signed pair | WIT proposal | Host decision and reply |
 | --- | --- | --- |
 | `list-applications`, `profile` | `manage(show(view))` for `installed`, `updates`, `permissions` or `storage` | Ask before disclosing each list for this profile and persona. Return `entries` with labels and temporary items. The updates view reads stored results. |
-| `review-application`, `selected` | `manage(inspect(item))` | Match the item against the current instance's last list. On success acknowledge with `completed(none)` and present the host's own controls. A stale selection gives `conflict`. |
+| `review-application`, `selected` | `manage(inspect(item))` | Match the item against the current instance's last list. For a continuation return `entries` for the next page of the same approved snapshot. For a release acknowledge with `completed(none)` and present the host's own controls. A stale selection gives `conflict`. |
 | `review-application`, `selected` | `manage(open-link(string))` | Check the selected network and address. Ask before an online release lookup or a local publication subscription. Return `completed(none)` on successful handoff. |
 
 An inventory can reveal private interests. Keep the underlying report, approval token and actions in the host. Give the guest only the approved labels and fresh opaque tokens with schema `tn/application-release/1`. Never send private drafts or another persona's rules. Expire the entire list on the next request, closure or context change. Denial gives `denied`. A handoff permits no installation, launch or permission change by itself.
 
-Applications accepts at most 48 rows, 4,096 UTF-8 bytes per label and 12 KiB total for labels, schemas and 12 bytes per row of state overhead. It offers the host chooser for an oversized reply. It accepts an address of 1–4,000 graphic ASCII bytes. Reopening ignores old rows and link text. These are limits of the reference guest. The [Linux adapter](../../runtime/tn-app/src/desktop/management/controls.rs) keeps a trusted chooser available without it. The independent comparison host exercises a smaller feature set without application management.
+Applications accepts at most 48 rows, 4,096 UTF-8 bytes per label and 12 KiB total for labels, schemas and 12 bytes per row of state overhead. It offers the host chooser for an oversized reply. It accepts an address of 1–2,000 graphic ASCII bytes. The Linux host sends at most ten rows with a combined 1,152 label bytes, plus a More continuation. The host retains the remaining rows until the next selection or replacement. This leaves fuel for editing a full link while the list is visible. Reopening ignores old rows and link text. These are limits of the reference guest. The [Linux adapter](../../runtime/tn-app/src/desktop/management/controls.rs) keeps a trusted chooser available without it. The independent comparison host exercises a smaller feature set without application management.
+
+### Private management views
+
+An application with `applications` can request a trusted view through `invoke`. This use of the intent record is separate from the `intents` feature for invoking another handler. Network Manager signs an empty operation list. It can open these views and has no inventory or release access. Use View, no input, Reference scope and one exact schema from the table. A host can return `refused(unavailable)`. The [Linux desktop](../../runtime/tn-app/src/desktop/managers.rs) reserves the `tn/desktop/` prefix. It refuses unexpected input or access and never consults a handler preference for these schemas. A fresh activation is required.
+
+| Schema | Host destination |
+| --- | --- |
+| `tn/desktop/running/1` | Running pages in this desktop |
+| `tn/desktop/limits/1` | Local resource policy |
+| `tn/desktop/usage/1` | Service activity attributed to application releases in this session |
+| `tn/desktop/connection/1` | Selected attachment |
+| `tn/desktop/providers/1` | Saved service choices and storage |
+| `tn/desktop/activity/1` | Observed application traffic |
+| `tn/desktop/compute/1` | Compute providers and delivery terms |
+| `tn/desktop/networks/1` | Trusted network chooser |
+
+The host filters Service usage by network and persona, excluding host operations and events without an identified app release. Only the host can narrow the view to a release selected from Running apps. The network views retain connection settings, service choices and delivery terms.
+
+The result `completed(none)` acknowledges navigation. The host supplies all subsequent controls, keeps private observations out of replies and checks page identity, context, generation and release before acting. The guest cannot name a worker, select another attachment or supply approval. [ADR 0105](../decisions/0105-manager-views.md) explains the boundary.
 
 ### Admission and offline launch on Linux
 

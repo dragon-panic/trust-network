@@ -8,10 +8,20 @@ use std::{fs, path::PathBuf};
 pub(super) struct Networks {
     home: PathBuf,
     shortcuts: Vec<(App, Vec<String>)>,
+    samples: Option<Samples>,
     offline: bool,
     quota: Option<u64>,
     names: Vec<String>,
     pub focus: Option<usize>,
+}
+
+// Only reattach the launcher's samples to the original disposable identity.
+struct Samples {
+    owner: super::policy::Principal,
+    suppliers: Vec<trust_network::Id>,
+    films: Vec<crate::media::Entry>,
+    import: Option<PathBuf>,
+    export: Option<PathBuf>,
 }
 
 pub(super) struct NetworkRow<'a> {
@@ -114,6 +124,19 @@ impl Networks {
 }
 
 impl Desktop {
+    pub(super) fn remember_samples(&mut self) {
+        let Some(files) = self.library.work.as_ref().and_then(|w| w.files.as_ref()) else {
+            return;
+        };
+        self.networks.samples = Some(Samples {
+            owner: self.principal(),
+            suppliers: files.options.suppliers.clone(),
+            films: self.activity.films.clone(),
+            import: self.import.clone(),
+            export: self.export.clone(),
+        });
+    }
+
     pub(super) fn refresh_networks(&mut self) {
         if let Some(work) = &self.library.work {
             self.networks.refresh(work);
@@ -171,6 +194,8 @@ impl Desktop {
                     if let Some(nav) = &mut self.nav {
                         nav.focus = 0;
                     }
+                } else if self.playground {
+                    self.review_network(i);
                 } else if self.open_network(&name).is_err() {
                     self.navigating = self.page.kind == PageKind::Host;
                     self.notice = "Could not open network. Kept the current desktop.";
@@ -179,6 +204,72 @@ impl Desktop {
             _ => {}
         }
         true
+    }
+
+    // Keep these indices bound to one local scan across pages. The window
+    // and text displays share the same choices and confirmation.
+    pub(super) fn network_choices(&mut self, offset: usize) {
+        use super::managers::Command;
+        let Some(work) = &self.library.work else {
+            return;
+        };
+        let mut choices = Vec::new();
+        const PAGE: usize = 24;
+        for (index, name) in self
+            .networks
+            .names
+            .iter()
+            .enumerate()
+            .skip(offset)
+            .take(PAGE)
+        {
+            let suffix = if name == &work.place {
+                " · current"
+            } else {
+                ""
+            };
+            choices.push((
+                format!("{}{suffix}", label(name)),
+                Command::SelectNetwork(index),
+            ));
+        }
+        if offset + PAGE < self.networks.names.len() {
+            choices.push(("More networks".into(), Command::NetworkPage(offset + PAGE)));
+        }
+        if offset >= PAGE {
+            choices.push((
+                "Previous networks".into(),
+                Command::NetworkPage(offset - PAGE),
+            ));
+        }
+        self.manager_menu("Choose network · host", choices, vec![]);
+    }
+
+    pub(super) fn review_network(&mut self, index: usize) {
+        let Some(name) = self.networks.names.get(index) else {
+            return;
+        };
+        if self.library.work.as_ref().is_some_and(|w| w.place == *name) {
+            self.notice = "Already on this network";
+            return;
+        }
+        let mut rows = vec![
+            format!("Switch to {}?", label(name)),
+            "This closes all open pages and stops playback. Unsaved changes may be lost.".into(),
+        ];
+        if name != LOCAL && !self.networks.offline {
+            rows.push(
+                "The host will request a persona and may contact the selected network.".into(),
+            );
+        }
+        self.confirm_network(name.clone(), rows);
+    }
+
+    pub(super) fn switch_network(&mut self, name: &str) {
+        self.refresh_networks();
+        if !self.networks.names.iter().any(|n| n == name) || self.open_network(name).is_err() {
+            self.notice = "Could not open network. Kept the current desktop.";
+        }
     }
 
     fn open_network(&mut self, name: &str) -> anyhow::Result<()> {
@@ -194,21 +285,57 @@ impl Desktop {
         } else {
             files::Options::default()
         };
-        let work = Work::open(profile, &self.networks.home, network, false, options)?;
+        let mut work = Work::open(profile, &self.networks.home, network, false, options)?;
+        let mut activity = super::activity::Activity::default();
+        let mut image = None;
+        if self.playground && name != LOCAL {
+            let sample = self
+                .networks
+                .samples
+                .as_ref()
+                .filter(|s| {
+                    work.notes
+                        .as_ref()
+                        .is_some_and(|n| n.principal() == s.owner)
+                })
+                .context("Outside the disposable session")?;
+            work.files
+                .as_mut()
+                .context("Missing sample library")?
+                .options
+                .suppliers
+                .clone_from(&sample.suppliers);
+            activity.films.clone_from(&sample.films);
+            image = Some((sample.import.clone(), sample.export.clone()));
+        }
         // Bind the new agent, library and rules before replacing the old pages.
         // Never carry a worker, pending prompt, supplier or file path across.
+        let home = self.home.clone();
         let mut next = Self::installed(
-            self.home.clone(),
+            super::Home::None,
             self.packages.clone(),
             Some(work),
             std::mem::take(&mut self.networks),
-            Default::default(),
+            activity,
+            self.playground,
             self.next_id,
         );
+        if let Some((import, export)) = image {
+            next.import = import;
+            next.export = export;
+        }
         next.next_invocation = self.next_invocation;
+        next.graphical = self.graphical;
+        next.capacity = std::mem::take(&mut self.capacity);
         next.profile = std::mem::take(&mut self.profile);
-        next.configure_session(self.library.capture.is_some());
+        let observe = self.library.capture.is_some();
         *self = next;
+        self.capacity.new_context();
+        self.start_home(home);
+        self.configure_session(observe);
+        if self.playground {
+            self.section(PageKind::Applications);
+        }
         Ok(())
     }
 

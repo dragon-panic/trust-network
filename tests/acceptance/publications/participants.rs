@@ -661,8 +661,11 @@ fn manage(w: &mut World) -> Result<()> {
             "{allowed}"
         );
         assert_eq!(jo.read(&["list"])?[0]["offline"], false);
-        // The recovery chooser is directly above Exit in Host settings.
-        let restored = host(&[], "host\nprevious\nprevious\nenter\nenter\nenter\nyes\n")?;
+        // From Exit, pass App limits and Network connection to reach Manage applications.
+        let restored = host(
+            &[],
+            "host\nprevious\nprevious\nprevious\nprevious\nenter\nenter\nenter\nyes\n",
+        )?;
         ensure!(
             restored.contains("Manage applications")
                 && restored.contains("Restore this exact release")

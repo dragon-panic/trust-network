@@ -1,0 +1,16 @@
+{
+  "app": "NetworkManager",
+  "description": "Open the desktop’s connection, provider, traffic and computing views. Choose a network in the desktop’s own controls.",
+  "features": ["applications"],
+  "permissions": {
+    "profile": "application-runtime/1",
+    "required": [],
+    "optional": []
+  },
+  "interface": "tn:host@1.0.0",
+  "offers": [],
+  "optional": [],
+  "release": "1.0.0",
+  "state": "private-1",
+  "world": "sandbox"
+}

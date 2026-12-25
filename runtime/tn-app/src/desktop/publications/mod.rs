@@ -95,6 +95,33 @@ pub(super) struct Prompt {
 }
 
 impl Prompt {
+    pub(super) fn playground_permission(&self) -> Option<&'static str> {
+        match &self.request {
+            Request::Read(Read::Extract(_)) => None,
+            Request::Read(Read::Save(_)) => Some("Save publication copy"),
+            Request::Read(Read::Follow(_) | Read::Mark(_)) => Some("Update reading list"),
+            Request::Read(_) | Request::Refresh(_) | Request::OpenWork(_) => {
+                Some("Read publication")
+            }
+            Request::Edit(Edit::SetupFeed(_)) => Some("Set up feed"),
+            Request::Edit(Edit::Disclose(_)) | Request::Discovery(_) => {
+                Some("Review or disclose placement")
+            }
+            Request::Edit(Edit::Work(_) | Edit::Submit(_))
+            | Request::SignWork(_)
+            | Request::EditApproved(Edit::Submit(_))
+            | Request::Stream(_) => Some("Save publication"),
+            // The initial public gesture goes straight to SaveWork. A
+            // second SaveWork review means the feed destination changed.
+            Request::Personal(post) if post.operation() == Operation::SaveWork => None,
+            Request::Personal(_)
+            | Request::Post(_)
+            | Request::Release(_)
+            | Request::Edit(Edit::Release(_)) => Some("Publish on sample network"),
+            _ => None,
+        }
+    }
+
     pub(super) fn localized(&self, language: &str) -> Option<(&[String], &'static str)> {
         let spanish = self.spanish.as_deref()?;
         Some(if language == "es" {

@@ -8,6 +8,34 @@ To write a post as Mira and read it as Jo or Lee, run `tests/netlab/desktops --g
 
 The [native programs](../../runtime/) and [reference applications](../../applications/) build independently. The installer below includes the reviewed starter set. To choose every package yourself, [start with no applications](../../runtime/tn-app/linux/README.md#start-without-applications).
 
+## Try all the apps
+
+From the repository root on Linux, run
+
+```sh
+./desktop
+```
+
+The command builds offline using the [Linux installer prerequisites and Cargo caches](../../runtime/tn-app/linux/README.md), including the [playback dependencies](../../tests/application-runtime/media/README.md). The first build can take several minutes. Subsequent launches reuse the build. Use `./desktop --build-only` to prepare the binaries and check the packages ahead of time.
+
+**Applications** opens first. Select any of the 19 apps to start it. Use **Back** to return to the list and free the worker slot. If you keep several pages open, use **F10 → App limits** to [manage them](#give-an-application-more-room).
+
+The GTK sidebar has three sections.
+
+- **Networks** shows the current place. **Home** has Mira's network, a private channel, a sample image and a four-second test recording. **Personal** offers apps that can run without a network. Switching closes open pages and starts a fresh activity log.
+- **Running** lists open apps in order of recent use. Choose one to return to it or use **Ctrl+Tab** to switch to the previous app, even with the sidebar hidden. The active app is highlighted. Use **×** to review and close an app. A suspended app keeps its place and resumes when selected.
+- **System** contains Applications, Resources when connected, [Application Manager and Network Manager](managers.md), and Observer. Try **Resources → List private channels** and [open the channel with Chat](channels.md#read-and-reply). Some actions need setup, such as [creating a Files library](files.md).
+
+The desktop keeps one instance of each app open at a time. Try typing in Notes, opening Network Manager, then choosing Notes again from Applications. You return to the same draft. If an app needs a fresh instance to handle a request, close its open copy first. Finish or cancel an active handoff before switching between the caller and handler.
+
+In the GTK window the sidebar stays beside the app, even in a narrow window. **Hide sidebar** gives the app the whole width. **Show sidebar** brings it back. The window remembers your choice as you switch apps or networks. **F2** moves focus between the open sidebar and the app. During a confirmation or Files question, the shortcuts are dimmed until you finish or cancel. You can still hide or show the sidebar without answering the question.
+
+Use `./desktop --tui` for keyboard controls or `./desktop --line` for trusted line input. In the terminal use **Tab**, **Enter**, **Esc** and **Ctrl-D** to move, open, go back and quit.
+
+**Use test data only.** This [temporary session](../decisions/0106-disposable-desktop.md) grants routine app permissions automatically. Its operator and signing agent also use scripted answers. Try **Applications → Notes**, write a sentence and save it. Open **Observer**. The latest 64 automatic approvals identify the app, action and release. Check the observed outcomes below them to see whether a save reached the service and was accepted. A permission alone cannot tell you that. Choices such as picking a recipient, approving a purchase, changing a trusted release or closing pages when switching networks remain yours.
+
+Closing the desktop removes this installation, its keys, drafts and network. For work you want to keep, [install your own desktop](#take-a-seat). A regular installation keeps its permission prompts.
+
 ## Take a seat
 
 Follow the [Linux setup](../../GETTING_STARTED.md#build-on-linux). You need Python 3.11 or newer, a C compiler and libseccomp headers. Cache the worker dependencies once with network access. Then build the [installation](../../runtime/tn-app/linux/) offline from the repository root.
@@ -217,6 +245,42 @@ printf '%s\n' enter next enter enter 'change 7 Friday at six' 'activate 9' quit 
 Line mode prints the focused instance and frame number. For a delayed activation use `button INSTANCE FRAME ID`. The shorter `activate ID` selects a button on the current frame. Host prompts never accept guest control IDs. Keep these developer packages separate from private data. Anyone can use the test signing key. See the [inspected declarations and rebuild instructions](../../applications/releases.md#reproduce-the-portable-guests).
 
 Use the [Letter exercise](portable-guest.md#install-another-editor) to inspect, approve and update an editor without changing the installed host or worker.
+
+### Give an application more room
+
+Use [Application Manager and Network Manager](managers.md) to inspect a running page, follow its network activity or suspend and resume it.
+
+**F10 → App limits** opens the same controls in the terminal and the GTK window. Opening Host settings cancels a pending approval. You can change how much work an editor can do without giving it another file, signature, network connection or spending permission.
+
+Suppose Notes is open and Quill won't start. The display says **2/2 workers**. Home uses one and Notes uses the other. Choose **Custom · allow one more worker**, go Back twice and open Quill again. Return to Notes with Back. The draft and selection are still there. If the host reports low available memory, wait for space or use **Stop page** after checking your work. Lowering the limit leaves open pages alone. At 3/2 you need two more slots to start a fourth worker.
+
+| Setting | Live workers including Home | Target CPU time per 100 ms |
+| --- | ---: | ---: |
+| Automatic | 10 | 80 ms |
+| Economical | 3 | 40 ms |
+| Performance | 18 | 90 ms |
+| Custom | 1–18 | 20–90 ms |
+
+**Favor Notes for one minute** gives that release twice the weight for spare CPU time. Open its page first. Another window of the same release shares the allowance. Changing focus doesn't transfer the preference. Suspended pages still need memory. Idle pages lend their CPU time. A sleeping computer earns no extra time. **Automatic** clears the preference and restores defaults. Each desktop process starts on Automatic and manages its own budget.
+
+**Background playback** controls whether a local player can keep going when you open another page. Economical switches it off. An observed discharging battery at 20% or below also stops background playback and limits the worker target to 40 ms. Return to the app to start playback again. A job already accepted by a provider needs a separate status check or cancellation in [Activity](#check-what-keeps-running).
+
+Read the figures together. The host takes a snapshot when you open the menu or select a row. Scroll with the arrow keys in the terminal.
+
+- **Demand** estimates a full interval for a release that took a turn. **Reserved** is its first 1,000 microseconds when busy. **Grant** includes its share of spare time. **Used** includes worker startup. A single turn can run past the target. The host delays new work until the next interval when the allowance is used up.
+- **CPU limit delay** measures the desktop holding work back. **Wait** measures the worker ready to run while Linux scheduled something else. These totals cover the current allocation. Missing CPU samples use elapsed time and carry an estimate label. An idle interval can show zero even after a slow launch.
+- **Resident** shows RAM currently mapped into a worker. Processes can share pages. **Mapped** includes virtual space that may never occupy RAM. Each worker has a 256 MiB address limit. **Pipe** counts the last encoded request and reply with their length headers. The host reports unavailable observations separately. These limits give no machine-wide or real-time guarantee.
+
+A validated edit can leave a [private recovery draft](#reopen-a-private-draft). Live references and temporary work can disappear on a stop. A draft cannot confirm a service write. If a save reply went missing, choose **F10 → Reconcile save** before trying again.
+
+With the [restricted fixtures](#install-the-restricted-desktop-fixtures), inspect Notes in line mode. Look for two workers including Home and a separate CPU row for each.
+
+```sh
+printf '%s\n' enter next enter enter host previous previous enter quit |
+  "$bin/tn-app" --demo --packages "$bin/packages" --line
+```
+
+The optional [game and film exercise](../../experiments/graphics/media/README.md#share-the-map-texture) lets you lend the space used by a picture while keeping a settlement open. The installed forms use the [worker policy](../decisions/0104-desktop-budgets.md).
 
 ### Reopen a private draft
 

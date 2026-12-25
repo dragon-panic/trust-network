@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-23 for online admission and reviewed packages. Extends [host authority](0030-local-application-authority.md), [publications](0046-publications.md) and the [portable interface](0058-portable-host-interface.md).
 
+[ADR 0105](0105-manager-views.md) defines the private management views and their navigation boundary.
+
 The [independent builds](0087-application-builds.md) keep operator approval separate from participant selection. See the [design review](../../plans/application-release-review.md), [protocol](../protocols/application-releases.md), [publisher guide](../applications/publish-application.md) and [participant guide](../applications/application-releases.md).
 
 [ADR 0101](0101-notes-access.md) keeps collection allows for notes specific to the exact release.

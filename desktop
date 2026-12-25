@@ -1,0 +1,4 @@
+#!/bin/sh
+# Run the checkout's disposable, single-participant desktop.
+set -eu
+exec python3 -I -B "$(dirname "$0")/tests/fixtures/desktop.py" "$@"

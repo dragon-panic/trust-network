@@ -1,0 +1,14 @@
+{
+  "terminal": {
+    "bytes": 18279216,
+    "median_ms": 1.2128999999999999,
+    "p95_ms": 1.554683,
+    "launches": 30
+  },
+  "with_optional_files": {
+    "bytes": 32653059,
+    "median_ms": 1.25779,
+    "p95_ms": 1.954485,
+    "launches": 30
+  }
+}

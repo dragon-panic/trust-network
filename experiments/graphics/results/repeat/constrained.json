@@ -1,0 +1,1406 @@
+[
+  {
+    "cpu_us": 42118,
+    "figures": 1,
+    "first_frame_us": 16467,
+    "frame": {
+      "p50_us": 319.404,
+      "p95_us": 336.777
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1243341,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 321.889,
+      "p95_us": 324.704
+    },
+    "misses": 0,
+    "mode": "Full",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 15656,
+    "prepare_and_transfer": {
+      "p50_us": 277.014,
+      "p95_us": 287.964
+    },
+    "present": {
+      "p50_us": 31.549,
+      "p95_us": 37.701
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 172800000,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 12.033,
+      "p95_us": 14.147
+    }
+  },
+  {
+    "cpu_us": 44718,
+    "figures": 1,
+    "first_frame_us": 14563,
+    "frame": {
+      "p50_us": 336.005,
+      "p95_us": 383.795
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1243341,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 349.461,
+      "p95_us": 362.305
+    },
+    "misses": 0,
+    "mode": "Dirty",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 16188,
+    "prepare_and_transfer": {
+      "p50_us": 289.627,
+      "p95_us": 338.42
+    },
+    "present": {
+      "p50_us": 33.463,
+      "p95_us": 36.659
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 2911088,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 12.183,
+      "p95_us": 13.195
+    }
+  },
+  {
+    "cpu_us": 38346,
+    "figures": 1,
+    "first_frame_us": 13950,
+    "frame": {
+      "p50_us": 290.47,
+      "p95_us": 295.188
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1243341,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 292.362,
+      "p95_us": 292.793
+    },
+    "misses": 0,
+    "mode": "Commands",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 16340,
+    "prepare_and_transfer": {
+      "p50_us": 0.14,
+      "p95_us": 0.17
+    },
+    "present": {
+      "p50_us": 278.005,
+      "p95_us": 283.165
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 1243341,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 12.223,
+      "p95_us": 12.694
+    }
+  },
+  {
+    "cpu_us": 43397,
+    "figures": 100,
+    "first_frame_us": 14557,
+    "frame": {
+      "p50_us": 333.6,
+      "p95_us": 339.462
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1742301,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 333.661,
+      "p95_us": 335.785
+    },
+    "misses": 0,
+    "mode": "Full",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 16360,
+    "prepare_and_transfer": {
+      "p50_us": 285.349,
+      "p95_us": 290.369
+    },
+    "present": {
+      "p50_us": 33.454,
+      "p95_us": 34.395
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 172800000,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 14.497,
+      "p95_us": 15.6
+    }
+  },
+  {
+    "cpu_us": 71695,
+    "figures": 100,
+    "first_frame_us": 13742,
+    "frame": {
+      "p50_us": 573.795,
+      "p95_us": 593.471
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1742301,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 361.183,
+      "p95_us": 385.499
+    },
+    "misses": 0,
+    "mode": "Dirty",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 16372,
+    "prepare_and_transfer": {
+      "p50_us": 525.563,
+      "p95_us": 544.739
+    },
+    "present": {
+      "p50_us": 33.864,
+      "p95_us": 35.527
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 49336088,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 14.858,
+      "p95_us": 15.389
+    }
+  },
+  {
+    "cpu_us": 39762,
+    "figures": 100,
+    "first_frame_us": 13602,
+    "frame": {
+      "p50_us": 301.24,
+      "p95_us": 311.169
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1742301,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 300.889,
+      "p95_us": 304.095
+    },
+    "misses": 0,
+    "mode": "Commands",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 16404,
+    "prepare_and_transfer": {
+      "p50_us": 0.221,
+      "p95_us": 0.26
+    },
+    "present": {
+      "p50_us": 286.232,
+      "p95_us": 295.329
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 1742301,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 14.628,
+      "p95_us": 17.453
+    }
+  },
+  {
+    "cpu_us": 47792,
+    "figures": 500,
+    "first_frame_us": 14822,
+    "frame": {
+      "p50_us": 371.913,
+      "p95_us": 381.0
+    },
+    "frames": 120,
+    "guest_batch_bytes": 3758301,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 374.618,
+      "p95_us": 376.642
+    },
+    "misses": 0,
+    "mode": "Full",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 16404,
+    "prepare_and_transfer": {
+      "p50_us": 314.385,
+      "p95_us": 321.488
+    },
+    "present": {
+      "p50_us": 33.654,
+      "p95_us": 35.758
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 172800000,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 24.035,
+      "p95_us": 26.811
+    }
+  },
+  {
+    "cpu_us": 58774,
+    "figures": 500,
+    "first_frame_us": 13844,
+    "frame": {
+      "p50_us": 462.214,
+      "p95_us": 474.156
+    },
+    "frames": 120,
+    "guest_batch_bytes": 3758301,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 390.949,
+      "p95_us": 420.225
+    },
+    "misses": 0,
+    "mode": "Dirty",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 16420,
+    "prepare_and_transfer": {
+      "p50_us": 404.314,
+      "p95_us": 415.987
+    },
+    "present": {
+      "p50_us": 33.433,
+      "p95_us": 34.806
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 137955152,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 24.096,
+      "p95_us": 24.997
+    }
+  },
+  {
+    "cpu_us": 44153,
+    "figures": 500,
+    "first_frame_us": 13648,
+    "frame": {
+      "p50_us": 338.58,
+      "p95_us": 344.531
+    },
+    "frames": 120,
+    "guest_batch_bytes": 3758301,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 340.804,
+      "p95_us": 341.395
+    },
+    "misses": 0,
+    "mode": "Commands",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 16420,
+    "prepare_and_transfer": {
+      "p50_us": 0.642,
+      "p95_us": 0.692
+    },
+    "present": {
+      "p50_us": 313.793,
+      "p95_us": 319.363
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 3758301,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 23.975,
+      "p95_us": 25.177
+    }
+  },
+  {
+    "cpu_us": 41968,
+    "figures": 1,
+    "first_frame_us": 13632,
+    "frame": {
+      "p50_us": 322.64,
+      "p95_us": 331.146
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1243341,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 327.95,
+      "p95_us": 331.496
+    },
+    "misses": 0,
+    "mode": "Full",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 16420,
+    "prepare_and_transfer": {
+      "p50_us": 277.224,
+      "p95_us": 283.726
+    },
+    "present": {
+      "p50_us": 33.112,
+      "p95_us": 34.746
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 172800000,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 12.203,
+      "p95_us": 13.225
+    }
+  },
+  {
+    "cpu_us": 46137,
+    "figures": 1,
+    "first_frame_us": 13588,
+    "frame": {
+      "p50_us": 340.333,
+      "p95_us": 390.549
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1243341,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 346.044,
+      "p95_us": 375.309
+    },
+    "misses": 0,
+    "mode": "Dirty",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 16420,
+    "prepare_and_transfer": {
+      "p50_us": 293.325,
+      "p95_us": 343.58
+    },
+    "present": {
+      "p50_us": 33.693,
+      "p95_us": 35.798
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 3009368,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 12.183,
+      "p95_us": 13.295
+    }
+  },
+  {
+    "cpu_us": 38724,
+    "figures": 1,
+    "first_frame_us": 13563,
+    "frame": {
+      "p50_us": 293.404,
+      "p95_us": 298.695
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1243341,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 293.786,
+      "p95_us": 296.24
+    },
+    "misses": 0,
+    "mode": "Commands",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 16420,
+    "prepare_and_transfer": {
+      "p50_us": 0.25,
+      "p95_us": 0.281
+    },
+    "present": {
+      "p50_us": 280.761,
+      "p95_us": 286.341
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 1243341,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 12.273,
+      "p95_us": 13.385
+    }
+  },
+  {
+    "cpu_us": 43721,
+    "figures": 100,
+    "first_frame_us": 13946,
+    "frame": {
+      "p50_us": 335.244,
+      "p95_us": 340.403
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1742301,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 333.521,
+      "p95_us": 336.206
+    },
+    "misses": 0,
+    "mode": "Full",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 16420,
+    "prepare_and_transfer": {
+      "p50_us": 286.221,
+      "p95_us": 290.149
+    },
+    "present": {
+      "p50_us": 33.603,
+      "p95_us": 34.926
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 172800000,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 14.828,
+      "p95_us": 15.52
+    }
+  },
+  {
+    "cpu_us": 71927,
+    "figures": 100,
+    "first_frame_us": 13674,
+    "frame": {
+      "p50_us": 574.717,
+      "p95_us": 598.802
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1742301,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 352.827,
+      "p95_us": 397.402
+    },
+    "misses": 0,
+    "mode": "Dirty",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 16420,
+    "prepare_and_transfer": {
+      "p50_us": 525.834,
+      "p95_us": 549.429
+    },
+    "present": {
+      "p50_us": 33.573,
+      "p95_us": 35.086
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 50322460,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 14.658,
+      "p95_us": 15.179
+    }
+  },
+  {
+    "cpu_us": 39688,
+    "figures": 100,
+    "first_frame_us": 14324,
+    "frame": {
+      "p50_us": 301.64,
+      "p95_us": 306.108
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1742301,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 301.791,
+      "p95_us": 301.81
+    },
+    "misses": 0,
+    "mode": "Commands",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 16420,
+    "prepare_and_transfer": {
+      "p50_us": 0.241,
+      "p95_us": 0.28
+    },
+    "present": {
+      "p50_us": 286.582,
+      "p95_us": 290.98
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 1742301,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 14.738,
+      "p95_us": 15.369
+    }
+  },
+  {
+    "cpu_us": 47977,
+    "figures": 500,
+    "first_frame_us": 13639,
+    "frame": {
+      "p50_us": 370.53,
+      "p95_us": 375.84
+    },
+    "frames": 120,
+    "guest_batch_bytes": 3758301,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 371.883,
+      "p95_us": 372.253
+    },
+    "misses": 0,
+    "mode": "Full",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 16420,
+    "prepare_and_transfer": {
+      "p50_us": 312.411,
+      "p95_us": 317.22
+    },
+    "present": {
+      "p50_us": 33.393,
+      "p95_us": 34.586
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 172800000,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 24.316,
+      "p95_us": 24.958
+    }
+  },
+  {
+    "cpu_us": 58169,
+    "figures": 500,
+    "first_frame_us": 13637,
+    "frame": {
+      "p50_us": 457.385,
+      "p95_us": 469.348
+    },
+    "frames": 120,
+    "guest_batch_bytes": 3758301,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 389.005,
+      "p95_us": 425.053
+    },
+    "misses": 0,
+    "mode": "Dirty",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 16420,
+    "prepare_and_transfer": {
+      "p50_us": 399.585,
+      "p95_us": 409.835
+    },
+    "present": {
+      "p50_us": 33.995,
+      "p95_us": 37.39
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 138544540,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 24.155,
+      "p95_us": 25.448
+    }
+  },
+  {
+    "cpu_us": 43662,
+    "figures": 500,
+    "first_frame_us": 14322,
+    "frame": {
+      "p50_us": 334.994,
+      "p95_us": 344.421
+    },
+    "frames": 120,
+    "guest_batch_bytes": 3758301,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 336.186,
+      "p95_us": 339.001
+    },
+    "misses": 0,
+    "mode": "Commands",
+    "output_bytes": 172800000,
+    "peak_rss_kib": 16420,
+    "prepare_and_transfer": {
+      "p50_us": 0.661,
+      "p95_us": 0.742
+    },
+    "present": {
+      "p50_us": 310.467,
+      "p95_us": 320.155
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 3758301,
+    "viewport": [
+      800,
+      450
+    ],
+    "wasm": {
+      "p50_us": 23.634,
+      "p95_us": 25.929
+    }
+  },
+  {
+    "cpu_us": 241006,
+    "figures": 1,
+    "first_frame_us": 17082,
+    "frame": {
+      "p50_us": 1937.633,
+      "p95_us": 1950.988
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1243341,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 1938.936,
+      "p95_us": 1941.14
+    },
+    "misses": 0,
+    "mode": "Full",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 18596,
+    "prepare_and_transfer": {
+      "p50_us": 278.436,
+      "p95_us": 282.904
+    },
+    "present": {
+      "p50_us": 1646.823,
+      "p95_us": 1658.245
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 172800000,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 12.033,
+      "p95_us": 12.764
+    }
+  },
+  {
+    "cpu_us": 244861,
+    "figures": 1,
+    "first_frame_us": 16074,
+    "frame": {
+      "p50_us": 1962.449,
+      "p95_us": 2008.827
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1243341,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 1960.195,
+      "p95_us": 2003.187
+    },
+    "misses": 0,
+    "mode": "Dirty",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 18596,
+    "prepare_and_transfer": {
+      "p50_us": 290.74,
+      "p95_us": 339.712
+    },
+    "present": {
+      "p50_us": 1658.305,
+      "p95_us": 1663.685
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 2911088,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 12.052,
+      "p95_us": 12.634
+    }
+  },
+  {
+    "cpu_us": 238517,
+    "figures": 1,
+    "first_frame_us": 15714,
+    "frame": {
+      "p50_us": 1916.053,
+      "p95_us": 1923.486
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1243341,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 1915.01,
+      "p95_us": 1916.823
+    },
+    "misses": 0,
+    "mode": "Commands",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 18596,
+    "prepare_and_transfer": {
+      "p50_us": 0.151,
+      "p95_us": 0.19
+    },
+    "present": {
+      "p50_us": 1903.659,
+      "p95_us": 1910.702
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 1243341,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 12.203,
+      "p95_us": 12.684
+    }
+  },
+  {
+    "cpu_us": 243178,
+    "figures": 100,
+    "first_frame_us": 15190,
+    "frame": {
+      "p50_us": 1958.151,
+      "p95_us": 1970.225
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1742301,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 1960.827,
+      "p95_us": 1963.362
+    },
+    "misses": 0,
+    "mode": "Full",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 18596,
+    "prepare_and_transfer": {
+      "p50_us": 284.668,
+      "p95_us": 310.607
+    },
+    "present": {
+      "p50_us": 1657.133,
+      "p95_us": 1668.214
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 172800000,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 14.517,
+      "p95_us": 20.198
+    }
+  },
+  {
+    "cpu_us": 271360,
+    "figures": 100,
+    "first_frame_us": 15748,
+    "frame": {
+      "p50_us": 2199.308,
+      "p95_us": 2219.385
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1742301,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 1980.124,
+      "p95_us": 2010.751
+    },
+    "misses": 0,
+    "mode": "Dirty",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 18596,
+    "prepare_and_transfer": {
+      "p50_us": 525.373,
+      "p95_us": 543.648
+    },
+    "present": {
+      "p50_us": 1658.024,
+      "p95_us": 1664.457
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 49336088,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 14.488,
+      "p95_us": 15.279
+    }
+  },
+  {
+    "cpu_us": 239501,
+    "figures": 100,
+    "first_frame_us": 15660,
+    "frame": {
+      "p50_us": 1925.16,
+      "p95_us": 1933.635
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1742301,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 1925.7,
+      "p95_us": 1927.274
+    },
+    "misses": 0,
+    "mode": "Commands",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 18596,
+    "prepare_and_transfer": {
+      "p50_us": 0.22,
+      "p95_us": 0.251
+    },
+    "present": {
+      "p50_us": 1910.301,
+      "p95_us": 1918.217
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 1742301,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 14.537,
+      "p95_us": 15.539
+    }
+  },
+  {
+    "cpu_us": 247537,
+    "figures": 500,
+    "first_frame_us": 15300,
+    "frame": {
+      "p50_us": 1992.667,
+      "p95_us": 2007.445
+    },
+    "frames": 120,
+    "guest_batch_bytes": 3758301,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 1994.55,
+      "p95_us": 2001.885
+    },
+    "misses": 0,
+    "mode": "Full",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 18596,
+    "prepare_and_transfer": {
+      "p50_us": 311.388,
+      "p95_us": 320.966
+    },
+    "present": {
+      "p50_us": 1657.483,
+      "p95_us": 1663.365
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 172800000,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 23.825,
+      "p95_us": 25.318
+    }
+  },
+  {
+    "cpu_us": 258731,
+    "figures": 500,
+    "first_frame_us": 15826,
+    "frame": {
+      "p50_us": 2086.415,
+      "p95_us": 2103.527
+    },
+    "frames": 120,
+    "guest_batch_bytes": 3758301,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 2010.831,
+      "p95_us": 2045.466
+    },
+    "misses": 0,
+    "mode": "Dirty",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 18596,
+    "prepare_and_transfer": {
+      "p50_us": 401.509,
+      "p95_us": 415.776
+    },
+    "present": {
+      "p50_us": 1660.319,
+      "p95_us": 1669.456
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 137955152,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 24.467,
+      "p95_us": 25.799
+    }
+  },
+  {
+    "cpu_us": 243837,
+    "figures": 500,
+    "first_frame_us": 15705,
+    "frame": {
+      "p50_us": 1961.488,
+      "p95_us": 1969.783
+    },
+    "frames": 120,
+    "guest_batch_bytes": 3758301,
+    "hz": 60,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 1962.48,
+      "p95_us": 1966.427
+    },
+    "misses": 0,
+    "mode": "Commands",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 18596,
+    "prepare_and_transfer": {
+      "p50_us": 0.681,
+      "p95_us": 0.721
+    },
+    "present": {
+      "p50_us": 1936.08,
+      "p95_us": 1943.303
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 3758301,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 24.536,
+      "p95_us": 26.29
+    }
+  },
+  {
+    "cpu_us": 242198,
+    "figures": 1,
+    "first_frame_us": 15849,
+    "frame": {
+      "p50_us": 1948.403,
+      "p95_us": 1955.667
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1243341,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 1950.787,
+      "p95_us": 1951.619
+    },
+    "misses": 0,
+    "mode": "Full",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 19984,
+    "prepare_and_transfer": {
+      "p50_us": 279.448,
+      "p95_us": 283.396
+    },
+    "present": {
+      "p50_us": 1655.79,
+      "p95_us": 1661.982
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 172800000,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 12.063,
+      "p95_us": 12.935
+    }
+  },
+  {
+    "cpu_us": 245599,
+    "figures": 1,
+    "first_frame_us": 15271,
+    "frame": {
+      "p50_us": 1963.732,
+      "p95_us": 2014.118
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1243341,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 1966.327,
+      "p95_us": 1987.006
+    },
+    "misses": 0,
+    "mode": "Dirty",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 19984,
+    "prepare_and_transfer": {
+      "p50_us": 295.459,
+      "p95_us": 345.213
+    },
+    "present": {
+      "p50_us": 1652.805,
+      "p95_us": 1661.641
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 3009368,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 12.112,
+      "p95_us": 13.245
+    }
+  },
+  {
+    "cpu_us": 236268,
+    "figures": 1,
+    "first_frame_us": 15791,
+    "frame": {
+      "p50_us": 1900.012,
+      "p95_us": 1911.544
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1243341,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 1899.651,
+      "p95_us": 1900.252
+    },
+    "misses": 0,
+    "mode": "Commands",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 19984,
+    "prepare_and_transfer": {
+      "p50_us": 0.17,
+      "p95_us": 0.451
+    },
+    "present": {
+      "p50_us": 1887.658,
+      "p95_us": 1898.7
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 1243341,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 12.123,
+      "p95_us": 16.05
+    }
+  },
+  {
+    "cpu_us": 242801,
+    "figures": 100,
+    "first_frame_us": 15800,
+    "frame": {
+      "p50_us": 1952.801,
+      "p95_us": 1965.896
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1742301,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 1948.594,
+      "p95_us": 1953.503
+    },
+    "misses": 0,
+    "mode": "Full",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 19984,
+    "prepare_and_transfer": {
+      "p50_us": 283.846,
+      "p95_us": 290.128
+    },
+    "present": {
+      "p50_us": 1651.853,
+      "p95_us": 1662.874
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 172800000,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 14.467,
+      "p95_us": 15.469
+    }
+  },
+  {
+    "cpu_us": 270766,
+    "figures": 100,
+    "first_frame_us": 15527,
+    "frame": {
+      "p50_us": 2188.587,
+      "p95_us": 2217.301
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1742301,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 1973.66,
+      "p95_us": 2012.785
+    },
+    "misses": 0,
+    "mode": "Dirty",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 19984,
+    "prepare_and_transfer": {
+      "p50_us": 519.812,
+      "p95_us": 543.176
+    },
+    "present": {
+      "p50_us": 1651.962,
+      "p95_us": 1662.743
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 50322460,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 14.487,
+      "p95_us": 15.119
+    }
+  },
+  {
+    "cpu_us": 238602,
+    "figures": 100,
+    "first_frame_us": 15128,
+    "frame": {
+      "p50_us": 1915.311,
+      "p95_us": 1931.852
+    },
+    "frames": 120,
+    "guest_batch_bytes": 1742301,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 1913.708,
+      "p95_us": 1922.865
+    },
+    "misses": 0,
+    "mode": "Commands",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 19984,
+    "prepare_and_transfer": {
+      "p50_us": 0.22,
+      "p95_us": 0.25
+    },
+    "present": {
+      "p50_us": 1900.342,
+      "p95_us": 1916.102
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 1742301,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 14.398,
+      "p95_us": 16.0
+    }
+  },
+  {
+    "cpu_us": 247218,
+    "figures": 500,
+    "first_frame_us": 15773,
+    "frame": {
+      "p50_us": 1987.497,
+      "p95_us": 2000.622
+    },
+    "frames": 120,
+    "guest_batch_bytes": 3758301,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 1993.177,
+      "p95_us": 1993.929
+    },
+    "misses": 0,
+    "mode": "Full",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 19984,
+    "prepare_and_transfer": {
+      "p50_us": 312.26,
+      "p95_us": 315.386
+    },
+    "present": {
+      "p50_us": 1651.311,
+      "p95_us": 1662.071
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 172800000,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 23.735,
+      "p95_us": 24.446
+    }
+  },
+  {
+    "cpu_us": 256986,
+    "figures": 500,
+    "first_frame_us": 15506,
+    "frame": {
+      "p50_us": 2072.829,
+      "p95_us": 2091.143
+    },
+    "frames": 120,
+    "guest_batch_bytes": 3758301,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 2011.983,
+      "p95_us": 2039.635
+    },
+    "misses": 0,
+    "mode": "Dirty",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 19984,
+    "prepare_and_transfer": {
+      "p50_us": 398.182,
+      "p95_us": 409.605
+    },
+    "present": {
+      "p50_us": 1649.538,
+      "p95_us": 1662.012
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 138544540,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 23.875,
+      "p95_us": 24.917
+    }
+  },
+  {
+    "cpu_us": 242936,
+    "figures": 500,
+    "first_frame_us": 15348,
+    "frame": {
+      "p50_us": 1952.14,
+      "p95_us": 1964.353
+    },
+    "frames": 120,
+    "guest_batch_bytes": 3758301,
+    "hz": 30,
+    "input_bytes": 1920,
+    "input_to_buffer": {
+      "p50_us": 1956.528,
+      "p95_us": 1958.072
+    },
+    "misses": 0,
+    "mode": "Commands",
+    "output_bytes": 442368000,
+    "peak_rss_kib": 19984,
+    "prepare_and_transfer": {
+      "p50_us": 0.691,
+      "p95_us": 0.761
+    },
+    "present": {
+      "p50_us": 1927.234,
+      "p95_us": 1939.536
+    },
+    "queue_capacity": 1,
+    "transport_bytes": 3758301,
+    "viewport": [
+      1280,
+      720
+    ],
+    "wasm": {
+      "p50_us": 24.065,
+      "p95_us": 26.14
+    }
+  }
+]

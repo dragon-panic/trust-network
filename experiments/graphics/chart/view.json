@@ -1,0 +1,41 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "orchard",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "sendDataModel": false,
+    "dataModel": {},
+    "components": [
+      {"id": "root", "component": "Column", "children": ["title", "harvest", "days"]},
+      {"id": "title", "component": "Text", "text": "Apple harvest · Choose a day"},
+      {
+        "id": "harvest",
+        "component": "DrawingArea",
+        "@catalogId": "urn:trust-network:a2ui:drawing:1",
+        "@accessibility": {
+          "label": "Crates of apples picked each day",
+          "description": "Bars run from Monday to Sunday. Each grid line marks five crates. Saturday led with 25 crates. Select a bar or choose the day from the list below. An underline marks the selection."
+        },
+        "logicalWidth": 800,
+        "logicalHeight": 450,
+        "scaling": "contain",
+        "companionActions": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+      },
+      {"id": "days", "component": "List", "children": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]},
+      {"id": "mon", "component": "Button", "child": "monName", "action": {"event": {"name": "select", "context": {}}}},
+      {"id": "monName", "component": "Text", "text": "Monday, 9 crates"},
+      {"id": "tue", "component": "Button", "child": "tueName", "action": {"event": {"name": "select", "context": {}}}},
+      {"id": "tueName", "component": "Text", "text": "Tuesday, 14 crates"},
+      {"id": "wed", "component": "Button", "child": "wedName", "action": {"event": {"name": "select", "context": {}}}},
+      {"id": "wedName", "component": "Text", "text": "Wednesday, 12 crates"},
+      {"id": "thu", "component": "Button", "child": "thuName", "action": {"event": {"name": "select", "context": {}}}},
+      {"id": "thuName", "component": "Text", "text": "Thursday, 21 crates"},
+      {"id": "fri", "component": "Button", "child": "friName", "action": {"event": {"name": "select", "context": {}}}},
+      {"id": "friName", "component": "Text", "text": "Friday, 17 crates"},
+      {"id": "sat", "component": "Button", "child": "satName", "action": {"event": {"name": "select", "context": {}}}},
+      {"id": "satName", "component": "Text", "text": "Saturday, 25 crates"},
+      {"id": "sun", "component": "Button", "child": "sunName", "action": {"event": {"name": "select", "context": {}}}},
+      {"id": "sunName", "component": "Text", "text": "Sunday, 15 crates"}
+    ]
+  }
+}

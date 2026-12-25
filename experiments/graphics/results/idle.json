@@ -1,0 +1,41 @@
+{
+  "cpu": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+  "logical_cpus": 16,
+  "kernel": "7.2.11-arch1-1",
+  "bytes": {
+    "tn-app-text": 18279216,
+    "live": 14352128,
+    "trial": 14399544,
+    "valley.pkg": 10335,
+    "chart.pkg": 4580
+  },
+  "text_help": {
+    "median_ms": 1.2767875,
+    "p95_ms": 3.361085
+  },
+  "chart_text": {
+    "median_ms": 1.2211235,
+    "p95_ms": 3.309098
+  },
+  "idle_seconds": 1,
+  "static": {
+    "first_pixels_ms": 4.976786,
+    "thread_cpu_ns": 0,
+    "times_scheduled": 0
+  },
+  "paused": {
+    "first_pixels_ms": 13.957527,
+    "thread_cpu_ns": 0,
+    "times_scheduled": 0
+  },
+  "background": {
+    "first_pixels_ms": 16.599519,
+    "thread_cpu_ns": 0,
+    "times_scheduled": 0
+  },
+  "static_map": {
+    "first_pixels_ms": 19.748086,
+    "thread_cpu_ns": 0,
+    "times_scheduled": 0
+  }
+}

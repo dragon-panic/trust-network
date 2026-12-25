@@ -1,0 +1,4 @@
+#!/bin/sh
+# A whole-run deadline and engine limits for the two reviewed examples.
+exec timeout 5s node --wasm-max-mem-pages=256 --wasm-max-table-size=1024 \
+    "$(dirname "$0")/host.cjs" "$@"

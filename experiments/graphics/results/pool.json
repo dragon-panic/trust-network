@@ -1,0 +1,56 @@
+{
+  "bytes_per_mib": 5625,
+  "cases": [
+    {
+      "accepts_small": true,
+      "cache_mib": 64,
+      "cache_refill_bytes": 1080000,
+      "editor_mib": 512,
+      "evictable_mib": 256,
+      "free_mib": 0,
+      "returned_mib": 192
+    },
+    {
+      "accepts_small": true,
+      "cache_mib": 128,
+      "cache_refill_bytes": 720000,
+      "editor_mib": 448,
+      "evictable_mib": 128,
+      "free_mib": 0,
+      "returned_mib": 128
+    },
+    {
+      "accepts_small": false,
+      "cache_mib": 128,
+      "cache_refill_bytes": 720000,
+      "editor_mib": 0,
+      "evictable_mib": 128,
+      "free_mib": 448,
+      "returned_mib": 128
+    },
+    {
+      "accepts_small": true,
+      "cache_mib": 256,
+      "cache_refill_bytes": 0,
+      "editor_mib": 0,
+      "evictable_mib": 0,
+      "free_mib": 320,
+      "returned_mib": 0
+    }
+  ],
+  "package_sha256": "2671c9aec4aa5b41ea59c938d1a6770eea3bc894745f46a7de01b75427bb123d",
+  "paused": {
+    "rgba_sha256": "c165968a06fbf2ab4f7bc1f28ec69410b3a8a04e1bc13caa844e0c230e69f3a9",
+    "selection": 2,
+    "state_sha256": "5970036832d3b187941fda90f2b8d7367023543738a1c0b0ceb8f16b95fdbcad"
+  },
+  "resumed_events": 4,
+  "state_bytes": 28,
+  "synthetic_mib": {
+    "cache": 256,
+    "full": 512,
+    "pool": 768,
+    "small": 448,
+    "world": 192
+  }
+}

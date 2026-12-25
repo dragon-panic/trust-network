@@ -1,0 +1,285 @@
+{
+  "delivery": {
+    "jo": {
+      "catalog_sha256": "442818c3959c7f1e9239a339dc4e6ff9d6489235ff61fc3c3ecba5418bcb7ea0",
+      "chapter_supplier": "78e7ce88-95a2-4ed8-9baa-72baa2a4d673",
+      "delivery": {
+        "cache_hits": 1,
+        "delivery_charges": 0,
+        "supplier_bytes": {
+          "78e7ce88-95a2-4ed8-9baa-72baa2a4d673": 960080,
+          "a392a0e6-371e-49e2-89cc-51f0e4ca8e85": 33124
+        }
+      },
+      "delivery_charges": 0,
+      "later_bytes": 797152,
+      "manifest": "ids://ddfc7b40-0dce-4a9b-93fa-549de59f5963/f59ef513-e7f1-42d9-8b4f-12f81375a96d/86ccd168-7fc9-c928-3114-f46ee9429582/652f55016243bf1b9f1bbea46d5749ef892dbe394e46de9d66ab1aacf0b4af57?schema=trial/assets/1&rev=1&digest=7cd527960aeb71a47518ef37e3a1ff1ba45774bbe49e8b2ea926429181fd12c5",
+      "map_supplier": "a392a0e6-371e-49e2-89cc-51f0e4ca8e85",
+      "network": "ddfc7b40-0dce-4a9b-93fa-549de59f5963",
+      "network_credential": {
+        "id": [
+          221,
+          252,
+          123,
+          64,
+          13,
+          206,
+          74,
+          155,
+          147,
+          250,
+          84,
+          157,
+          229,
+          159,
+          89,
+          99
+        ],
+        "key": [
+          209,
+          129,
+          119,
+          185,
+          124,
+          17,
+          107,
+          0,
+          138,
+          126,
+          88,
+          196,
+          25,
+          213,
+          48,
+          233,
+          213,
+          114,
+          29,
+          56,
+          64,
+          48,
+          4,
+          249,
+          160,
+          191,
+          56,
+          207,
+          22,
+          79,
+          235,
+          199
+        ]
+      },
+      "opening_archive_bytes": 33080,
+      "opening_bytes": 23279,
+      "package": "ids://ddfc7b40-0dce-4a9b-93fa-549de59f5963/f59ef513-e7f1-42d9-8b4f-12f81375a96d/86ccd168-7fc9-c928-3114-f46ee9429582/797d7d88f135039f17215b6666c42fa52e51ef28952d3cfef57258a29a386ee7?schema=trial/pack/1&rev=1&digest=ebc60e7bd6b09763dc57b01772ef2b057597d210af8dcbdf8f5bd3a6bec42414",
+      "package_sha256": "2ff199cda89940503315b1948562680b8681025f00d39f887e5417cf2d175d5b",
+      "persona": "a9e5b873-0a25-4e65-bb19-4befbd8a5c7b",
+      "release": "ids://ddfc7b40-0dce-4a9b-93fa-549de59f5963/f59ef513-e7f1-42d9-8b4f-12f81375a96d/86ccd168-7fc9-c928-3114-f46ee9429582/6ca5cab77e702c787b4c14b3d3bf26bad43da606be6eed04ab0b9720120ae081?schema=trial/game/1&rev=1&digest=20d1e830214b7ac5d08977247d09e360d1fdbfcafac3e60d4cbf0b7a759b7843",
+      "route": "ids://ddfc7b40-0dce-4a9b-93fa-549de59f5963/f59ef513-e7f1-42d9-8b4f-12f81375a96d/86ccd168-7fc9-c928-3114-f46ee9429582/6ca5cab77e702c787b4c14b3d3bf26bad43da606be6eed04ab0b9720120ae081?schema=trial/game/1&rev=1&digest=20d1e830214b7ac5d08977247d09e360d1fdbfcafac3e60d4cbf0b7a759b7843"
+    },
+    "lee": {
+      "catalog_sha256": "442818c3959c7f1e9239a339dc4e6ff9d6489235ff61fc3c3ecba5418bcb7ea0",
+      "chapter_supplier": "a392a0e6-371e-49e2-89cc-51f0e4ca8e85",
+      "delivery": {
+        "cache_hits": 1,
+        "delivery_charges": 0,
+        "supplier_bytes": {
+          "6f220083-f7ef-4dcb-aede-a90e5ce41ae9": 4140,
+          "78e7ce88-95a2-4ed8-9baa-72baa2a4d673": 28984,
+          "a392a0e6-371e-49e2-89cc-51f0e4ca8e85": 960080
+        }
+      },
+      "delivery_charges": 0,
+      "later_bytes": 797152,
+      "manifest": "ids://ddfc7b40-0dce-4a9b-93fa-549de59f5963/f59ef513-e7f1-42d9-8b4f-12f81375a96d/86ccd168-7fc9-c928-3114-f46ee9429582/652f55016243bf1b9f1bbea46d5749ef892dbe394e46de9d66ab1aacf0b4af57?schema=trial/assets/1&rev=1&digest=7cd527960aeb71a47518ef37e3a1ff1ba45774bbe49e8b2ea926429181fd12c5",
+      "map_supplier": "6f220083-f7ef-4dcb-aede-a90e5ce41ae9",
+      "network": "ddfc7b40-0dce-4a9b-93fa-549de59f5963",
+      "network_credential": {
+        "id": [
+          221,
+          252,
+          123,
+          64,
+          13,
+          206,
+          74,
+          155,
+          147,
+          250,
+          84,
+          157,
+          229,
+          159,
+          89,
+          99
+        ],
+        "key": [
+          209,
+          129,
+          119,
+          185,
+          124,
+          17,
+          107,
+          0,
+          138,
+          126,
+          88,
+          196,
+          25,
+          213,
+          48,
+          233,
+          213,
+          114,
+          29,
+          56,
+          64,
+          48,
+          4,
+          249,
+          160,
+          191,
+          56,
+          207,
+          22,
+          79,
+          235,
+          199
+        ]
+      },
+      "opening_archive_bytes": 33080,
+      "opening_bytes": 23279,
+      "package": "ids://ddfc7b40-0dce-4a9b-93fa-549de59f5963/f59ef513-e7f1-42d9-8b4f-12f81375a96d/86ccd168-7fc9-c928-3114-f46ee9429582/797d7d88f135039f17215b6666c42fa52e51ef28952d3cfef57258a29a386ee7?schema=trial/pack/1&rev=1&digest=ebc60e7bd6b09763dc57b01772ef2b057597d210af8dcbdf8f5bd3a6bec42414",
+      "package_sha256": "2ff199cda89940503315b1948562680b8681025f00d39f887e5417cf2d175d5b",
+      "persona": "699e1db5-d27a-42b0-b00b-103d2afe3687",
+      "release": "ids://ddfc7b40-0dce-4a9b-93fa-549de59f5963/f59ef513-e7f1-42d9-8b4f-12f81375a96d/86ccd168-7fc9-c928-3114-f46ee9429582/6ca5cab77e702c787b4c14b3d3bf26bad43da606be6eed04ab0b9720120ae081?schema=trial/game/1&rev=1&digest=20d1e830214b7ac5d08977247d09e360d1fdbfcafac3e60d4cbf0b7a759b7843",
+      "route": "ids://ddfc7b40-0dce-4a9b-93fa-549de59f5963/4e147c06-3acd-4348-a95d-be9c478cff35/86ccd168-7fc9-c928-3114-f46ee9429582/8ce33c6c86e991f7b4993479d63cd73039fc874227fd64a5e1f2b4fdcd31d7a9?schema=trial/recommendation/1&rev=1&digest=e7917b0646b556973eba253e5a165c06a7ff15d54c5d9634aa134fb46d540bad"
+    }
+  },
+  "games": {
+    "jo": {
+      "assets": {
+        "images/mill.rgba": "069fb86eb620dad823a5a47c6b4cfeb811d55f6bc7b91f599e565325ae8c3b05",
+        "maps/chapter.bin": "f6fd5100f5f300afec1d92071a3579248f7615ff477af94d292cf7622a571176",
+        "maps/valley.bin": "1c0be432dfe9bfa9f7e2f3cf6fa7952a8adcf8bd8b4eb39383fadd95ec2c6243",
+        "media/cue.opus": "9f52c3e0115fafaa1d8cd6f73b2c31d56f148ae7499da3a8d84b1195424f9d71",
+        "media/film.webm": "9150fe3fbe8efe7c74f49c554e002296702b6e90160d8aacad1607d0719fcfa7",
+        "media/music.opus": "f4d155bb8069805c12ab7c75505d93aed53f9db9edf2ec201ff34c1ee81034ed",
+        "media/photo.png": "b872ce618d0648fe5b89bbaecb61670f9189c1b2980f9e24207bbfa41ec19cb8"
+      },
+      "chapter": {
+        "chunks": 2,
+        "pixels": "14ce48fa32c59683c1791274ac2b26bcca95270b67b3aabc72651ab348a981a6",
+        "world": [
+          1,
+          2,
+          0,
+          0,
+          80
+        ]
+      },
+      "direct": {
+        "chunks": 2,
+        "pixels": "62f100a9daa3d0cfc3b1172e4141c183cc66d085e5d343ff4e52ea8315b114b0",
+        "world": [
+          1,
+          2,
+          0,
+          0,
+          80
+        ]
+      },
+      "installed": {
+        "chunks": 2,
+        "pixels": "62f100a9daa3d0cfc3b1172e4141c183cc66d085e5d343ff4e52ea8315b114b0",
+        "world": [
+          1,
+          2,
+          0,
+          0,
+          80
+        ]
+      },
+      "recovered": {
+        "chunks": 2,
+        "pixels": "62f100a9daa3d0cfc3b1172e4141c183cc66d085e5d343ff4e52ea8315b114b0",
+        "world": [
+          1,
+          2,
+          0,
+          0,
+          80
+        ]
+      },
+      "retention": {
+        "offloaded": true,
+        "other_app_map_bytes": 1512,
+        "quota_refused": true,
+        "rollback": "opening packs"
+      }
+    },
+    "lee": {
+      "assets": {
+        "images/mill.rgba": "069fb86eb620dad823a5a47c6b4cfeb811d55f6bc7b91f599e565325ae8c3b05",
+        "maps/chapter.bin": "f6fd5100f5f300afec1d92071a3579248f7615ff477af94d292cf7622a571176",
+        "maps/valley.bin": "1c0be432dfe9bfa9f7e2f3cf6fa7952a8adcf8bd8b4eb39383fadd95ec2c6243",
+        "media/cue.opus": "9f52c3e0115fafaa1d8cd6f73b2c31d56f148ae7499da3a8d84b1195424f9d71",
+        "media/film.webm": "9150fe3fbe8efe7c74f49c554e002296702b6e90160d8aacad1607d0719fcfa7",
+        "media/music.opus": "f4d155bb8069805c12ab7c75505d93aed53f9db9edf2ec201ff34c1ee81034ed",
+        "media/photo.png": "b872ce618d0648fe5b89bbaecb61670f9189c1b2980f9e24207bbfa41ec19cb8"
+      },
+      "chapter": {
+        "chunks": 2,
+        "pixels": "14ce48fa32c59683c1791274ac2b26bcca95270b67b3aabc72651ab348a981a6",
+        "world": [
+          1,
+          2,
+          0,
+          0,
+          80
+        ]
+      },
+      "direct": {
+        "chunks": 2,
+        "pixels": "62f100a9daa3d0cfc3b1172e4141c183cc66d085e5d343ff4e52ea8315b114b0",
+        "world": [
+          1,
+          2,
+          0,
+          0,
+          80
+        ]
+      },
+      "installed": {
+        "chunks": 2,
+        "pixels": "62f100a9daa3d0cfc3b1172e4141c183cc66d085e5d343ff4e52ea8315b114b0",
+        "world": [
+          1,
+          2,
+          0,
+          0,
+          80
+        ]
+      },
+      "recovered": {
+        "chunks": 2,
+        "pixels": "62f100a9daa3d0cfc3b1172e4141c183cc66d085e5d343ff4e52ea8315b114b0",
+        "world": [
+          1,
+          2,
+          0,
+          0,
+          80
+        ]
+      },
+      "retention": {
+        "offloaded": true,
+        "other_app_map_bytes": 1512,
+        "quota_refused": true,
+        "rollback": "opening packs"
+      }
+    }
+  }
+}

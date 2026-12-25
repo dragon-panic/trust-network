@@ -1,0 +1,563 @@
+{
+  "film_sha256": "9150fe3fbe8efe7c74f49c554e002296702b6e90160d8aacad1607d0719fcfa7",
+  "film_bytes": 637358,
+  "stages": {
+    "dav1d": {
+      "decoder": "b20a099ec2a318146abb68d7ff06c6ad57a7fd32c86fbf0860bbd3baa7ab88ed",
+      "presenter": "d55e2cf96deffd4ceaf098ffb0fca9929679470204375191934bc0e3b19c843e",
+      "decode": {
+        "video": "4336b5cf2d546459f29e7d8d58ae8dc7ea7f5cc720a2306f27ec196b98360e10",
+        "audio": "805e6dc0bce827f3be8d55081541b3831a84dbe79f2e569704c346bb4ebe74f3",
+        "elapsed_s": 0.0866,
+        "cpu_s": 0.0843,
+        "fps": 1154.3,
+        "startup_kib": 4964
+      },
+      "playback": {
+        "spawn_to_ready_us": 6280,
+        "go_to_report_us": 18526,
+        "first_picture_us": 13609,
+        "audio_resume_us": 13609,
+        "empty_refills": 0,
+        "frames": 100,
+        "max_picture_lag_ms": 18.667,
+        "dropped": 0,
+        "decoder_peak_kib_at_start": 6648,
+        "presenter_peak_kib_at_3s": 7800,
+        "grant_bytes": 538145628
+      },
+      "actions": {
+        "stop_us": 53645,
+        "controls": [
+          "READY",
+          "PLAYING 2",
+          "PAUSED 2",
+          "PLAYING 2",
+          "STOPPED"
+        ],
+        "crash": [
+          "READY",
+          "PLAYING 0",
+          "FAILED"
+        ],
+        "window_loss": [
+          "READY",
+          "PLAYING 0",
+          "CLOSED"
+        ],
+        "malformed": [
+          "READY",
+          "FAILED"
+        ],
+        "recovery": [
+          "READY",
+          "PLAYING 0",
+          "STOPPED"
+        ]
+      },
+      "timings": {
+        "river": {
+          "image-png/1": {
+            "ready_to_play_us": 41370,
+            "grant_to_play_us": 48455
+          },
+          "audio-opus/1": {
+            "ready_to_play_us": 8,
+            "grant_to_play_us": 12381
+          },
+          "video-webm/1": {
+            "ready_to_play_us": 19058,
+            "grant_to_play_us": 27718
+          },
+          "cue-opus/1": {
+            "ready_to_play_us": 15,
+            "grant_to_play_us": 5557
+          }
+        },
+        "club": {
+          "image-png/1": {
+            "ready_to_play_us": 40937,
+            "grant_to_play_us": 47120
+          },
+          "audio-opus/1": {
+            "ready_to_play_us": 11,
+            "grant_to_play_us": 10976
+          },
+          "video-webm/1": {
+            "ready_to_play_us": 27160,
+            "grant_to_play_us": 35897
+          },
+          "cue-opus/1": {
+            "ready_to_play_us": 35,
+            "grant_to_play_us": 4441
+          }
+        }
+      }
+    },
+    "rav1d-safe": {
+      "decoder": "cb26a8f9944759293dadd48f9caedaa99e917ff28676cc025b6d78a3b916d93a",
+      "presenter": "1f318ddc1a45600cddf24fbf1f9e6ef6f22f50b78df653754383b273b151162a",
+      "decode": {
+        "video": "4336b5cf2d546459f29e7d8d58ae8dc7ea7f5cc720a2306f27ec196b98360e10",
+        "audio": "805e6dc0bce827f3be8d55081541b3831a84dbe79f2e569704c346bb4ebe74f3",
+        "elapsed_s": 0.2178,
+        "cpu_s": 0.2108,
+        "fps": 459.1,
+        "startup_kib": 5564
+      },
+      "playback": {
+        "spawn_to_ready_us": 11295,
+        "go_to_report_us": 19981,
+        "first_picture_us": 15194,
+        "audio_resume_us": 15196,
+        "empty_refills": 0,
+        "frames": 100,
+        "max_picture_lag_ms": 18.667,
+        "dropped": 0,
+        "decoder_peak_kib_at_start": 9456,
+        "presenter_peak_kib_at_3s": 7704,
+        "grant_bytes": 538145628
+      },
+      "actions": {
+        "stop_us": 52309,
+        "controls": [
+          "READY",
+          "PLAYING 2",
+          "PAUSED 2",
+          "PLAYING 2",
+          "STOPPED"
+        ],
+        "crash": [
+          "READY",
+          "PLAYING 0",
+          "FAILED"
+        ],
+        "window_loss": [
+          "READY",
+          "PLAYING 0",
+          "CLOSED"
+        ],
+        "malformed": [
+          "READY",
+          "FAILED"
+        ],
+        "recovery": [
+          "READY",
+          "PLAYING 0",
+          "STOPPED"
+        ]
+      },
+      "timings": {
+        "river": {
+          "image-png/1": {
+            "ready_to_play_us": 41142,
+            "grant_to_play_us": 51705
+          },
+          "audio-opus/1": {
+            "ready_to_play_us": 18,
+            "grant_to_play_us": 15334
+          },
+          "video-webm/1": {
+            "ready_to_play_us": 21345,
+            "grant_to_play_us": 34524
+          },
+          "cue-opus/1": {
+            "ready_to_play_us": 13,
+            "grant_to_play_us": 4591
+          }
+        },
+        "club": {
+          "image-png/1": {
+            "ready_to_play_us": 41061,
+            "grant_to_play_us": 52482
+          },
+          "audio-opus/1": {
+            "ready_to_play_us": 25,
+            "grant_to_play_us": 12064
+          },
+          "video-webm/1": {
+            "ready_to_play_us": 24509,
+            "grant_to_play_us": 38462
+          },
+          "cue-opus/1": {
+            "ready_to_play_us": 17,
+            "grant_to_play_us": 6373
+          }
+        }
+      }
+    },
+    "rollback": {
+      "decoder": "b20a099ec2a318146abb68d7ff06c6ad57a7fd32c86fbf0860bbd3baa7ab88ed",
+      "presenter": "d55e2cf96deffd4ceaf098ffb0fca9929679470204375191934bc0e3b19c843e",
+      "decode": {
+        "video": "4336b5cf2d546459f29e7d8d58ae8dc7ea7f5cc720a2306f27ec196b98360e10",
+        "audio": "805e6dc0bce827f3be8d55081541b3831a84dbe79f2e569704c346bb4ebe74f3",
+        "elapsed_s": 0.1432,
+        "cpu_s": 0.1351,
+        "fps": 698.3,
+        "startup_kib": 5020
+      },
+      "playback": {
+        "spawn_to_ready_us": 9090,
+        "go_to_report_us": 21024,
+        "first_picture_us": 16258,
+        "audio_resume_us": 16261,
+        "empty_refills": 0,
+        "frames": 100,
+        "max_picture_lag_ms": 18.667,
+        "dropped": 0,
+        "decoder_peak_kib_at_start": 6620,
+        "presenter_peak_kib_at_3s": 7880,
+        "grant_bytes": 538145628
+      },
+      "actions": {
+        "stop_us": 65189,
+        "controls": [
+          "READY",
+          "PLAYING 2",
+          "PAUSED 2",
+          "PLAYING 2",
+          "STOPPED"
+        ],
+        "crash": [
+          "READY",
+          "PLAYING 0",
+          "FAILED"
+        ],
+        "window_loss": [
+          "READY",
+          "PLAYING 0",
+          "CLOSED"
+        ],
+        "malformed": [
+          "READY",
+          "FAILED"
+        ],
+        "recovery": [
+          "READY",
+          "PLAYING 0",
+          "STOPPED"
+        ]
+      },
+      "timings": {
+        "river": {
+          "image-png/1": {
+            "ready_to_play_us": 41475,
+            "grant_to_play_us": 52164
+          },
+          "audio-opus/1": {
+            "ready_to_play_us": 40,
+            "grant_to_play_us": 20516
+          },
+          "video-webm/1": {
+            "ready_to_play_us": 20362,
+            "grant_to_play_us": 30291
+          },
+          "cue-opus/1": {
+            "ready_to_play_us": 30,
+            "grant_to_play_us": 4023
+          }
+        },
+        "club": {
+          "image-png/1": {
+            "ready_to_play_us": 40896,
+            "grant_to_play_us": 49073
+          },
+          "audio-opus/1": {
+            "ready_to_play_us": 12,
+            "grant_to_play_us": 12615
+          },
+          "video-webm/1": {
+            "ready_to_play_us": 18013,
+            "grant_to_play_us": 24260
+          },
+          "cue-opus/1": {
+            "ready_to_play_us": 10,
+            "grant_to_play_us": 3206
+          }
+        }
+      }
+    }
+  },
+  "delivery": {
+    "address": "ids://cf9770cd-6e64-490b-a5a7-f2bc1ff4c344/cb121865-04d0-40de-84a0-ff0661c99d04/86ccd168-7fc9-c928-3114-f46ee9429582/c9fbd9152b7ff1375f060ed14c4fac7b6be8709b34cd20c2aeaf8962b100c1ad?schema=trial/decoder/1&rev=1&digest=23d3569c8c32a3317bdff983a458bf556d6f29d6e58ee255aa811212d2a67984",
+    "delivery": {
+      "cache_hits": 0,
+      "delivery_charges": 0,
+      "supplier_bytes": {
+        "17a3ad73-34fa-4860-8862-384dc8f30812": 4981428
+      }
+    },
+    "sha256": "cb26a8f9944759293dadd48f9caedaa99e917ff28676cc025b6d78a3b916d93a",
+    "size": 4812408
+  },
+  "guests": {
+    "river": {
+      "package_sha256": "2ff199cda89940503315b1948562680b8681025f00d39f887e5417cf2d175d5b",
+      "pictures": [
+        "8ae13482f6fce535bdff2079828e2e6ee5a5460d843f56bedd37c56cf88aebaa",
+        "62f100a9daa3d0cfc3b1172e4141c183cc66d085e5d343ff4e52ea8315b114b0"
+      ],
+      "states": [
+        [
+          1,
+          0,
+          0,
+          0,
+          80
+        ],
+        [
+          1,
+          2,
+          0,
+          0,
+          80
+        ]
+      ],
+      "commands_checked": 32,
+      "presented": [
+        {
+          "feature": "image-png/1",
+          "alternative": "Wheat and a wooden scoop at the mill",
+          "captions": [],
+          "rgb": "111fa696a88293a776532a2d3ed596291572d80a5ad848ce848631f4793ad6d4",
+          "size": [
+            192,
+            192
+          ],
+          "grant_bytes": 544140313
+        },
+        {
+          "feature": "audio-opus/1",
+          "alternative": "River Trio instrumental excerpt",
+          "captions": [],
+          "pcm": "413bf117f93898ddd80223f42c68769f446551d76069404cf32097ea0fb15444",
+          "grant_bytes": 538537985
+        },
+        {
+          "feature": "video-webm/1",
+          "alternative": "Four-second projection test",
+          "captions": [
+            {
+              "ms": 0,
+              "text": "Colour bars and a steady tone"
+            },
+            {
+              "ms": 2000,
+              "text": "The test pattern moves"
+            }
+          ],
+          "grant_bytes": 538968065
+        },
+        {
+          "feature": "cue-opus/1",
+          "alternative": "A short wooden knock",
+          "captions": [],
+          "pcm": "4a9088feee2bacc7c7b0de6b2855303debc5b7949b7ae1b445190d6ae45ea479",
+          "grant_bytes": 538537985
+        }
+      ],
+      "loss_trial": {
+        "commands": [
+          [
+            3,
+            0,
+            1
+          ],
+          [
+            3,
+            1,
+            2
+          ],
+          [
+            3,
+            3,
+            0
+          ],
+          [
+            3,
+            6,
+            0
+          ],
+          [
+            3,
+            0,
+            1
+          ],
+          [
+            3,
+            1,
+            2
+          ],
+          [
+            3,
+            3,
+            255
+          ],
+          [
+            3,
+            3,
+            0
+          ],
+          [
+            3,
+            7,
+            0
+          ]
+        ],
+        "crash": [
+          "READY",
+          "PLAYING 0",
+          "FAILED"
+        ],
+        "retry": [
+          "READY",
+          "PLAYING 0",
+          "STOPPED"
+        ]
+      }
+    },
+    "club": {
+      "package_sha256": "9f507a8cdf62eac50a736fa8ab16116ba52b6cd1c9dd24d434f833b4ca9fb93f",
+      "pictures": [
+        "834c2845319ceec80d9fa080ec77d21f14202a5267891e934ef34a711ad3a8e8",
+        "8d45d43c5cdf4703e45124434623b0b0565e7684f2bbf4f5789326b97b0aa929"
+      ],
+      "states": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "commands_checked": 33,
+      "presented": [
+        {
+          "feature": "image-png/1",
+          "alternative": "Wheat and a wooden scoop at the mill",
+          "captions": [],
+          "rgb": "111fa696a88293a776532a2d3ed596291572d80a5ad848ce848631f4793ad6d4",
+          "size": [
+            192,
+            192
+          ],
+          "grant_bytes": 544140313
+        },
+        {
+          "feature": "audio-opus/1",
+          "alternative": "Backstage interview",
+          "captions": [
+            {
+              "ms": 0,
+              "text": "Where did you first play together?"
+            },
+            {
+              "ms": 2300,
+              "text": "In the mill, on a Friday night."
+            }
+          ],
+          "pcm": "d2b8c6f28817b16b47e26952c40aecc250e043bc7852ccbdd357f1576a5af7db",
+          "grant_bytes": 538537985
+        },
+        {
+          "feature": "video-webm/1",
+          "alternative": "Four-second projection test",
+          "captions": [
+            {
+              "ms": 0,
+              "text": "Colour bars and a steady tone"
+            },
+            {
+              "ms": 2000,
+              "text": "The test pattern moves"
+            }
+          ],
+          "grant_bytes": 538968065
+        },
+        {
+          "feature": "cue-opus/1",
+          "alternative": "A short wooden knock",
+          "captions": [],
+          "pcm": "4a9088feee2bacc7c7b0de6b2855303debc5b7949b7ae1b445190d6ae45ea479",
+          "grant_bytes": 538537985
+        }
+      ],
+      "loss_trial": {
+        "commands": [
+          [
+            3,
+            0,
+            1
+          ],
+          [
+            3,
+            1,
+            2
+          ],
+          [
+            3,
+            3,
+            0
+          ],
+          [
+            3,
+            6,
+            0
+          ],
+          [
+            3,
+            0,
+            1
+          ],
+          [
+            3,
+            1,
+            2
+          ],
+          [
+            3,
+            3,
+            255
+          ],
+          [
+            3,
+            3,
+            0
+          ],
+          [
+            3,
+            7,
+            0
+          ]
+        ],
+        "crash": [
+          "READY",
+          "PLAYING 0",
+          "FAILED"
+        ],
+        "retry": [
+          "READY",
+          "PLAYING 0",
+          "STOPPED"
+        ]
+      }
+    }
+  },
+  "helpers": {
+    "programme": "e73822b3ba0cf7f7d12af0abff8a7db6dab6209f2b4fe3a746e2918c1b8f3be3",
+    "audio": "0ca4a2d651985cc26adad9e6e52d8a99fa048c5a22f138061665aec583b4b96e",
+    "sound": "da21e3efb9a597b11bcc898ea0f477188c43bc5b013414f87e73d888aed08387"
+  },
+  "river_pins": {
+    "images/mill.rgba": "069fb86eb620dad823a5a47c6b4cfeb811d55f6bc7b91f599e565325ae8c3b05",
+    "maps/chapter.bin": "f6fd5100f5f300afec1d92071a3579248f7615ff477af94d292cf7622a571176",
+    "maps/valley.bin": "1c0be432dfe9bfa9f7e2f3cf6fa7952a8adcf8bd8b4eb39383fadd95ec2c6243",
+    "media/cue.opus": "9f52c3e0115fafaa1d8cd6f73b2c31d56f148ae7499da3a8d84b1195424f9d71",
+    "media/film.webm": "9150fe3fbe8efe7c74f49c554e002296702b6e90160d8aacad1607d0719fcfa7",
+    "media/music.opus": "f4d155bb8069805c12ab7c75505d93aed53f9db9edf2ec201ff34c1ee81034ed",
+    "media/photo.png": "b872ce618d0648fe5b89bbaecb61670f9189c1b2980f9e24207bbfa41ec19cb8"
+  }
+}

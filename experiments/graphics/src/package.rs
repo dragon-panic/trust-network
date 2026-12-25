@@ -13,6 +13,8 @@ pub struct Options {
     pub optional: Vec<String>,
     pub width: usize,
     pub height: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub media: Vec<crate::media::Media>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -170,6 +172,7 @@ pub struct Installed {
     pub image: Vec<Image>,
     pub release: String,
     pub features: Vec<String>,
+    pub media: Vec<crate::media::Media>,
 }
 
 pub enum Admission {
@@ -207,6 +210,13 @@ pub fn install(pkg: &[u8], support: &[&str], handle: u32) -> Result<Admission, S
     {
         return Err("duplicate feature".into());
     }
+    if o.media.len() > 4
+        || o.media
+            .iter()
+            .any(|m| !names.contains(&m.feature) || !m.valid())
+    {
+        return Err("bad media description".into());
+    }
     for f in &o.required {
         if !support.contains(&f.as_str()) {
             return Err(format!("Choose a display with {f} support"));
@@ -235,6 +245,7 @@ pub fn install(pkg: &[u8], support: &[&str], handle: u32) -> Result<Admission, S
         image: vec![image],
         release: digest(pkg),
         features,
+        media: o.media,
     }))
 }
 

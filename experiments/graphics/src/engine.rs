@@ -139,7 +139,17 @@ impl Program {
         let step = export("step")?;
         let restore = export("restore")?;
         let buffer = export("buffer")?;
+        let media = instance
+            .get_func(&mut store, "media")
+            .map(|func| func.typed(&store).map_err(|e| e.to_string()))
+            .transpose()?;
+        let resource = instance
+            .get_func(&mut store, "resource")
+            .map(|func| func.typed(&store).map_err(|e| e.to_string()))
+            .transpose()?;
         Ok(Guest {
+            media,
+            resource,
             memory: instance
                 .get_memory(&mut store, "memory")
                 .ok_or("missing memory")?,
@@ -153,6 +163,8 @@ impl Program {
 }
 
 pub struct Guest {
+    media: Option<TypedFunc<(u32, u32, u32), u32>>,
+    resource: Option<TypedFunc<u32, u32>>,
     store: Machine,
     memory: Memory,
     step: TypedFunc<(u32, i32, i32, u32), u32>,
@@ -162,6 +174,37 @@ pub struct Guest {
 }
 
 impl Guest {
+    pub fn media(&mut self, event: u32, slot: u32, handle: u32) -> Result<u32> {
+        let turn = self.media.as_ref().ok_or("missing media export")?;
+        self.clock.run(&mut self.store, FUEL, |store| {
+            turn.call(store, (event, slot, handle))
+        })
+    }
+
+    /// A separate turn, never a callback from drawing or from a service.
+    pub fn resource(&mut self, event: &[u8]) -> Result<Vec<u8>> {
+        if !(1..=1025).contains(&event.len()) {
+            return Err("resource event limit".into());
+        }
+        let turn = self.resource.as_ref().ok_or("missing resource export")?;
+        let ptr = self.clock.run(&mut self.store, FUEL, |store| {
+            let input = self.buffer.call(&mut *store, ())?;
+            self.memory.write(&mut *store, input as usize, event)?;
+            turn.call(store, event.len() as u32)
+        })?;
+        let (header, body) = self
+            .memory
+            .data(&self.store)
+            .get(ptr as usize..)
+            .and_then(|bytes| bytes.split_at_checked(4))
+            .ok_or("bad resource pointer")?;
+        let size = u32::from_le_bytes(header.try_into().unwrap()) as usize;
+        if !(5..=517).contains(&size) {
+            return Err("resource request limit".into());
+        }
+        Ok(body.get(..size).ok_or("short resource request")?.to_vec())
+    }
+
     pub fn restore(&mut self, state: &[u8]) -> Result<()> {
         if state.len() > STATE {
             return Err("oversized state".into());

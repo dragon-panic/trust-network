@@ -1,0 +1,114 @@
+{
+  "drawing": {
+    "createSurface": {
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+      "components": [
+        {
+          "children": [
+            "title",
+            "riverMap",
+            "mills"
+          ],
+          "component": "Column",
+          "id": "root"
+        },
+        {
+          "component": "Text",
+          "id": "title",
+          "text": "Choose a mill"
+        },
+        {
+          "@accessibility": {
+            "description": "Choose the windmill on the ridge or the watermill by the ford. Both are listed below.",
+            "label": "Mill map"
+          },
+          "@catalogId": "urn:trust-network:a2ui:drawing:1",
+          "companionActions": [
+            "ridge",
+            "ford"
+          ],
+          "component": "DrawingArea",
+          "id": "riverMap",
+          "logicalHeight": 450,
+          "logicalWidth": 800,
+          "scaling": "contain"
+        },
+        {
+          "children": [
+            "ridge",
+            "ford"
+          ],
+          "component": "List",
+          "id": "mills"
+        },
+        {
+          "action": {
+            "event": {
+              "context": {},
+              "name": "select"
+            }
+          },
+          "child": "ridgeName",
+          "component": "Button",
+          "id": "ridge"
+        },
+        {
+          "component": "Text",
+          "id": "ridgeName",
+          "text": "Ridge windmill"
+        },
+        {
+          "action": {
+            "event": {
+              "context": {},
+              "name": "select"
+            }
+          },
+          "child": "fordName",
+          "component": "Button",
+          "id": "ford"
+        },
+        {
+          "component": "Text",
+          "id": "fordName",
+          "text": "Watermill at the ford"
+        }
+      ],
+      "dataModel": {},
+      "sendDataModel": false,
+      "surfaceId": "valley"
+    },
+    "version": "1.0"
+  },
+  "media": [
+    {
+      "feature": "image-png/1",
+      "alternative": "Wheat and a wooden scoop at the mill",
+      "captions": []
+    },
+    {
+      "feature": "audio-opus/1",
+      "alternative": "River Trio instrumental excerpt",
+      "captions": []
+    },
+    {
+      "feature": "video-webm/1",
+      "alternative": "Four-second projection test",
+      "captions": [
+        {
+          "ms": 0,
+          "text": "Colour bars and a steady tone"
+        },
+        {
+          "ms": 2000,
+          "text": "The test pattern moves"
+        }
+      ]
+    },
+    {
+      "feature": "cue-opus/1",
+      "alternative": "A short wooden knock",
+      "captions": []
+    }
+  ]
+}

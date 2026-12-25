@@ -1,0 +1,123 @@
+{
+  "drawing": {
+    "createSurface": {
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+      "components": [
+        {
+          "children": [
+            "title",
+            "tables",
+            "mills"
+          ],
+          "component": "Column",
+          "id": "root"
+        },
+        {
+          "component": "Text",
+          "id": "title",
+          "text": "River Trio · Friday programme"
+        },
+        {
+          "@accessibility": {
+            "description": "The stage is above the tables. Select a seat, then choose Reserve seats separately.",
+            "label": "Seating map"
+          },
+          "@catalogId": "urn:trust-network:a2ui:drawing:1",
+          "companionActions": [
+            "left",
+            "right"
+          ],
+          "component": "DrawingArea",
+          "id": "tables",
+          "logicalHeight": 450,
+          "logicalWidth": 800,
+          "scaling": "contain"
+        },
+        {
+          "children": [
+            "left",
+            "right"
+          ],
+          "component": "List",
+          "id": "mills"
+        },
+        {
+          "action": {
+            "event": {
+              "context": {},
+              "name": "select"
+            }
+          },
+          "child": "ridgeName",
+          "component": "Button",
+          "id": "left"
+        },
+        {
+          "component": "Text",
+          "id": "ridgeName",
+          "text": "Table 1 on the left"
+        },
+        {
+          "action": {
+            "event": {
+              "context": {},
+              "name": "select"
+            }
+          },
+          "child": "fordName",
+          "component": "Button",
+          "id": "right"
+        },
+        {
+          "component": "Text",
+          "id": "fordName",
+          "text": "Table 2 on the right"
+        }
+      ],
+      "dataModel": {},
+      "sendDataModel": false,
+      "surfaceId": "friday"
+    },
+    "version": "1.0"
+  },
+  "media": [
+    {
+      "feature": "image-png/1",
+      "alternative": "Wheat and a wooden scoop at the mill",
+      "captions": []
+    },
+    {
+      "feature": "audio-opus/1",
+      "alternative": "Backstage interview",
+      "captions": [
+        {
+          "ms": 0,
+          "text": "Where did you first play together?"
+        },
+        {
+          "ms": 2300,
+          "text": "In the mill, on a Friday night."
+        }
+      ]
+    },
+    {
+      "feature": "video-webm/1",
+      "alternative": "Four-second projection test",
+      "captions": [
+        {
+          "ms": 0,
+          "text": "Colour bars and a steady tone"
+        },
+        {
+          "ms": 2000,
+          "text": "The test pattern moves"
+        }
+      ]
+    },
+    {
+      "feature": "cue-opus/1",
+      "alternative": "A short wooden knock",
+      "captions": []
+    }
+  ]
+}

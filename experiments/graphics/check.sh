@@ -39,3 +39,11 @@ done
 cmp "$t/direct.log" "$t/sdl.log"
 wc -c "$t/direct.wasm" "$t/sdl.wasm"
 python3 -B "$g/displays/check.py" --output "$t/displays"
+python3 -B "$g/assets/packages.py"
+for name in river alternate club; do
+    cmp "$g/fixtures/$name.pkg" "$t/$name.pkg"
+done
+for name in river club; do
+    "$t/release/programme" "$t/$name.pkg" --view > "$t/$name.view.json"
+    cmp "$g/fixtures/views/$name.json" "$t/$name.view.json"
+done

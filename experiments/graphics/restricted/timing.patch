@@ -1,0 +1,57 @@
+--- src/main.rs
++++ src/main.rs
+@@ -46,5 +46,9 @@
+             let mut bytes = vec![0; len];
+             input.read_exact(&mut bytes)?;
+-            Runtime::compile(inventory.component(&bytes)?)?
++            let component = inventory.component(&bytes)?;
++            let start = std::time::Instant::now();
++            let runtime = Runtime::compile(component)?;
++            output.write_all(&(start.elapsed().as_nanos() as u64).to_le_bytes())?;
++            runtime
+         }
+         _ => return Err("unsupported mode".into()),
+@@ -61,5 +65,8 @@
+         let mut request = vec![0; len];
+         input.read_exact(&mut request)?;
+-        let encoded = runtime.step(&request)?;
++        let (encoded, samples) = runtime.step(&request)?;
++        for value in samples {
++            output.write_all(&value.to_le_bytes())?;
++        }
+         if encoded.len() > MAX_FRAME {
+             return Err("oversized response".into());
+--- src/component.rs
++++ src/component.rs
+@@ -78,3 +78,4 @@
+-    pub fn step(&self, request: &[u8]) -> super::Result<Vec<u8>> {
++    pub fn step(&self, request: &[u8]) -> super::Result<(Vec<u8>, [u64; 5])> {
++        let start = std::time::Instant::now();
+         use desktop::exports::tn::host::application::Event;
+         let (state, event): (Vec<u8>, Event) = serde_json::from_slice(request)?;
+@@ -82,9 +83,12 @@
+             return Err("oversized state".into());
+         }
++        let decoded = std::time::Instant::now();
+         let mut store = self.store()?;
+         let app = desktop::Sandbox::instantiate(&mut store, &self.component, &self.linker)?;
++        let ready = std::time::Instant::now();
+         let result = app
+             .tn_host_application()
+             .call_step(&mut store, &state, &event)?;
++        let executed = std::time::Instant::now();
+         let mut encoded = vec![0; super::MAX_FRAME];
+         let mut sink = encoded.as_mut_slice();
+@@ -92,5 +96,11 @@
+         let len = super::MAX_FRAME - sink.len();
+         encoded.truncate(len);
+-        Ok(encoded)
++        Ok((encoded, [
++            (decoded - start).as_nanos() as u64,
++            (ready - decoded).as_nanos() as u64,
++            (executed - ready).as_nanos() as u64,
++            executed.elapsed().as_nanos() as u64,
++            200_000 - store.get_fuel()?,
++        ]))
+     }
+ }

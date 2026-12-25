@@ -1,0 +1,48 @@
+{
+  "chart": {
+    "actions": {
+      "pointer": {
+        "after-paint": 5,
+        "unchanged": 1
+      }
+    },
+    "gtk_after_paint_ms": {
+      "maximum": 4.981383,
+      "median": 4.249029,
+      "samples": 5
+    },
+    "inputs": 6,
+    "viewport_counts": {
+      "2848x1573": 6
+    }
+  },
+  "map": {
+    "actions": {
+      "choose": {
+        "after-paint": 2,
+        "replaced": 2
+      },
+      "pan": {
+        "after-paint": 24,
+        "replaced": 22,
+        "unchanged": 28
+      },
+      "pointer": {
+        "after-paint": 3,
+        "no frame": 1,
+        "replaced": 1,
+        "unchanged": 1
+      }
+    },
+    "gtk_after_paint_ms": {
+      "maximum": 15.052357,
+      "median": 6.887057,
+      "samples": 29
+    },
+    "inputs": 84,
+    "viewport_counts": {
+      "2848x1573": 46,
+      "940x1706": 38
+    }
+  }
+}

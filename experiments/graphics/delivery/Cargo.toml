@@ -1,0 +1,23 @@
+[workspace]
+
+[package]
+name = "graphics-delivery"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+trust-network = { path = "../../.." }
+trust-local-storage = { path = "../../../crates/trust-local-storage" }
+trust-circuit = { path = "../../../services/circuit" }
+trust-directory = { path = "../../../services/directory" }
+trust-identity = { path = "../../../services/identity" }
+trust-archive = { path = "../../../services/archive" }
+
+[profile.dev]
+opt-level = 1
+debug = 0

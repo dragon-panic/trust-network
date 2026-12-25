@@ -4,6 +4,8 @@
 
 Use the same launcher for [private storage](identity/private_collections.py) and [family access](network/personal.py). It builds the commands offline. Each trial creates disposable installations and checks its own results.
 
+To [follow Friday’s note through the implementation](../docs/guides/implementation/README.md#follow-fridays-note), run `~/.local/bin/tn-ipc-test experiment experiments/network/friday.py`. The [trial](network/friday.py) compares stable and pinned links across a key rotation, an edit and a grant withdrawal.
+
 ```sh
 ~/.local/bin/tn-ipc-test experiment experiments/identity/tn.py experiments/network/local.py experiments/identity/private_collections.py experiments/network/personal.py
 ```

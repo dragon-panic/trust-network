@@ -4,11 +4,13 @@ Invite Jo to a Friday screening. You'll sign a note, restart your network and pu
 
 You'll play both people on one Linux account. The operator runs the network and its storage, the signing agent protects your keys, and the participant client asks each of them to do things. All three can run on one machine without Internet access once you've fetched the dependencies.
 
+The three terminals below use local communication. To see [which programs run on which computers](docs/concepts/computers.md), compare this setup with [two machines on a private LAN](docs/applications/invitations.md#join-over-a-private-lan) and [three desktops on virtual links](tests/netlab/README.md#try-three-live-desktops).
+
 Use invented details and a fresh private home. This reference implementation can change storage formats between builds. Keep anything you need elsewhere. If someone already operates your network, you can [join by invitation](docs/applications/invitations.md) after building.
 
-The [Application Host](runtime/tn-app/) runs signed applications in restricted workers. Install the [reviewed starter set](docs/applications/tn-app.md#take-a-seat) or [start with no applications](runtime/tn-app/linux/README.md#start-without-applications). This walkthrough uses the native CLI and signing agent.
+This walkthrough uses the command-line client `tn`. You'll create [the same kinds of resources](docs/concepts/README.md) the desktop applications use. As `personal@home` you own the note and the feed that links to it. As `jo@home` you own the private follow.
 
-For mixed posts, photographs, recordings and downloads, continue after the exercise with [Publisher and Reader](docs/applications/tn-app.md#publish-a-post-and-a-recording-together). The optional playback helpers need [additional libraries](tests/application-runtime/media/README.md).
+The [Application Host](runtime/tn-app/) runs signed applications in restricted workers. Install the [starter set including Notes, Publisher and Reader](docs/applications/tn-app.md#take-a-seat) or [start with no applications](runtime/tn-app/linux/README.md#start-without-applications). For [posts with recordings](docs/applications/tn-app.md#publish-a-post-and-a-recording-together), the optional playback helpers need [additional libraries](tests/application-runtime/media/README.md).
 
 ## Build on Linux
 
@@ -44,7 +46,10 @@ tn init --network home
 tn start
 ```
 
-Keep the output of `tn init` handy. The network decides whose signing keys to recognize and where to place collections. The Identity Data Service (IDS) stores the records. Each has its own [ID and key fingerprint](docs/applications/tn.md#read-ids-and-fingerprints).
+Keep the output of `tn init` handy. Look for two [IDs and key fingerprints](docs/applications/tn.md#read-ids-and-fingerprints) covering [three services](docs/concepts/services.md).
+
+- The **network** runs the Identity Resolution Service (IRS), which recognizes signing keys and assigns collections, and the Network Circuit Service (NCS), which checks who may connect to each service. They share one network identity.
+- The **storage provider** runs the Identity Data Service (IDS) under its own identity. It keeps signed records and checks who may read or change them.
 
 **Terminal 2 · signing agent** — Run this command and unlock the vault with that passphrase.
 
@@ -175,7 +180,7 @@ First try the link as Jo. **Expect this request to fail.** He can read the annou
 tn_jo get "$link"
 ```
 
-As the author, let Jo discover the notes provider and sign a read grant for this one item for the next hour. Check his ID and the expiry. The enrollment above already gives him permission to contact the local services.
+Enrollment already lets Jo contact the local services (NCS). As the author, let him look up the notes provider (IRS), then sign a read grant for this one item at that provider (IDS) for the next hour. Check his ID and the expiry.
 
 ```sh
 tn whoami
@@ -196,6 +201,8 @@ tn_jo get "$link"
 Expect a refusal. Jo can keep a copy he already made. He can also still read the public invitation with `tn_jo publication public "$address"`. To share a recording and let Jo keep or play it, [try Files and Viewer](docs/applications/files.md) in a separate home with the media tools.
 
 ## Connect with other people
+
+To see how enrollment, group membership and individual grants work together, [try the administrator’s exercise with two personas](docs/guides/administration.md#try-it-with-two-personas) in a fresh home.
 
 Pick a path according to who operates the other end.
 

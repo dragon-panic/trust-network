@@ -1,0 +1,175 @@
+@font-face {
+  font-family: Adwaita;
+  src: url(../assets/adwaita.woff2) format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root {
+  --ink: #142f27;
+  --pine: #155940;
+  --rust: #98421b;
+  --body: #364c42;
+  --paper: #fbfaf4;
+  --line: #d3dbcf;
+  --serif: Georgia, "Liberation Serif", serif;
+  color: var(--ink);
+  background: var(--paper);
+  font: 100%/1.52 Adwaita, Arial, sans-serif;
+}
+* { box-sizing: border-box }
+[hidden], .absent { display: none !important }
+body, figure, h1, h2, p, dl, dd { margin: 0 }
+button, a { color: inherit; font: inherit; font-weight: 600; cursor: pointer; text-underline-offset: .2em }
+button { background: none; padding: 0; min-height: 44px; border: none }
+button:hover, a:hover { color: var(--rust) }
+button:disabled { color: #707b74; cursor: default }
+:focus-visible { outline: 3px solid #bd561d; outline-offset: 4px }
+.skip { position: fixed; top: -10rem; z-index: 3; background: white; padding: .8rem }
+.skip:focus { top: 0 }
+.wrap { width: min(89%, 75rem); margin-inline: auto }
+header { border-bottom: 1px solid var(--line) }
+header .wrap, .brand, footer, .progress, .links { display: flex; align-items: center; gap: 1.6rem }
+header .wrap { min-height: 4.75rem }
+header a, header button, footer a { text-decoration: none; font-size: .96rem }
+.brand { margin-right: auto; gap: .6rem; font-size: 1.38rem; letter-spacing: -.05em; font-weight: 700 }
+#reset { padding: .48rem 1.15rem; border-radius: 2rem; border: 1px solid #99ad9e }
+.heading { padding: clamp(1.8rem, 3.5vw, 3rem) 0 2rem }
+.overline { font-weight: 730; text-transform: uppercase; letter-spacing: .135em; color: var(--rust); font-size: .78rem }
+h1, h2 { font-family: var(--serif); font-weight: 400; text-wrap: balance; line-height: 1.04 }
+h1 { font-size: clamp(2.65rem, 5.2vw, 4.65rem); letter-spacing: -.055em; margin: .45rem 0 .8rem }
+em { color: var(--pine) }
+.heading p:last-child { font-size: clamp(1.05rem, 1.42vw, 1.25rem); color: var(--body); max-width: 48rem; text-wrap: pretty }
+.lab { display: grid; grid-template-columns: minmax(0, 1.34fr) minmax(0, 1fr); overflow: hidden; background: white; border: 1px solid var(--line); border-radius: 1.35rem; box-shadow: 0 8px 24px #314c3210 }
+.board { display: grid; align-items: center }
+.map { position: relative; aspect-ratio: 1080 / 695; margin: -3% 0 0; font-size: clamp(.93rem, 1.3vw, 1.1rem) }
+.valley, .map svg { position: absolute; inset: 0; width: 100%; height: 100% }
+#paths { stroke-width: 8; stroke: var(--pine) }
+.local { stroke: #344f43; stroke-width: 4; stroke-dasharray: 2 13 }
+.edge { stroke: white; stroke-width: 14 }
+.storageLine { stroke: #604622; stroke-dasharray: 12 14; stroke-width: 4 }
+.visitLine { stroke: #295376; stroke-dasharray: 10 15 }
+.shareLine { stroke: #ad491c }
+.pin, .route {
+  position: absolute; translate: -50% -50%; white-space: nowrap;
+  background: var(--paper); border-radius: 1.6rem; border: 2px solid var(--pine);
+  padding: .32em .88em; font-weight: 700; line-height: 1.3; box-shadow: 0 3px 6px #132f2330;
+}
+.pin::after {
+  content: ""; position: absolute; left: 50%; bottom: -10px;
+  width: 0; border: solid transparent; border-width: 9px 6px 0;
+  border-top-color: var(--pine); translate: -50% 0;
+}
+.pin.hall { left: 57%; top: 40%; color: white; background: var(--pine) }
+.pin.mira { left: 26%; top: 61% }
+.pin.jo { left: 81%; top: 61% }
+.pin.pending { border-style: dashed; background: #ffffffe8 }
+.pin.farmer { left: 15%; top: 35%; border-color: #295376 }
+.pin.farmer::after { border-top-color: #295376 }
+.pin.co-op { left: 89%; top: 39%; border-color: #604622 }
+.pin.co-op::after { border-top-color: #604622 }
+.pin.note { left: 21%; top: 80%; border-radius: .35em; border-color: var(--rust); color: var(--rust) }
+.pin.note::after { width: 48%; height: .26em; top: -.35em; left: .25em; background: var(--rust); border: 0; border-radius: .25em .25em 0 0; translate: none }
+.route { color: white; border-color: white; background: var(--pine); font-size: .9em }
+.route.class { left: 65%; top: 57% }
+.route.paper { left: 52%; top: 83%; background: var(--rust) }
+.route.guest { left: 35%; top: 22%; background: #295376 }
+figcaption { padding: 0 6% 1.45rem }
+figcaption h2 { font: 680 1rem/1.45 Adwaita, sans-serif }
+.access { display: flex; justify-content: space-between; gap: .45rem; margin: .52rem 0 .8rem }
+.access div { display: flex; align-items: center; gap: .5em; font-size: .94rem; color: var(--body) }
+.access dd { text-align: center; font-weight: 700; font-size: .88em; color: #485650; background: #eeefea; min-width: 3.1em; padding: .16em .38em; border-radius: .4em }
+.access .allowed { background: #d5ecda; color: #125533 }
+#keeper { font-size: .9rem; color: #4a6055; border-top: 1px solid var(--line); padding-top: .72rem }
+.panel { padding: clamp(1.6rem, 3.5vw, 3.15rem); background: #eff3e9; border-left: 1px solid var(--line); display: flex; flex-direction: column; justify-content: center; align-items: stretch }
+.progress, .links { justify-content: space-between; flex-wrap: wrap; gap: .4rem }
+#marks { display: flex; gap: .28rem }
+#marks i { height: .45rem; width: .45rem; border-radius: 50%; background: #bbc8b9 }
+#marks .reached { background: #235f45 }
+h2 { letter-spacing: -.043em; font-size: clamp(2rem, 3.12vw, 2.9rem); margin: .85rem 0 }
+#context, #ideas p:not(.overline), #still p { color: var(--body); font-size: 1.08rem; line-height: 1.6; text-wrap: pretty }
+#tour, #choices { margin: 1.45rem 0 .5rem }
+.primary { background: var(--pine); color: white; border-radius: 2rem; min-height: 3.35rem; padding: .75rem 1.6rem }
+.primary::after { content: " →"; margin-left: .7em }
+.primary:hover { color: white; background: #0e422d }
+.links, #resume { margin-top: .5rem; font-size: .93rem }
+.controls { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem }
+.controls button { border: 1px solid #a8b9a8; border-radius: .65rem; font-size: .95rem; background: #fbfcf9; padding: .55rem; line-height: 1.25 }
+.controls button:hover { border-color: var(--rust) }
+#change { color: var(--pine); font-weight: 530; border-top: 1px solid #bacdbd; padding-top: 1rem; min-height: 5.7rem }
+.caption { text-align: center; margin: 1rem 0; color: #506257; font-size: .92rem }
+#ideas, #computers { margin: 4rem 0; padding-top: 2.3rem; border-top: 1px solid var(--line); display: grid; grid-template-columns: 2fr 3fr; gap: 8% }
+#computers { gap: 0 5%; grid-template-columns: 1fr 1.18fr; color: var(--body); font-size: 1.06rem }
+@media (min-width: 51.01rem) {
+  #computers figure { grid-area: 1 / 2 / 3 / 3 }
+}
+#computers h2, #computers legend { color: var(--ink) }
+#computers p + p, #ideas p + p { margin-top: 1rem }
+#computers img { display: block; width: 100%; height: auto }
+#computers figcaption { font-size: .95rem; padding: 1rem 2% }
+#computers fieldset { margin: 1.5rem 0 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column }
+#computers legend { font-weight: 700; padding: 0 0 .45rem }
+#computers label { display: flex; align-items: center; gap: .65rem; min-height: 44px; padding-block: .35rem; cursor: pointer }
+#computers input { flex-shrink: 0; margin: 0; width: 1.1rem; height: 1.1rem; accent-color: var(--pine) }
+#computers fieldset p { background: #eff3e9; padding: .85rem 1rem; border-radius: .65rem; color: var(--pine) }
+@media screen {
+  #computers label:has(input:not(:checked)) + p { display: none }
+  #computers label:has(input:checked) + p { order: 1 }
+}
+#ideas > div:first-child img { display: block; width: 100%; height: auto; margin: 1.5rem 0 }
+details img { display: block; width: 100%; max-width: 40rem; height: auto; margin: 0 auto 1rem }
+details { border-bottom: 1px solid var(--line) }
+summary { cursor: pointer; padding: 1rem 0; font-size: 1.15rem; font-weight: 620 }
+details p { margin: 0 0 1rem }
+footer { border-top: 1px solid var(--line); justify-content: space-between; padding: 2rem 0 }
+#still { max-width: 45rem }
+#still img { width: 100%; height: auto; margin: 1.4rem 0 }
+@media (max-width: 66rem) {
+  .wrap { width: 92% }
+  .route.guest { top: 17% }
+  .access div { display: grid; gap: .3rem }
+  .access dd { justify-self: start }
+  .panel { padding: 1.4rem }
+}
+@media (max-width: 51rem) {
+  .wrap { max-width: 37rem }
+  .lab, #ideas, #computers { grid-template-columns: 100% }
+  #ideas, #computers { gap: 0; margin-top: 2rem }
+  #computers { font-size: 1rem }
+  #computers figure { margin-top: 1.3rem }
+  #ideas .terms { margin-top: 1rem }
+  .panel { border: 0; border-top: 1px solid var(--line); padding: 1.35rem }
+  .map { font-size: clamp(.72rem, 3.3vw, 1.05rem) }
+  .access div { font-size: .9rem }
+  .heading { padding: 1.2rem 0 1rem }
+  .heading .overline { display: none }
+  h1 { margin-top: 0; font-size: clamp(2rem, 8.6vw, 2.8rem) }
+  .heading p:last-child, #context, #ideas p:not(.overline) { font-size: 1rem }
+  .brand { font-size: 1.12rem; gap: .25rem }
+  .brand img { width: 1.75rem }
+  header .wrap { gap: 1rem; min-height: 4rem }
+  header a, header button, footer a { font-size: .88rem }
+  #reset { border: none; padding: 0 }
+  #change { min-height: 4rem }
+  #marks { gap: .22rem }
+  .panel h2 { margin: .6rem 0 }
+  #tour, #choices { margin-top: .9rem }
+  .route.guest { top: 14% }
+  .map { margin-top: -2% }
+  .primary { width: 100%; padding: .6rem .35rem }
+  figcaption { padding: 0 5% 1rem }
+}
+@media (max-width: 24rem) {
+  header .wrap { gap: .6rem }
+  .brand { font-size: .95rem; white-space: nowrap }
+  header a, header button { font-size: .8rem; white-space: nowrap }
+  .brand img { width: 1.4rem }
+  .panel { padding: 1rem }
+  .links, .access div { font-size: .82rem }
+  .pin, .route { padding-inline: .48em }
+}
+@media print {
+  header, footer, .lab, .caption, #ideas img { display: none }
+  #still[hidden] { display: block !important }
+  #ideas, #computers { display: block }
+  details::details-content { content-visibility: visible }
+}

@@ -16,7 +16,7 @@ paths = [
     "plans/local-applications.md", "plans/merkle-archives.md", "plans/sandbox-storage.md",
     "plans/test-suite.md", "plans/transport-independence.md",
 ]
-# The working copy may link to plans that aren't in the packaged revision yet.
+# The working copy may link to plans or illustrations absent from the packaged revision.
 revision = subprocess.check_output(
     ["git", "rev-parse", "HEAD"], cwd=site.parent, text=True,
 ).strip()
@@ -24,7 +24,8 @@ paths.extend(subprocess.check_output(
     ["git", "ls-tree", "--name-only", revision, "--",
      "plans/desktop.md", "plans/application-platform.md", "plans/application-baseline.md",
      "plans/application-consolidation.md", "plans/application-presentation.md",
-     "plans/application-releases.md", "plans/application-release-review.md", "plans/content-publishing.md"],
+     "plans/application-releases.md", "plans/application-release-review.md", "plans/content-publishing.md",
+     "site/concepts"],
     cwd=site.parent, text=True,
 ).splitlines())
 citations = {

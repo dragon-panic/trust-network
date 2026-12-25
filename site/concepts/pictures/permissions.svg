@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 274" role="img" aria-labelledby="title desc">
+  <title id="title">One grant covers one item</title>
+  <desc id="desc">Mira gives Jo permission to read Friday’s directions through Friday evening. Jo cannot read the packing list.</desc>
+  <rect width="640" height="274" rx="18" fill="#fbfaf4"/>
+  <g text-anchor="middle" font-family="Arial, sans-serif">
+    <rect x="20" y="84" width="100" height="106" rx="14" fill="#dfecef"/>
+    <g transform="translate(70 117)" stroke="#275877" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="none">
+      <circle cy="-8" r="8"/>
+      <path d="M-17 15c0-18 34-18 34 0Z"/>
+    </g>
+    <text x="70" y="168" font-size="23" fill="#275877" font-weight="bold">Jo</text>
+    <rect x="346" y="19" width="277" height="106" rx="14" fill="#ddecde"/>
+    <g transform="translate(484.5 52)" stroke="#16543f" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="none">
+      <path d="M-13-17H5l8 8v26h-26zM5-17v9h8M-7 0H7M-7 7H4"/>
+    </g>
+    <text x="484.5" y="103" font-size="23" fill="#16543f" font-weight="bold">Friday’s directions</text>
+    <rect x="346" y="148" width="277" height="106" rx="14" fill="#fae2cd"/>
+    <g transform="translate(484.5 181)" stroke="#97421a" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="none">
+      <path d="M-15-3h30v19h-30zM-9-3v-6a9 9 0 1 1 18 0v6M0 5v4"/>
+    </g>
+    <text x="484.5" y="232" font-size="23" fill="#97421a" font-weight="bold">Packing list</text>
+    <text x="234" y="51" font-size="22" fill="#16543f" font-weight="bold">Read through</text>
+    <text x="234" y="81" font-size="22" fill="#183c31">Friday evening</text>
+    <path d="M145 102h183m-9-8 9 8-9 8" stroke="#16543f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <text x="234" y="194" font-size="22" fill="#97421a" font-weight="bold">No permission</text>
+    <path d="M145 214H320m0-10v20" stroke="#97421a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </g>
+</svg>

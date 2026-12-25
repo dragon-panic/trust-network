@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 312" role="img" aria-labelledby="title desc">
+  <title id="title">Two ways Jo gets access</title>
+  <desc id="desc">Mira lets Jo read Friday’s directions. The workshop makes Jo a class member so he can join the class conversation. Either decision can change on its own.</desc>
+  <rect width="720" height="312" rx="20" fill="#f6f4e9"/>
+  <g stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M210 80H270m-9-8 9 8-9 8M474 80H545l45 43m-13-2 13 2-1-13" stroke="#a54521"/>
+    <path d="M210 230H270m-9-8 9 8-9 8M474 230H545l45-43m-13 2 13-2-1 13" stroke="#18593e"/>
+  </g>
+  <g fill="#fffefa" stroke-width="2">
+    <rect x="23" y="18" width="187" height="123" rx="14" stroke="#c99270"/>
+    <rect x="23" y="169" width="187" height="123" rx="14" stroke="#78a38d"/>
+  </g>
+  <rect x="279" y="18" width="195" height="123" rx="14" fill="#f4deca"/>
+  <rect x="279" y="169" width="195" height="123" rx="14" fill="#dae9d9"/>
+  <circle cx="629" cy="155" r="62" fill="#164b39"/>
+  <g fill="#173d32" font-family="Georgia,serif" font-size="26" text-anchor="middle">
+    <text x="116" y="70">Mira</text>
+    <text x="116" y="220">Workshop</text>
+    <text x="377" y="73">Friday’s<tspan x="377" dy="29">directions</tspan></text>
+    <text x="377" y="223">Class<tspan x="377" dy="29">conversation</tspan></text>
+    <text x="629" y="167" font-size="36" fill="white">Jo</text>
+    <g font-family="Arial,sans-serif" font-size="19">
+      <text x="116" y="103" fill="#873e1e">shares one note</text>
+      <text x="116" y="253">admits a student</text>
+    </g>
+  </g>
+</svg>

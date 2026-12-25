@@ -8,6 +8,12 @@ The jazz club knows the musicians. The film society has a room and a projector. 
 
 Trust Network explores how people can find an audience, earn a living and work together while keeping a say in who runs the services they rely on. The aim is to bring down the cost of cooperation far enough that a musician, a neighborhood association or a small business can afford to choose its own arrangements.
 
+Each club can run its own **Trust Network**. The club decides which identities it recognizes and who may contact its services. It can run those services itself or hire others. Members choose the applications they use to work with shared resources, from Jo’s Friday list to the club’s recordings.
+
+[1. Concepts](docs/concepts/README.md) · [2. Protocol and specifications](docs/guides/internals/README.md) · [3. Reference implementation](docs/guides/implementation/README.md)
+
+[Which computer runs what?](docs/concepts/computers.md) · [Try the workshop map](site/concepts/index.html)
+
 This repository contains a Rust reference implementation, a public client library, services, [native participant programs](runtime/), [signed Wasm applications](applications/) and a lab you can run on one Linux machine.
 
 [Run your own network](GETTING_STARTED.md) · [Build an application](docs/guides/application-development.md) · [Contribute](CONTRIBUTING.md) · [Read the design](docs/design/trust-network-design.md) · [Browse the docs](docs/README.md)
@@ -24,11 +30,15 @@ The show and prices are illustrative. In a full checkout, open `site/index.html`
 
 ## How it works
 
-A **Trust Network** is an independently governed arrangement for cooperation. Each club can run one, choose whose credentials to recognize and decide who may contact its services. One person can belong to both. A network can hire another organization to store records or carry traffic.
+Jo signs his Friday list under his jazz club **identity**. The list is a **resource** with its own address. Jo edits it in Publisher. You can open it in Reader or Gazette. Those **applications** understand the same publication format. You can change readers and keep your follow. Jo can close Publisher and go to the show.
+
+Three [services](docs/concepts/services.md) make that possible. The Identity Resolution Service (IRS) tells your software which signing key the club recognizes for Jo and who keeps his publications. The Network Circuit Service (NCS) checks who may connect to each service. The Identity Data Service (IDS) stores signed records and checks which ones it may return. Reading the list gives you the titles and links. Getting the recording is a separate request.
+
+Where does the list live while Jo’s laptop is off? The club could leave a computer running in the office. Jo’s laptop sends the signed list there. Yours asks that computer for a copy. In the [three-desktop lab](tests/netlab/README.md#try-three-live-desktops) you can sit at all three keyboards on one Linux machine.
 
 The **Trust Protocol** gives participants common rules for identifying one another, making requests and exchanging evidence. The **Trust Internet** grows as independent networks voluntarily recognize particular claims and cooperate on agreed terms.
 
-Three decisions matter at the door.
+Suppose Jo wants to help the film society put on the show. Three decisions matter at the door.
 
 1. **Whose word do we accept?** The jazz club can [sponsor Jo’s visit](docs/applications/federation.md). The society decides whether to enroll him with a local key. The club can authorize Jo to book the band.
 2. **What may Jo do here?** The society can let him contact its box office over an authenticated, encrypted connection called a circuit. The box office still checks his [authority](docs/protocols/authorization.md) to issue tickets.
@@ -55,6 +65,8 @@ The software is pre-release. Use disposable data. [Storage and protocol formats 
 [Explore the proposed desktop](site/desktop/index.html) in a browser. Play the trio, compare two personas at the club, then try sharing the bridge picture with Jo. The [design companion](docs/design/trust-network-desktop.md) explains how places, personas and applications fit together. This prototype runs offline with sample data. For the Rust implementation, choose an exercise below.
 
 - **Run a personal network.** [Invite Jo to a screening](GETTING_STARTED.md). Sign a note, publish a link and see what Jo can read before and after you grant access.
+- **Administer a network.** [Manage identities, groups and access](docs/guides/administration.md). Remove Jo from a class while keeping his invitation to the orchard.
+- **Follow Friday’s note.** Compare the [protocol exchange](docs/guides/internals/README.md#follow-fridays-note) with the [running implementation](docs/guides/implementation/README.md#follow-fridays-note). See what happens to a signed record when its author changes keys.
 - **Hire a service.** [Share a rough cut](tools/trust-share/README.md#run-a-transfer), verify the inspection fee and repeat pickup. Then [change archive hosts](tools/trust-share/README.md#change-archive-hosts) and keep the same ticket.
 - **Share a recording.** [Send a private playlist](docs/applications/files.md), [publish a post with a recording](docs/applications/tn-app.md#publish-a-post-and-a-recording-together) or [share with a changing club](docs/applications/communities.md).
 - **Take an editor offline.** [Open a signed release](docs/applications/application-releases.md), keep a private draft and choose when to accept a correction. You can also [publish your own application](docs/applications/publish-application.md).

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 237" role="img" aria-labelledby="title desc">
+  <title id="title">Who belongs and what members can do</title>
+  <desc id="desc">The workshop keeps one class roster. Members including Mira and Jo can read and post in the class conversation.</desc>
+  <rect width="640" height="237" rx="18" fill="#fbfaf4"/>
+  <g text-anchor="middle" font-family="Arial, sans-serif">
+    <rect x="20" y="26" width="220" height="106" rx="14" fill="#ddecde"/>
+    <g transform="translate(130 59)" stroke="#16543f" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="none">
+      <circle cy="-7" r="6"/>
+      <path d="M-11 14c0-15 22-15 22 0ZM-11-10a5 5 0 1 0 0 9M-13 3q-8 0-8 10h5M11-10a5 5 0 1 1 0 9M13 3q8 0 8 10h-5"/>
+    </g>
+    <text x="130" y="110" font-size="21" fill="#16543f" font-weight="bold">Class members</text>
+    <rect x="400" y="26" width="220" height="106" rx="14" fill="#dfecef"/>
+    <g transform="translate(510 59)" stroke="#275877" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="none">
+      <path d="M-18-15h36V9H0l-10 8V9h-8ZM-10-7h20M-10 0H3"/>
+    </g>
+    <text x="510" y="110" font-size="23" fill="#275877" font-weight="bold">Class chat</text>
+    <path d="M254 92h131m-9-8 9 8-9 8" stroke="#16543f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <text x="319" y="68" font-size="21" fill="#183c31">can use</text>
+    <text x="130" y="174" font-size="22" fill="#183c31">Mira, Jo and</text>
+    <text x="130" y="203" font-size="22" fill="#183c31">18 classmates</text>
+    <text x="510" y="174" font-size="22" fill="#183c31">Read and post</text>
+    <text x="510" y="203" font-size="22" fill="#183c31">messages</text>
+  </g>
+</svg>

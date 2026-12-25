@@ -1,8 +1,18 @@
 # Trust Network website
 
-Open [index.html](index.html) locally or serve this directory as a static document root. Ship the HTML, stylesheets, scripts, PDFs, `assets/`, `desktop/` and `sources/` together. No build, server code, external fonts or analytics are needed. The story, evidence, essays and guide remain readable offline without JavaScript. The first Cargo dependency fetch for the lab needs a connection.
+Open [index.html](index.html) locally or serve this directory as a static document root. Ship the HTML, stylesheets, scripts, PDFs, `assets/`, `concepts/`, `desktop/` and `sources/` together. No build, server code, external fonts or analytics are needed. The story, evidence, essays and guide remain readable offline without JavaScript. The first Cargo dependency fetch for the lab needs a connection.
 
 The valley follows a recommendation from a jazz listener into a joint screening. The feed, concert and personal budget illustrate the [network design](../docs/design/trust-network-design.md) and [publishing proposal](../docs/design/trust-network-publishing.md). They use fictional people and prices. The page neither publishes to a network nor handles money. The [reader trials](../docs/experiments/publications.md), [recorded screening](../docs/experiments/kerux-exit.md) and [watchlist move](../docs/experiments/identity-resources.md) show what the Linux lab actually exercised.
+
+## Workshop map
+
+[Who gets to read the note?](concepts/index.html) introduces the [basic concepts](../docs/concepts/README.md) through one illustrated example. [How it works](concepts/index.html#ideas) shows which resources Notes, Publisher and Reader use and how the workshop’s three services answer Jo. The page uses the valley artwork, a local font and a [small model](concepts/workshop.js) in memory. No accounts, messages or real grants are created. With scripts off, check the [two permissions diagram](concepts/choices.svg) and the expandable explanations.
+
+To check the page with scripts on, follow the story through Jo’s enrollment and Mira’s two notes. Sharing opens only Friday’s directions. Forming the class opens the chat. Withdrawal closes only the note. Share it again and move the collection. The link survives but the cooperative needs a new grant. Connecting the growers leaves Sam waiting for the workshop’s approval. Approve one week, then end the visit. Neither changes Jo’s access.
+
+In **Try your own choices**, remove Jo from class while he can read Friday. Check that the chat closes while the note stays open. Return to the story, go back one decision and start over. Check the map at phone width and repeat the exercise with the keyboard.
+
+In [Three computers, one network](concepts/index.html#computers), compare closing Mira’s desktop with shutting down the machine that hosts the services. Check the four choices with the arrow keys. Jo can fetch Lee’s post in the first two cases. The last two prevent a fresh read. The [live desktop lab](../tests/netlab/README.md#try-three-live-desktops) runs the applications and services pictured here.
 
 ## Desktop prototype
 
@@ -32,7 +42,7 @@ The valley, budget, ticket sales and recorded comparison are handled by [site.js
 
 ## Lab download and sources
 
-Run `python3 site/package.py` from the repository root to refresh the [lab archive](sources/trust-network.tar.gz), [revision](sources/revision.txt) and linked source files. The script takes the Rust workspaces, root guides, documentation, supporting plans, tests and experiments from the same committed Git revision. It includes the desktop prototype and local assets referenced by the design companion. It excludes the rest of the website, working changes, build output and Git metadata. Review the contents before publishing. The text files are verbatim Markdown for offline reading.
+Run `python3 site/package.py` from the repository root to refresh the [lab archive](sources/trust-network.tar.gz), [revision](sources/revision.txt) and linked source files. The script takes the Rust workspaces, root guides, documentation, supporting plans, tests and experiments from the same committed Git revision. It includes the workshop map, desktop prototype and their local assets. It excludes the rest of the website, working changes, build output and Git metadata. Review the contents before publishing. The text files are verbatim Markdown for offline reading.
 
 The [operator walkthrough](sources/getting-started.txt) and [contributor guide](sources/contributing.txt) match the files at the archive root. The [desktop publishing guide](sources/desktop-publishing.txt) and [community instructions](sources/communities.txt) cover mixed feeds and private programs. The three publications documents ship as [participant guide](sources/publication-guide.txt), [proof specification](sources/publication-proofs.txt) and [reader trials](sources/publication-trials.txt). Check that every citation matches its mapped archive member and that the Git archive comment matches the revision file. The [discovery example](whitepaper.html#rush) counts public observations separately at each authority. Check the measured cells against [load.json](sources/load.json) and [expiry.json](sources/expiry.json), including the initial and repeat results for two Directories. The papers list the corresponding paths within the archive.
 

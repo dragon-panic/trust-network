@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 374" role="img" aria-labelledby="title desc">
+  <title id="title">Three applications, three resources</title>
+  <desc id="desc">Mira uses Notes to save her directions and Publisher to announce the repair in her public feed. Jo uses Reader to open that feed and save a follow. Each arrow between resources points to the thing it refers to.</desc>
+  <rect width="660" height="374" rx="18" fill="#fbfaf4"/>
+  <g font-family="Arial, sans-serif" text-anchor="middle" font-size="23" fill="#183c31">
+    <g fill="#ddecde">
+      <rect x="14" y="12" width="190" height="80" rx="13"/>
+      <rect x="14" y="147" width="190" height="80" rx="13"/>
+    </g>
+    <rect x="14" y="282" width="190" height="80" rx="13" fill="#dfecef"/>
+    <g fill="#fffefa" stroke-width="2">
+      <rect x="330" y="12" width="316" height="80" rx="13" stroke="#bd714c"/>
+      <rect x="330" y="147" width="316" height="80" rx="13" stroke="#78a38d"/>
+      <rect x="330" y="282" width="316" height="80" rx="13" stroke="#739bad"/>
+    </g>
+    <g font-weight="bold">
+      <text x="109" y="45">Mira</text>
+      <text x="109" y="180">Mira</text>
+      <text x="109" y="315">Jo</text>
+      <text x="488" y="45">Mira’s note</text>
+      <text x="488" y="180">Mira’s public feed</text>
+      <text x="488" y="315">Jo’s private follow</text>
+    </g>
+    <text x="109" y="74">in Notes</text>
+    <text x="109" y="209">in Publisher</text>
+    <text x="109" y="344">in Reader</text>
+    <text x="488" y="74">“Meet at the north gate”</text>
+    <text x="488" y="209">“Friday pipe repair”</text>
+    <text x="488" y="344">Address of Mira’s feed</text>
+    <g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M216 61h101l-9-8m9 8-9 8M216 196h101l-9-8m9 8-9 8" stroke="#16543f"/>
+      <path d="M216 331h101l-9-8m9 8-9 8M408 273v-37l-8 9m8-9 8 9" stroke="#275877"/>
+      <path d="M408 138v-37l-8 9m8-9 8 9" stroke="#97421a"/>
+    </g>
+    <g font-size="21">
+      <text x="266" y="47">writes</text>
+      <text x="266" y="182">edits</text>
+      <text x="266" y="317">saves</text>
+      <text x="487" y="127" fill="#97421a">links to</text>
+      <text x="487" y="262" fill="#275877">points to</text>
+    </g>
+  </g>
+</svg>

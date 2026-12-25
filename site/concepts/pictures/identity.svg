@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 236" role="img" aria-labelledby="title desc">
+  <title id="title">Two students called Jo</title>
+  <desc id="desc">Mira checks which Jo is in her irrigation class. Lee enrolled this Jo on Thursday and the other Jo last month.</desc>
+  <rect width="640" height="236" rx="18" fill="#fbfaf4"/>
+  <g text-anchor="middle" font-family="Arial, sans-serif">
+    <rect x="20" y="20" width="288" height="106" rx="14" fill="#ddecde"/>
+    <g transform="translate(164 53)" stroke="#16543f" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="none">
+      <circle cy="-8" r="8"/>
+      <path d="M-17 15c0-18 34-18 34 0Z"/>
+    </g>
+    <text x="164" y="104" font-size="23" fill="#16543f" font-weight="bold">Jo</text>
+    <rect x="332" y="20" width="288" height="106" rx="14" fill="#dfecef"/>
+    <g transform="translate(476 53)" stroke="#275877" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="none">
+      <circle cy="-8" r="8"/>
+      <path d="M-17 15c0-18 34-18 34 0Z"/>
+    </g>
+    <text x="476" y="104" font-size="23" fill="#275877" font-weight="bold">Jo</text>
+    <text x="164" y="163" font-size="23" fill="#183c31">Enrolled Thursday</text>
+    <text x="164" y="201" font-size="23" fill="#16543f" font-weight="bold">In Mira’s class</text>
+    <text x="476" y="163" font-size="23" fill="#183c31">Enrolled last month</text>
+    <text x="476" y="201" font-size="23" fill="#275877" font-weight="bold">Different student</text>
+  </g>
+</svg>

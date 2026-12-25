@@ -4,6 +4,8 @@ Follow the [local quickstart](../../GETTING_STARTED.md#start-a-personal-network)
 
 ## Who decides
 
+Use the [administrator’s guide to identity, groups and access](../guides/administration.md) to investigate a refusal, change a class roster or handle a disputed network GUID.
+
 1. The account operator runs `tn init --network home`. The [agent](signing-agent.md) prompts for a new vault passphrase unless a vault already exists. The operator generates independent network and storage credentials and the client pins the directory as `home`. The installation has no participant identity yet.
 2. Run `tn start` in the operator terminal. The foreground process runs the [directory](../services/directory.md) and circuit authority under the same credential. A separate [identity data service](../services/identity.md) (IDS) process registers its signed profile and endpoint at the IRS and looks up assignments there. It publishes the optional detailed statement in its public collection. The operator needs no participant passphrase. `tn status` checks the directory credential and signed IDS route when the node holds the lock.
 3. Run `tn-agent serve` in the participant's trusted terminal. Create a persona from a third terminal. For `tn network enroll personal --network home`, compare the network GUID and key fingerprint shown by the client with the recovery signer in the agent prompt. Approving lets the network operator authorize replacement of this persona's lost key on this network. Decline if those terms are unsuitable. The operator must separately approve the exact subject, key and circuits to the directory and IDS. These permissions let the subject reach each service. Each service still enforces access.

@@ -13,13 +13,13 @@ The [permission inventory](permission-inventory.md) identifies who enforces each
 A service identity tells the caller **who** will decide. A versioned profile name tells it **which rules** to expect. Several providers can implement one profile. One identity can offer several profiles. In the lab, the collection identity also serves the key desk.
 
 1. Resolve the offering GUID through the pinned [IRS](../services/directory.md#look-up-a-key-or-a-route). Verify the current credential and registration for the exact profile. Check a separately pinned detailed descriptor at its assigned IDS.
-2. Look up the vocabulary with `descriptor.body.permissions()` for a known descriptor or `profiles::find(name)` for a canonical name. The lab descriptor `collection` resolves to `collection/1`. Use the canonical name in grants.
-3. For an independent profile, obtain its definition through an agreed channel. Check the signature on `Signed<ServiceProfile>` against a recognized authority and call `validate()`. A changed meaning requires a new version. An unknown name supplies no authority.
+2. Match the offer to a [recognized profile](#reference-vocabularies). Use its canonical, versioned name in grants, for example `collection/1`.
+3. For an independent profile, obtain its definition through an agreed channel. Verify the [signed declaration](../guides/internals/services.md#what-does-a-profile-declaration-contain) under a recognized authority and check the rules below. A changed meaning requires a new version. An unknown name supplies no authority.
 4. Check the terms for this operation. Two clearinghouses can implement the same profile, but a reservation names the one whose instructions the custodian will honor.
 
 ## Declare a permission vocabulary
 
-The signed [`ServiceProfile` record](../../crates/trust-protocol/src/authorization.rs) carries the versioned name, accepted grant subject forms, resource definitions and operations. The accompanying service documentation specifies the evidence, ordering and recovery rules. Those rules matter even when two services have identical operation names.
+The signed declaration under `authorization/profile/2` carries the versioned name, accepted grant subject forms, resource definitions and operations. The accompanying service documentation specifies the evidence, ordering and recovery rules. Those rules matter even when two services have identical operation names.
 
 Each operation declares a permission and the kind of resource it concerns. The permission combines the interaction pattern with a name local to this profile. A subscription also identifies the schema of the public event it delivers.
 
@@ -79,7 +79,7 @@ Profile and schema names use up to 128 ASCII bytes. Each slash-separated compone
 
 ## Offer actions locally
 
-Pass the selected schema names to [`profiles::actions`](../../crates/trust-protocol/src/profiles.rs). A handler with declared inputs matches when all required names are present. Missing optional data leaves it available. A profile with no declared inputs produces no menu entry. The catalog lookup reads no values, contacts no host and spends no allowance.
+Compare the selected schema names with each operation’s `requires` list. Offer the operation when that list is nonempty and all required names are present. Missing optional data leaves it available. The catalog lookup reads no values, contacts no host and spends no allowance.
 
 | Operation | Required input | Optional input | Output |
 | --- | --- | --- | --- |
@@ -91,19 +91,19 @@ Pass the selected schema names to [`profiles::actions`](../../crates/trust-proto
 | `audit/1` · `SampleInventory` | Signed `archive/inventory/1` | None | Signed `cas/audit-sample/1` |
 | `photography/1` · `Develop` | `media/photo/1` | `photography/development/1` | `photography/development/1` |
 
-Each row from `tn actions` includes `definition`, the SHA-256 of the compact JSON encoding of the recognized `ServiceProfile` in declaration order. The [local photo adapter](../applications/tn-app.md#choose-an-editor-and-share-a-result) checks this digest, the command permission and input and output schemas. A local installation cannot substitute a different definition under the same profile name. A separate signed profile still requires its own authority check.
+An action can identify its definition by the SHA-256 digest of the compact JSON encoding of the recognized profile body in declaration order. The [local photo adapter](../applications/tn-app.md#choose-an-editor-and-share-a-result) checks this digest, the command permission and input and output schemas. A local installation cannot substitute a different definition under the same profile name. A separate signed profile still requires its own authority check.
 
 The signed inventory can feed the audit operation. After selection the auditor needs the recognized archive credential, a count, a deadline and approval of delivery terms. [Try both sources](../../tools/trust-share/README.md#audit-without-the-private-ticket).
 
 ## Link an extension
 
-In a [signed record](authorization.md#signed-bytes-and-references), `Content::Linked` encodes the target before the application value. The signer controls the extension's own collection and key. A link grants no access. The consumer verifies both signed records separately.
+In a [signed record](authorization.md#signed-bytes-and-references), the `Linked` form of `content` encodes the target before the application value. The signer controls the extension's own collection and key. A link grants no access. The consumer verifies both signed records separately.
 
 * Jo's `reviews/rating/1` encodes one through five stars as JSON. Its `{"Address":{"item":item,"schema":"media/photo/1"}}` follows the photo across compatible revisions.
 * Mira's `photography/development/1` encodes a pixel crop as JSON with fields `left, top, width, height`. Its `{"Revision":exact}` pins the complete signed photo. An editor skips the crop after a new revision.
 * The [photo example](../../tools/trust-share/src/photo.rs) encodes `width, height, pixels, inline` as JSON. Each row contains one grayscale byte per pixel. The reserved inline map associates namespaced, versioned schema names with byte arrays. The same signature, audience and removal cover the entire photo. A viewer can ignore the map. The crop editor declines to rewrite pixels when it cannot preserve the meaning of an inline mask.
 
-The IDS indexes links by target within each authorized collection. Query the extension owner's selected collection with `linked_to: Some(item)` and the extension schema. `Target::links(collection, item, schema)` filters snapshots and notices under that collection's permissions. A filter cannot serve as a grant scope. The link stays fixed for the life of the extension key, including the feed that carries its removal. [Run the resource examples](../../features/applications/resource_actions.feature).
+The IDS indexes links by target within each authorized collection. Query the extension owner's selected collection with `linked_to` set to the target item and `schema` set to the extension schema. The same filters apply to snapshots and notices under that collection's permissions. A filter cannot serve as a grant scope. The link stays fixed for the life of the extension key, including the feed that carries its removal. [Run the resource examples](../../features/applications/resource_actions.feature).
 
 ## Specify observable behavior
 
@@ -184,7 +184,7 @@ A separate [service composition walkthrough](../architecture/service-composition
 
 ## Reference vocabularies
 
-The SDK exposes the [catalog](../../crates/trust-protocol/src/profiles.rs) as `profiles::PROFILES`. The [contract tests](../../tests/integration/authorization.rs) also show how a provider can define a profile outside the catalog.
+These names identify the agreements used in the examples. Independent providers can also publish signed definitions as in the [printer example](#derive-the-resource-key). See [how the reference implementation looks up a profile](../guides/implementation/services.md#look-up-a-profile).
 
 | Context | Canonical profiles |
 | --- | --- |
@@ -196,9 +196,9 @@ The SDK exposes the [catalog](../../crates/trust-protocol/src/profiles.rs) as `p
 
 ## Resource references and named links
 
-Use `ids:OWNER/COLLECTION/KEY?schema=NAME` relative to a network or `ids://NETWORK/OWNER/COLLECTION/KEY?schema=NAME` to specify the network. Use lowercase hyphenated GUIDs, a 64-digit lowercase hexadecimal key and the literal versioned schema. Append `&rev=REVISION&digest=DIGEST` to require an exact positive decimal revision and SHA-256 digest of the signed envelope. Use canonical decimal spelling and the same hexadecimal format as the key. Reject extra parameters. The [parser](../../crates/trust-protocol/src/resources/address.rs) requires a canonical round trip. A network qualifier selects a trust context the caller must already accept.
+Use `ids:OWNER/COLLECTION/KEY?schema=NAME` relative to a network or `ids://NETWORK/OWNER/COLLECTION/KEY?schema=NAME` to specify the network. Use lowercase hyphenated GUIDs, a 64-digit lowercase hexadecimal key and the literal versioned schema. Append `&rev=REVISION&digest=DIGEST` to require an exact positive decimal revision and SHA-256 digest of the signed envelope. Use canonical decimal spelling and the same hexadecimal format as the key. Reject extra parameters. Parsing and formatting a valid address must reproduce it exactly. A network qualifier selects a trust context the caller must already accept.
 
-`Content::Document` signs `definition, links, value` in order. Use a digest or null for the [schema definition](../services/identity.md#portable-value-schemas). Omit an empty links array. Each of up to eight entries contains `name, target`. Names are distinct and use 1–64 ASCII letters, digits, dots, underscores or hyphens. A target uses the same address or revision form as a fixed extension, relative to the record's network. When the schema has a portable definition, every link must match an entry in its `relations` map from name to expected target schema. A link names an expectation. Verify it against the target on use. A source can remain readable when a target is private or removed.
+The `Document` form of `content` covers the fields `definition, links, value` in order. Use a digest or null for the [schema definition](../services/identity.md#portable-value-schemas). Omit an empty links array. Each of up to eight entries contains `name, target`. Names are distinct and use 1–64 ASCII letters, digits, dots, underscores or hyphens. A target uses the same address or revision form as a fixed extension, relative to the record's network. When the schema has a portable definition, every link must match an entry in its `relations` map from name to expected target schema. A link names an expectation. Verify it against the target on use. A source can remain readable when a target is private or removed.
 
 A new revision replaces the entire named link list. The IDS indexes each referring item once per target. A filtered subscription reports `Left` when an edit removes the last matching link and `Removed` for deletion of a matching item. Re-entry is a `Replaced` notice. Revisions outside the filter may produce gaps between those notices. Backlink queries match the target item address across revision pins. Check pins separately before applying a particular relationship.
 

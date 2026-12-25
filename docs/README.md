@@ -1,6 +1,18 @@
 # Trust Network documentation
 
-[Project overview](../README.md) · [Run your own network](../GETTING_STARTED.md) · [Build a Wasm application](guides/application-development.md) · [Build a native client](applications/first-application.md) · [Contribute to the implementation](../CONTRIBUTING.md)
+[Project overview](../README.md) · [Run your own network](../GETTING_STARTED.md) · [Administer access](guides/administration.md) · [Build a Wasm application](guides/application-development.md) · [Build a native client](applications/first-application.md) · [Contribute to the implementation](../CONTRIBUTING.md)
+
+## Three ways to understand the network
+
+Jo can read Mira’s public announcement, but he can’t open the directions it links to. Start at the level that answers your question.
+
+| Level | What you’ll learn | Follow Friday’s note |
+| --- | --- | --- |
+| **1. [Concepts](concepts/README.md)** | How people, resources, applications, services and computers fit together | [Why the link alone won’t open the note](concepts/permissions.md) |
+| **2. [Protocol and specifications](guides/internals/README.md)** | What independent programs agree to send, accept and verify | [The lookup, read request and evidence](guides/internals/requests.md) · [Signed fields and encoding](protocols/authorization.md#signed-bytes-and-references) |
+| **3. [Reference implementation](guides/implementation/README.md)** | How the Rust programs, WebAssembly applications and signing agent carry out those exchanges | [Run the experiment](guides/implementation/README.md#follow-fridays-note) · [Trace the request in the source](guides/implementation/requests.md) |
+
+[Browse all three levels by topic](guides/README.md) · [Try the workshop map](../site/concepts/index.html) · [See what happens when a computer goes offline](../site/concepts/index.html#computers)
 
 To try one thing, [publish a Friday invitation](../GETTING_STARTED.md#publish-a-friday-invitation) after saving your first note, [transfer a file](../tools/trust-share/README.md#run-a-transfer) in a disposable lab or [run a scenario](../CONTRIBUTING.md#make-a-small-change) with existing steps.
 
@@ -29,8 +41,9 @@ Start with [The Trust Internet](design/trust-network-design.md) for the institut
 
 | Directory | Question it answers | Start here |
 | --- | --- | --- |
+| [`concepts/`](concepts/) | What do these words mean and how do the parts fit together? | [Identities, resources, applications and services](concepts/README.md) and [word list](concepts/glossary.md) |
 | [`design/`](design/) | What should people be able to do and who makes each decision? | [The Trust Internet](design/trust-network-design.md) and [companion essays](#read-the-design) |
-| [`guides/`](guides/) | How do I build and test a project from start to finish? | [Build, test and run a Trust Network application](guides/application-development.md) |
+| [`guides/`](guides/) | How does the system work, how do I administer it and how do I build on it? | [Protocol guide](guides/internals/README.md), [reference implementation](guides/implementation/README.md), [Identity, groups and access](guides/administration.md) and [Build, test and run a Trust Network application](guides/application-development.md) |
 | [`protocols/`](protocols/) | What must independent participants agree on to interoperate? | [Service profiles](protocols/service-profiles.md), [permission inventory](protocols/permission-inventory.md), [publication proofs](protocols/publications.md), [Merkle editions](protocols/merkle-archives.md), [authorization](protocols/authorization.md), [private values](protocols/private-collections.md), [recovery exchanges](protocols/recovery.md) and [participant backups](protocols/backup.md) |
 | [`architecture/`](architecture/) | How do the parts fit together? | [Connection methods](architecture/transport.md), [follow a file inspection](architecture/service-composition.md) or [explore the Rust workspace](architecture/workspace.md) |
 | [`services/`](services/) | What does a particular service provide and guarantee? | [Calculator](services/calculator.md), [IRS](services/directory.md), [record directory](services/record-directory.md), [identity data](services/identity.md), [Archive](services/archive.md), [live transit](services/transit.md) and [recovery providers](services/recovery.md) |
@@ -53,7 +66,13 @@ The [experiment guide](../experiments/README.md) explains how to reproduce the t
 
 ## Where to put a document
 
-Keep the project invitation in the root README, the participant and operator walkthrough in `GETTING_STARTED.md` and shared development practices in `CONTRIBUTING.md`. Put end-to-end developer walkthroughs in [`docs/guides/`](guides/). Keep instructions for specific applications and participant tasks in [`docs/applications/`](applications/).
+Use [`docs/concepts/`](concepts/) for short explanations with a picture and a familiar example. Assume the reader has never run the software.
+
+Use [`docs/guides/internals/`](guides/internals/) to explain exchanges between independent participants. Show the data, the operation, which service decides and what a reply establishes. Link to [`docs/protocols/`](protocols/) for exact encodings, verification rules and compatibility examples.
+
+Keep language types, source paths, build instructions and executable exercises in [`docs/guides/implementation/`](guides/implementation/). Link each walkthrough to the relevant protocol chapter. A reader should be able to understand a service contract without knowing which programming language either party uses.
+
+Keep the project invitation in the root README, the participant and operator walkthrough in `GETTING_STARTED.md` and shared development practices in `CONTRIBUTING.md`. Put end-to-end guides for administrators and developers in [`docs/guides/`](guides/). Keep instructions for specific applications and participant tasks in [`docs/applications/`](applications/).
 
 Choose the directory by the question the reader brings. For example, the protocol defines how to describe a permission. The Archive guide explains why a verified block delivery can earn a fee. The file inspection walkthrough shows how the archive, runner and payment provider work together.
 

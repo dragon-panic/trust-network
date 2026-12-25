@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 462" role="img" aria-labelledby="title desc">
+  <title id="title">Three computers on one Trust Network</title>
+  <desc id="desc">Lee publishes a signed post over link B. Jo reads it over link A. Both connect to the network services on Mira’s computer. Each computer runs its own applications and signing agent.</desc>
+  <rect width="660" height="462" rx="18" fill="#fbfaf4"/>
+  <g text-anchor="middle" font-family="Arial, sans-serif" fill="#183c31" font-size="21">
+    <g stroke-width="3">
+      <rect x="21" y="15" width="282" height="125" rx="12" fill="#fdf6ee" stroke="#a84c20"/>
+      <rect x="357" y="15" width="282" height="125" rx="12" fill="#f1f8fb" stroke="#275877"/>
+      <path d="M10 139h304q-3 12-16 12H26q-13 0-16-12" fill="#a84c20"/>
+      <path d="M346 139h304q-3 12-16 12H362q-13 0-16-12" fill="#275877"/>
+    </g>
+    <g font-size="24" font-weight="bold">
+      <text x="162" y="49" fill="#873e1e">Lee’s computer</text>
+      <text x="498" y="49" fill="#275877">Jo’s computer</text>
+    </g>
+    <text x="162" y="84">Publisher</text>
+    <text x="498" y="84">Reader</text>
+    <text x="162" y="115">Host + signing agent</text>
+    <text x="498" y="115">Host + signing agent</text>
+    <g stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M60 165v86m-10-11 10 11 10-11" stroke="#a84c20"/>
+      <path d="M600 251v-86m-10 11 10-11 10 11" stroke="#275877"/>
+    </g>
+    <text x="188" y="199" fill="#873e1e" font-weight="bold">B · Publish</text>
+    <text x="188" y="229">Signed post and feed</text>
+    <text x="468" y="199" fill="#275877" font-weight="bold">A · Read</text>
+    <text x="468" y="229">Feed, then post</text>
+    <rect x="20" y="265" width="620" height="181" rx="14" fill="#ddecde" stroke="#16543f" stroke-width="2.5"/>
+    <text x="330" y="300" font-size="25" font-weight="bold">Mira’s computer</text>
+    <rect x="35" y="317" width="590" height="71" rx="9" fill="#fffefa"/>
+    <g font-weight="bold" font-size="22">
+      <text x="137" y="344">IRS</text>
+      <text x="330" y="344">NCS</text>
+      <text x="523" y="344">IDS</text>
+    </g>
+    <text x="137" y="372">Directory</text>
+    <text x="330" y="372">Connections</text>
+    <text x="523" y="372">Storage</text>
+    <text x="330" y="425">Mira’s applications, host and signing agent</text>
+  </g>
+</svg>

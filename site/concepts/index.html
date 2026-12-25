@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fbfaf4">
+  <title>Who gets to read the note? · Trust Network</title>
+  <meta name="description" content="Make a few choices at a neighborhood workshop and see who can read a note, join the class and visit from another network. An illustrated introduction to Trust Network.">
+  <link rel="icon" href="../assets/mark.svg">
+  <link rel="stylesheet" href="workshop.css">
+  <script src="workshop.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to the workshop</a>
+  <header><div class="wrap">
+    <a class="brand" href="#top"><img src="../assets/mark.svg" width="36" height="36" alt="">Trust Network</a>
+    <a href="#ideas">How it works</a>
+    <button id="reset" hidden>Start over</button>
+  </div></header>
+  <main class="wrap" id="main">
+    <div class="heading">
+      <p class="overline">A neighborhood workshop</p>
+      <h1>Who gets to read <em>the note?</em></h1>
+      <p>Mira teaches irrigation at a workshop that runs its own <a href="#ideas">Trust Network</a>. Jo reads her announcement about Friday’s pipe repair. Can he also open the note with directions?</p>
+    </div>
+
+    <section class="lab" id="lab" aria-label="Try the workshop" hidden>
+      <div class="board">
+        <figure>
+          <div class="map" aria-hidden="true">
+            <img class="valley" src="../assets/valley.webp" width="1536" height="1024" alt="">
+            <svg viewBox="0 0 1080 720" fill="none" stroke-linecap="round">
+              <defs>
+                <path id="join" d="M630 309Q790 213 874 456"/>
+                <path id="group" d="M621 319Q739 460 866 464"/>
+                <path id="grant" d="M285 475Q556 713 863 476"/>
+                <path id="remote" d="M164 268Q382 50 600 302"/>
+                <path id="move" d="M287 464Q602 52 965 329"/>
+              </defs>
+              <g id="paths">
+                <path class="local" d="M288 468Q366 207 605 302"/>
+                <g data-show="jo"><use href="#join" class="local"/></g>
+                <g data-show="member"><use href="#group" class="edge"/><use href="#group" class="classLine"/></g>
+                <g data-show="shared"><use href="#grant" class="edge"/><use href="#grant" class="shareLine"/></g>
+                <g data-show="moved"><use href="#move" class="storageLine"/></g>
+                <g data-show="linked"><use href="#remote" class="edge"/><use href="#remote" class="visitLine"/></g>
+              </g>
+            </svg>
+            <span class="pin mira">Mira</span>
+            <span class="pin jo" id="joLabel">Jo</span>
+            <span class="pin hall">Workshop</span>
+            <span class="pin farmer" data-show="linked">Growers</span>
+            <span class="pin co-op" data-show="moved">Co-op</span>
+            <span class="pin note" data-show="notes">Notes</span>
+            <span class="route class" data-show="member">Class</span>
+            <span class="route paper" data-show="shared">Friday’s note</span>
+            <span class="route guest" data-show="linked" id="guestLabel"></span>
+          </div>
+          <figcaption>
+            <h2>What can Jo open?</h2>
+            <dl class="access">
+              <div><dt>Friday’s note</dt><dd id="friday"></dd></div>
+              <div><dt>Packing list</dt><dd id="saturday"></dd></div>
+              <div><dt>Class chat</dt><dd id="chat"></dd></div>
+            </dl>
+            <p id="keeper"></p>
+          </figcaption>
+        </figure>
+      </div>
+      <div class="panel">
+        <div class="progress"><span id="count" class="overline"></span><span id="marks" aria-hidden="true"></span></div>
+        <h2 id="question"></h2>
+        <p id="context"></p>
+        <div id="tour">
+          <button id="act" class="primary" aria-describedby="question context"></button>
+          <div class="links">
+            <button id="back">← Back</button>
+            <button id="explore">Try your own choices →</button>
+          </div>
+        </div>
+        <div id="choices" hidden>
+          <div class="controls">
+            <button data-action="permission"></button>
+            <button data-action="membership"></button>
+            <button data-action="move"></button>
+            <button data-action="visit"></button>
+          </div>
+          <button id="resume">← Return to the story</button>
+        </div>
+        <div id="change" role="status" aria-atomic="true"></div>
+      </div>
+    </section>
+    <p class="caption" id="caption" hidden>Illustration only. The people and permissions live in this tab. Reloading starts a fresh example.</p>
+
+    <section id="still" aria-labelledby="simple">
+      <h2 id="simple">Two people make two decisions.</h2>
+      <img src="choices.svg" width="720" height="312" alt="Mira lets Jo read one note. The workshop lets him join the conversation as a member of the irrigation class.">
+      <p>When Jo leaves the class he can still find the orchard. If Mira withdraws his permission to read the note while he’s a member, the reverse happens. He can keep talking to the class.</p>
+      <noscript><p>Enable JavaScript to try these decisions on a map or read on for the key ideas.</p></noscript>
+    </section>
+    <section id="ideas">
+      <div>
+        <p class="overline">How it works</p>
+        <h2>What makes a Trust Network?</h2>
+        <p>The workshop recognizes Mira and Jo under their own <strong>identities</strong>. They use different <strong>applications</strong> to work with the same <strong>resources</strong>. The workshop runs or hires the <strong>services</strong> that make this possible under its rules.</p>
+        <img src="pictures/applications.svg" alt="Mira writes directions in Notes and links to them in a feed with Publisher. Jo uses Reader to save a private follow pointing to the feed.">
+        <p>Mira puts “Friday pipe repair” in her public feed. Jo opens it in Reader. He sees the link to her directions. To find out which gate to use, he still has to ask for the note.</p>
+        <p><a href="#computers">Which computers have to stay on? ↓</a></p>
+      </div>
+      <div class="terms">
+        <details open><summary>Which services answer Jo?</summary>
+          <p>The <strong>Network Circuit Service (NCS)</strong> checks whether Jo may open a secure connection to each service he needs.</p>
+          <p>The <strong>Identity Resolution Service (IRS)</strong> is the workshop’s directory. It knows which key the workshop recognizes for Mira and, if Jo may look up her notes, tells him who keeps them.</p>
+          <p>The <strong>Identity Data Service (IDS)</strong> keeps the signed notes and checks whether Jo can read Friday’s directions. The provider can read this ordinary note too.</p>
+          <img src="pictures/services.svg" alt="Jo’s client asks the IRS who keeps Mira’s notes. It asks the assigned IDS for permission to read the item.">
+        </details>
+        <details><summary>How does Mira recognize Jo?</summary>
+          <p>Two students go by Jo. Each has a distinct name the software can use, called an <strong>identifier</strong>. Mira checks with her student which one he uses. His <strong>identity</strong> lets her recognize him again even if he changes phones.</p>
+          <img src="pictures/identity.svg" alt="Mira checks which Jo is in her irrigation class. Lee enrolled this Jo on Thursday and the other Jo last month.">
+        </details>
+        <details><summary>What’s in a collection?</summary>
+          <p>Mira keeps related things together in a <strong>collection</strong>. Her notes collection has two <strong>items</strong>. She can correct Friday’s directions and keep using the same link to that item. The link tells Jo which note to ask for.</p>
+          <p>The thing a request concerns is the <strong>resource</strong>. Reading a note concerns one item. Listing all of Mira’s notes concerns the whole collection.</p>
+          <img src="pictures/resources.svg" alt="Mira’s notes collection holds Friday’s directions and Saturday’s packing list. Friday’s note has two revisions.">
+        </details>
+        <details><summary>How can Mira and Jo use different applications?</summary>
+          <p>On Mira’s computer the <strong>Application Host</strong> runs Notes and Publisher. It asks for her approval before handing the note’s text to Publisher. She can put just the link in her announcement.</p>
+          <p>Reader and Gazette both understand the format of Mira’s feed. Jo can switch between them and keep the same follow in his own encrypted reading collection.</p>
+        </details>
+        <details><summary>What can Jo do with the link?</summary>
+          <p>A <strong>permission</strong> says who may do what. Mira gives Jo permission to read Friday’s note. The same permission leaves Saturday’s list out of reach.</p>
+          <img src="pictures/permissions.svg" alt="Mira gives Jo permission to read Friday’s directions through Friday evening. Jo cannot read the packing list.">
+        </details>
+        <details><summary>Who can join the class chat?</summary>
+          <p>The workshop keeps a list of people who belong to a <strong>group</strong>. The irrigation group can use a <strong>channel</strong>, a shared conversation. Jo can leave the group and keep his separate permission from Mira.</p>
+          <img src="pictures/groups.svg" alt="The workshop keeps one class roster. Members including Mira and Jo can read and post in the class conversation.">
+        </details>
+        <details><summary>Where does one network end?</summary>
+          <p>Lee runs the workshop network. That makes Lee its <strong>operator</strong>. The growers’ association runs its own network. Both can hire the same storage <strong>provider</strong>. Enrolling Jo at the workshop gives him no standing with the growers.</p>
+          <img src="pictures/networks.svg" alt="The workshop enrolls Jo. The growers enroll Sam. Both networks can hire the same storage provider.">
+        </details>
+        <details><summary>How does Jo connect his laptop?</summary>
+          <p>In the two-computer setup, Jo plugs into the workshop’s private local area network (LAN). The operator approves his laptop and starts the directory and storage services with a connection open to that laptop.</p>
+          <p>Jo checks the invitation’s fingerprint with the operator. His computer learns where to send requests and which key to trust for the replies. Jo then enrolls his identity. The operator must let him contact each service and Mira must let him find and read her note.</p>
+          <p>This setup allows one remote reader. The <a href="#computers">three-desktop lab</a> below uses special connections that let all three participants publish.</p>
+        </details>
+        <details><summary>Can another community introduce someone?</summary>
+          <p>The growers vouch for Sam. The workshop agrees to consider visitors they recommend. Working together on agreed terms while each network keeps its own rules is called <strong>federation</strong>. Lee can approve Sam for a week of class handouts. Mira’s notes stay hers.</p>
+          <img src="pictures/federation.svg" alt="The growers vouch for Sam. The workshop decides whether to offer her a week of access to class handouts.">
+        </details>
+        <details><summary>When do two people have an agreement?</summary>
+          <p>Jo offers to fix the pipe on Friday if Mira helps prune his trees in January. When she accepts, they have an <strong>agreement</strong>. The workshop can keep a record of what they agreed to. Each still has to show up.</p>
+          <img src="pictures/agreements.svg" alt="Jo will repair the pipe on Friday. Mira will help prune in January. Both accept the terms.">
+        </details>
+        <details><summary>How does trust grow?</summary>
+          <p>Jo fixes the pipe and Mira comes back with pruning shears. Next time a neighbor asks who can repair a leaking line, Mira can tell her exactly what Jo did. The neighbor decides how much to rely on her word.</p>
+          <img src="pictures/relationships.svg" alt="Jo follows Mira’s stories on his own. Later Jo offers to fix the pipe and Mira offers to help prune.">
+        </details>
+      </div>
+    </section>
+    <section id="computers" aria-labelledby="machines">
+      <div>
+        <p class="overline">Inside the desktop lab</p>
+        <h2 id="machines">Three computers, one network</h2>
+        <p>This time Mira’s computer runs the workshop services as well as her own applications. Each person has a signing agent and private keys on their own machine.</p>
+        <p>Lee uses Publisher to post “Bring a wrench on Friday.” His computer sends the signed post and feed to Mira’s over link B. An hour later Jo opens Lee’s feed in Reader over link A.</p>
+      </div>
+      <figure>
+        <img src="pictures/computers.svg" width="660" height="462" alt="Lee publishes to the services on Mira’s computer over link B. Jo fetches the feed and post from those services over link A.">
+        <figcaption>The arrows follow the post. Requests and replies travel both ways. The Linux lab runs three isolated desktops on one physical machine with two virtual Ethernet links. This page illustrates the setup.</figcaption>
+      </figure>
+      <fieldset>
+        <legend>Can Jo still fetch the post if…</legend>
+        <label><input type="radio" name="offline" value="lee" aria-describedby="leeOff" checked> Lee shuts down his computer?</label>
+        <p id="leeOff"><strong>Yes.</strong> The storage service on Mira’s machine already has the signed post. Jo can check Lee’s signature without calling Lee.</p>
+        <label><input type="radio" name="offline" value="desktop" aria-describedby="appsOff"> Mira closes her desktop?</label>
+        <p id="appsOff"><strong>Yes.</strong> Mira’s applications close. Her computer keeps running the directory, circuit and storage services.</p>
+        <label><input type="radio" name="offline" value="mira" aria-describedby="miraOff"> Mira turns off her computer?</label>
+        <p id="miraOff"><strong>No.</strong> The services stop too. Even if Lee is online, Jo needs the copy kept on Mira’s machine.</p>
+        <label><input type="radio" name="offline" value="jo" aria-describedby="joOff"> Jo loses his connection?</label>
+        <p id="joOff"><strong>No.</strong> Link A is down. Jo keeps any copy he saved. He can try again when his connection returns.</p>
+      </fieldset>
+    </section>
+  </main>
+  <footer class="wrap"><a href="#top">Back to the workshop ↑</a><a href="../desktop/index.html">Explore the desktop prototype →</a></footer>
+</body>
+</html>

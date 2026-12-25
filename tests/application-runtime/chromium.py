@@ -180,7 +180,7 @@ def trial(driver):
             assert data.endswith(b"\n")
             self.view = json.loads(data)
             assert not {"state", "proposal", "handle", "credential"} & self.view.keys()
-            if self.view["kind"] == "form":
+            if self.view["kind"] == "form" and self.shortcut is not None:
                 assert self.view["release_digest"] in releases, self.view["release_digest"]
             # Tickets are opaque u64 values. Don't round-trip through JS numbers.
             frame = dict(self.view, ticket=str(self.view["ticket"]))
@@ -245,6 +245,8 @@ def trial(driver):
         assert call("show", frame) is None
         assert call("exercise", dict(action="allow")) is None
         assert call("exercise", dict(action="deny")) == dict(ticket="2", action="deny")
+    import a2ui_import
+    a2ui_import.window(Window)
     with tempfile.TemporaryDirectory() as tmp:
         presentation.trial(Path(tmp), open_window)
 

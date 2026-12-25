@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 import subprocess
 import shutil
+import sys
+import tarfile
 import tempfile
 
 kit = Path(__file__).resolve().parents[3] / "guest-kit"
@@ -15,7 +17,16 @@ parser.add_argument("--subscriptions", action="store_true", help="also run the t
 parser.add_argument("--rebuilt", type=Path, help="directory containing rebuilt Notes and Caller components")
 args = parser.parse_args()
 bin_dir = args.binaries.resolve()
-bundle = json.loads((kit / "compat/cases.json").read_text())
+# Exercise the actual handoff so a missing file cannot be supplied by the checkout.
+with tempfile.TemporaryDirectory() as directory:
+    archive = Path(directory) / "compat.tar"
+    subprocess.run([sys.executable, "-B", Path(__file__).with_name("bundle.py"), archive], check=True)
+    with tarfile.open(archive) as package:
+        package.extractall(directory, filter="data")
+    for script, extra in [("check", []), ("producer", [bin_dir / "tn-app"]), ("consumer", [])]:
+        subprocess.run([sys.executable, "-B", f"compat/a2ui/{script}.py", *extra],
+                       cwd=directory, check=True)
+    bundle = json.loads((Path(directory) / "compat/cases.json").read_bytes())
 text = bundle["text"]
 applications = ["enter", "next", "enter"]
 caller = applications + ["next", "enter"]

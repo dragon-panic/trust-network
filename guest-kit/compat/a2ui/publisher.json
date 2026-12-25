@@ -1,0 +1,40 @@
+{
+  "initial": {
+    "version": "1.0",
+    "createSurface": {
+      "surfaceId": "publisher",
+      "catalogId": "urn:trust-network:a2ui:forms:1",
+      "sendDataModel": false,
+      "dataModel": {"f116": ""},
+      "components": [
+        {"id": "root", "component": "Column", "children": ["n0", "c21", "c27", "c7", "c22"]},
+        {"id": "n0", "component": "PublicFeed", "@accessibility": {"label": "Personal feed"},
+         "children": ["n1", "c116", "c20"], "actionId": "c20", "draftId": "c116", "destination": "home"},
+        {"id": "n1", "component": "Text", "text": "Anyone can read and keep these posts."},
+        {"id": "c116", "component": "TextField", "variant": "longText", "label": "Post", "value": {"@path": "/f116"}},
+        {"id": "c20", "component": "Button", "child": "t20", "action": {"event": {"name": "activate", "context": {"f116": {"@path": "/f116"}}}}},
+        {"id": "t20", "component": "Text", "text": "Post publicly to Personal feed"},
+        {"id": "c21", "component": "Button", "child": "t21", "action": {"event": {"name": "activate", "context": {"f116": {"@path": "/f116"}}}}},
+        {"id": "t21", "component": "Text", "text": "Show my feed link"},
+        {"id": "c27", "component": "Button", "child": "t27", "action": {"event": {"name": "activate", "context": {"f116": {"@path": "/f116"}}}}},
+        {"id": "t27", "component": "Text", "text": "Switch feed"},
+        {"id": "c7", "component": "Button", "child": "t7", "action": {"event": {"name": "activate", "context": {"f116": {"@path": "/f116"}}}}},
+        {"id": "t7", "component": "Text", "text": "Check last submission"},
+        {"id": "c22", "component": "Button", "child": "t22", "action": {"event": {"name": "activate", "context": {"f116": {"@path": "/f116"}}}}},
+        {"id": "t22", "component": "Text", "text": "Advanced publishing"}
+      ]
+    }
+  },
+  "order": ["n0", "n1", "c116", "c20", "c21", "c27", "c7", "c22"],
+  "edits": {"c116": "The roses are blooming.\nFriday 🌹"},
+  "action": {
+    "version": "1.0",
+    "action": {
+      "name": "activate",
+      "surfaceId": "publisher",
+      "sourceComponentId": "c20",
+      "timestamp": "2026-12-24T12:00:00.000Z",
+      "context": {"f116": "The roses are blooming.\nFriday 🌹"}
+    }
+  }
+}

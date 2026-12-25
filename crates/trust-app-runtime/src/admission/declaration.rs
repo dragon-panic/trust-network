@@ -124,6 +124,9 @@ pub struct Declaration {
     pub permissions: Option<Permissions>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inventory: Option<crate::messages::MessageInventory>,
+    /// A direct launch may request a list under an existing participant grant.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub list_on_open: Option<u32>,
 }
 
 impl Declaration {
@@ -204,12 +207,14 @@ impl Declaration {
                     .all(|&(op, scope)| {
                         op.scope() == scope && features.contains(op.feature()) && seen.insert(op)
                     })
+                || (self.list_on_open.is_some() && !seen.contains(&Operation::ListItems))
                 // The same WIT read cannot name both a local snapshot and a live item.
                 || (seen.contains(&Operation::ReadSnapshot) && seen.contains(&Operation::ReadText))
             {
                 return Err(invalid());
             }
-        } else if features.contains("text")
+        } else if self.list_on_open.is_some()
+            || features.contains("text")
             || features.contains("library")
             || features.contains("applications")
         {

@@ -381,8 +381,11 @@ impl Desktop {
             .as_ref()
             .filter(|_| nav < width && self.overlay.is_none())
             .map(|guest| self.languages.render(guest));
-        let form = rendered.as_ref().map(|rendered| {
-                let controls = rendered.controls.as_ref();
+        let controls = rendered
+            .as_ref()
+            .map(|r| r.controls.as_ref())
+            .or_else(|| self.imported.as_ref().map(|local| local.form.controls()));
+        let form = controls.map(|controls| {
                 if !self.navigating {
                     view.hints = match controls.get(self.page.focus) {
                         Some(app_runtime::Control::Address(_)) if spanish => "Ctrl-Y Copiar dirección  PgUp/PgDn Desplazar  Tab Siguiente  Esc Volver",
@@ -395,6 +398,9 @@ impl Desktop {
                         Some(app_runtime::Control::Button(_)) => "Enter Run  Tab Next  Shift-Tab Previous  Esc Back  F2 Navigation",
                         _ => view.hints,
                     };
+                }
+                if self.imported.is_some() {
+                    view.hints = "Tab Move  Enter Select  Esc Cancel edits  Ctrl-T Theme  Ctrl-D Exit";
                 }
                 form::Form::styled(&self.page.release, controls, self.page.focus, !self.navigating,
                     width - nav - usize::from(divider), h, self.themes.active().spacing).scroll(&mut self.scroll, h)
@@ -429,7 +435,9 @@ impl Desktop {
         });
         for i in 0..height {
             write!(canvas.output, "\x1b[{};1H", i + 1).unwrap();
-            if i == 0 {
+            if i == 0 && self.imported.is_some() {
+                canvas.span(Bar, &format!("  {}  {}", view.mode, view.context), width);
+            } else if i == 0 {
                 canvas.header(width, brand, view.mode, &view.context, spanish);
             } else if i == height - 1 {
                 canvas.footer(width, view.hints, view.status.as_deref());

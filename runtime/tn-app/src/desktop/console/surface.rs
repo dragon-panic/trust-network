@@ -146,7 +146,12 @@ impl Desktop {
                 view.rows = Cow::Owned(menu.entries(self).into_iter().map(String::from).collect());
             }
             None => {
-                if let Some(guest) = &page.guest {
+                if let Some(local) = &self.imported {
+                    view.mode = "Local";
+                    view.context = "No service access".into();
+                    view.kind = Kind::Form;
+                    view.controls = Cow::Borrowed(local.form.controls());
+                } else if let Some(guest) = &page.guest {
                     view.kind = Kind::Form;
                     view.release_digest = Some(guest.pin.release_digest().to_string());
                     let rendered = self.languages.render(guest);

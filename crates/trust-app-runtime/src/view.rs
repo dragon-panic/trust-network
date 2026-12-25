@@ -74,7 +74,7 @@ impl PublicPost {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Field {
     pub id: u32,
@@ -92,7 +92,7 @@ pub enum GroupKind {
     PublicFeed,
 }
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Group {
     pub label: String,
@@ -101,7 +101,7 @@ pub struct Group {
     pub count: u32,
 }
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
 pub enum Control {
     Label(String),
     TextField(Field),

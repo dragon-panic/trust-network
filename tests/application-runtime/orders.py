@@ -47,19 +47,24 @@ def trial(root, full):
     cmd = ["tn-app", "--network", "home", "--packages", PACKAGES, "--profile",
            profile, "--shortcut", "Panels", "--line"]
 
-    def changed_terms():
+    def changed_terms(button, action, field, price):
+        previous, signed = orders(), agent_signatures()
         with subprocess.Popen(cmd, cwd=root, env=app.env, stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, bufsize=0) as child:
             try:
-                child.stdin.write(b"enter\nactivate 2\n")
-                until(child, b"y Allow once")
-                (profile / "parts.json").write_bytes(compact({**terms, "stock": 2}))
+                child.stdin.write(f"enter\nactivate {button}\n".encode())
+                # The console can wrap in the middle of "price".
+                review = until(child, b"y Allow once").replace(b"\n", b"")
+                assert f"{action} part 7".encode() in review, review
+                assert f"price {terms[field]} ".encode() in review, review
+                (profile / "parts.json").write_bytes(compact({**terms, field: price}))
                 out, _ = child.communicate(b"yes\nquit\n", timeout=8)
                 assert child.returncode == 0 and b"Failed" in out, out[-1200:]
             finally:
                 if child.poll() is None:
                     child.kill()
                 (profile / "parts.json").write_bytes(compact(terms))
+        assert orders() == previous and agent_signatures() == signed
 
     def panels(want, *events, review=False, recording=True):
         commands = ["enter", *events, *(REVIEW if review else []), "quit", ""]
@@ -114,7 +119,7 @@ def trial(root, full):
                        for e in refused)
             assert not signatures(refused) and not supplier(refused)
             assert not orders()
-            changed_terms()
+            changed_terms(2, "Stock", "stock", 2)
             assert not orders() and agent_signatures() == before
             actions = [(3, "Reserve", "Reserved"), (5, "Buy", "Purchased")]
             if full:
@@ -124,6 +129,9 @@ def trial(root, full):
             for button, action, label in actions:
                 previous = orders()
                 if action == "Buy":
+                    # Even a lower price inside the ceiling invalidates the
+                    # displayed purchase. The reservation remains usable.
+                    changed_terms(5, "Buy", "purchase", 48)
                     before_block = agent_signatures()
                     _, refused = panels("Denied", "activate 5", "block")
                     assert not signatures(refused) and not supplier(refused)

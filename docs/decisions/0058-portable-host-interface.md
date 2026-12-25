@@ -2,6 +2,10 @@
 
 Accepted on 2026-12-21.
 
+[ADR 0103](0103-list-on-open.md) permits an optional list activation after direct launch.
+
+[ADR 0102](0102-a2ui-compatibility.md) defines local A2UI interchange for these typed views.
+
 [ADR 0096](0096-private-channel-apps.md) applies these boundaries to shared channel views.
 
 [ADR 0086](0086-application-releases.md) defines the signed release contract and two operations for application management.

@@ -11,6 +11,11 @@ use std::{
     io::{self, BufRead, Read, Write},
 };
 
+mod a2ui;
+#[cfg(feature = "test-interrupt")]
+pub(super) mod exchange;
+pub(super) use a2ui::Imported;
+pub use a2ui::USAGE as A2UI_USAGE;
 mod style;
 mod surface;
 mod turn;
@@ -24,6 +29,10 @@ const NAV: usize = 22;
 const LINE_WIDTH: usize = 120;
 
 pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
+    let mut args = args.peekable();
+    if args.next_if(|arg| arg == "a2ui").is_some() {
+        return a2ui::run(args, tty);
+    }
     let mut packages = None;
     let mut profile_path = None;
     let mut network: Option<String> = None;
@@ -47,10 +56,11 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
     let mut home = None;
     let mut keyboard = tty;
     let mut graphical = None;
+    #[cfg(feature = "test-interrupt")]
+    let mut exchange = false;
     let mut language = None;
     let mut region = None;
     let mut theme = None;
-    let mut args = args;
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--profile") => {
@@ -169,6 +179,11 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
             Some("--gui") if graphical.is_none() => graphical = Some(true),
             #[cfg(feature = "test-interrupt")]
             Some("--view-stream") if graphical.is_none() => graphical = Some(false),
+            #[cfg(feature = "test-interrupt")]
+            Some("--a2ui-stream") if graphical.is_none() => {
+                exchange = true;
+                graphical = Some(false);
+            }
             Some("--language") if language.is_none() => {
                 language = Some(
                     args.next()
@@ -325,7 +340,7 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
                 Some("launch" | "run-once")
             )
         });
-    let mut terminal = keyboard.then(Terminal::enter).transpose()?;
+    let terminal = keyboard.then(Terminal::enter).transpose()?;
     let home = if home.is_none()
         && let Some(saved) = profile.home()
     {
@@ -344,6 +359,10 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
         .transpose()?;
     activity.provider = jobs.then(Default::default);
     let mut desk = Desktop::installed(home, packages, work, networks, activity, 1);
+    #[cfg(feature = "test-interrupt")]
+    {
+        desk.exchange = exchange;
+    }
     desk.configure_session(observe);
     desk.export = export;
     desk.channel_attachment = channel_attachment
@@ -390,10 +409,20 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
             desk.notice = "Application announcements available";
         }
     }
+    display(desk, terminal, graphical, activity_report.as_deref())
+}
+
+fn display(
+    mut desk: Desktop,
+    mut terminal: Option<Terminal>,
+    graphical: Option<bool>,
+    activity_report: Option<&std::path::Path>,
+) -> io::Result<()> {
+    let keyboard = terminal.is_some();
     if let Some(launch) = graphical {
         desk.graphical = true;
         window::run(&mut desk, launch)?;
-        finish(&desk, activity_report.as_deref());
+        finish(&desk, activity_report);
         return Ok(());
     }
     let stdin = std::fs::File::from(rustix::io::dup(io::stdin())?);
@@ -404,6 +433,7 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
     let mut wait = false;
     let mut interaction = Interaction::default();
     let mut ticket = 0;
+    let mut local_activation = false;
     loop {
         dirty |= desk.poll();
         dirty |= desk.poll_playback();
@@ -429,8 +459,9 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
                         && desk.networks.focus.is_none()
                         && public_focus(guest.controls(), guest.bindings(), desk.page.focus)
                 });
-                if prompt || publishing {
+                if prompt || publishing || local_activation {
                     tcflush(io::stdin(), QueueSelector::IFlush)?;
+                    local_activation = false;
                 }
                 let mut out = io::stdout().lock();
                 out.write_all(frame.as_bytes())?;
@@ -493,7 +524,14 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
             read(&mut input, &desk)?
         };
         dirty = true;
+        // A producer reply can replace the focused control while the
+        // terminal has another Enter queued. Flush before showing the reply.
+        if keyboard && desk.imported.is_some() && matches!(event, Event::Enter | Event::Activate(_))
+        {
+            local_activation = true;
+        }
         match interaction.dispatch(&mut desk, ticket, event) {
+            Response::Failed(err) => return Err(err),
             Response::Refresh => continue,
             Response::Wait => {
                 wait = true;
@@ -513,7 +551,7 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
             }
             Response::Continue => (),
             Response::Quit => {
-                finish(&desk, activity_report.as_deref());
+                finish(&desk, activity_report);
                 if desk.text && !keyboard && desk.library.work.is_none() {
                     println!(
                         "Simulation calls  list={} read={} write={} pending={}",
@@ -583,11 +621,17 @@ impl Desktop {
 }
 
 fn read(input: &mut impl BufRead, desk: &Desktop) -> io::Result<Event> {
+    // A 4,000-byte edit may use six JSON bytes per ASCII codepoint.
+    let limit = if desk.imported.is_some() {
+        24_064
+    } else {
+        4097
+    };
     let mut line = Vec::new();
-    if input.take(4097).read_until(b'\n', &mut line)? == 0 {
+    if input.take(limit).read_until(b'\n', &mut line)? == 0 {
         return Ok(Event::Quit);
     }
-    if line.len() == 4097 {
+    if line.len() == limit as usize {
         if !line.ends_with(b"\n") {
             input.skip_until(b'\n')?;
         }
@@ -599,6 +643,13 @@ fn read(input: &mut impl BufRead, desk: &Desktop) -> io::Result<Event> {
             .unwrap_or("")
             .trim_end_matches(['\r', '\n'])
         {
+            "cancel" if desk.imported.is_some() => Back,
+            value if desk.imported.is_some() && value.starts_with("change-json ") => value[12..]
+                .split_once(' ')
+                .and_then(|(id, text)| {
+                    Some(Change(id.parse().ok()?, serde_json::from_str(text).ok()?))
+                })
+                .unwrap_or(Invalid),
             value if value.starts_with("change ") => value[7..]
                 .split_once(' ')
                 .and_then(|(id, text)| id.parse().ok().map(|id| Change(id, text.to_owned())))
@@ -642,7 +693,9 @@ fn read(input: &mut impl BufRead, desk: &Desktop) -> io::Result<Event> {
             "nav" => Navigation,
             "next" | "tab" => Next,
             "previous" => Previous,
-            "enter" => Enter,
+            // The local line protocol addresses the handle printed for
+            // this reply. An unqualified Enter could hit a replacement.
+            "enter" if desk.imported.is_none() => Enter,
             "back" => Back,
             "session" => Rule(super::rules::Answer::Session),
             "remember" => Rule(super::rules::Answer::Remember),
@@ -880,6 +933,7 @@ fn home_rows<'a>(
 // Both presentations start from the same viewport, including the exact rows
 // counted by Dialog::reviewed. Measure escaped guest text in terminal cells.
 struct Layout {
+    local_form: bool,
     mode: &'static str,
     context: String,
     release: String,
@@ -1024,8 +1078,11 @@ pub(super) fn guest_rows(text: &str, width: usize) -> Vec<String> {
 impl Layout {
     fn plain(self) -> Vec<String> {
         let mut lines = vec![format!(
-            "TN {}  {}  {}  F10 Host",
-            self.mode, self.context, self.release
+            "TN {}  {}  {}{}",
+            self.mode,
+            self.context,
+            self.release,
+            if self.local_form { "" } else { "  F10 Host" }
         )];
         if self.navigation.is_empty() {
             lines.extend(self.page);
@@ -1048,6 +1105,9 @@ impl Desktop {
     fn active_controls(&self) -> Option<&[app_runtime::Control]> {
         if self.overlay.is_some() || self.navigating || self.networks.focus.is_some() {
             return None;
+        }
+        if let Some(imported) = &self.imported {
+            return Some(imported.form.controls());
         }
         Some(self.page.guest.as_ref()?.controls())
     }
@@ -1213,13 +1273,13 @@ impl Desktop {
                 if navigation.is_empty() || width >= SPLIT {
                     if let Some(section) = self.page.permissions {
                         lines = self.permission_list(section, width, h);
-                    } else if let Some(guest) = &self.page.guest
-                        && transcript
-                    {
+                    } else if transcript && (self.page.guest.is_some() || self.imported.is_some()) {
                         lines.push(self.page.release.clone());
                         let room = width - if navigation.is_empty() { 2 } else { NAV + 5 };
                         let inactive;
-                        let (controls, source) = if self.navigating {
+                        let (controls, source) = if self.navigating
+                            && let Some(guest) = &self.page.guest
+                        {
                             inactive = self.languages.render(guest);
                             (inactive.controls.as_ref(), &inactive.source)
                         } else {
@@ -1229,7 +1289,12 @@ impl Desktop {
                             lines.push(format!("Translation: {source}"));
                         }
                         for (i, control) in controls.iter().enumerate() {
-                            let row = super::sandbox::display(control);
+                            let mut row = super::sandbox::display(control);
+                            if self.imported.is_some()
+                                && let Some(id) = control.id()
+                            {
+                                row = format!("[{id}] {row}");
+                            }
                             let mut marker = if i == self.page.focus && !self.navigating {
                                 ">"
                             } else {
@@ -1276,7 +1341,11 @@ impl Desktop {
         } else {
             None
         };
+        if self.imported.is_some() {
+            footer = "change ID TEXT  change-json ID STRING  activate ID  cancel  quit";
+        }
         Layout {
+            local_form: self.imported.is_some(),
             mode: view.mode,
             context: view.context,
             release: self.page.release.clone(),

@@ -40,7 +40,9 @@ Press **Ctrl-L** directly in Mira, Jo or Lee to switch that desktop between Engl
 
 ### Save and reopen a note
 
-On Mira’s **Home** desktop open **Notes**, type `Orchard gate`, then press Tab and Enter for **Save note**. At **Host approval**, press **c** to remember reads and writes for Notes in Mira’s `notes` collection. Use **New note** to write and save a second note. Choose **Open saved notes**, select **Orchard gate** and edit it with **Save changes**. Both notes stay in Mira’s collection. Neither appears in her feed.
+On Mira’s **Home** desktop open **Notes**, type `Orchard gate`, then press Tab and Enter for **Save note**. At **Host approval**, press **c** to remember reads and writes for Notes in Mira’s `notes` collection. Under **Navigation**, choose **New note**, type `Mill pond` and save it.
+
+Press Ctrl-D to restart Mira’s desktop and open Notes again. The remembered read permission lets the editor show **My notes**. Expect **Mill pond** first, followed by **Orchard gate**. Press Tab and Enter to open **Orchard gate**, edit the text and choose **Save changes**. Both notes stay in Mira’s collection. Neither appears in her feed. If you reopen with an unsaved draft, Notes shows the draft first.
 
 For separate read and write choices or to revoke access, see [local permission rules](../../docs/applications/tn-app.md#make-a-local-permission-rule). Each fresh lab starts with empty profiles and collections.
 

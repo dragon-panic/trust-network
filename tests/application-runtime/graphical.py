@@ -27,7 +27,6 @@ def measure():
 
     sent = []
     desk = UI["Desktop"](sent.append)
-    desk.window.present()
     fixture = json.loads(Path(__file__).with_name("publisher-composer.json").read_bytes())
     frame = dict(kind="form", mode="Simulation", context="Mira", instance=1, navigating=False,
                  release_digest=sha256((PACKAGES / "publisher.tnapp").read_bytes()).hexdigest(),
@@ -35,6 +34,7 @@ def measure():
                  max_edit_bytes=4000, title="Publisher", rows=[], theme=JOURNAL, ticket=1)
     desk.display(dict(frame, controls=fixture["controls"],
                       public_description="Personal feed. Anyone can read and keep these posts."))
+    desk.window.present()
     mapped = time.perf_counter()
     pump(300)
     assert desk.window.get_mapped()
@@ -60,7 +60,7 @@ def measure():
 
 
 def check():
-    from window import UI, Gtk, Gdk, pump, click, check as check_widgets
+    from window import UI, Gtk, Gdk, pump, click, children, check as check_widgets
 
     if not sys.argv[1:]:
         check_widgets()
@@ -76,7 +76,6 @@ def check():
                     # insertion when replacing the contents of a native field.
                     presentation.Window.send(self, **reply)
             self.desk = UI["Desktop"](submit)
-            self.desk.window.present()
             return super().__enter__()
 
         def __exit__(self, *args):
@@ -89,8 +88,26 @@ def check():
         def read(self):
             super().read()
             self.desk.display(self.view)
+            if not self.desk.window.get_visible():
+                self.desk.window.present()
             pump(60)
             assert self.desk.window.get_mapped()
+            for i, label in self.desk.passive.items():
+                kind, text = next(iter(self.view["controls"][i].items()))
+                if kind == "Heading":
+                    assert label.get_accessible_role() == Gtk.AccessibleRole.HEADING, label.get_accessible_role()
+                elif kind == "Status":
+                    assert label.get_accessible_role() == Gtk.AccessibleRole.STATUS, label.get_accessible_role()
+                if self.view.get("local_form"):
+                    assert label.get_text() == text
+            if self.view.get("local_form"):
+                assert not self.desk.nav.get_visible() and not self.desk.host.get_visible()
+                headings = [widget.get_text() for widget in children(self.desk.content)
+                            if isinstance(widget, Gtk.Label)
+                            and widget.get_accessible_role() == Gtk.AccessibleRole.HEADING]
+                for control in self.view["controls"]:
+                    if (group := control.get("Group")) and group["label"]:
+                        assert group["label"] in headings, headings
 
         def target(self, ident):
             for i, row in enumerate(self.view["controls"]):
@@ -116,7 +133,21 @@ def check():
             if action in ("activate", "copy"):
                 self.target(fields["id"]).emit("clicked")
             elif action == "change":
-                UI["replace"](self.target(fields["id"]), fields["value"])
+                editor = self.target(fields["id"])
+                UI["replace"](editor, fields["value"])
+                if self.view.get("local_form"):
+                    assert editor in self.desk.targets.values(), "Bound text replaced the editor"
+                    index, = [i for i, widget in desk.targets.items() if widget == editor]
+                    field = next(iter(self.view["controls"][index].values()))
+                    assert field["label"] in [label.get_text() for label in editor.list_mnemonic_labels()]
+                    if isinstance(editor, Gtk.TextView):
+                        selection = UI["selection"](editor)
+                        for key, zoom in ((Gdk.KEY_plus, 1), (Gdk.KEY_0, 0)):
+                            assert desk.key(None, key, 0, Gdk.ModifierType.CONTROL_MASK)
+                            pump(45)
+                            assert desk.zoom == zoom and desk.window.get_focus() == editor
+                            assert UI["selection"](editor) == selection
+                            assert UI["value"](editor) == fields["value"]
             elif action == "theme":
                 desk.theme.emit("clicked")
             elif action == "language":
@@ -126,7 +157,7 @@ def check():
             elif action == "deny":
                 desk.cancel.emit("clicked")
             elif action == "back":
-                click(desk.tools, "Back")
+                click(desk.tools, "Cancel edits" if self.view.get("local_form") else "Back")
             elif action == "allow" or (action == "answer" and fields["answer"] == "accept"):
                 pump(520)
                 adj = desk.scroll.get_vadjustment()
@@ -165,7 +196,9 @@ def check():
         with tempfile.TemporaryDirectory() as folder:
             frozen.run(Path(folder), Graphical)
         return
+    import a2ui_import
     import localization
+    a2ui_import.window(Graphical)
     with tempfile.TemporaryDirectory() as folder:
         presentation.trial(Path(folder), Graphical, scenario=localization.graphical)
     with tempfile.TemporaryDirectory() as folder:

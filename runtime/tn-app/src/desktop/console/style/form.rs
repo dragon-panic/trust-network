@@ -1,14 +1,16 @@
 //! Only the host gives controls their shape. Guest strings are always data.
 use super::super::{cells, guest_rows, guest_text, padded};
 use super::{Canvas, Ink::*, printable};
-use app_runtime::Control;
+use app_runtime::{Control, GroupKind};
 use unicode_segmentation::UnicodeSegmentation;
 
 enum Row<'a> {
     Gap,
     Label(&'a str),
+    Group(String),
     Title(String),
     Line(String),
+    Message(String),
     Address(String),
     Field(String, String, usize),
     Button {
@@ -19,6 +21,12 @@ enum Row<'a> {
     },
 }
 
+struct Line<'a> {
+    depth: usize,
+    list: bool,
+    row: Row<'a>,
+}
+
 enum Position {
     Field(usize),
     Action(usize),
@@ -26,7 +34,7 @@ enum Position {
 
 pub(super) struct Form<'a> {
     title: String,
-    rows: Vec<Row<'a>>,
+    rows: Vec<Line<'a>>,
     selected: Option<usize>,
     offset: usize,
     top: usize,
@@ -52,8 +60,8 @@ impl<'a> Form<'a> {
             .map(|f| cells(&guest_text(&f.label)))
             .max()
             .unwrap_or_default();
-        // Reserve room for the value and insertion point, even with the rail open.
-        let gutter = (label_width + 4).clamp(10, inner - 12);
+        let roomy = spacing >= 18 && height >= 16;
+        let mut groups = Vec::new();
         let mut rows = Vec::new();
         let mut cursor = 0;
         let mut selected = None;
@@ -62,28 +70,59 @@ impl<'a> Form<'a> {
         let mut position = None;
         let mut focus_end = None;
         for (i, control) in controls.iter().enumerate() {
+            // Group spans count controls. A wrapped caption or a multiline
+            // edit can occupy many rows without changing its parent.
+            let mut closed = false;
+            while groups.last().is_some_and(|&(end, _)| end == i) {
+                groups.pop();
+                closed = true;
+            }
+            // Prefer the content over indentation. Even at maximum nesting,
+            // reserve ten cells for a field label and twelve for editing.
+            let depth = groups.len().min((inner - 22) / 2);
+            let inner = inner - 2 * depth;
+            let list = matches!(groups.last(), Some((_, GroupKind::List)));
+            let line = |row| Line { depth, list, row };
+            let wrap = |text: &str, role: fn(String) -> Row<'a>| {
+                guest_rows(text, inner - 2).into_iter().map(role).map(line)
+            };
+            let marked = |text: &str, marker: char, role: fn(String) -> Row<'a>| {
+                guest_rows(text, inner - 2)
+                    .into_iter()
+                    .enumerate()
+                    .map(move |(i, text)| {
+                        let prefix = if i == 0 { marker } else { ' ' };
+                        line(role(format!("{prefix} {text}")))
+                    })
+            };
             if i > 0
-                && matches!(
-                    control,
-                    Control::Heading(_)
-                        | Control::Group(_)
-                        | Control::Status(_)
-                        | Control::Address(_)
-                )
+                && !matches!(controls[i - 1], Control::Group(_))
+                && !matches!(rows.last(), Some(Line { row: Row::Gap, .. }))
+                && (matches!(control, Control::Heading(_) | Control::Address(_))
+                    || (groups.is_empty() && matches!(control, Control::Status(_)))
+                    || (roomy && (closed || matches!(control, Control::Group(_)))))
             {
-                rows.push(Row::Gap);
+                rows.push(line(Row::Gap));
             }
             let row = match control {
-                Control::Group(app_runtime::Group { label: title, .. })
-                | Control::Heading(title) => {
-                    rows.extend(guest_rows(title, inner - 2).into_iter().map(Row::Title));
-                    if spacing >= 18 && height >= 16 {
-                        rows.push(Row::Gap);
+                Control::Group(group) => {
+                    groups.push((i + 1 + group.count as usize, group.kind));
+                    rows.extend(marked(&group.label, '+', Row::Group));
+                    continue;
+                }
+                Control::Heading(title) => {
+                    rows.extend(wrap(title, Row::Title));
+                    if roomy && groups.is_empty() {
+                        rows.push(line(Row::Gap));
                     }
                     continue;
                 }
-                Control::Label(text) | Control::Status(text) => {
-                    rows.extend(guest_rows(text, inner - 2).into_iter().map(Row::Line));
+                Control::Label(text) => {
+                    rows.extend(wrap(text, Row::Line));
+                    continue;
+                }
+                Control::Status(text) => {
+                    rows.extend(marked(text, '*', Row::Message));
                     continue;
                 }
                 Control::Address(field) => {
@@ -92,14 +131,10 @@ impl<'a> Form<'a> {
                         selected = active.then_some(cursor);
                     }
                     let caption = format!("{}  [ Ctrl-Y Copy ]", guest_text(&field.label));
-                    rows.extend(
-                        guest_rows(&caption, inner - 2)
-                            .into_iter()
-                            .map(Row::Address),
-                    );
+                    rows.extend(wrap(&caption, Row::Address));
                     // The runtime checks graphic ASCII. Breaks exist only in this layout.
                     for part in field.value.as_bytes().chunks(inner - 2) {
-                        rows.push(Row::Label(std::str::from_utf8(part).unwrap()));
+                        rows.push(line(Row::Label(std::str::from_utf8(part).unwrap())));
                     }
                     if i == focus {
                         focus_end = Some(rows.len());
@@ -117,13 +152,13 @@ impl<'a> Form<'a> {
                     // brackets and one focus stop. Escape before measuring it.
                     let lines = guest_rows(text, inner - 6);
                     let count = lines.len();
-                    for (line, label) in lines.into_iter().enumerate() {
-                        rows.push(Row::Button {
+                    for (index, label) in lines.into_iter().enumerate() {
+                        rows.push(line(Row::Button {
                             label,
-                            first: line == 0,
-                            last: line + 1 == count,
+                            first: index == 0,
+                            last: index + 1 == count,
                             active: active && i == focus,
-                        });
+                        }));
                     }
                     if i == focus && count > 1 {
                         focus_end = Some(rows.len());
@@ -136,8 +171,9 @@ impl<'a> Form<'a> {
                         position = Some(Position::Field(fields));
                     }
                     let mut label = guest_text(&field.label);
+                    let gutter = (label_width + 4).clamp(10, inner - 12);
                     let gutter = if cells(&label) + 4 > gutter {
-                        rows.extend(guest_rows(&label, inner - 2).into_iter().map(Row::Line));
+                        rows.extend(wrap(&label, Row::Line));
                         label.clear();
                         2
                     } else {
@@ -150,8 +186,8 @@ impl<'a> Form<'a> {
                         if i == focus && active && cells(lines.last().unwrap()) == room {
                             lines.push(String::new());
                         }
-                        for line in lines {
-                            rows.push(Row::Field(std::mem::take(&mut label), line, gutter));
+                        for value in lines {
+                            rows.push(line(Row::Field(std::mem::take(&mut label), value, gutter)));
                         }
                         if i == focus {
                             cursor = rows.len() - 1;
@@ -168,7 +204,7 @@ impl<'a> Form<'a> {
                     selected = Some(cursor);
                 }
             }
-            rows.push(row);
+            rows.push(line(row));
         }
         let title = if let Some(position) = position {
             let counter = match position {
@@ -216,24 +252,36 @@ impl<'a> Form<'a> {
             canvas.span(Heading, &self.title, width);
         } else if y < self.top {
             canvas.span(Body, "", width);
-        } else {
-            let index = self.offset + y - self.top;
-            let focused = self.selected == Some(index);
+        } else if let Some(line) = self.rows.get(self.offset + y - self.top) {
+            let focused = self.selected == Some(self.offset + y - self.top);
             let marker = if focused { "> " } else { "  " };
-            match self.rows.get(index) {
-                Some(Row::Title(text)) => canvas.span(Heading, &format!("  {text}"), width),
-                Some(Row::Address(text)) => {
+            let inset = line.depth * 2;
+            if inset > 0 {
+                canvas.span(Caption, &"| ".repeat(line.depth), inset);
+            }
+            let width = width - inset;
+            match &line.row {
+                Row::Group(text) => {
+                    let used = cells(text);
+                    canvas.span(Heading, text, used);
+                    let rule = "-".repeat((width - used).saturating_sub(1));
+                    canvas.span(Caption, &format!(" {rule}"), width - used);
+                }
+                Row::Title(text) => canvas.span(Heading, &format!("  {text}"), width),
+                Row::Address(text) => {
                     canvas.span(
                         if focused { Focus } else { Caption },
                         &format!("{marker}{text}"),
                         width,
                     );
                 }
-                Some(Row::Line(text)) => canvas.span(Body, &format!("  {text}"), width),
-                Some(Row::Label(text)) => {
+                Row::Line(text) => canvas.span(Body, &format!("  {text}"), width),
+                // Keep guest feedback distinct from protected host warnings.
+                Row::Message(text) => canvas.span(Action, text, width),
+                Row::Label(text) => {
                     canvas.span(Body, &format!("  {text}"), width);
                 }
-                Some(Row::Field(label, value, gutter)) => {
+                Row::Field(label, value, gutter) => {
                     let caption = if label.is_empty() {
                         marker.to_owned()
                     } else {
@@ -244,21 +292,27 @@ impl<'a> Form<'a> {
                     let text = field(value, room, focused);
                     canvas.span(if focused { Editing } else { Input }, &text, room);
                 }
-                Some(Row::Button {
+                Row::Button {
                     label,
                     first,
                     last,
                     active,
-                }) => {
+                } => {
                     let left = if *first { "[ " } else { "  " };
                     let right = if *last { " ]" } else { "" };
                     let text = format!("{marker}{left}{label}{right}");
-                    let cells = cells(&text);
-                    canvas.span(if *active { Focus } else { Action }, &text, cells);
-                    canvas.span(Body, "", width - cells);
+                    if line.list {
+                        canvas.span(if *active { Focus } else { Body }, &text, width);
+                    } else {
+                        let cells = cells(&text);
+                        canvas.span(if *active { Focus } else { Action }, &text, cells);
+                        canvas.span(Body, "", width - cells);
+                    }
                 }
-                _ => canvas.span(Body, "", width),
+                Row::Gap => canvas.span(Body, "", width),
             }
+        } else {
+            canvas.span(Body, "", width);
         }
         canvas.span(Body, "", self.margin);
     }
@@ -297,10 +351,108 @@ fn field(value: &str, width: usize, focused: bool) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Palette;
+    use super::super::{Palette, Theme};
     use super::*;
-    use app_runtime::Field;
+    use app_runtime::{Field, Group};
     use unicode_width::UnicodeWidthStr;
+
+    fn group(kind: GroupKind, label: &str, count: u32) -> Control {
+        Control::Group(Group {
+            kind,
+            label: label.into(),
+            count,
+        })
+    }
+
+    fn plain(row: &str) -> String {
+        row.split('\x1b')
+            .skip(1)
+            .map(|s| s.split_once('m').unwrap().1)
+            .collect()
+    }
+
+    #[test]
+    fn group_guides_end_with_their_children_and_only_the_selected_list_row_is_highlighted() {
+        let controls = [
+            group(GroupKind::Section, "Today", 5),
+            group(GroupKind::List, "Items", 2),
+            Control::Button((0, "First".into())),
+            Control::Button((1, "Second".into())),
+            Control::Status("Saved".into()),
+            Control::Button((2, "Refresh".into())),
+            Control::Button((3, "Back".into())),
+        ];
+        for theme in [Theme::journal(), Theme::compact()] {
+            let form = Form::styled("Example", &controls, 3, true, 42, 18, theme.spacing);
+            for palette in [Palette::Mono, Palette::TrueColor, Palette::Indexed] {
+                let mut canvas = Canvas {
+                    palette,
+                    theme: Some(theme.clone()),
+                    output: String::new(),
+                };
+                let mut rows = Vec::new();
+                for y in form.top..18 {
+                    canvas.output.clear();
+                    form.draw(&mut canvas, y);
+                    let text = plain(&canvas.output);
+                    assert_eq!(text.width(), 42);
+                    if y == form.top {
+                        assert!(text.contains("+ Today ---"));
+                    }
+                    for (caption, ink) in [("  [ First ]", Body), ("> [ Second ]", Focus)] {
+                        if text.contains(caption) {
+                            let rendered = std::mem::take(&mut canvas.output);
+                            canvas.span(ink, caption, form.width - 2 * form.margin - 4);
+                            assert!(rendered.contains(&canvas.output));
+                        }
+                    }
+                    let text = text.trim();
+                    if !text.is_empty() {
+                        rows.push(text.trim_end_matches('-').trim_end().to_owned());
+                    }
+                }
+                let mut expected = vec![
+                    "+ Today",
+                    "| + Items",
+                    "| |   [ First ]",
+                    "| | > [ Second ]",
+                    "| * Saved",
+                    "|   [ Refresh ]",
+                    "[ Back ]",
+                ];
+                if !theme.compact {
+                    expected.insert(4, "|");
+                }
+                assert_eq!(rows, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn deep_groups_leave_space_for_editing_at_minimum_size() {
+        let mut controls = (1..=8)
+            .rev()
+            .map(|count| group(GroupKind::Section, "Items", count))
+            .collect::<Vec<_>>();
+        controls.push(Control::Multiline(Field {
+            id: 0,
+            label: "Item".into(),
+            value: "Orchard".into(),
+        }));
+        let form = Form::styled("Draft", &controls, 8, true, 31, 5, 24);
+        let mut canvas = Canvas {
+            palette: Palette::Mono,
+            theme: None,
+            output: String::new(),
+        };
+        form.draw(&mut canvas, form.selected.unwrap() + form.top - form.offset);
+        let text = plain(&canvas.output);
+        assert_eq!(text.width(), 31);
+        assert!(
+            text.contains("| > Item:") && text.contains("| Orchard_"),
+            "{text}"
+        );
+    }
 
     #[test]
     fn long_duplicate_captions_keep_their_last_word_and_one_focus_marker() {
@@ -368,7 +520,7 @@ mod tests {
                 let fields: Vec<_> = form
                     .rows
                     .iter()
-                    .filter_map(|row| match row {
+                    .filter_map(|line| match &line.row {
                         Row::Field(_, s, _) => Some(s.as_str()),
                         _ => None,
                     })
@@ -386,12 +538,7 @@ mod tests {
                         output: String::new(),
                     };
                     form.draw(&mut canvas, y);
-                    let plain = canvas
-                        .output
-                        .split('\x1b')
-                        .skip(1)
-                        .map(|s| s.split_once('m').unwrap().1)
-                        .collect::<String>();
+                    let plain = plain(&canvas.output);
                     assert_eq!(plain.width(), width);
                     assert!(!plain.contains(['\u{202e}', '\n']));
                     if y == cursor + form.top - form.offset {
@@ -420,8 +567,8 @@ mod tests {
         for width in [31, 45, 62, 110] {
             let form = Form::styled("Página", &controls, 0, true, width, 5, 12);
             let mut displayed = String::new();
-            for row in &form.rows {
-                if let Row::Field(_, value, gutter) = row {
+            for line in &form.rows {
+                if let Row::Field(_, value, gutter) = &line.row {
                     assert!(value.width() + gutter + 4 <= width - 2 * form.margin);
                     displayed.push_str(value);
                 }
@@ -448,7 +595,7 @@ mod tests {
             let value = form
                 .rows
                 .iter()
-                .filter_map(|row| match row {
+                .filter_map(|line| match &line.row {
                     Row::Label(value) => Some(*value),
                     _ => None,
                 })

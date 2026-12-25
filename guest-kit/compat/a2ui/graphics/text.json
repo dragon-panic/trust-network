@@ -1,0 +1,18 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "valley",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "sendDataModel": false,
+    "dataModel": {},
+    "components": [
+      {"id": "root", "component": "Column", "children": ["title", "mills"]},
+      {"id": "title", "component": "Text", "text": "Choose a mill"},
+      {"id": "mills", "component": "List", "children": ["ridge", "ford"]},
+      {"id": "ridge", "component": "Button", "child": "ridgeName", "action": {"event": {"name": "select", "context": {}}}},
+      {"id": "ridgeName", "component": "Text", "text": "Ridge windmill"},
+      {"id": "ford", "component": "Button", "child": "fordName", "action": {"event": {"name": "select", "context": {}}}},
+      {"id": "fordName", "component": "Text", "text": "Watermill at the ford"}
+    ]
+  }
+}

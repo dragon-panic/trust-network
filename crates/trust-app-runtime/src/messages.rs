@@ -93,8 +93,7 @@ pub fn number(n: u64, region: &str) -> String {
     out
 }
 
-/// UTC only, from the Unix epoch through the last second of year 9999.
-pub fn date(seconds: u64, region: &str) -> Option<String> {
+fn calendar(seconds: u64) -> Option<(u64, u64, u64)> {
     // Count days before a Gregorian year to avoid a loop over the input years.
     let before = |year: u64| {
         let n = year - 1;
@@ -127,6 +126,24 @@ pub fn date(seconds: u64, region: &str) -> Option<String> {
         day -= days;
         month += 1;
     }
+    Some((year, month, day))
+}
+
+/// An RFC 3339 UTC timestamp for a whole Unix second through the end of year
+/// 9999. This is presentation data. Never use it to authenticate a turn.
+pub fn timestamp(seconds: u64) -> Option<String> {
+    let (year, month, day) = calendar(seconds)?;
+    Some(format!(
+        "{year}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        seconds / 3600 % 24,
+        seconds / 60 % 60,
+        seconds % 60
+    ))
+}
+
+/// UTC only, from the Unix epoch through the last second of year 9999.
+pub fn date(seconds: u64, region: &str) -> Option<String> {
+    let (year, month, day) = calendar(seconds)?;
     let (a, b) = if region == "es-ES" {
         (day, month)
     } else {
@@ -559,6 +576,17 @@ mod tests {
         assert!(validate_controls(&full));
         assert!(!inventory.resolve(&mut full, &[reference(8, 1)], &[], "en-US"));
         assert!(matches!(&full[8], Control::Label(text) if text == "x"));
+    }
+
+    #[test]
+    fn timestamps_use_utc_even_on_a_leap_day() {
+        assert_eq!(timestamp(0).unwrap(), "1970-01-01T00:00:00Z");
+        assert_eq!(
+            timestamp(951_782_400 + 3723).unwrap(),
+            "2000-02-29T01:02:03Z"
+        );
+        assert_eq!(timestamp(253_402_300_799).unwrap(), "9999-12-31T23:59:59Z");
+        assert!(timestamp(253_402_300_800).is_none());
     }
 
     #[test]

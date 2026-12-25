@@ -36,7 +36,7 @@ def verify(bundle):
         raise ValueError("invalid signature")
     manifest = json.loads(raw)
     if (bytes(manifest["publisher"]) != PUBLIC or manifest["app"] != "Notes"
-            or manifest["sequence"] != 2 or manifest["interface"] != "tn:host@1.0.0"
+            or manifest["sequence"] != 3 or manifest["interface"] != "tn:host@1.0.0"
             or len(wasm) != manifest["length"] or not 8 <= len(wasm) <= 1 << 20
             or sha256(wasm).digest() != bytes(manifest["sha256"])):
         raise ValueError("wrong release fields or component")
@@ -50,11 +50,12 @@ def main():
     other, shared = verify(alternate)
     if (raw + b"\n" != (FIXTURES / "notes.json").read_bytes()
             or shared != component or component != (FIXTURES / "notes.wasm").read_bytes()
+            or json.loads(raw).get("list_on_open") != 11 or "list_on_open" in json.loads(other)
             or json.loads(raw)["permissions"] == json.loads(other)["permissions"]):
         raise ValueError("unexpected fixture contents")
     signature = package[:64]
     for key, domain, declaration in (
-        (PUBLIC, DOMAIN, raw.replace(b'"sequence":2', b'"sequence":3')),
+        (PUBLIC, DOMAIN, raw.replace(b'"sequence":3', b'"sequence":4')),
         (PUBLIC, DOMAIN, raw.replace(b"read-text", b"list-items")),
         (PUBLIC, DOMAIN, other),
         (PUBLIC, DOMAIN, raw + b" "),

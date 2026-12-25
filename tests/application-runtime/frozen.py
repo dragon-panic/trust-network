@@ -1,4 +1,4 @@
-"""Install one new signed guest into a disposable copy of the frozen host."""
+"""Install new signed guests into a disposable copy of the frozen host."""
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -8,6 +8,7 @@ import sys
 import tempfile
 
 from desktop_lab import BIN, ROOT, require_offline
+from errand import trial as errand
 from print_check import Transcript
 from presentation import Window
 
@@ -87,6 +88,9 @@ def run(root, renderer=Transcript):
     with Private("Seeds") as desk:
         desk.contains("Kale (8)")
         desk.contains("Total packets 17")
+    errand.check(root, host, Private)
+    if renderer is Transcript:
+        errand.keyboard(host, Terminal)
     assert digest(host) == digest(BIN / "tn-app")
     assert digest(host.parent / "tn-worker") == digest(BIN / "tn-worker")
     print(renderer.__name__, "restored Seeds and Notes after theme reset without Home", flush=True)

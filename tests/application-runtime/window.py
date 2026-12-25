@@ -341,9 +341,72 @@ def check():
         desk.display(dict(review, ticket=32))
         both.emit("clicked")
         assert not desk.notes_choices and len(sent) == count + 1
+        desk.has_copy = False
+        desk.zoom = 0
+        check_choices(desk, allocate, sent)
         print("GTK window mapped. Draft, selection, language, theme, reviews, copy and Files passed.")
     finally:
         window.destroy()
+
+
+def check_choices(desk, allocate, sent):
+    sample = json.loads((HERE.parents[1] / "guest-kit/compat/a2ui/notes/native.json").read_bytes())
+    titles = ["Orchard gate\ntext 9 r2", "Mill pond\ntext 5 r1", "Saturday at the market\ntext 7 r3",
+              "On keeping a garden\ntext 2 r1", "The ravens are back\ntext 4 r2"]
+    controls = [dict(Group=dict(kind="List", label="My notes", count=len(titles)))]
+    controls.extend(dict(Button=[100 + i, title]) for i, title in enumerate(titles))
+    controls.extend(sample["initial"])
+    controls[-2]["Button"][1] = "Refresh notes"
+    frame = dict(ticket=33, kind="form", title="Notes", context="Home  ·  Mira", mode="Network",
+                 instance=2, navigating=False, notice="", release_digest=sample["release_digest"],
+                 preview=False, theme=JOURNAL, max_edit_bytes=4000, controls=controls, rows=[], focus=1)
+
+    def resize(width, height):
+        desk.root.set_size_request(width, height)
+        # The viewport width is available after the first allocation.
+        for _ in range(3):
+            pump(60)
+            allocate()
+
+    count = len(sent)
+    desk.display(frame)
+    resize(890, 740)
+    _, choices, rest = desk.columns
+    assert choices.get_allocation().x < rest.get_allocation().x
+    assert choices.get_allocation().y == rest.get_allocation().y
+    for i, title in enumerate(titles, 1):
+        item = desk.targets[i]
+        assert item.has_css_class("list-row") and not item.has_css_class("primary")
+        assert item.get_child().get_text() == title
+    assert desk.targets[10].has_css_class("primary")
+    capture(desk.root, "notes-journal")
+    draft = copy.deepcopy(frame)
+    draft["controls"][8]["Multiline"]["value"] = "Bring café"
+    desk.display(dict(draft, ticket=34, focus=8))
+    _, choices, rest = desk.columns
+    editor = desk.targets[8]
+    buf = editor.get_buffer()
+    buf.select_range(buf.get_iter_at_offset(6), buf.get_end_iter())
+    resize(375, 812)
+    assert rest.get_allocation().y > choices.get_allocation().y
+    assert desk.list_scroll.get_height() >= 2 * desk.targets[1].get_height()
+    assert desk.window.get_focus() == editor
+    assert UI["selection"](editor) == (6, 10)
+    assert desk.bar.get_orientation() == Gtk.Orientation.VERTICAL
+    capture(desk.root, "notes-small")
+    resize(890, 740)
+    assert desk.targets[8] == editor and desk.window.get_focus() == editor
+    assert UI["selection"](editor) == (6, 10)
+    desk.display(dict(frame, ticket=35, theme=COMPACT))
+    resize(890, 740)
+    capture(desk.root, "notes-compact")
+    desk.display(dict(frame, ticket=36, theme=COMPACT, direction="rtl"))
+    resize(890, 740)
+    _, choices, rest = desk.columns
+    assert choices.get_allocation().x > rest.get_allocation().x
+    assert len(sent) == count
+    desk.targets[2].emit("clicked")
+    assert sent[count:] == [dict(ticket=36, action="activate", id=101)]
 
 
 if __name__ == "__main__":

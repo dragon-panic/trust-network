@@ -138,6 +138,14 @@ The separate [GTK check](../../experiments/local-applications/presentation/windo
 
 ## Graphical desktop
 
+The [native GTK layout](../../runtime/tn-app/src/desktop/console/window.py) uses the form's groups to place a leading list of choices beside an editor. A narrow window stacks them in reading order. These captures use the real widgets with invented titles and references. The first row has keyboard focus. It has not opened a note.
+
+| [Journal at 890 × 740](presentation/gtk-notes-journal.png) | [Compact at 890 × 740](presentation/gtk-notes-compact.png) |
+| --- | --- |
+| ![Recent notes beside the editor and Save section in Journal](presentation/gtk-notes-journal.png) | ![A tighter list and the same editor in Compact](presentation/gtk-notes-compact.png) |
+
+At [375 × 812](presentation/gtk-notes-small.png) the list scrolls inside its section. The [widget check](../../tests/application-runtime/window.py) narrows and widens a focused editor and checks the column order in both writing directions.
+
 On 23 December 2026 the Linux [GTK renderer](../../runtime/tn-app/src/desktop/console/window.py) used the same host and signed components as the terminal. The following pictures show the real widgets with a scripted draft. The selection is still active after changing appearance and zoom.
 
 | [Journal at 820 × 710](presentation/gtk-journal.png) | [Compact at 375 × 580](presentation/gtk-compact.png) |

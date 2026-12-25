@@ -100,6 +100,7 @@ pub(super) struct Interaction {
 }
 
 pub(super) enum Response {
+    Failed(std::io::Error),
     Refresh,
     Wait,
     Copied(String),
@@ -108,6 +109,16 @@ pub(super) enum Response {
 }
 
 impl Interaction {
+    /// Give replacement displays a new ticket range even if the first page
+    /// and generation are identical. Reserve the high bit for Files questions.
+    pub(super) fn window() -> std::io::Result<Self> {
+        let seed = u64::from_le_bytes(crypto::random().map_err(std::io::Error::other)?);
+        Ok(Self {
+            serial: seed >> 2,
+            ..Self::default()
+        })
+    }
+
     pub fn show(&mut self, desk: &Desktop, size: (usize, usize)) -> u64 {
         self.serial = self
             .serial
@@ -137,7 +148,8 @@ impl Interaction {
         {
             return Response::Refresh;
         }
-        if matches!(event, Event::Language(_) | Event::RemoveTranslation) {
+        if desk.imported.is_none() && matches!(event, Event::Language(_) | Event::RemoveTranslation)
+        {
             let change = match event {
                 Event::Language(list) => {
                     let next = list.as_deref().unwrap_or(if desk.languages.host() == "es" {
@@ -168,7 +180,9 @@ impl Interaction {
             desk.reflow_review();
             return Response::Refresh;
         }
-        if let Event::SelectRow(index) = event {
+        if desk.imported.is_none()
+            && let Event::SelectRow(index) = event
+        {
             if !desk.select_row(index) {
                 return Response::Refresh;
             }
@@ -218,6 +232,11 @@ impl Interaction {
                 return Response::Refresh;
             }
         }
+        // A standalone form can use local editing and display operations.
+        // No event from it reaches a host menu, guest or approval.
+        if let Some(local) = &mut desk.imported {
+            return local.dispatch(event, &mut desk.page.focus, &mut desk.notice);
+        }
         if let Some(Overlay::Dialog(d)) = &desk.overlay
             && d.approval()
             && matches!(event, Event::Answer(true) | Event::Rule(_))
@@ -235,6 +254,10 @@ impl Interaction {
                 .is_some_and(|name| name.len() + 3 > width)
         {
             return Response::Refresh;
+        }
+        #[cfg(feature = "test-interrupt")]
+        if let Event::Exchange(activation) = event {
+            return activation.dispatch(desk);
         }
         if desk.handle(event) {
             Response::Continue

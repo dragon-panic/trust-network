@@ -84,6 +84,7 @@ pub(super) fn review(declaration: &Declaration) -> Vec<Value> {
                 Operation::ListApplications => "host asks before disclosing an inventory",
                 Operation::ReviewApplication => "host reviews and confirms changes independently",
                 Operation::ReadSnapshot => "explicit local preview",
+                Operation::ListItems if declaration.list_on_open.is_some() => "list on direct launch under an existing grant, otherwise ask on request",
                 Operation::ReadText | Operation::ListItems => "host asks unless a local rule applies",
                 Operation::ReviseText | Operation::CreateText => "host asks unless a local rule applies, separate network signing confirmation",
                 Operation::ReturnReference => "fresh host approval",
@@ -168,6 +169,7 @@ mod tests {
             .find(|r| r["operation"] == "list-items")
             .unwrap();
         assert_eq!(list["required"], false);
+        assert!(list["decision"].as_str().unwrap().contains("direct launch"));
         assert_eq!(list["scope"], "collection");
         assert_eq!(
             list["network_adapter"]["assigned_provider"],

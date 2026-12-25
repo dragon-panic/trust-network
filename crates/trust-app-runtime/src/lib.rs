@@ -1,5 +1,6 @@
 //! Portable guest instances. The host supplies an inspected release and
 //! retains authority over each effect and each referenced service revision.
+pub mod a2ui;
 pub mod admission;
 pub mod child_io;
 pub mod files;

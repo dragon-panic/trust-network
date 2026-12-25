@@ -1,6 +1,8 @@
 #[path = "../../activity_review.rs"]
 mod activity_review;
 mod desktop;
+#[cfg(feature = "test-interrupt")]
+mod form_trial;
 mod media;
 mod release;
 mod retained;
@@ -13,6 +15,10 @@ use std::io::{self, IsTerminal};
 fn main() -> io::Result<()> {
     let tty = io::stdin().is_terminal() && io::stdout().is_terminal();
     let mut args = std::env::args_os().skip(1).peekable();
+    #[cfg(feature = "test-interrupt")]
+    if args.next_if(|arg| arg == "test-form").is_some() {
+        return form_trial::run();
+    }
     #[cfg(feature = "test-interrupt")]
     if args.next_if(|arg| arg == "test-subscription").is_some() {
         let sessions = serde_json::from_reader(io::stdin())?;
@@ -99,6 +105,7 @@ fn main() -> io::Result<()> {
         return desktop::releases::run(args);
     }
     if args.next_if(|arg| arg == "--help" || arg == "-h").is_some() {
+        println!("{}", desktop::A2UI_USAGE);
         println!("{}", desktop::language::USAGE);
         println!("{}", desktop::publisher::DEV_USAGE);
         println!("{}", desktop::publisher::USAGE);

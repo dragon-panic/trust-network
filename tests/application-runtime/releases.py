@@ -17,7 +17,7 @@ from terminal import Terminal
 sys.path.insert(0, str(HERE.parents[1] / "runtime/tn-app/linux"))
 import install
 
-LETTER = "905720d818f7ac5d750f6a635e50b8be2edaf6b6d3b70fbf02fa2dd53a5cefc3"
+LETTER = "d8dd0c75e89772aa0e314563f6f19a771e036c1852a56992b2688dc68303098b"
 
 
 def developer(run, work):
@@ -227,11 +227,26 @@ def test(home):
     assert changed["operation"] == "revise-text"
     assert "SignRecord" in changed["network_adapter"]["signer"][1]
 
+    # Compare two valid declarations over identical Notes code and scopes.
+    # A change in when a list may be requested must show up in the review.
+    candidate = home.parent / "candidate.tnapp"
+    notes = packages / "notes.tnapp"
+    declaration = json.loads(release("inspect", notes))["declaration"]
+    assert declaration["list_on_open"] == 11
+    manual = {k: v for k, v in declaration.items()
+              if k not in ("app", "publisher", "length", "sha256", "list_on_open")}
+    candidate.write_bytes(package((FIXTURES / "notes.wasm").read_bytes(), "Notes", **manual))
+    prior.write_text(release("inspect", candidate))
+    old = json.loads(prior.read_bytes())["declaration"]
+    assert old == {k: v for k, v in declaration.items() if k != "list_on_open"}
+    changed, = json.loads(release("inspect", notes, prior))["added_or_changed"]
+    assert changed["operation"] == "list-items" and changed["scope"] == "collection"
+    assert "direct launch" in changed["decision"] and "existing grant" in changed["decision"]
+
     # Each candidate carries a valid publisher signature over the same code.
     # Refuse an obsolete or ambiguous limit even before release approval.
     fields = {k: v for k, v in inspected["declaration"].items()
               if k not in ("app", "publisher", "length", "sha256", "permissions")}
-    candidate = home.parent / "candidate.tnapp"
     viewer = EDITOR | {"optional": [["read-text", "selected"]]}
     candidate.write_bytes(package(raw, "Letter", **fields, permissions=viewer))
     prior.write_text(release("inspect", candidate))
@@ -240,6 +255,7 @@ def test(home):
     for change in [
         {},
         {"interface": "tn:host@0.11.0", "permissions": EDITOR},
+        {"list_on_open": 11, "permissions": EDITOR},
         {"permissions": EDITOR | {"profile": "application-runtime/2"}},
         {"permissions": EDITOR | {"optional": [["send-text", "selected"]]}},
         {"permissions": EDITOR | {"optional": [["revise-text", "collection"]]}},
@@ -274,7 +290,7 @@ def test(home):
     # The same public test key can sign a different declaration over the very
     # same reviewed code. Neither host nor worker may inherit that approval.
     version = package(raw, "Letter", interface="tn:host@1.0.0", world="sandbox",
-                      state="private-2", release="1.0.1", features=[], optional=["text"], permissions=EDITOR,
+                      state="private-2", release="1.0.2", sequence=3, features=[], optional=["text"], permissions=EDITOR,
                       offers=[["create", None, "text/plain"], ["edit", "text/plain", "text/plain"]])
     inputs.write_bytes(version)
     release("install", inputs, ok=False)
@@ -354,7 +370,7 @@ def test(home):
     assert row["required"] and "network_adapter" not in row
     release("preview-snapshot", observe, ok=False)
     release("preview-snapshot", packages / "notes.tnapp", ok=False)
-    pin = "7abbe2aaf4eb84c908d28f8caf96c3e1c8b4eb93a49dece533cf118c21122fba"
+    pin = "fd28469e177141a3e944bc9bce9f78be01a7f122292c3b47062ac217af4c415d"
     release("approve", observe, pin, "application")
     release("preview", observe, ok=False)
     assert json.loads(release("preview-snapshot", observe)) == {

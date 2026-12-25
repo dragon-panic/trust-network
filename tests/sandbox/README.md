@@ -59,14 +59,14 @@ Choose the smallest [group or check](applications.py) that covers the change. Gr
 
 | Arguments | Coverage |
 | --- | --- |
-| `apps` or `apps contracts` | `forms`, `player`, `editions` use real signed guests with scripted replies |
+| `apps` or `apps contracts` | `forms`, `player`, `editions` use real signed guests with scripted replies. `forms` compares native and A2UI turns for every workspace member |
 | `apps installed` | `draft`, `images`, `releases`, `desktop`, `preferences`, `roundtrip` cover installation, recovery and the four Home and editor pairs |
 | `apps releases` | Start with an [empty installation](../../runtime/tn-app/linux/#start-without-applications), sign and replace a private development build, install Sidebar and Letter, reopen a private draft, remove the applications and return to host settings. Also check updates, stale approvals and recovery with the starter set. |
 | `apps integration` | `notes`, `orders`, `publications`, `localization` use local services, scoped agents and interrupted work |
 | `apps channels` | Exercise [private channels](../application-runtime/channels.py) through Resources, Publisher, Reader and Chat, including a photo generated with FFmpeg |
-| `apps presentation` | Compare the window channel with line mode and drive the signed composer, reader, follow and restart through local services |
+| `apps presentation` | Compare line and window modes, import a local A2UI form and exercise signed Notes, Publisher and Reader through local services |
 | `apps localization` | [Offline language packs](../../docs/applications/languages.md), draft preservation, fallback and stale reviews |
-| `apps frozen` | Install [Seeds](../application-runtime/seeds/README.md), exercise the print display, keyboard, line mode and theme recovery |
+| `apps frozen` | Install [Seeds](../application-runtime/seeds/README.md) and [Errand](../application-runtime/errand/README.md), exercise the print display, keyboard, line mode and theme recovery |
 | `apps frozen-gtk`, `apps frozen-js` | Same private save with GTK and JavaScriptCore respectively, with the dependencies of `graphical` and `renderer` |
 | `apps print` | Independently written text display, signed applications and real service scenario |
 | `apps widgets` | Optional GTK memory, startup and reconstruction measurements on the private Broadway display |

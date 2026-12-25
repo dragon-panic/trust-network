@@ -56,6 +56,8 @@ Choose the base with `compact`. Omitted fields inherit the base values. Use a re
 
 Write colours as `#RRGGBB`. The [host](../../runtime/tn-app/src/desktop/theme.rs) checks each of the three text colours against all three backgrounds. Each pair needs at least 4.5 to 1 contrast.
 
-The terminal uses your terminal emulator's font and cell size. It uses the theme colours in true colour mode, a built-in palette on 256-colour terminals and plain emphasis with `NO_COLOR=1`. When at least 16 rows are available, spacing of 18 or more adds space after headings and group labels. Pixel sizes and rounded corners belong to the graphical desktop.
+The [graphical desktop](../experiments/application-presentation.md#graphical-desktop) places a leading list of choices beside the editor when there is room. Narrow the window or increase the text size to stack the sections. The number beside a list of buttons counts the choices on that form. The focus outline shows which one Enter will open.
+
+The terminal uses your terminal emulator's font and cell size. It uses the theme colours in true colour mode, a built-in palette on 256-colour terminals and plain emphasis with `NO_COLOR=1`. Horizontal rules mark groups and vertical lines connect their contents. Focus runs across the full list row. When at least 16 rows are available, spacing of 18 or more adds space between groups and after top-level headings. Pixel sizes and rounded corners belong to the graphical desktop.
 
 The host reserves identity, focus, warning and approval styles. A custom theme cannot supply instructions, font files, scripts or remote images. See [the view decision](../decisions/0082-application-views.md) for how the host separates appearance from authority.

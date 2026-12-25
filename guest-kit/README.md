@@ -39,6 +39,25 @@ printf 'nav\nenter\nactivate 1\nquit\n' |
 
 Look for **Hello, 1**. Rebuild after editing, then sign with the same key directory, a higher number and a new output filename. Approve and install each new build explicitly. A new release starts with separate private state. Use `tn-app releases remove Hello` to withdraw it.
 
+## Build an ordered form
+
+[Errand](example/examples/errand.rs) keeps one shopping reminder in private state. Run the tests and build it from this directory.
+
+```sh
+cargo test --locked --offline -p tn-hello --example errand
+./build.sh errand
+```
+
+The tests type **Café** into field 0, activate **Add to list** (17), reopen the guest and activate **Edit** (42). Edit restores the same text. After Add, the Today section contains three records in reading order. The Market list header counts as one, its item counts as another, and Edit follows the list.
+
+Follow the example's `#[path]` to include [form.rs](form.rs) alongside the generated bindings. Pass `form::frame` your state and ordered parts. Wrap a single WIT control in `Part::One`. Use `Section`, `List` or `Details` with a caption and children for a group. The helper computes the spans, rejects empty groups and duplicate input IDs, and enforces the eight-level and 64-record limits. The host checks the complete frame, including text limits.
+
+`Navigate(button, shortcut)` pairs the button with a shortcut supplied at open. `PublicFeed(post, text)` creates a top-level composer using the draft and action IDs in the guest's `PublicPost`. Both constructors include a binding. Neither proposes an effect. The host verifies the live relationship when an application proposes one.
+
+To try Errand on a private installation, follow [the signing steps](#try-a-local-build) with a fresh key, [Errand's declaration](example/examples/errand.json), `target/errand.wasm` and a new bundle path. After installation, use `--shortcut Errand` in the line example and send `change 0 Café`, `activate 17` and `activate 42` after entering the guest. Its [A2UI projection](compat/a2ui/README.md#construct-a-form) uses `c0` for the field, `f0` for its value and `c17` for Add. The guest receives ordinary change and activation turns.
+
 ## Compare host behavior
 
 The [synthetic cases](compat/cases.json) and [host exercise](compat/README.md) describe an editor and a caller exchanging a reference. The full Trust Network checkout contains the corresponding signed application fixtures and the independent host comparison.
+
+For local form interchange, run `python3 -B compat/a2ui/check.py`. The [versioned A2UI subset](compat/a2ui/README.md) includes a shopping list and the complete Notes and Publisher forms. Run `python3 -B compat/a2ui/consumer.py` to reconstruct the forms and generate both actions offline.

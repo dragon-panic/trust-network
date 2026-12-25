@@ -9,21 +9,23 @@ gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
 
-def box(*classes, row=False):
-    widget = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL if row else Gtk.Orientation.VERTICAL)
+def box(*classes, row=False, **properties):
+    widget = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL if row else Gtk.Orientation.VERTICAL, **properties)
     widget.set_css_classes(classes)
     return widget
 
 
 def label(text, *classes):
     # No Pango markup, mnemonic parsing or link activation on guest strings.
-    widget = Gtk.Label(label=text.replace("\0", "�"), xalign=0, wrap=True,
-                       wrap_mode=Pango.WrapMode.WORD_CHAR, hexpand=True)
-    widget.set_css_classes(classes)
+    # The GTK class setter would change the role of all labels.
+    role = Gtk.AccessibleRole.LABEL
     if "heading" in classes or "title" in classes:
-        widget.set_accessible_role(Gtk.AccessibleRole.HEADING)
+        role = Gtk.AccessibleRole.HEADING
     if "status" in classes or "notice" in classes:
-        widget.set_accessible_role(Gtk.AccessibleRole.STATUS)
+        role = Gtk.AccessibleRole.STATUS
+    widget = Gtk.Label(label=text.replace("\0", "�"), xalign=0, wrap=True,
+                       wrap_mode=Pango.WrapMode.WORD_CHAR, hexpand=True, accessible_role=role)
+    widget.set_css_classes(classes)
     return widget
 
 
@@ -36,6 +38,17 @@ def button(text, callback, *classes):
         widget.add_css_class(style)
     widget.connect("clicked", lambda _: callback())
     return widget
+
+
+def list_caption(widget, text):
+    # Keep the entire accessible name, without parsing markup. Pango counts
+    # UTF-8 bytes when styling the lines after the title.
+    attrs = Pango.AttrList()
+    start = len(text.split("\n", 1)[0].encode()) + 1
+    for attr in (Pango.attr_scale_new(.85), Pango.attr_weight_new(Pango.Weight.NORMAL)):
+        attr.start_index = start
+        attrs.insert(attr)
+    widget.set_attributes(attrs)
 
 
 def mark(_, pen, width, height):
@@ -64,17 +77,20 @@ def css(theme, zoom):
     pad = theme["spacing"]
     radius = theme["radius"]
     compact = theme["compact"]
+    edge = f"alpha({theme['muted']}, .26)"
+    inset = max(8, round(pad * .7))
     return f"""
     window {{ background:#faf9f3; color:#21362e; font:{16 + zoom}px sans-serif; }}
     button, entry {{ background:#fffefa; color:#21362e; padding:8px 12px; transition:none;
         border:1px solid #b8c8c0; border-radius:8px; box-shadow:none; text-shadow:none; }}
     button:hover {{ background:#e6eee2; }}
     button:disabled {{ opacity:.55; }}
-    .bar {{ background:#fffefa; border-bottom:1px solid #ccd6ce; padding:10px 16px; }}
+    .bar {{ background:#fffefa; border-bottom:1px solid #ccd6ce; padding:8px 16px; }}
     .brand {{ font-size:1.1em; font-weight:800; color:#145640; }}
     .meta {{ font-size:.88em; color:#43554d; }}
-    .toolbar {{ padding:6px 12px; background:#e6eee2; }}
-    .release {{ padding:0 16px 6px; background:#e6eee2; }}
+    .bar button {{ font-size:.88em; padding:6px 10px; font-weight:600; }}
+    .toolbar {{ padding:4px 10px; background:#e6eee2; }}
+    .release {{ padding:0 18px 7px; background:#e6eee2; font: {12+zoom}px monospace; }}
     .toolbar button {{ font-size:.9em; padding:5px 9px; }}
     .toolbar .nav {{ background:transparent; border-color:transparent; font-weight:600; }}
     .toolbar .nav:hover {{ background:#fffefa; }}
@@ -88,24 +104,34 @@ def css(theme, zoom):
     .allow {{ background:#145640; color:#fffefa; font-weight:700; }}
     .allow:hover {{ background:#21362e; }}
     .guest {{ background:{theme['paper']}; color:{theme['ink']}; font-size:{size}px; }}
-    .guest .body {{ padding:{pad}px; }}
-    .guest .title {{ font:{"bold" if compact else "normal"} {size * (1.55 if compact else 2.2)}px {theme['font']}; }}
-    .guest .heading {{ font:{"bold" if compact else "normal"} {size * (1.14 if compact else 1.38)}px {theme['font']}; }}
-    .guest .caption {{ font-size:.87em; font-weight:bold; }}
+    .guest .body {{ padding:{inset}px {pad}px {pad}px; }}
+    .guest .title {{ color:{theme['ink']}; font:600 {size * (1.55 if compact else 1.88)}px {theme['font']}; }}
+    .guest .heading {{ font:600 {size * (1.15 if compact else 1.32)}px {theme['font']}; }}
+    .guest .group-title {{ color:{theme['accent']}; font:bold .78em sans-serif; letter-spacing:1.2px; text-transform:uppercase; }}
+    .guest .count {{ font-size:.78em; font-weight:bold; color:{theme['accent']};
+        background:{theme['soft']}; border-radius:20px; padding:2px 9px; }}
+    .guest .caption {{ font-size:.83em; font-weight:600; color:{theme['muted']}; }}
     .guest .copy {{ font-family:monospace; font-size:.9em; }}
-    .guest .text {{ color:{theme['muted']}; }}
-    .guest .panel {{ padding:{pad//2}px; border:1px solid {theme['soft']};
-        background:{theme['panel']}; border-radius:{radius}px; }}
-    .guest .status {{ padding:{max(6,pad//2)}px; background:{theme['soft']};
+    .guest .text {{ font-size:.91em; color:{theme['muted']}; }}
+    .guest .panel {{ padding:{inset}px; border:1px solid {edge};
+        background:{theme['panel']}; border-radius:{radius}px;
+        box-shadow:0 2px 3px alpha(black,.04); }}
+    .guest .status {{ font-size:.9em; font-weight:600; padding:{max(6,pad//3)}px {inset}px;
+        background:{theme['soft']}; border-radius:{radius//2}px;
         border-left:3px solid {theme['accent']}; }}
-    .guest button {{ padding:{max(5,pad//2)}px {pad}px; color:{theme['accent']};
-        background:{theme['panel']}; border:1px solid {theme['muted']};
-        border-radius:{radius//2}px; font-size:.92em; font-weight:600; }}
+    .guest .status:dir(rtl) {{ border-left:none; border-right:3px solid {theme['accent']}; }}
+    .guest button {{ padding:{max(5,pad//3)}px {inset}px; color:{theme['accent']};
+        background:{theme['panel']}; border:1px solid {edge};
+        border-radius:{radius//2}px; font-size:.91em; font-weight:600; }}
     .guest button:hover {{ background:{theme['soft']}; }}
-    .guest .action {{ background:transparent; border-color:{theme['soft']}; }}
-    .guest .action:hover {{ background:{theme['soft']}; }}
-    .guest .primary {{ color:{theme['panel']}; background:{theme['accent']}; }}
+    .guest .primary {{ color:{theme['panel']}; background:{theme['accent']}; border-color:transparent; }}
     .guest .primary:hover {{ background:{theme['ink']}; }}
+    .guest .list-row {{ color:{theme['ink']}; background:transparent; border:0;
+        border-radius:0; padding:{max(8,pad//2)}px {max(7,pad//2)}px; }}
+    .guest .list-row + .list-row {{ box-shadow:inset 0 1px {edge}; }}
+    .guest .list-row:hover, .guest .list-row:focus {{ color:{theme['accent']}; background:{theme['soft']}; }}
+    .guest .list-row:focus {{ outline-offset:-3px; border-radius:{radius//2}px; }}
+    .guest .choices scrollbar {{ background:transparent; }}
     .guest entry, .guest textview, .guest textview text {{
         color:{theme['ink']}; background:{theme['paper']}; caret-color:{theme['ink']};
         font:{size}px {theme['font']}; }}
@@ -143,6 +169,9 @@ def structure(frame):
         kind, data = next(iter(control.items()))
         if kind in ("Multiline", "TextField"):
             data = (data["id"], data["label"])
+        elif frame.get("local_form") and kind in ("Label", "Status", "Heading"):
+            # An echo of the input can change on every keypress.
+            data = None
         controls.append((kind, data))
     return (frame["kind"], frame["instance"], frame["navigating"], frame["context"],
             frame["title"], frame["rows"], controls, frame.get("public_action"),
@@ -200,7 +229,9 @@ class Desktop:
 
     def toolbar(self):
         bar = box("bar", row=True)
-        bar.set_spacing(12)
+        self.bar = bar
+        brand_row = box(row=True, spacing=10)
+        bar.append(brand_row)
         try:
             gi.require_foreign("cairo")
         except ImportError:
@@ -208,17 +239,19 @@ class Desktop:
         else:
             icon = Gtk.DrawingArea(content_width=30, content_height=30)
             icon.set_draw_func(mark)
-            bar.append(icon)
+            brand_row.append(icon)
         brand = label("Trust Network", "brand")
         brand.set_hexpand(False)
-        bar.append(brand)
+        brand_row.append(brand)
         self.identity = label("", "meta")
-        bar.append(self.identity)
+        brand_row.append(self.identity)
+        options = box(row=True, spacing=8)
+        bar.append(options)
         self.language = button("", lambda: self.send("language"))
         self.language.set_tooltip_text("Language / Idioma · F8")
-        bar.append(self.language)
+        options.append(self.language)
         self.theme = button("", lambda: self.send("theme"))
-        bar.append(self.theme)
+        options.append(self.theme)
         self.root.append(bar)
         self.tools = box("toolbar", row=True)
         self.tools.set_spacing(6)
@@ -227,6 +260,10 @@ class Desktop:
             self.tools.append(item)
             if action == "nav":
                 self.nav = item
+            elif action == "host":
+                self.host = item
+            else:
+                self.back = item
         self.root.append(self.tools)
         self.release = label("", "meta", "release")
         self.root.append(self.release)
@@ -237,7 +274,7 @@ class Desktop:
                              ("Reset", "theme-reset")):
             self.preview.append(button(text, lambda a=action: self.send(a)))
         self.root.append(self.preview)
-        for row in (bar, self.preview):
+        for row in (options, self.preview):
             item = row.get_first_child()
             while item:
                 item.set_focus_on_click(False)
@@ -245,13 +282,15 @@ class Desktop:
 
     def style(self):
         self.provider.load_from_data(css(self.frame["theme"], self.zoom).encode())
+        if hasattr(self, "scroll"):
+            self.reflow()
 
     def key(self, _, key, code, state):
         if self.ticket is None:
             return True
         if key == Gdk.KEY_Escape:
             self.send("deny" if self.protected else "back")
-        elif key == Gdk.KEY_F8 and self.frame["kind"] != "file":
+        elif key == Gdk.KEY_F8 and self.language.get_visible():
             self.send("language")
         elif state & Gdk.ModifierType.CONTROL_MASK and key in (Gdk.KEY_plus, Gdk.KEY_equal,
                                                                Gdk.KEY_minus, Gdk.KEY_0):
@@ -264,7 +303,7 @@ class Desktop:
         elif self.protected and key in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab) and self.window.get_focus() in self.terms:
             back = key == Gdk.KEY_ISO_Left_Tab or state & Gdk.ModifierType.SHIFT_MASK
             self.focus_term(self.terms.index(self.window.get_focus()) + (-1 if back else 1))
-        elif not self.protected and key in (Gdk.KEY_F2, Gdk.KEY_F10):
+        elif not self.protected and self.nav.get_visible() and key in (Gdk.KEY_F2, Gdk.KEY_F10):
             self.send("nav" if key == Gdk.KEY_F2 else "host")
         elif self.protected and (key in (Gdk.KEY_Page_Down, Gdk.KEY_Page_Up)
                                  or key == Gdk.KEY_End and self.frame["kind"] == "review"):
@@ -337,7 +376,11 @@ class Desktop:
             self.style()
         self.host_language = frame.get("host_language", "en")
         self.actual_language = frame.get("language", "en")
-        self.language.set_visible(kind != "file")
+        local = frame.get("local_form", False)
+        self.language.set_visible(kind != "file" and not local)
+        self.nav.set_visible(not local)
+        self.host.set_visible(not local)
+        self.back.get_child().set_text("Cancel edits" if local else "Back")
         self.language.get_child().set_text(frame.get("requested_language", self.host_language).upper() + " · F8")
         identity = [frame["mode"], frame["context"]]
         if not self.protected:
@@ -362,6 +405,8 @@ class Desktop:
             if themed and kind == "form":
                 self.spacing()
             for i, control in enumerate(frame["controls"]):
+                if local and i in self.passive:
+                    self.passive[i].set_text(next(iter(control.values())).replace("\0", "�"))
                 field = control.get("Multiline") or control.get("TextField")
                 if field and value(self.targets[i]) != field["value"]:
                     replace(self.targets[i], field["value"])
@@ -382,6 +427,17 @@ class Desktop:
             self.build(focus)
             if positions is not None:
                 restore_selection(self.targets[focus], positions)
+        # A newly inserted status widget can be missed by a reader watching
+        # the editor. Announce changed text once without moving focus.
+        if (kind == "form" and prev and prev["kind"] == "form"
+                and frame["instance"] == prev["instance"] and frame["context"] == prev["context"]
+                and hasattr(self.window, "announce")):
+            old = {c["Status"] for c in prev["controls"] if "Status" in c}
+            changed = dict.fromkeys(c["Status"] for c in frame["controls"]
+                                    if c.get("Status") and c["Status"] not in old)
+            if changed:
+                self.window.announce("\n".join(changed).replace("\0", "�"),
+                                     Gtk.AccessibleAnnouncementPriority.LOW)
         self.ticket = frame["ticket"]
         self.pending = None
 
@@ -392,10 +448,12 @@ class Desktop:
     def build(self, focus):
         self.generation += 1
         self.targets = {}
+        self.passive = {}
         self.file_choices = {}
         self.notes_choices = {}
         self.file_entry = None
         self.groups = []
+        self.columns = self.list_scroll = None
         self.terms = []
         self.cancel = self.allow = None
         while child := self.content.get_first_child():
@@ -408,6 +466,7 @@ class Desktop:
         self.scroll.set_direction(Gtk.TextDirection.RTL if frame.get("direction") == "rtl"
                                   else Gtk.TextDirection.LTR)
         self.content.append(self.scroll)
+        self.scroll.get_hadjustment().connect("notify::page-size", self.reflow)
         body = box("body")
         self.scroll.set_child(body)
         body.set_spacing(12)
@@ -417,7 +476,7 @@ class Desktop:
             return
         if frame["kind"] == "form":
             self.scroll.add_css_class("guest")
-            self.group(body, 0, len(frame["controls"]), focus)
+            self.form(body, focus)
             self.spacing()
         else:
             for i, text in enumerate(frame["rows"]):
@@ -432,40 +491,117 @@ class Desktop:
             else:
                 target.grab_focus()
 
-    def spacing(self):
-        for body in self.groups:
-            body.set_spacing(max(7, self.frame["theme"]["spacing"] // 2))
-        for item in self.targets.values():
-            if item.has_css_class("primary"):
-                item.set_halign(Gtk.Align.FILL if self.frame["theme"]["compact"] else Gtk.Align.END)
+    def reflow(self, *_):
+        width = self.scroll.get_hadjustment().get_page_size()
+        if not width:
+            return
+        compact_bar = width < 36 * (16 + self.zoom)
+        self.bar.set_orientation(Gtk.Orientation.VERTICAL if compact_bar else Gtk.Orientation.HORIZONTAL)
+        self.bar.set_spacing(6 if compact_bar else 12)
+        if self.columns:
+            # Move grid cells in place. Removing the editor loses its focus,
+            # current selection and input method during a resize.
+            grid, items, rest = self.columns
+            size = self.frame["theme"]["size"] + self.zoom
+            wide = width >= max(680, 40 * size)
+            layout = grid.get_layout_manager()
+            layout.get_layout_child(items).set_column_span(1 if wide else 3)
+            layout.get_layout_child(rest).set_properties(column=int(wide), row=int(not wide),
+                                                         column_span=2 if wide else 3)
+            if self.list_scroll:
+                # Make room for several rows when stacked. Leave the editor
+                # reachable even when there are dozens of choices.
+                self.list_scroll.set_min_content_height(-1)
+                self.list_scroll.set_max_content_height(size * (24 if wide else 12))
+                self.list_scroll.set_min_content_height(size * (10 if wide else 12))
 
-    def group(self, body, start, end, focus):
+    def form(self, body, focus):
         controls = self.frame["controls"]
+        first = controls[0].get("Group") if controls else None
+        stop = 1 + first["count"] if first else 0
+        if not (first and first["kind"] == "List"
+                and all("Button" in c for c in controls[1:stop])
+                and any("Multiline" in c or "TextField" in c for c in controls[stop:])):
+            self.group(body, 0, len(controls), focus)
+            return
+        grid = Gtk.Grid(column_homogeneous=True)
+        grid.set_direction(self.scroll.get_direction())
+        body.append(grid)
         self.groups.append(body)
+        items = box("choices", valign=Gtk.Align.START)
+        rest = box()
+        grid.attach(items, 0, 0, 3, 1)
+        grid.attach(rest, 0, 1, 3, 1)
+        self.columns = grid, items, rest
+        self.group(items, 0, stop, focus)
+        self.group(rest, stop, len(controls), focus)
+
+    def spacing(self):
+        pad = self.frame["theme"]["spacing"]
+        for group in self.groups:
+            group.set_spacing(max(7, pad // 3) if group.has_css_class("panel") else max(9, pad // 2))
+        if self.columns:
+            grid, _, _ = self.columns
+            grid.set_column_spacing(max(10, pad * 2 // 3))
+            grid.set_row_spacing(max(9, pad // 2))
+
+    def group(self, body, start, end, focus, role=None):
+        controls = self.frame["controls"]
+        rows = controls[start:end]
+        buttons = sum("Button" in c for c in rows)
+        self.groups.append(body)
+        actions = body
+        if role == "Section" and buttons == len(rows) == 2:
+            actions = box(row=True, homogeneous=True, spacing=8)
+            body.append(actions)
+        elif role == "List" and buttons == len(rows):
+            actions = box()
+            if self.columns and start == 1 and buttons > 3:
+                self.list_scroll = Gtk.ScrolledWindow(
+                    child=actions, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                    propagate_natural_height=True, overlay_scrolling=False)
+                body.append(self.list_scroll)
+            else:
+                body.append(actions)
         i = start
         while i < end:
             kind, field = next(iter(controls[i].items()))
             if kind == "Group":
                 stop = i + 1 + field["count"]
                 child = box("panel")
-                heading = label(field["label"], "heading")
+                heading = label(field["label"], "heading", "group-title")
                 if field["kind"] == "Details":
                     details = Gtk.Expander(label_widget=heading, child=child)
                     details.set_expanded(i < focus < stop)
                     body.append(details)
                 else:
-                    child.append(heading)
+                    if field["label"]:
+                        header = box(row=True, spacing=8)
+                        header.append(heading)
+                        if field["kind"] == "List" and all("Button" in c for c in controls[i+1:stop]):
+                            count = label(str(field["count"]), "count")
+                            count.set_hexpand(False)
+                            header.append(count)
+                        child.append(header)
                     body.append(child)
-                self.group(child, i + 1, stop, focus)
+                self.group(child, i + 1, stop, focus, field["kind"])
                 i = stop
                 continue
             if kind == "Button":
                 ident, text = field
-                style = "primary" if not any(isinstance(w, Gtk.Button) for w in self.targets.values()) else "action"
+                style = "action"
+                if role == "List":
+                    style = "list-row"
+                elif buttons == 1:
+                    style = "primary"
                 item = button(text, self.command("activate", id=ident), style)
+                if style == "list-row" and "\n" in text:
+                    list_caption(item.get_child(), text)
+                elif style == "primary" or role == "Section":
+                    item.get_child().set_xalign(.5)
                 if ident == self.frame.get("public_action"):
                     item.add_css_class("public-action")
-                body.append(item)
+                actions.append(item)
                 self.targets[i] = item
             elif kind in ("Multiline", "TextField"):
                 self.editor(body, i, field, kind == "Multiline")
@@ -481,7 +617,8 @@ class Desktop:
                 self.targets[i] = copy
                 body.append(panel)
             else:
-                body.append(label(field, {"Heading":"heading", "Label":"text", "Status":"status"}[kind]))
+                self.passive[i] = label(field, {"Heading":"heading", "Label":"text", "Status":"status"}[kind])
+                body.append(self.passive[i])
             i += 1
 
     def editor(self, body, i, field, multiline):
@@ -572,8 +709,7 @@ class Desktop:
         for row in frame["rows"]:
             # Focus a plain container. A selectable label can publish a
             # primary selection just by receiving keyboard focus.
-            line = box("review-term")
-            line.set_accessible_role(Gtk.AccessibleRole.LABEL)
+            line = box("review-term", accessible_role=Gtk.AccessibleRole.LABEL)
             line.set_focusable(True)
             line.update_property([Gtk.AccessibleProperty.LABEL], [row])
             line.append(label(row))
@@ -667,7 +803,11 @@ def main():
         if not line:
             loop.quit()
             return GLib.SOURCE_REMOVE
+        first = desktop.frame is None
         desktop.display(json.loads(line))
+        if first:
+            # Measure and map the actual toolbar and form together.
+            desktop.window.present()
         return GLib.SOURCE_CONTINUE
 
     def submit(response):
@@ -682,7 +822,6 @@ def main():
     desktop = Desktop(submit)
     desktop.window.connect("close-request", lambda _: loop.quit())
     GLib.io_add_watch(sys.stdin, GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, receive)
-    desktop.window.present()
     loop.run()
     desktop.window.destroy()
 

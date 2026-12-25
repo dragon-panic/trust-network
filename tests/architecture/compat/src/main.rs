@@ -33,6 +33,7 @@ struct Declaration {
     state: String,
     features: Vec<String>,
     optional: Vec<String>,
+    list_on_open: Option<u32>,
     permissions: Option<Permissions>,
     inventory: Option<messages::Catalog>,
     release: String,
@@ -94,12 +95,14 @@ fn inspect(
     let d: Declaration = serde_json::from_slice(raw).map_err(|_| "manifest")?;
     let bytes = &data[end..];
     let (release, sequence) = match stem {
-        "notes" | "notes-readonly" | "publisher" | "reader" | "resources-nolist" => ("1.1.0", 2),
+        "notes" | "notes-readonly" => ("1.2.0", 3),
+        "publisher" | "reader" | "resources-nolist" => ("1.1.0", 2),
         _ => ("1.0.0", 1),
     };
     if d.network == [0; 16]
         || d.subject == [0; 16]
         || d.sequence != sequence
+        || d.list_on_open != (stem == "notes").then_some(11)
         || d.description.len() > 1024
         || d.app != name
         || d.release != release

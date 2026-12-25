@@ -1,0 +1,40 @@
+{
+  "release_digest": "e3f1924d4dbcaf27da2dd20daa5532342b13ca0aa493b92c24b99df27addd15f",
+  "max_edit_bytes": 4000,
+  "initial": [
+    {"Group": {"kind": "Section", "label": "Editor", "count": 2}},
+    {"Heading": "New note"},
+    {"Multiline": {"id": 7, "label": "Text", "value": ""}},
+    {"Group": {"kind": "Section", "label": "Save", "count": 2}},
+    {"Button": [9, "Save note"]},
+    {"Label": "Saves to your notes collection on the active network."},
+    {"Group": {"kind": "Section", "label": "Navigation", "count": 2}},
+    {"Button": [11, "Open saved notes"]},
+    {"Button": [12, "New note"]}
+  ],
+  "edited": [
+    {"Group": {"kind": "Section", "label": "Editor", "count": 2}},
+    {"Heading": "New note"},
+    {"Multiline": {"id": 7, "label": "Text", "value": "Meet at the mill.\nBring café."}},
+    {"Group": {"kind": "Section", "label": "Save", "count": 3}},
+    {"Button": [9, "Save note"]},
+    {"Label": "Saves to your notes collection on the active network."},
+    {"Status": "Unsaved changes"},
+    {"Group": {"kind": "Section", "label": "Navigation", "count": 2}},
+    {"Button": [11, "Open saved notes"]},
+    {"Button": [12, "New note"]}
+  ],
+  "denied": [
+    {"Group": {"kind": "Section", "label": "Editor", "count": 2}},
+    {"Heading": "New note"},
+    {"Multiline": {"id": 7, "label": "Text", "value": "Meet at the mill.\nBring café."}},
+    {"Group": {"kind": "Section", "label": "Save", "count": 4}},
+    {"Button": [9, "Save note"]},
+    {"Label": "Saves to your notes collection on the active network."},
+    {"Status": "Unsaved changes"},
+    {"Status": "Denied. Draft retained"},
+    {"Group": {"kind": "Section", "label": "Navigation", "count": 2}},
+    {"Button": [11, "Open saved notes"]},
+    {"Button": [12, "New note"]}
+  ]
+}

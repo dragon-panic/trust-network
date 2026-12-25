@@ -19,10 +19,10 @@ def build():
         # Letter uses a different draft label and an explicit line count.
         label = 'label: "Text".into(),'
         assert text.count(label) == 1
-        source.write_text(text.replace(label, 'label: format!("Letter ({} lines)", text.lines().count()),'))
+        source.write_text(text.replace(label, 'label: format!("Letter ({} lines)", self.text.lines().count()),'))
         return package(component(applications, "notes"), "Letter",
                        interface="tn:host@1.0.0", world="sandbox", state="private-1",
-                       release="1.0.0", features=[], optional=["text"], permissions=EDITOR,
+                       release="1.0.1", sequence=2, features=[], optional=["text"], permissions=EDITOR,
                        offers=[["create", None, "text/plain"], ["edit", "text/plain", "text/plain"]])
 
 

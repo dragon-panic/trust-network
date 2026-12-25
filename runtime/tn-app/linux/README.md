@@ -49,12 +49,14 @@ For those two reviewed releases, approve their exact bytes before installation.
 ```sh
 "$bin/tn-app" releases approve "$packages/sidebar.tnapp" 53b999cb4faab5e62cb161d21ce9e84d2d4f9d1f9b37c2242fe232b85d34ba86 home
 "$bin/tn-app" releases install "$packages/sidebar.tnapp"
-"$bin/tn-app" releases approve "$packages/notes.tnapp" 87f0e32cc0a36bb87039048633456caa0c958fd5e87b6aaaa628c6d9635270d7 application
+"$bin/tn-app" releases approve "$packages/notes.tnapp" e3f1924d4dbcaf27da2dd20daa5532342b13ca0aa493b92c24b99df27addd15f application
 "$bin/tn-app" releases install "$packages/notes.tnapp"
 "$bin/tn-app" --profile "$work/profile" --shortcut Notes --tui
 ```
 
-Press Enter to open Notes. Type a draft, exit with Ctrl-D and run the last command again to reopen it. A changed package needs fresh inspection and approval.
+Press Enter to open Notes 1.2.0. Type a draft, exit with Ctrl-D and run the last command again to reopen it. A changed package needs fresh inspection and approval.
+
+On a [network desktop](../../../docs/applications/tn-app.md#save-a-note-on-a-network), Notes groups the editor, save controls and navigation. With remembered permission to list the collection, opening Notes directly shows up to 32 entries under **My notes**. A recovered draft takes priority.
 
 ## Optional GTK window
 
@@ -63,6 +65,23 @@ The [graphical desktop](../../../docs/applications/tn-app.md#open-a-window) need
 The installed host reads [language preferences and signed packs](../../../docs/applications/languages.md) locally. Use the [window protocol](../../../docs/architecture/host-interface.md#linux-window-channel) to test a new display.
 
 The [window channel](../src/desktop/console/window.rs) carries the visible controls or host review with a one-use response number. The renderer receives no guest state, resource handles or service credentials. File choices and private questions use their own numbered responses. The `test-interrupt` build exposes the same messages to a trusted test driver with `--view-stream`. As with line mode that driver can answer reviews. The normal build rejects that option.
+
+## Exchange a local form
+
+Use `tn-app a2ui` to try a [supported form](../../../guest-kit/compat/a2ui/README.md) from an independent producer. It opens a local display with no profile, application package, network, service rights or approval prompts. The producer receives the values named in a button’s event context when you activate it. Use a trusted local producer and invented text for this exercise.
+
+From the checkout root, run the [shopping example](../../../guest-kit/compat/a2ui/shopping.json) on the line display.
+
+```sh
+cargo build --locked --offline -p tn-app --bin tn-app
+python3 -B guest-kit/compat/a2ui/producer.py target/debug/tn-app
+```
+
+Look for **Added Café** and the new list item. The producer removed **Add to list** in the same reply. The bracketed numbers are local control handles. Use `change-json ID STRING` for a JSON-quoted multiline edit. Use `cancel` to undo unsubmitted edits. For line input use `activate ID` with the displayed number. Each nonempty update batch gives every control a fresh number, even when the caption stays the same.
+
+For an interactive producer, keep the same two dedicated anonymous pipes above standard error and let the display own standard input and output. Choose `--line`, `--tui` on a terminal or `--gui` with GTK. Tab moves between controls. Escape cancels edits. Use Ctrl-D in the terminal or close the window to exit.
+
+Send one UTF-8 `createSurface` message followed by a newline. After each newline-terminated `action`, reply with one newline-terminated JSON array of up to 64 updates. Send `[]` for no changes. Each line allows 524,288 bytes before the newline. The display allows ten seconds for startup input and ten seconds per action exchange. Time spent editing has no deadline. A bad reply ends the session without displaying any part of that batch. A `deleteSurface` for the current surface closes the display.
 
 ## What has to match
 

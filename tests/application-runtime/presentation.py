@@ -10,6 +10,8 @@ from desktop_lab import BIN, PACKAGES, Installation, require_offline
 
 
 class Window:
+    stream = "--view-stream"
+
     def __init__(self, app, person, shortcut, *options, profile=None, interrupt=False):
         binding = app.tn("program", "--network", "home", "show", "tn-app")
         if person not in binding["personas"]:
@@ -17,7 +19,7 @@ class Window:
         app.tn("program", "--network", "home", "use", "tn-app", person)
         cmd = ["tn-app", "--network", "home", "--packages", PACKAGES,
                "--profile", app.root / (profile or person), "--shortcut", shortcut,
-               "--view-stream", *options]
+               self.stream, *options]
         self.interrupt = interrupt
         env = dict(app.env, TN_INTERRUPT_RELEASE="1") if interrupt else app.env
         self.proc = subprocess.Popen(cmd, cwd=app.root, env=env, stdin=subprocess.PIPE,
@@ -27,8 +29,9 @@ class Window:
     def __enter__(self):
         try:
             self.read()
-            self.button(self.shortcut)
-            assert self.view["title"] == self.shortcut, self.view
+            if self.shortcut is not None:
+                self.button(self.shortcut)
+                assert self.view["title"] == self.shortcut, self.view
             return self
         except BaseException:
             self.proc.kill()
@@ -264,6 +267,13 @@ def trial(root, window=Window, *, scenario=exercise, extra_collections=()):
 
 
 if __name__ == "__main__":
+    import a2ui_export
+    import a2ui_import
+
     require_offline()
+    a2ui_import.console()
+    a2ui_import.window(Window)
+    with tempfile.TemporaryDirectory() as tmp:
+        trial(Path(tmp), scenario=a2ui_export.check, extra_collections=(("notes", "personal/note/1"),))
     with tempfile.TemporaryDirectory() as tmp:
         trial(Path(tmp))

@@ -29,7 +29,7 @@ use sidebar::App;
 mod theme;
 mod work;
 use app_runtime::admission::{Inventory, Kind};
-pub use console::{USAGE, run};
+pub use console::{A2UI_USAGE, USAGE, run};
 use library::{Library, Operation, Revision};
 use policy::{Pin, Profile};
 use sandbox::{Control, Effect, Input, Outcome, Sandbox, Shortcut};
@@ -171,12 +171,45 @@ enum Event {
     Change(u32, String),
     Activate(u32),
     FrameButton(u64, u64, u32),
+    #[cfg(feature = "test-interrupt")]
+    Exchange(Box<console::exchange::Activation>),
     OpenWith,
     Playback(activity::Transport),
     Wait,
     Provider(String),
     Redraw,
     Invalid,
+}
+
+impl Event {
+    // Terminal keystrokes and whole-field edits have the same meaning on
+    // imported and signed forms. Their destinations remain separate.
+    fn edit(&self, focus: Option<&Control>) -> Result<Option<(u32, String)>, &'static str> {
+        match (self, focus) {
+            (Self::Change(id, text), _) => Ok(Some((*id, text.clone()))),
+            (Self::Text(text), Some(Control::TextField(_))) if text.contains('\n') => {
+                Err("Use a single line for this field")
+            }
+            (Self::Enter, Some(Control::Multiline(f))) => {
+                Ok(Some((f.id, format!("{}\n", f.value))))
+            }
+            (
+                Self::Text(_) | Self::Erase | Self::Clear,
+                Some(Control::TextField(f) | Control::Multiline(f)),
+            ) => {
+                let mut value = f.value.clone();
+                if let Self::Text(text) = self {
+                    value.push_str(text);
+                } else if matches!(self, Self::Clear) {
+                    value.clear();
+                } else {
+                    console::erase_grapheme(&mut value);
+                }
+                Ok(Some((f.id, value)))
+            }
+            _ => Ok(None),
+        }
+    }
 }
 
 struct Page {
@@ -359,6 +392,9 @@ struct Desktop {
     overlay: Option<Overlay>,
     notice: &'static str,
     scroll: isize,
+    imported: Option<Box<console::Imported>>,
+    #[cfg(feature = "test-interrupt")]
+    exchange: bool,
     import: Option<PathBuf>,
     export: Option<PathBuf>,
     channel_attachment: Option<channels::Photo>,
@@ -366,7 +402,6 @@ struct Desktop {
 }
 
 impl Desktop {
-    #[cfg(test)]
     fn new(home: Home) -> Self {
         Self::installed(
             home,
@@ -431,6 +466,9 @@ impl Desktop {
             overlay: None,
             notice: "",
             scroll: 0,
+            imported: None,
+            #[cfg(feature = "test-interrupt")]
+            exchange: false,
             import: None,
             export: None,
             channel_attachment: None,
@@ -741,16 +779,20 @@ impl Desktop {
             self.notice = "Private draft unavailable";
             return;
         };
-        match self
-            .selected(dir, &pin)
-            .and_then(|app| app.open(state, vec![], None, &self.features()))
-        {
-            Ok(guest) => {
+        match self.selected(dir, &pin).and_then(|app| {
+            let list = app.declaration.list_on_open;
+            app.open(state, vec![], None, &self.features())
+                .map(|guest| (guest, list))
+        }) {
+            Ok((guest, list)) => {
                 self.open(kind, &[]);
                 self.page.release = pin.app;
                 self.library.admission(&guest);
                 self.page.guest = Some(guest);
                 self.page.refresh();
+                if let Some(button) = list {
+                    self.list_on_open(button);
+                }
             }
             Err(e) if e.kind() == std::io::ErrorKind::Unsupported => {
                 self.notice = "Required feature unavailable"
@@ -936,30 +978,14 @@ impl Desktop {
             (Event::Enter | Event::OpenWith, Some(Control::Button((id, _)))) => {
                 Input::Activate(*id)
             }
-            (Event::Change(id, text), _) => Input::Change((*id, text.clone())),
-            (Event::Text(text), Some(Control::TextField(_))) if text.contains('\n') => {
-                self.notice = "Use a single line for this field";
-                return true;
-            }
-            (Event::Enter, Some(Control::Multiline(f))) => {
-                Input::Change((f.id, format!("{}\n", f.value)))
-            }
-            (
-                Event::Text(_) | Event::Erase | Event::Clear,
-                Some(Control::TextField(f) | Control::Multiline(f)),
-            ) => {
-                let mut value = f.value.clone();
-                if let Event::Text(text) = event {
-                    value.push_str(text);
-                } else if matches!(event, Event::Clear) {
-                    value.clear();
-                } else {
-                    console::erase_grapheme(&mut value);
+            _ => match event.edit(focus) {
+                Ok(Some(change)) => Input::Change(change),
+                Ok(None) => return matches!(event, Event::Enter),
+                Err(notice) => {
+                    self.notice = notice;
+                    return true;
                 }
-                Input::Change((f.id, value))
-            }
-            (Event::Enter, _) => return true,
-            _ => return false,
+            },
         };
         let gesture = if !nav && let Input::Activate(id) = input {
             publications::Gesture::capture(guest.controls(), guest.bindings(), id)

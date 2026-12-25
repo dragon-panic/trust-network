@@ -10,14 +10,18 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(crate) fn nonblocking(pipe: &impl AsFd) -> io::Result<()> {
+/// Enable nonblocking transfers. The flag applies to all descriptors sharing
+/// this open file description, so use a dedicated endpoint.
+pub fn nonblocking(pipe: &impl AsFd) -> io::Result<()> {
     fcntl_setfl(pipe, fcntl_getfl(pipe)? | OFlags::NONBLOCK)?;
     Ok(())
 }
 
 // A short transfer never renews the budget. Poll alone is insufficient for
 // writes larger than the available space in the kernel pipe buffer.
-fn wait(pipe: &impl AsFd, flags: PollFlags, end: Instant) -> io::Result<()> {
+/// Wait until activity or closure, without extending the deadline after a
+/// signal. Use a nonblocking pipe and handle EOF and errors on the next I/O.
+pub fn wait(pipe: &impl AsFd, flags: PollFlags, end: Instant) -> io::Result<()> {
     loop {
         let left = end
             .checked_duration_since(Instant::now())
@@ -32,11 +36,9 @@ fn wait(pipe: &impl AsFd, flags: PollFlags, end: Instant) -> io::Result<()> {
     }
 }
 
-pub(crate) fn send(
-    pipe: &mut (impl Write + AsFd),
-    mut bytes: &[u8],
-    end: Instant,
-) -> io::Result<()> {
+/// Write a complete buffer by the given deadline. Call [`nonblocking`] first.
+/// The peer may already have received a prefix if this fails.
+pub fn send(pipe: &mut (impl Write + AsFd), mut bytes: &[u8], end: Instant) -> io::Result<()> {
     while !bytes.is_empty() {
         wait(pipe, PollFlags::OUT, end)?;
         match pipe.write(bytes) {

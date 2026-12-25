@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-24 for the Linux desktop. Amends [runtime tasks](0078-runtime-tasks.md), [participant rules](0079-participant-rules.md) and [application updates](0086-application-releases.md).
 
+[ADR 0103](0103-list-on-open.md) uses a remembered list decision on direct launch.
+
 ## Problem
 
 Mira wants to write two notes, close the editor and come back tomorrow to correct one. Giving Resources permission to list references tells Notes nothing. Remembering a read for the first item cannot cover a new item whose name the host has yet to choose. Giving the whole desktop access would also let an unrelated editor act on the same persona’s notes.

@@ -1,0 +1,48 @@
+{
+  "initial": {
+    "version": "1.0",
+    "createSurface": {
+      "surfaceId": "007",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+      "sendDataModel": false,
+      "dataModel": {"item": "Pears", "note": "", "result": "No changes"},
+      "components": [
+        {"id": "root", "component": "Column", "children": ["basket", "_01", "_1", "echo", "add", "result"]},
+        {"id": "add", "component": "Button", "child": "caption", "action": {"event": {
+          "name": "append", "context": {"what": {"@path": "/item"}, "details": {"@path": "/note"}}
+        }}},
+        {"id": "caption", "component": "Text", "text": "Add to list"},
+        {"id": "_1", "component": "TextField", "label": "Instructions", "variant": "longText", "value": {"@path": "/note"}},
+        {"id": "echo", "component": "Text", "text": {"@path": "/item"}},
+        {"id": "basket", "component": "List", "@accessibility": {"label": "At the market"}, "children": ["milk", "tea"]},
+        {"id": "tea", "component": "Text", "text": "Tea"},
+        {"id": "milk", "component": "Text", "text": "Milk"},
+        {"id": "_01", "component": "TextField", "label": "Item", "variant": "shortText", "value": {"@path": "/item"}},
+        {"id": "result", "component": "Text", "text": {"@path": "/result"}, "@accessibility": {"live": "polite"}}
+      ]
+    }
+  },
+  "order": ["basket", "milk", "tea", "_01", "_1", "echo", "add", "result"],
+  "cancel": {"_01": "Wrong list"},
+  "edits": {"_1": "Two bags\nبدون سكر", "_01": "Café"},
+  "action": {
+    "version": "1.0",
+    "action": {"surfaceId": "007", "sourceComponentId": "add", "name": "append", "timestamp": "2026-12-24T09:00:00Z",
+      "context": {"what": "Café", "details": "Two bags\nبدون سكر"}}
+  },
+  "updates": [
+    {"version": "1.0", "updateDataModel": {"surfaceId": "007", "path": "/result", "value": "Added Café"}},
+    {"version": "1.0", "updateComponents": {"surfaceId": "007", "components": [
+      {"id": "basket", "component": "List", "@accessibility": {"label": "At the market"}, "children": ["milk", "tea", "coffee"]},
+      {"id": "coffee", "component": "Text", "text": "Café"},
+      {"id": "root", "component": "Column", "children": ["basket", "_01", "_1", "echo", "result"]}
+    ]}}
+  ],
+  "after": ["basket", "milk", "tea", "coffee", "_01", "_1", "echo", "result"],
+  "stale": {
+    "version": "1.0",
+    "action": {"surfaceId": "007", "sourceComponentId": "add", "name": "append", "timestamp": "2026-12-24T09:00:00Z",
+      "context": {"what": "Café", "details": "Two bags\nبدون سكر"}}
+  },
+  "delete": {"version": "1.0", "deleteSurface": {"surfaceId": "007"}}
+}

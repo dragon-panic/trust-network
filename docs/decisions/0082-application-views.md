@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-23. Extends [portable application behavior](0058-portable-host-interface.md) and [host authority](0030-local-application-authority.md).
 
+[ADR 0102](0102-a2ui-compatibility.md) defines local A2UI interchange for these typed views.
+
 [ADR 0084](0084-presentation-bindings.md) specifies the live control bindings.
 
 ## Problem

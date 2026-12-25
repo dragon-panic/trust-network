@@ -53,9 +53,11 @@ function install() {
             button(bar, "Discard", "theme-cancel");
         }
         if (!review) {
-            button(bar, "Back", "back");
-            button(bar, "Home", "nav");
-            button(bar, "Host", "host");
+            button(bar, frame.local_form ? "Cancel edits" : "Back", "back");
+            if (!frame.local_form) {
+                button(bar, "Home", "nav");
+                button(bar, "Host", "host");
+            }
         }
         button(bar, "Close", "quit");
         element(root, "h1", frame.title);

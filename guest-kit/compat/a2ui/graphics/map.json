@@ -1,0 +1,31 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "valley",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "sendDataModel": false,
+    "dataModel": {},
+    "components": [
+      {"id": "root", "component": "Column", "children": ["title", "riverMap", "mills"]},
+      {"id": "title", "component": "Text", "text": "Choose a mill"},
+      {
+        "id": "riverMap",
+        "component": "DrawingArea",
+        "@catalogId": "urn:trust-network:a2ui:drawing:1",
+        "@accessibility": {
+          "label": "Mill map",
+          "description": "Choose the windmill on the ridge or the watermill by the ford. Both are listed below."
+        },
+        "logicalWidth": 800,
+        "logicalHeight": 450,
+        "scaling": "contain",
+        "companionActions": ["ridge", "ford"]
+      },
+      {"id": "mills", "component": "List", "children": ["ridge", "ford"]},
+      {"id": "ridge", "component": "Button", "child": "ridgeName", "action": {"event": {"name": "select", "context": {}}}},
+      {"id": "ridgeName", "component": "Text", "text": "Ridge windmill"},
+      {"id": "ford", "component": "Button", "child": "fordName", "action": {"event": {"name": "select", "context": {}}}},
+      {"id": "fordName", "component": "Text", "text": "Watermill at the ford"}
+    ]
+  }
+}

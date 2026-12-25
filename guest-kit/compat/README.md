@@ -1,6 +1,6 @@
 # Independent host exercise
 
-Use only the synthetic inputs in this bundle. The host must admit the inspected 1.1.0 packages for Notes, Resources, Publisher and Reader (sequence 2), Caller 1.0.0 (sequence 1) and the exact `tn:host@1.0.0` sandbox. The bundle contains their WIT, original components, reviewed JSON declarations and signed packages. Compare the supplied pins against a trusted checkout. Anyone can sign with this developer key.
+Use only the synthetic inputs in this bundle. The host must admit the inspected packages for Notes 1.2.0 (sequence 3), Resources, Publisher and Reader 1.1.0 (sequence 2), Caller 1.0.0 (sequence 1) and the exact `tn:host@1.0.0` sandbox. The bundle contains their WIT, original components, reviewed JSON declarations and signed packages. Compare the supplied pins against a trusted checkout. Anyone can sign with this developer key.
 
 A package starts with the Ed25519 signature (64 bytes) and the unsigned little-endian declaration length (4 bytes). The signed message is ASCII `tn-application-v1`, a zero byte and that many JSON bytes. The declaration file adds a trailing newline. Check the pinned publisher, signature, declaration, release, component length, digest and world. Reject all imports. Bind the single application export. Neither reference host transforms the component before compilation.
 
@@ -20,7 +20,7 @@ Use one private view per instance, fresh empty state on first open and the last 
 
 Use a fresh simulation for each entry in `cases.json`. The expected array gives the final observation, accepted writes, reads of text and whether a reference reached the caller. Check the accepted text against the top-level text string.
 
-- **editor** and **caller** open Notes or Caller. Supply declared features from the supported set of intents, text and library. A **core-** prefix supplies none. Reject a missing requirement before opening.
+- **editor** and **caller** open Notes or Caller. Supply declared features from the supported set of intents, text and library. A **core-** prefix supplies none. Reject a missing requirement before opening. The optional signed `list_on_open` button ID requires `library` and `list-items` on `collection`. Notes declares button 11. The simulation starts with no remembered listing grant, so leave this button alone on launch.
 - **readonly-editor** opens `notes-readonly.tnapp`, the Notes component with just a read request. **attempt-save** activates button 9 with no answer to a prompt. The host must refuse, the guest must keep its draft and no prompt should appear.
 - **resources** opens `resources-nolist.tnapp` with library support but no declared operations. **attempt-list** activates button 1. Expect a visible refusal without a prompt, list call or item disclosure. This guest ignores the refusal in its own controls.
 - **create** activates Caller button 1. Check Create, no input, text/plain and requested read. Suspend Caller and open Notes with this request. **cancel** closes Notes and replies cancelled.
@@ -55,3 +55,7 @@ The sink receives revision 2, refuses two old replies and receives revision 3 fr
 ## Scope
 
 The headless host uses generated Wasmtime bindings in one process, a fresh bounded store per turn, no system imports and synthetic data only. It has no OS process boundary around compilation or execution. The terminal host uses separate restricted worker processes with independent timeouts and OS limits. The comparison covers the core editor and caller behavior. It gives no assurance about native browser, mobile or operating system isolation.
+
+## Exchange a form
+
+Run `python3 -B a2ui/check.py` from this directory to check the [local forms profile](a2ui/README.md) and synthetic interactions independently of either host. Run `python3 -B a2ui/consumer.py` for the complete Notes and Publisher projections and their actions.

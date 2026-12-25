@@ -1,0 +1,90 @@
+{
+  "$id": "urn:trust-network:a2ui:forms:1",
+  "catalogId": "urn:trust-network:a2ui:forms:1",
+  "protocolVersion": "1.0",
+  "title": "Trust Network forms",
+  "components": {
+    "Column": {
+      "type": "object",
+      "properties": {"component": {"const": "Column"}, "children": {"$ref": "common_types.json#/$defs/ChildList"}},
+      "required": ["component", "children"]
+    },
+    "List": {
+      "type": "object",
+      "properties": {"component": {"const": "List"}, "children": {"$ref": "common_types.json#/$defs/ChildList"}},
+      "required": ["component", "children"]
+    },
+    "Button": {
+      "type": "object",
+      "properties": {
+        "component": {"const": "Button"},
+        "child": {"$ref": "common_types.json#/$defs/Child"},
+        "action": {"$ref": "common_types.json#/$defs/Action"}
+      },
+      "required": ["component", "child", "action"]
+    },
+    "Text": {
+      "type": "object",
+      "properties": {"component": {"const": "Text"}, "text": {"$ref": "common_types.json#/$defs/DynamicString"}},
+      "required": ["component", "text"]
+    },
+    "TextField": {
+      "type": "object",
+      "properties": {
+        "component": {"const": "TextField"},
+        "label": {"type": "string"},
+        "variant": {"enum": ["shortText", "longText"]},
+        "value": {"$ref": "common_types.json#/$defs/DataBinding"}
+      },
+      "required": ["component", "label", "variant", "value"]
+    },
+    "Heading": {
+      "type": "object",
+      "properties": {"component": {"const": "Heading"}, "text": {"type": "string"}},
+      "required": ["component", "text"]
+    },
+    "Status": {
+      "type": "object",
+      "properties": {"component": {"const": "Status"}, "text": {"type": "string"}},
+      "required": ["component", "text"]
+    },
+    "Details": {
+      "type": "object",
+      "properties": {
+        "component": {"const": "Details"},
+        "children": {"$ref": "common_types.json#/$defs/ChildList"}
+      },
+      "required": ["component", "children"]
+    },
+    "Address": {
+      "type": "object",
+      "properties": {
+        "component": {"const": "Address"},
+        "label": {"type": "string"},
+        "value": {"type": "string", "pattern": "^[!-~]+$"}
+      },
+      "required": ["component", "label", "value"]
+    },
+    "Shortcut": {
+      "type": "object",
+      "properties": {
+        "component": {"const": "Shortcut"},
+        "child": {"$ref": "common_types.json#/$defs/Child"},
+        "action": {"$ref": "common_types.json#/$defs/Action"},
+        "target": {"type": "integer", "minimum": 0, "maximum": 4294967295}
+      },
+      "required": ["component", "child", "action", "target"]
+    },
+    "PublicFeed": {
+      "type": "object",
+      "properties": {
+        "component": {"const": "PublicFeed"},
+        "children": {"$ref": "common_types.json#/$defs/ChildList"},
+        "draftId": {"$ref": "common_types.json#/$defs/ComponentId"},
+        "actionId": {"$ref": "common_types.json#/$defs/ComponentId"},
+        "destination": {"type": "string"}
+      },
+      "required": ["component", "children", "draftId", "actionId", "destination"]
+    }
+  }
+}

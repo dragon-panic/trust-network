@@ -1072,6 +1072,41 @@ impl Desktop {
         );
     }
 
+    // Only an explicit direct launch may use this signed hint. Do not route a
+    // synthetic click through the general dispatcher or start an approval.
+    pub(super) fn list_on_open(&mut self, button: u32) {
+        let Some(guest) = self.page.guest.as_ref() else {
+            return;
+        };
+        if !self.text
+            || self.page.invocation.is_some()
+            || guest.pin.is_run_once()
+            || !guest.permits(Effect::ListItems)
+            || !guest
+                .controls()
+                .iter()
+                .any(|c| matches!(c, super::Control::Button((id, _)) if *id == button))
+            || guest
+                .controls()
+                .iter()
+                .filter_map(super::Control::editable)
+                .any(|f| !f.value.is_empty())
+        {
+            return;
+        }
+        let key = self.library.list_key(&guest.pin, self.context);
+        let Ok(Some(ticket)) = self.library.rules.evaluate(key) else {
+            return;
+        };
+        match self.send(false, Input::Activate(button)) {
+            Some(app_runtime::Effect::ListItems) => {
+                self.list(true, ticket.automatic_basis(), Some(ticket))
+            }
+            Some(_) => self.refuse("Denied"),
+            None => (),
+        }
+    }
+
     pub fn ask_list(&mut self) {
         if !self.permits(Effect::ListItems) || self.page.invocation.is_some() {
             return self.refuse("Denied");
@@ -1123,22 +1158,28 @@ impl Desktop {
             .unwrap_or_default();
         self.page.guest.as_mut().unwrap().revoke_all();
         self.page.text_revision = None;
-        let entries = items
-            .into_iter()
-            .take(32)
-            .map(|r| {
-                let mut label = format!("text {} r{}", r.id, r.version);
-                if let Some(digest) = self.library.work.as_ref().and_then(|w| w.note_digest(&r))
-                    && let Some((_, title)) = titles.iter().find(|(key, _)| *key == digest)
-                {
-                    label = format!("{title}  /  {label}");
-                }
+        // Title hints are already newest first and scoped to this release.
+        // Unfamiliar revisions keep provider order without reading their text.
+        let mut ranked = Vec::new();
+        for r in items.into_iter().take(32) {
+            let mut label = format!("text {} r{}", r.id, r.version);
+            let mut rank = titles.len();
+            if let Some(digest) = self.library.work.as_ref().and_then(|w| w.note_digest(&r))
+                && let Some(index) = titles.iter().position(|(key, _)| *key == digest)
+            {
+                label = format!("{}\n{label}", titles[index].1);
+                rank = index;
+            }
+            ranked.push((
+                rank,
                 Entry {
                     label,
                     target: self.reference(r),
-                }
-            })
-            .collect();
+                },
+            ));
+        }
+        ranked.sort_by_key(|(rank, _)| *rank);
+        let entries = ranked.into_iter().map(|(_, entry)| entry).collect();
         self.send(false, Input::Reply(Outcome::Entries(entries)));
     }
 

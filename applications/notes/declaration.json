@@ -3,6 +3,7 @@
   "description": "Write a private draft, browse **your notes** or edit one selected note.",
   "features": [],
   "interface": "tn:host@1.0.0",
+  "list_on_open": 11,
   "offers": [
     [
       "create",
@@ -45,7 +46,7 @@
     "profile": "application-runtime/1",
     "required": []
   },
-  "release": "1.1.0",
+  "release": "1.2.0",
   "state": "private-1",
   "world": "sandbox"
 }

@@ -8,7 +8,7 @@ import sys
 from player import FIXTURES, ROOT, frame
 
 
-def run(home, app, features, events, state=None, packages=FIXTURES, shortcuts=()):
+def run(home, app, features, events, state=None, packages=FIXTURES, shortcuts=(), request=None):
     data = (packages / (app + ".tnapp")).read_bytes()
     state = state or []
     with subprocess.Popen([home / "tn-worker", "--load"], stdin=subprocess.PIPE,
@@ -18,7 +18,7 @@ def run(home, app, features, events, state=None, packages=FIXTURES, shortcuts=()
             child.stdin.write(frame(data))
             child.stdin.flush()
             assert child.stdout.read(4) == b"TNA1"
-            start = dict(Open=dict(request=None, available=features, shortcuts=shortcuts))
+            start = dict(Open=dict(request=request, available=features, shortcuts=shortcuts))
             for event in [start, *events]:
                 child.stdin.write(frame(json.dumps([state, event]).encode()))
                 child.stdin.flush()

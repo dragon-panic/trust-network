@@ -71,7 +71,9 @@ Open [the editor](../../applications/notes/src/lib.rs) in the Notes package. The
 2. Activate 9. Notes proposes `save-text` with the current text. A refusal keeps the text in the field. A successful reply carries a reference and makes Return button 10 available.
 3. Activate 10 inside a Create invocation. The host checks that the revision belongs to this request. [Caller](../../applications/caller/src/lib.rs) receives a fresh token and can ask to read using button 5. Refuse that read. The service still holds the revision.
 
-When opened directly with the `library` feature, Notes offers **Open saved notes** (11) and **New note** (12). Button 11 proposes `list-items`. Selecting a returned entry proposes `read-text` with its token. Button 9 then proposes a revision of that note. Only an invocation has a caller to receive a result.
+Open Notes directly with the `library` feature to see the Editor, Save and Navigation sections. **Open saved notes** (11) proposes `list-items`. A successful reply adds **My notes** and changes button 11 to **Refresh notes**. Each entry has a button starting at 100. Selecting it proposes `read-text` with that entry’s token. Button 9 now proposes a revision of that note. **New note** (12) starts a separate draft. Only an invocation has a caller to receive a result.
+
+Notes 1.2.0 signs [`list_on_open`](../protocols/application-releases.md#declaration) with the value 11. When a remembered rule permits listing and the editor opens empty, the Linux desktop can activate that button once after a direct launch. The guest still answers `open` with a view and no proposal. A recovered draft stays in the editor. The host supplies up to 32 entries, putting revisions recently read or saved in this profile first. The guest can show the list without requesting the contents of each note.
 
 Inspect the [turn rules](../architecture/host-interface.md#one-turn) before adding a control. As a first change, give Save a different label and rebuild with `"$work/applications/build.sh" notes`. Keep the ID unique within the frame. The changed bytes need a separate admission decision. The compatibility exercise below uses the reviewed components and a second, read-only declaration over the same Notes bytes.
 
@@ -133,7 +135,7 @@ Save a report before updating the host as well. Changes in recipients, helper ca
 
 For distribution under an enrolled identity, [sign and publish a release](publish-application.md). The [participant](application-releases.md) can inspect it before installing. The following exercise uses operator approval and a developer fixture.
 
-Use a disposable [text installation](../../runtime/tn-app/linux/) and keep its directory under the installer’s control. The [Letter build script](../../tests/application-runtime/editor.py) copies Notes and the kit into a temporary directory, then adds a line count beside the draft. Letter has the same Create and Edit offers as Notes, a different component and separate private state. Its test signing key is public. Only the installer can approve a package.
+Use a disposable [text installation](../../runtime/tn-app/linux/) and keep its directory under the installer’s control. The [Letter build script](../../tests/application-runtime/editor.py) copies Notes and the kit into a temporary directory, then adds a line count beside the draft. Letter 1.0.1 (sequence 2) has the same Create and Edit offers as Notes, a different component and separate private state. Its test signing key is public. Only the installer can approve a package.
 
 With Rust 1.89.0 selected, reproduce the Letter component and the supplied signed package. The test compares every byte. The digest below identifies this exact reviewed example. Never use a digest supplied by an unknown attachment as an approval.
 
@@ -141,7 +143,7 @@ With Rust 1.89.0 selected, reproduce the Letter component and the supplied signe
 python3 -B tests/application-runtime/editor.py
 bin="$PWD/target/tn-installed"
 letter=tests/application-runtime/letter.tnapp
-digest=905720d818f7ac5d750f6a635e50b8be2edaf6b6d3b70fbf02fa2dd53a5cefc3
+digest=d8dd0c75e89772aa0e314563f6f19a771e036c1852a56992b2688dc68303098b
 inbox=$(mktemp -d)
 "$bin/tn-app" releases inspect "$letter"
 "$bin/tn-app" releases receive "$letter" "$digest" "$inbox/letter.tnapp"

@@ -42,8 +42,8 @@ assert "Session recording is off" in out and "write=1" in out
 
 for home in ("sidebar", "shortcuts"):
     deny = ["previous", "enter", "no", "next"] if home == "sidebar" else []
-    for editor, version, select, change, save, finish in [
-            ("Notes", "1.1.0", [], 7, 9, 10), ("Quill", "1.0.0", ["next"] * 3, 41, 42, 43)]:
+    for editor, version, select, read, change, save, finish in [
+            ("Notes", "1.2.0", [], 8, 7, 9, 10), ("Quill", "1.0.0", ["next"] * 3, 44, 41, 42, 43)]:
         events = deny + write + select + ["enter", f"change {change} Friday at six",
                   f"activate {save}", "yes", f"activate {finish}", "yes", "activate 5", "yes",
                   "activate 2", "enter", "activate 3", "enter"]
@@ -53,6 +53,18 @@ for home in ("sidebar", "shortcuts"):
         assert "Three references selected" in out and "list=0 read=1 write=1 pending=false" in out
         assert all("Friday" not in line.partition("|")[0] for line in out.splitlines() if "|" in line)
         print(home, editor, "text 3 r1, one write, one read, two selected references")
+
+        # Start afresh through Resources. The return must identify the next
+        # revision of the selected note, never a newly created item.
+        events = ["enter", "enter", "activate 1", "yes", "activate 2", *select, "enter",
+                  f"activate {read}", "yes", f"change {change} Friday at seven",
+                  f"activate {save}", "yes", f"activate {finish}", "yes"]
+        out = play(events, "--home", home)
+        assert f"{editor} {version}" in out and "Friday at six" in out, out[-1800:]
+        assert "Replace text 1 r1 once?" in out and "Friday at seven" in out
+        assert "Return text 1 revision 2" in out and "Reference returned" in out
+        assert "list=1 read=1 write=1 pending=false" in out
+        print(home, editor, "selected text 1 r1, read it and returned r2")
 
 for events in [write + ["back"], write + ["enter", "back"], notes + ["no"],
                *[publish + [f"activate {n}", "back"] for n in (2, 3, 4)]]:

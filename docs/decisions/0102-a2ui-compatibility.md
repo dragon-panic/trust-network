@@ -1,12 +1,12 @@
 # 0102. Exchange A2UI views through a typed native presentation model
 
-Proposed on 2026-12-24. Would extend [the portable host contract](0058-portable-host-interface.md) and [typed views](0082-application-views.md). See the [implementation and migration plan](../../plans/a2ui-compatibility.md).
+Accepted on 2026-12-24. Extends [the portable host contract](0058-portable-host-interface.md) and [typed views](0082-application-views.md). See the [implementation and migration plan](../../plans/a2ui-compatibility.md).
 
 ## Problem
 
 An author can describe an editor in A2UI. A participant wants to use it in the same terminal as Notes, with the same theme and keyboard conventions. In the other direction, an independent display needs to understand a signed guest’s form. Our [Publisher trial](../experiments/application-presentation.md#one-composer-through-two-renderers) mapped a single section outwards. The comparison lost heading and status roles and relied on known button numbers. It cannot establish either general import or a faithful exchange of complete views.
 
-## Proposed decision
+## Decision
 
 Specify a bidirectional [A2UI 1.0](https://a2ui.org/specification/v1.0-a2ui/) profile for application presentation. Publish the supported Basic components, bindings, updates and events. Give additional semantics a distinct [catalog identity](https://a2ui.org/concepts/catalogs/). Require independent examples in both directions before advertising support. A consumer that cannot convey a required interaction must decline that view.
 
@@ -22,4 +22,6 @@ The same text can name two different feeds. Copying the label and assigning a cl
 
 Maintainers take responsibility for catalog versions, local edit synchronization and compatibility tests. Full fidelity may require the extended catalog. Some independent renderers will support only the Basic subset. Keep existing [turn validation](../../runtime/tn-app/src/desktop/console/turn.rs), [service checks](../../tests/application-runtime/presentation.py) and [independent host cases](../../tests/architecture/compat/) in the acceptance criteria.
 
-Evaluate this proposal after the independent import and export trials. Until then [ADR 0082](0082-application-views.md) remains the accepted policy.
+The [independent producer](../../tests/application-runtime/a2ui_import.py) supplied the same shopping list to line, terminal and GTK displays. The [independent consumer](../../guest-kit/compat/a2ui/consumer.py) reconstructed complete Notes and Publisher forms. In the [signed exchange](../../tests/application-runtime/a2ui_export.py), a new status after editing Notes required a fresh Save click. Declining kept the draft. Replaying a consumed ticket caused no extra write. Both trials use the [versioned subset](../../guest-kit/compat/a2ui/README.md) and the existing guest world.
+
+Expose signed projections only through an explicitly chosen trusted display. The [Linux test stream](../architecture/host-interface.md#local-a2ui-interchange) carries a snapshot alongside private window data. Only the nested projection belongs in the interchange. Incoming producer forms use separate local pipes with no installed guest. Neither path establishes a remote agent connection.

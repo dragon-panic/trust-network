@@ -128,6 +128,7 @@ impl Studio {
         d["release"] = json!(format!("1.0.{}", sequence - 1));
         // The third release adds collection listing to the editor.
         if sequence < 3 {
+            d.as_object_mut().unwrap().remove("list_on_open");
             d["optional"]
                 .as_array_mut()
                 .unwrap()

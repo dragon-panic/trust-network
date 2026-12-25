@@ -1,0 +1,10 @@
+{
+  "version": "1.0",
+  "action": {
+    "name": "select",
+    "surfaceId": "valley",
+    "sourceComponentId": "ford",
+    "timestamp": "2026-12-24T12:00:00Z",
+    "context": {}
+  }
+}

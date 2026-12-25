@@ -195,6 +195,22 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn automatic_list_needs_an_explicit_collection_declaration() {
+        let mut declaration = fixture();
+        declaration["list_on_open"] = json!(0);
+        assert!(Package::parse(&envelope(&declaration)).is_err());
+        declaration["optional"] = json!(["library", "text"]);
+        declaration["permissions"] = json!({
+            "profile":"application-runtime/1", "required":[], "optional":[["read-text","selected"]]
+        });
+        assert!(Package::parse(&envelope(&declaration)).is_err());
+        declaration["permissions"]["optional"] = json!([["list-items", "collection"]]);
+        assert!(Package::parse(&envelope(&declaration)).is_ok());
+        declaration["list_on_open"] = json!(4294967296u64);
+        assert!(Package::parse(&envelope(&declaration)).is_err());
+    }
+
+    #[test]
     fn invalid_permissions_fail_even_if_the_inventory_pins_the_package() {
         let mut declaration = fixture();
         declaration["optional"] = json!(["text"]);

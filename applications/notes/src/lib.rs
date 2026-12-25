@@ -9,6 +9,14 @@ use fields::button;
 struct App;
 const OPEN: u32 = 100;
 
+fn group(kind: GroupKind, label: &str, count: usize) -> Control {
+    Control::Group(Group {
+        kind,
+        label: label.into(),
+        count: count as u32,
+    })
+}
+
 fn item(token: u64) -> Item {
     Item {
         schema: "text/plain".into(),
@@ -96,38 +104,42 @@ impl Draft {
         self.dirty = false;
         self.saved = false;
         self.token = 0;
+        self.close_list();
+    }
+
+    fn close_list(&mut self) {
         self.listing = false;
         self.rows.clear();
     }
-    fn controls(&self) -> Vec<Control> {
-        if self.listing {
-            let mut controls = vec![Control::Heading("My notes".into())];
-            if self.rows.is_empty() {
-                controls.push(Control::Label("No notes saved here yet.".into()));
-            }
-            for (index, entry) in self.rows.iter().enumerate() {
-                controls.push(button(OPEN + index as u32, &entry.label));
-            }
-            if self.rows.len() == 32 {
-                controls.push(Control::Label("Showing up to 32 notes.".into()));
-            }
-            controls.extend([button(12, "New note"), button(11, "Refresh notes")]);
-            return controls;
-        }
-        let text = &self.text;
+
+    fn controls(&self, status: &str) -> Vec<Control> {
         let field = Field {
             id: 7,
             label: "Text".into(),
-            value: text.clone(),
+            value: self.text.clone(),
         };
         let mut controls = Vec::new();
         if self.notebook {
+            // Keep the first result first in keyboard order. The editor stays
+            // available even when the list is empty or a read was refused.
+            if !self.rows.is_empty() {
+                controls.push(group(GroupKind::List, "My notes", self.rows.len()));
+                for (index, entry) in self.rows.iter().enumerate() {
+                    controls.push(button(OPEN + index as u32, &entry.label));
+                }
+                if self.rows.len() == 32 {
+                    controls.push(Control::Label("Showing up to 32 notes.".into()));
+                }
+            }
+            controls.push(group(GroupKind::Section, "Editor", 2));
             controls.push(Control::Heading(if self.token == 0 {
                 "New note".into()
             } else {
                 "Editing saved note".into()
             }));
             controls.push(Control::Multiline(field));
+            let count = 2 + usize::from(self.dirty) + usize::from(!status.is_empty());
+            controls.push(group(GroupKind::Section, "Save", count));
             controls.push(button(
                 9,
                 if self.token == 0 {
@@ -136,8 +148,6 @@ impl Draft {
                     "Save changes"
                 },
             ));
-            controls.push(button(11, "Open saved notes"));
-            controls.push(button(12, "New note"));
             controls.push(Control::Label(
                 "Saves to your notes collection on the active network.".into(),
             ));
@@ -151,6 +161,25 @@ impl Draft {
             }
             if self.saved {
                 controls.push(button(10, "Return saved text"));
+            }
+        }
+        if !status.is_empty() {
+            controls.push(Control::Status(status.into()));
+        }
+        if self.notebook {
+            controls.push(group(GroupKind::Section, "Navigation", 2));
+            controls.push(button(
+                11,
+                if self.listing {
+                    "Refresh notes"
+                } else {
+                    "Open saved notes"
+                },
+            ));
+            controls.push(button(12, "New note"));
+            if self.listing && self.rows.is_empty() {
+                controls.push(group(GroupKind::List, "My notes", 1));
+                controls.push(Control::Label("No notes saved here yet.".into()));
             }
         }
         controls
@@ -177,8 +206,7 @@ impl Guest for App {
                 draft.notebook = notebook;
                 draft.saved = false;
                 draft.dirty = !draft.text.is_empty();
-                draft.listing = false;
-                draft.rows.clear();
+                draft.close_list();
                 draft.token = start.request.and_then(|r| r.input).map_or(0, |i| i.token);
                 if notebook && draft.dirty {
                     status = "Recovered draft. Saving creates a new note.";
@@ -189,7 +217,10 @@ impl Guest for App {
             }
             Event::Activate(id @ (11 | 12)) if draft.dirty => confirm = Some(id),
             Event::Activate(13) => (),
-            Event::Activate(11 | 14) => proposal = Some(Effect::ListItems),
+            Event::Activate(11 | 14) => {
+                draft.close_list();
+                proposal = Some(Effect::ListItems);
+            }
             Event::Activate(12 | 15) => draft.reset(),
             Event::Reply(Outcome::Entries(entries)) => {
                 draft.reset();
@@ -212,10 +243,10 @@ impl Guest for App {
             Event::Reply(Outcome::Content(value)) => {
                 draft.text = value;
                 draft.dirty = false;
-                draft.listing = false;
-                draft.rows.clear();
+                draft.close_list();
             }
             Event::Change((7, value)) => {
+                draft.close_list();
                 draft.text = value;
                 draft.dirty = true;
                 draft.saved = false;
@@ -233,6 +264,9 @@ impl Guest for App {
                 }))
             }
             Event::Reply(Outcome::Refused(_)) if draft.listing => {
+                // A row selected for reading never becomes a revision target
+                // until the read succeeds.
+                draft.token = 0;
                 status = "Could not open that selection."
             }
             Event::Reply(Outcome::Refused(Refusal::Denied)) => status = "Denied. Draft retained",
@@ -245,7 +279,7 @@ impl Guest for App {
             }
             _ => return Err("unknown event".into()),
         }
-        let mut controls = if let Some(action) = confirm {
+        let controls = if let Some(action) = confirm {
             vec![
                 Control::Heading("Discard unsaved changes?".into()),
                 button(13, "Keep editing"),
@@ -261,11 +295,8 @@ impl Guest for App {
         } else if proposal.is_some() && draft.notebook {
             vec![Control::Label("Waiting for approval".into())]
         } else {
-            draft.controls()
+            draft.controls(status)
         };
-        if !status.is_empty() {
-            controls.push(Control::Status(status.into()));
-        }
         Ok(Frame {
             messages: Vec::new(),
             bindings: Vec::new(),
@@ -275,3 +306,6 @@ impl Guest for App {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -249,7 +249,11 @@ Select `once personal` or `remember personal` on the agent console. The [agent p
 
 Open **Notes** on Home. Type a first line you’ll recognize and choose **Save note**. Review the host prompt and check the signature request on the agent console. This creates an item in the active persona’s `notes` collection on Home. **The IDS operator can read this inline note.** Saving it does not publish it.
 
-Choose **New note** to start another. Choose **Open saved notes** to browse up to 32 notes, then select one to read it. **Save changes** revises that item. The desktop remembers first lines privately for revisions this release has read or saved. Other entries show a text number and revision until you open them. **Refresh notes** fetches the list again. For a choice of editors, use **Resources → List my notes**.
+Choose **New note** in **Navigation** to start another. To revise a saved note, choose **Open saved notes**. While **My notes** is visible you can **Refresh notes** or select a row to read it. Opening a note or typing in **Editor** hides the list. Edit the saved note and choose **Save changes**. For a choice of editors, use **Resources → List my notes**.
+
+If you [remember listing and reading](#make-a-local-permission-rule), opening Notes directly on Home brings up **My notes** whenever the editor starts empty. Press Enter to open the first item or Tab to move through the list. A recovered draft takes priority.
+
+The desktop shows up to 32 entries without opening each note. It keeps a private record of the first lines of revisions you open or save with this release in this profile. Those entries come first, in order of most recent use. Other entries follow in provider order and show a text number and revision until you open them.
 
 A draft in **Personal** stays on this device. If Notes recovers unsaved text on Home, **Save note** creates a separate item. Reopen the saved note to edit the original.
 

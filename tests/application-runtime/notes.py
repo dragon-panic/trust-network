@@ -75,7 +75,7 @@ def offline_review(app, first, second, revisions):
     if len(revisions) == 2:
         observe = PACKAGES / "observe.tnapp"
         run("tn-app", "releases", "approve", observe,
-            "7abbe2aaf4eb84c908d28f8caf96c3e1c8b4eb93a49dece533cf118c21122fba", "application")
+            "fd28469e177141a3e944bc9bce9f78be01a7f122292c3b47062ac217af4c415d", "application")
         try:
             preview = ["releases", "preview-snapshot"]
             assert run("tn-app", *preview, observe, network, subject, first) == {
@@ -484,13 +484,22 @@ def notebook(root):
     """Manage several saved notes directly. Check each result outside the editor."""
     app = install(root, BIN, "home")
 
-    def open_notes(*events, profile="notebook"):
+    def open_notes(*events, profile="notebook", check_list=False):
         result = subprocess.run(
             ["tn-app", "--packages", PACKAGES, "--line", "--network", "home",
              "--profile", app.home / profile, "--shortcut", "Notes"],
-            env=app.env, cwd=app.root, timeout=30, text=True, capture_output=True,
+            env=dict(app.env, TN_CHECK_ACTIVITY="1") if check_list else app.env,
+            cwd=app.root, timeout=30, text=True, capture_output=True,
             input="\n".join(["enter", *events, "quit", ""]), check=True)
         assert "Worker lost" not in result.stdout, result.stdout[-1200:]
+        if check_list:
+            snapshot, = [json.loads(line.split(" ", 1)[1]) for line in result.stderr.splitlines()
+                         if line.startswith("session-activity ")]
+            assert not snapshot["truncated"] and not snapshot["gaps"]
+            activity = snapshot["events"]
+            listed, = sent(activity, "List")
+            assert listed["guest"] == "Notes"
+            assert not sent(activity, "Read") and not sent(activity, "Submit")
         return result.stdout
 
     with app.operator(100):
@@ -515,23 +524,49 @@ def notebook(root):
             out = open_notes("activate 9", "notes-write")
             assert out.count("Host approval") == 1 and "Service accepted" in out, out
             first, = app.tn("ls", "notes")["records"]
-            out = open_notes("activate 11", "activate 100", "change 7 Garden gate", "activate 9",
+            # Launch with a remembered list grant. No load gesture, no body
+            # read until the user selects a reference, no prompt on a redraw.
+            out = open_notes("redraw", check_list=True)
+            assert "My notes" in out and "Orchard gate" in out and "Host approval" not in out, out
+            assert "Text: Orchard gate" not in out, out
+            out = open_notes("activate 100", "change 7 Garden gate", "activate 9",
                              "activate 12", "change 7 Saturday", "activate 9", "activate 11")
             last = out.rsplit("TN Network", 1)[-1]
             assert "Host approval" not in out and "Text: Orchard gate" in out, out
             assert all(word in last for word in ("Garden gate", "Saturday", "r2", "r1")), last
             assert "Orchard gate" not in last
-            records = app.tn("ls", "notes")["records"]
-            assert len(records) == 2
+            before = {r["key"]: r for r in app.tn("ls", "notes")["records"]}
+            other, = before.keys() - {first["key"]}
             assert app.tn("get", "notes/" + first["key"])["value"] == "Garden gate"
+            assert app.tn("get", "notes/" + other)["value"] == "Saturday"
+            reopened = open_notes().rsplit("TN Network", 1)[-1]
+            assert reopened.index("Saturday") < reopened.index("Garden gate"), reopened
+            out = open_notes("activate 101", "change 7 South gate", "activate 9", "change 7 Still editing")
+            assert "Text: Garden gate" in out and "Service accepted" in out, out
+            recovered = open_notes()
+            assert "Text: Still editing" in recovered and "My notes" not in recovered, recovered
+            after = {r["key"]: r for r in app.tn("ls", "notes")["records"]}
+            assert after.keys() == before.keys() and after[other] == before[other]
+            assert after[first["key"]]["revision"] == before[first["key"]]["revision"] + 1
+            assert app.tn("get", "notes/" + first["key"])["value"] == "South gate"
             # A different profile starts without labels or remembered approvals.
             out = open_notes("activate 11", "yes", "activate 100", "no", profile="other")
-            assert out.count("Host approval") == 2 and "Garden gate" not in out and "Saturday" not in out, out
+            assert out.count("Host approval") == 2 and "South gate" not in out and "Saturday" not in out, out
             out = open_notes(*new, "notes-both", profile="both")
             assert "Service accepted" in out, out
-            out = open_notes("activate 11", "activate 100", "change 7 Friday", "activate 9", profile="both")
+            out = open_notes("activate 100", "change 7 Friday", "activate 9", profile="both")
             assert "Host approval" not in out and "Service accepted" in out, out
-            assert len(app.tn("ls", "notes")["records"]) == 3
+            saved = app.tn("ls", "notes")["records"]
+            assert len(saved) == 3
+            # Withdraw automatic writes without disturbing the list/read grant.
+            rules = ["tn-app", "rules", app.home / "both"]
+            grants = json.loads(subprocess.check_output(rules, cwd=app.root, env=app.env))
+            write, = [rule for rule in grants if "create and revise all notes" in rule["label"]]
+            subprocess.run([*rules, "ask", write["id"]], cwd=app.root, env=app.env, check=True)
+            out = open_notes("activate 100", "change 7 Not Friday", "activate 9", "no", profile="both")
+            assert "Text: Friday" in out and out.count("Host approval") == 1, out
+            assert "Not Friday" in out.rsplit("TN Network", 1)[-1], out
+            assert app.tn("ls", "notes")["records"] == saved
             with patch.dict(os.environ, app.env, clear=True), Terminal(
                     BIN / "tn-app", "--packages", PACKAGES, "--profile", app.home / "keyboard",
                     "--network", "home", "--shortcut", "Notes") as t:

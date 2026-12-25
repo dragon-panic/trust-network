@@ -39,6 +39,7 @@ Reject duplicate or unknown fields. Use arrays of unsigned octets for GUIDs, key
 | `features`, `optional` | Arrays of required and optional feature identifiers. Up to 32 in total, unique across both. Declare `navigation` only as required. |
 | `offers` | Up to 16 triples `[verb,input,result]`. Use `view`, `edit`, `create` or `pick`. Each schema position holds null or 1–128 ASCII bytes in 0x21–0x7e. |
 | `permissions` | Required if either feature list mentions `text`, `library` or `applications`. Otherwise optional. |
+| `list_on_open` | Optional unsigned 32-bit button ID. Requires the `library` feature and a declared `list-items collection` operation. |
 | `inventory` | Optional signed [message inventory](../architecture/host-interface.md#application-messages), inside the same N bytes |
 
 The permissions object contains `profile` equal to `application-runtime/1` and two arrays `required` and `optional`. Each entry is an exact pair `[operation,scope]`. Require the corresponding feature and at most one occurrence of each operation across the two lists. Reject unknown operations, even optional ones. Choose at most one of the two reads.
@@ -50,6 +51,8 @@ The permissions object contains `profile` equal to `application-runtime/1` and t
 | `applications` | `list-applications profile`, `review-application selected` |
 
 Verify host compatibility and the actual [WIT world](../../guest-kit/wit-host/host.wit) separately. A valid signature can describe an unsupported component. The [host](../architecture/host-interface.md#signed-text-permissions) checks each proposed effect against these limits and current authority.
+
+`list_on_open` identifies a button the host may activate once after a direct launch. It grants no access. The [Linux desktop](../../runtime/tn-app/src/desktop/dispatch.rs) checks that the button is present, all editable fields are empty and an existing rule permits listing. It skips this step on a one-time run or an invocation by another application. Only a `list-items` proposal can proceed from this activation. Reading a listed item is a separate operation.
 
 ## Public addresses and records
 
@@ -105,14 +108,14 @@ The publisher stages the ciphertext and reader material, obtains retention, subm
 
 ## Independent verification vector
 
-Run `python3 -B tests/fixtures/applications/verify.py` with OpenSSL 3. The [verifier](../../tests/fixtures/applications/verify.py) reads [Notes](../../applications/fixtures/notes.tnapp) directly. The fixture public key is `d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a`. The trailing LF in the example JSON file lies outside the signed declaration.
+Run `python3 -B tests/fixtures/applications/verify.py` with OpenSSL 3. The [verifier](../../tests/fixtures/applications/verify.py) reads [Notes 1.2.0](../../applications/fixtures/notes.tnapp), sequence 3, directly. The fixture public key is `d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a`. The trailing LF in the example JSON file lies outside the signed declaration.
 
 | Input | Bytes | SHA-256 |
 | --- | ---: | --- |
-| Declaration | 942 | `c048fd14b56bd9c941a81285206e5b27b9d257256e9f4d5edf6b0d38a32d5a49` |
-| Signed message | 960 | `83a85198150ae9776d333e9f2c02d84c4754a1cee1b0e84c1a9a92b4530e06c1` |
-| Component | 74,043 | `beaf4d679732a6f2266e69f61633dcaeea90e3d51fd7a44d4ba8a73ccdbbe523` |
-| Bundle | 75,053 | `87f0e32cc0a36bb87039048633456caa0c958fd5e87b6aaaa628c6d9635270d7` |
-| [Read-only bundle](../../applications/fixtures/notes-readonly.tnapp) | 74,939 | `f9db7474aa3081921396232c54b715fe724667b9d6a74cfe857624d40bd9c07a` |
+| Declaration | 957 | `b613d70fd114c0af2829bc95a27ddf06412fbbff2ab07867366602585f58c1e3` |
+| Signed message | 975 | `6c6a3d5dd48583f5b936858d443e34080fc90f8825ed7f897366a3f783d60634` |
+| Component | 74,806 | `a660ebd362bba95045caacd7b677cfb794e63b65e28bad3b30a6a801017b3325` |
+| Bundle | 75,831 | `e3f1924d4dbcaf27da2dd20daa5532342b13ca0aa493b92c24b99df27addd15f` |
+| [Read-only bundle](../../applications/fixtures/notes-readonly.tnapp) | 75,699 | `79f04e4347ef67a40e679efe7f164fff6a62fd88f4c032164b86d33a1788e245` |
 
 The verifier rejects a changed key, domain, sequence, permission, whitespace or component. Both fixtures separately verify over the same component. Publishing them as successors with the same identity and sequence would conflict.

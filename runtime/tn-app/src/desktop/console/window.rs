@@ -82,10 +82,15 @@ impl Port {
         self.output.write_all(b"\n")?;
         self.output.flush()?;
         let mut data = Vec::new();
+        let limit = if view.get("a2ui").is_some() {
+            app_runtime::a2ui::MAX_WIRE_BYTES as u64
+        } else {
+            LIMIT
+        };
         if self
             .input
             .by_ref()
-            .take(LIMIT)
+            .take(limit)
             .read_until(b'\n', &mut data)?
             == 0
         {
@@ -102,6 +107,9 @@ fn surface(desk: &Desktop, ticket: u64, copied: Option<String>) -> Value {
     let surface = desk.surface();
     let mut view = if surface.fits() {
         let mut view = json!(surface);
+        if desk.imported.is_some() {
+            view["local_form"] = json!(true);
+        }
         if desk.prompt() {
             let choices = desk.notes_choices();
             if !choices.is_empty() {
@@ -123,23 +131,40 @@ fn surface(desk: &Desktop, ticket: u64, copied: Option<String>) -> Value {
 }
 
 fn drive(desk: &mut Desktop, mut port: Port) -> io::Result<()> {
-    let mut interaction = Interaction::default();
+    let mut interaction = Interaction::window()?;
+    let seed = u64::from_le_bytes(crypto::random().map_err(io::Error::other)?);
+    port.file_ticket |= seed >> 2;
     let mut copied = None;
     loop {
         desk.poll();
         desk.poll_playback();
         let ticket = interaction.show(desk, SIZE);
         let frame = surface(desk, ticket, copied.take());
+        #[cfg(feature = "test-interrupt")]
+        let (frame, shown) = {
+            let mut frame = frame;
+            let shown = super::exchange::Displayed::attach(desk, &mut frame)?;
+            (frame, shown)
+        };
         let Some(input) = port.exchange::<Input>(&frame)? else {
             return Ok(());
         };
         if input.ticket != ticket {
             continue;
         }
-        let Some(event) = input.event(desk) else {
+        #[cfg(feature = "test-interrupt")]
+        let event = if input.action == "a2ui" && input.id.is_none() {
+            shown.and_then(|s| s.submit(input.value.as_deref()?))
+        } else {
+            input.event(desk)
+        };
+        #[cfg(not(feature = "test-interrupt"))]
+        let event = input.event(desk);
+        let Some(event) = event else {
             continue;
         };
         match interaction.dispatch(desk, ticket, event) {
+            Response::Failed(err) => return Err(err),
             Response::Quit => return Ok(()),
             Response::Copied(value) => copied = Some(value),
             Response::Continue => {

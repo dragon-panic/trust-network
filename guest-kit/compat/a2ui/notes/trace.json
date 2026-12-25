@@ -1,0 +1,79 @@
+{
+  "initial": {
+    "version": "1.0",
+    "createSurface": {
+      "surfaceId": "notebook",
+      "catalogId": "urn:trust-network:a2ui:forms:1",
+      "sendDataModel": false,
+      "dataModel": {"f7": ""},
+      "components": [
+        {"id": "root", "component": "Column", "children": ["n0", "n3", "n6"]},
+        {"id": "n0", "component": "Column", "@accessibility": {"label": "Editor"}, "children": ["n1", "c7"]},
+        {"id": "n1", "component": "Heading", "text": "New note"},
+        {"id": "c7", "component": "TextField", "label": "Text", "variant": "longText", "value": {"@path": "/f7"}},
+        {"id": "n3", "component": "Column", "@accessibility": {"label": "Save"}, "children": ["c9", "n5"]},
+        {"id": "c9", "component": "Button", "child": "t9", "action": {"event": {"name": "activate", "context": {"f7": {"@path": "/f7"}}}}},
+        {"id": "t9", "component": "Text", "text": "Save note"},
+        {"id": "n5", "component": "Text", "text": "Saves to your notes collection on the active network."},
+        {"id": "n6", "component": "Column", "@accessibility": {"label": "Navigation"}, "children": ["c11", "c12"]},
+        {"id": "c11", "component": "Button", "child": "t11", "action": {"event": {"name": "activate", "context": {"f7": {"@path": "/f7"}}}}},
+        {"id": "t11", "component": "Text", "text": "Open saved notes"},
+        {"id": "c12", "component": "Button", "child": "t12", "action": {"event": {"name": "activate", "context": {"f7": {"@path": "/f7"}}}}},
+        {"id": "t12", "component": "Text", "text": "New note"}
+      ]
+    }
+  },
+  "order": ["n0", "n1", "c7", "n3", "c9", "n5", "n6", "c11", "c12"],
+  "edits": {"c7": "Meet at the mill.\nBring café."},
+  "action": {
+    "version": "1.0",
+    "action": {
+      "name": "activate",
+      "surfaceId": "notebook",
+      "sourceComponentId": "c9",
+      "timestamp": "2026-12-24T12:00:00.000Z",
+      "context": {"f7": "Meet at the mill.\nBring café."}
+    }
+  },
+  "updates": [
+    {
+      "version": "1.0",
+      "updateDataModel": {"surfaceId": "notebook", "path": "/f7", "value": "Meet at the mill.\nBring café."}
+    },
+    {
+      "version": "1.0",
+      "updateComponents": {
+        "surfaceId": "notebook",
+        "components": [
+          {"id": "root", "component": "Column", "children": ["n0", "n3", "n7"]},
+          {"id": "n3", "component": "Column", "@accessibility": {"label": "Save"}, "children": ["c9", "n5", "n6"]},
+          {"id": "n6", "component": "Status", "text": "Unsaved changes"},
+          {"id": "n7", "component": "Column", "@accessibility": {"label": "Navigation"}, "children": ["c11", "c12"]}
+        ]
+      }
+    },
+    {
+      "version": "1.0",
+      "updateComponents": {
+        "surfaceId": "notebook",
+        "components": [
+          {"id": "root", "component": "Column", "children": ["n0", "n3", "n8"]},
+          {"id": "n3", "component": "Column", "@accessibility": {"label": "Save"}, "children": ["c9", "n5", "n6", "n7"]},
+          {"id": "n7", "component": "Status", "text": "Denied. Draft retained"},
+          {"id": "n8", "component": "Column", "@accessibility": {"label": "Navigation"}, "children": ["c11", "c12"]}
+        ]
+      }
+    }
+  ],
+  "cancel": {"c7": "Discard this local edit."},
+  "stale": {
+    "version": "1.0",
+    "action": {
+      "name": "activate",
+      "surfaceId": "notebook",
+      "sourceComponentId": "c9",
+      "timestamp": "2026-12-24T12:00:00.000Z",
+      "context": {"f7": "Meet at the mill.\nBring café."}
+    }
+  }
+}

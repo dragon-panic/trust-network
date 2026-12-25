@@ -8,7 +8,7 @@ Ship that experience in the terminal and a graphical desktop using the same sign
 
 ## Current handoff
 
-The [A2UI compatibility plan](a2ui-compatibility.md) proposes importing and exporting complete application views while keeping the native renderers. It covers migration of all reference applications.
+The [A2UI compatibility plan](a2ui-compatibility.md) tracks import and export of complete application views through the native renderers. It covers migration of all reference applications.
 
 The [presentation and localization plan](presentation-and-localization.md) completed the Linux trials for independent applications, renderers, themes and languages on interface 0.12.0. The [graphics plan](graphical-applications.md) proposes optional drawing surfaces and real-time sessions. The participant check below still belongs to this earlier plan.
 

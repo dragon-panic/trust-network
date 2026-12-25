@@ -41,6 +41,20 @@ def inspect(expected):
     from orca.scripts.toolkits.gtk.script import Script
     generator = Script(obj.get_application()).get_speech_generator()
     ctx = speech_presenter.get_presenter()._build_generator_context()
+    if expected[0] == "--notes":
+        expected = expected[1:]
+        headings = [w.get_name() for w in widgets if w.get_role() == Atspi.Role.HEADING]
+        assert [name for name in headings if name in ("Editor", "New note", "Save", "Navigation")] == [
+            "Editor", "New note", "Save", "Navigation"], headings
+        # Ask Orca about the status object independently of keyboard focus.
+        statuses = [w for w in widgets if w.get_role() == Atspi.Role.STATUS_BAR
+                    and w.get_name() == "Unsaved changes"]
+        assert len(statuses) == 1, [(w.get_role_name(), w.get_name()) for w in widgets]
+        status, = statuses
+        status_parts = generator.generate_speech(status, ctx)
+        words = " ".join(part for part in status_parts if isinstance(part, str))
+        assert "Unsaved changes" in words, words
+        print("Orca status", repr(words), flush=True)
     parts = generator.generate_speech(obj, ctx)
     words = " ".join(part for part in parts if isinstance(part, str))
     print("Orca", repr(words), flush=True)
@@ -51,6 +65,13 @@ def inspect(expected):
 def exercise():
     sys.path.insert(0, str(TESTS))
     from window import UI, JOURNAL, COMPACT, pump
+    import gi
+    gi.require_version("Atspi", "2.0")
+    from gi.repository import Atspi
+    Atspi.init()
+    announcements = []
+    listener = Atspi.EventListener.new(lambda event, *_: announcements.append(event.any_data))
+    assert listener.register("object:announcement")
     sent = []
     desk = UI["Desktop"](sent.append)
     window = desk.window
@@ -77,7 +98,7 @@ def exercise():
 
     try:
         for style, theme in enumerate((JOURNAL, COMPACT)):
-            ticket = 7 * style + 1
+            ticket = 10 * style + 1
             desk.display(dict(base, ticket=ticket, theme=theme))
             if style == 0:
                 window.present()
@@ -125,8 +146,24 @@ def exercise():
             check("Denegar", "Mira", "es", question_es)
             desk.allow.grab_focus()
             check("Permitir", "Mira", "es", question_es)
+            notes = json.loads((ROOT / "guest-kit/compat/a2ui/notes/native.json").read_bytes())
+            editor = dict(base, theme=theme, title="Notes", instance=2, public_action=None,
+                          public_draft=None, release_digest=notes["release_digest"])
+            desk.display(dict(editor, ticket=ticket+7, controls=notes["initial"]))
+            pump(200)
+            announcements.clear()
+            desk.display(dict(editor, ticket=ticket+8, controls=notes["edited"]))
+            pump(250)
+            desk.display(dict(editor, ticket=ticket+9, controls=notes["edited"]))
+            pump(250)
+            assert announcements == ["Unsaved changes"], announcements
+            print("AT-SPI announced the new status once across edit and redraw", flush=True)
+            check("--notes", "Text")
+            desk.targets[4].grab_focus()
+            check("Save note", "button")
             assert not sent
     finally:
+        listener.deregister("object:announcement")
         window.destroy()
 
 
@@ -194,7 +231,7 @@ def main():
         assert display.is_socket()
         accessibility_bus(start, stack, directory)
         exercise()
-        print("Orca generated speech for all fourteen focus stops in Journal and Compact.")
+        print("Orca generated speech for sixteen focus stops and the Notes status in Journal and Compact.")
 
 
 if __name__ == "__main__":

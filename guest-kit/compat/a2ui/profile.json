@@ -1,0 +1,8 @@
+{
+  "profile": "tn-forms/1",
+  "version": "1.0",
+  "catalogs": [
+    "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "urn:trust-network:a2ui:forms:1"
+  ]
+}

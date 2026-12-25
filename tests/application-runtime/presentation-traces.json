@@ -1,5 +1,42 @@
 {
+  "notes": {
+    "sha256": "e3f1924d4dbcaf27da2dd20daa5532342b13ca0aa493b92c24b99df27addd15f",
+    "features": ["Text", "Library"],
+    "turns": [
+      [{"Activate": 11}, "ListItems"],
+      [{"Reply": {"Entries": [{"target": {"token": 11, "schema": "text/plain"}, "label": "Orchard gate"}]}}, null],
+      [{"Change": [7, "Café 🌹"]}, null],
+      [{"Activate": 9}, {"SaveText": {"previous": null, "value": "Café 🌹"}}],
+      [{"Reply": {"Refused": "Denied"}}, null]
+    ],
+    "retained": {"7": "Café 🌹"}
+  },
+  "quill": {
+    "sha256": "c7cbbfc9fca55eafb97b2cf8244bfd34cbd318b37fef0bd4d68e2fc9e6204d15",
+    "features": ["Text"],
+    "turns": [
+      [{"Change": [41, "Café"]}, null],
+      [{"Activate": 42}, {"SaveText": {"previous": null, "value": "Café"}}],
+      [{"Reply": {"Refused": "Denied"}}, null],
+      [{"Activate": 42}, {"SaveText": {"previous": null, "value": "Café"}}],
+      [{"Reply": {"Completed": {"token": 11, "schema": "text/plain"}}}, null],
+      [{"Activate": 43}, {"Finish": {"token": 11, "schema": "text/plain"}}],
+      [{"Reply": {"Refused": "Cancelled"}}, null]
+    ],
+    "retained": {"41": "Café"}
+  },
+  "caller": {
+    "sha256": "5ebaed8f591365ea2c2b1de41fa2d7a92ca690f15417e36064d1c4c2847b11cf",
+    "features": ["Intents", "Text"],
+    "turns": [
+      [{"Activate": 1}, {"Invoke": {"action": "Create", "input": null, "schema": "text/plain", "scope": "Read"}}],
+      [{"Reply": {"Completed": {"token": 11, "schema": "text/plain"}}}, null],
+      [{"Activate": 5}, {"ReadText": {"token": 11, "schema": "text/plain"}}],
+      [{"Reply": {"Refused": "Denied"}}, null]
+    ]
+  },
   "sidebar": {
+    "sha256": "53b999cb4faab5e62cb161d21ce9e84d2d4f9d1f9b37c2242fe232b85d34ba86",
     "features": ["Navigation"],
     "shortcuts": [{"id": 74, "label": "Abrir"}, {"id": 6, "label": "Abrir"}],
     "turns": [
@@ -10,6 +47,7 @@
     ]
   },
   "shortcuts": {
+    "sha256": "84bfb1807a0210315c2edf52750b2ef6264ff349e1190ca0c0f3d928c502d39d",
     "features": ["Navigation"],
     "shortcuts": [{"id": 6, "label": "Abrir"}, {"id": 74, "label": "Abrir"}],
     "turns": [
@@ -19,16 +57,30 @@
       [{"Reply": {"Refused": "Denied"}}, null]
     ]
   },
-  "notes": {
-    "features": ["Text"],
+  "resources": {
+    "sha256": "8dc972c463053c0f3ec9b62764cd98f3e745930a0ac4eca7219fa0c4e8eea7ad",
+    "features": ["Library", "Intents", "Files"],
     "turns": [
-      [{"Change": [7, "Café 🌹"]}, null],
-      [{"Activate": 9}, {"SaveText": {"previous": null, "value": "Café 🌹"}}],
+      [{"Activate": 1}, "ListItems"],
+      [{"Reply": {"Entries": [{"target": {"token": 11, "schema": "text/plain"}, "label": "Café"}]}}, null],
+      [{"Activate": 2}, {"Invoke": {"action": "Edit", "input": {"token": 11, "schema": "text/plain"}, "schema": "text/plain", "scope": "Revise"}}],
       [{"Reply": {"Refused": "Denied"}}, null]
-    ],
-    "retained": {"7": "Café 🌹"}
+    ]
+  },
+  "applications": {
+    "sha256": "100da668f2115a205fbfc4bc4faf14ec287dac7e7b641ff9471b2d261ebf5a4b",
+    "features": ["Applications"],
+    "turns": [
+      [{"Activate": 1}, {"Manage": {"Show": "Installed"}}],
+      [{"Reply": {"Entries": [{"target": {"token": 42, "schema": "tn/application-release/1"}, "label": "Notes"}]}}, null],
+      [{"Activate": 100}, {"Manage": {"Inspect": {"token": 42, "schema": "tn/application-release/1"}}}],
+      [{"Reply": {"Completed": null}}, null],
+      [{"Activate": 2}, {"Manage": {"Show": "Updates"}}],
+      [{"Reply": {"Refused": "Cancelled"}}, null]
+    ]
   },
   "publisher": {
+    "sha256": "6029110224e37cbb75c15e4a220c6f254f05e99425b8646cbe117b7ef9f55fee",
     "features": ["Intents", "Text", "Editions"],
     "turns": [
       [{"Activate": 26}, null],
@@ -36,32 +88,157 @@
       [{"Activate": 26}, {"Editions": {"SetupFeed": "feed:Canal personal"}}],
       [{"Reply": {"Completed": null}}, null],
       [{"Change": [116, "Orchard\nCafé 🌹"]}, null],
-      [{"Activate": 20}, {"Editions": {"Work": {
-        "destination": "feed:Canal personal", "entry_id": "", "name": "post",
-        "source": {"Text": "Orchard\nCafé 🌹"}, "expected": 0, "publish": 0
-      }}}],
-      [{"Reply": {"Refused": "Denied"}}, null]
+      [{"Activate": 20}, {"Editions": {"Work": {"destination": "feed:Canal personal", "entry_id": "", "name": "post", "source": {"Text": "Orchard\nCafé 🌹"}, "expected": 0, "publish": 0}}}],
+      [{"Reply": {"Refused": "Denied"}}, null],
+      [{"Activate": 21}, {"Editions": {"Disclose": "feed-link:Canal personal"}}],
+      [{"Reply": {"Address": "ids://07070707-0707-0707-0707-070707070707/00010203-0405-0607-0809-0a0b0c0d0e0f/cac19624-252d-e6bf-95a7-3663efb6323e/4ea140588150773ce3aace786aeef7f4049ce100fa649c94fbbddb960f1da942?schema=tn/publication/1"}}, null]
     ],
     "retained": {"116": "Orchard\nCafé 🌹"}
   },
   "reader": {
+    "sha256": "a699494171d81954450493d87d79801b5df8fe49dcbadcdb1cb54ffd5cb9443b",
     "features": ["Reading"],
     "turns": [
       [{"Change": [100, "ids://07070707-0707-0707-0707-070707070707/00010203-0405-0607-0809-0a0b0c0d0e0f/cac19624-252d-e6bf-95a7-3663efb6323e/4ea140588150773ce3aace786aeef7f4049ce100fa649c94fbbddb960f1da942?schema=tn/publication/1"]}, null],
-      [{"Activate": 2}, {"Reading": {"Public": {
-        "address": "ids://07070707-0707-0707-0707-070707070707/00010203-0405-0607-0809-0a0b0c0d0e0f/cac19624-252d-e6bf-95a7-3663efb6323e/4ea140588150773ce3aace786aeef7f4049ce100fa649c94fbbddb960f1da942?schema=tn/publication/1",
-        "directory": "", "max_age": 0
-      }}}],
+      [{"Activate": 2}, {"Reading": {"Public": {"address": "ids://07070707-0707-0707-0707-070707070707/00010203-0405-0607-0809-0a0b0c0d0e0f/cac19624-252d-e6bf-95a7-3663efb6323e/4ea140588150773ce3aace786aeef7f4049ce100fa649c94fbbddb960f1da942?schema=tn/publication/1", "directory": "", "max_age": 0}}}],
       [{"Reply": {"Refused": "Cancelled"}}, null]
     ]
   },
+  "gazette": {
+    "sha256": "ea461076019f7c96c94f49933643eb7d6354293cc0ce3382ee81174ea2f0bff5",
+    "features": ["Reading"],
+    "turns": [
+      [{"Change": [100, "ids://07070707-0707-0707-0707-070707070707/00010203-0405-0607-0809-0a0b0c0d0e0f/cac19624-252d-e6bf-95a7-3663efb6323e/4ea140588150773ce3aace786aeef7f4049ce100fa649c94fbbddb960f1da942?schema=tn/publication/1"]}, null],
+      [{"Activate": 2}, {"Reading": {"Public": {"address": "ids://07070707-0707-0707-0707-070707070707/00010203-0405-0607-0809-0a0b0c0d0e0f/cac19624-252d-e6bf-95a7-3663efb6323e/4ea140588150773ce3aace786aeef7f4049ce100fa649c94fbbddb960f1da942?schema=tn/publication/1", "directory": "", "max_age": 0}}}],
+      [{"Reply": {"Edition": ["A garden", [{"id": 3, "label": "Roses"}]]}}, null],
+      [{"Activate": 1003}, {"Reading": {"OpenReference": 3}}],
+      [{"Reply": {"Refused": "Denied"}}, null]
+    ]
+  },
+  "chat": {
+    "sha256": "c6c3a47e499ee9cea77f220ae67e6b90027c389d045c13dd17c909ad071c49e5",
+    "features": ["Intents"],
+    "request": {"action": "View", "input": {"token": 21, "schema": "tn/channel/1"}, "schema": "tn/channel/1", "scope": "Read"},
+    "turns": [
+      [{"Activate": 2}, {"Invoke": {"action": "View", "input": {"token": 21, "schema": "tn/channel/1"}, "schema": "tn/channel/1", "scope": "Read"}}],
+      [{"Reply": {"Entries": [{"target": {"token": 22, "schema": "tn/channel-draft/1"}, "label": "Reply"}]}}, null],
+      [{"Change": [1, "Hello"]}, null],
+      [{"Activate": 10}, {"SaveText": {"previous": {"token": 22, "schema": "tn/channel-draft/1"}, "value": "Hello"}}],
+      [{"Reply": {"Refused": "Denied"}}, null]
+    ],
+    "retained": {"1": "Hello"}
+  },
   "files": {
+    "sha256": "6459ee58a5e6d0145ebbdb6774c5f075ae51e693146810fcc439049423df7e84",
     "features": ["Files", "Organize", "Intents"],
     "turns": [
       [{"Activate": 1}, {"Files": {"action": "Unlock", "target": null}}],
       [{"Reply": {"Refused": "Denied"}}, null],
       [{"Activate": 1}, {"Files": {"action": "Unlock", "target": null}}],
+      [{"Reply": {"Refused": "Cancelled"}}, null],
+      [{"Activate": 1}, {"Files": {"action": "Unlock", "target": null}}],
+      [{"Reply": {"Files": {"location": "Library", "offline": false, "visitor": false, "count": 1, "entries": [{"target": {"token": 31, "schema": "tn/sealed-file"}, "label": "Clip"}], "selected": null, "status": ""}}}, null],
+      [{"Activate": 100}, {"Files": {"action": "Select", "target": {"token": 31, "schema": "tn/sealed-file"}}}],
+      [{"Reply": {"Files": {"location": "Library", "offline": false, "visitor": false, "count": 1, "entries": [{"target": {"token": 31, "schema": "tn/sealed-file"}, "label": "Clip"}], "selected": {"token": 31, "schema": "tn/sealed-file"}, "status": ""}}}, null],
+      [{"Activate": 91}, {"Invoke": {"action": "View", "input": {"token": 31, "schema": "tn/sealed-file"}, "schema": "tn/sealed-file", "scope": "Read"}}],
       [{"Reply": {"Refused": "Cancelled"}}, null]
     ]
+  },
+  "viewer": {
+    "sha256": "6adabaf91deeaef0761dc85c5e5c29aec895b92c4b4fa957a21800e1f8242ce6",
+    "features": ["Files"],
+    "request": {"action": "View", "input": {"token": 31, "schema": "tn/sealed-file"}, "schema": "tn/sealed-file", "scope": "Read"},
+    "turns": [
+      [{"Activate": 1}, {"Files": {"action": "Unlock", "target": {"token": 31, "schema": "tn/sealed-file"}}}],
+      [{"Reply": {"Files": {"location": "Library", "offline": false, "visitor": false, "count": 1, "entries": [{"target": {"token": 31, "schema": "tn/sealed-file"}, "label": "Clip"}], "selected": {"token": 31, "schema": "tn/sealed-file"}, "status": ""}}}, null],
+      [{"Activate": 15}, {"Files": {"action": "Play", "target": {"token": 31, "schema": "tn/sealed-file"}}}],
+      [{"Reply": {"Refused": "Denied"}}, null]
+    ]
+  },
+  "wave": {
+    "sha256": "7020c2f04b3457915ecc7d28e47179e6244a470666fd7ab2296a17ebbb5bbaa3",
+    "features": ["Files"],
+    "request": {"action": "View", "input": {"token": 31, "schema": "tn/sealed-file"}, "schema": "tn/sealed-file", "scope": "Read"},
+    "turns": [
+      [{"Activate": 1}, {"Files": {"action": "Unlock", "target": {"token": 31, "schema": "tn/sealed-file"}}}],
+      [{"Reply": {"Files": {"location": "Library", "offline": false, "visitor": false, "count": 1, "entries": [{"target": {"token": 31, "schema": "tn/sealed-file"}, "label": "Clip"}], "selected": {"token": 31, "schema": "tn/sealed-file"}, "status": ""}}}, null],
+      [{"Activate": 15}, {"Files": {"action": "Play", "target": {"token": 31, "schema": "tn/sealed-file"}}}],
+      [{"Reply": {"Refused": "Denied"}}, null]
+    ]
+  },
+  "player": {
+    "sha256": "6f82a0457bfc777b00fe42c331f5ab9c708b5df2ca1ae64ee52f524e2fd0073b",
+    "features": ["Recordings", "Presentation"],
+    "turns": [
+      [{"Activate": 1}, "Recordings"],
+      [{"Reply": {"Entries": [{"target": {"token": 32, "schema": "video/webm"}, "label": "A film"}, {"target": {"token": 9223372036854776321, "schema": "video/webm"}, "label": "The ferry"}]}}, null],
+      [{"Activate": 101}, null],
+      [{"Activate": 2}, {"Present": {"token": 9223372036854776321, "schema": "video/webm"}}],
+      [{"Reply": {"Refused": "Denied"}}, null]
+    ]
+  },
+  "screenings": {
+    "sha256": "3ad3d2f7534f41581f1bed16241c37476dd8d44d9e5134f7d4164b7af0f19d3a",
+    "features": ["Recordings", "Presentation"],
+    "turns": [
+      [{"Activate": 1}, "Recordings"],
+      [{"Reply": {"Entries": [{"target": {"token": 32, "schema": "video/webm"}, "label": "A film"}, {"target": {"token": 9223372036854776321, "schema": "video/webm"}, "label": "The ferry"}]}}, null],
+      [{"Activate": 101}, null],
+      [{"Activate": 2}, {"Present": {"token": 9223372036854776321, "schema": "video/webm"}}],
+      [{"Reply": {"Refused": "Denied"}}, null]
+    ]
+  },
+  "sessions": {
+    "sha256": "7857db7e13b7d61a565476aeeb00543b93e3be43890455a8a191096e097d476a",
+    "features": ["Intents", "Presentation", "Jobs"],
+    "turns": [
+      [{"Activate": 1}, {"Invoke": {"action": "Pick", "input": null, "schema": "video/webm", "scope": "Read"}}],
+      [{"Reply": {"Completed": {"token": 9223372036854776321, "schema": "video/webm"}}}, null],
+      [{"Activate": 2}, {"Present": {"token": 9223372036854776321, "schema": "video/webm"}}],
+      [{"Reply": {"Refused": "Denied"}}, null],
+      [{"Activate": 3}, "StartJob"],
+      [{"Reply": {"Completed": null}}, null]
+    ]
+  },
+  "crop": {
+    "sha256": "114e9dc6465ad0501f76d8138fba3823b6cf37fd4b61aa5a98db72cba705c27d",
+    "features": ["Images", "Recipes"],
+    "turns": [
+      [{"Activate": 1}, {"Image": "Select"}],
+      [{"Reply": {"Image": {"width": 8, "height": 6, "prior": null}}}, null],
+      [{"Change": [10, "5 4 10 10"]}, null],
+      [{"Activate": 2}, {"Image": {"Preview": {"left": 5, "top": 4, "width": 3, "height": 2}}}],
+      [{"Reply": {"Completed": null}}, null],
+      [{"Activate": 3}, {"Image": "SaveRecipe"}],
+      [{"Reply": {"Content": "Recipe saved."}}, null],
+      [{"Activate": 4}, {"Image": "ExportRendition"}],
+      [{"Reply": {"Refused": "Denied"}}, null]
+    ]
+  },
+  "square": {
+    "sha256": "ff47f86a4d5450e6929b0d4d92280999d962a22cff3816a35c68df3a2ac4a882",
+    "features": ["Images", "Recipes"],
+    "turns": [
+      [{"Activate": 1}, {"Image": "Select"}],
+      [{"Reply": {"Image": {"width": 8, "height": 6, "prior": null}}}, null],
+      [{"Activate": 2}, {"Image": {"Preview": {"left": 1, "top": 0, "width": 6, "height": 6}}}],
+      [{"Reply": {"Completed": null}}, null],
+      [{"Activate": 3}, {"Image": "SaveRecipe"}],
+      [{"Reply": {"Content": "Recipe saved."}}, null],
+      [{"Activate": 4}, {"Image": "ExportRendition"}],
+      [{"Reply": {"Refused": "Denied"}}, null]
+    ]
+  },
+  "panels": {
+    "sha256": "5196ee39791e3924a081643d01edd0f1975a9edaa31bd9077d3c53cf2908eee8",
+    "features": ["Prices", "Orders"],
+    "turns": [
+      [{"Change": [101, "3"]}, null],
+      [{"Activate": 1}, {"Price": 7}],
+      [{"Reply": {"Price": {"part": 7, "unit": 41, "valid_from": 100, "valid_until": 200, "revision": 1, "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}, null],
+      [{"Activate": 3}, {"Order": {"Reserve": 7}}],
+      [{"Reply": {"Refused": "Denied"}}, null]
+    ],
+    "retained": {"101": "3", "102": "41"}
   }
 }

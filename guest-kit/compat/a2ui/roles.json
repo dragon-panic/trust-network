@@ -1,0 +1,24 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "7",
+    "catalogId": "urn:trust-network:a2ui:forms:1",
+    "sendDataModel": false,
+    "dataModel": {"draft": "Meet at the mill"},
+    "components": [
+      {"id": "root", "component": "Column", "children": ["title", "more", "go", "feed", "notice"]},
+      {"id": "title", "component": "Heading", "text": "Town paper"},
+      {"id": "more", "component": "Details", "@accessibility": {"label": "Delivery"}, "children": ["copy"]},
+      {"id": "copy", "component": "Address", "label": "Address", "value": "tn:example/press%20office"},
+      {"id": "go", "component": "Shortcut", "target": 0, "child": "goLabel", "action": {"event": {"name": "visit", "context": {}}}},
+      {"id": "goLabel", "component": "Text", "text": "Press office"},
+      {"id": "feed", "component": "PublicFeed", "@accessibility": {"label": "Personal feed"},
+        "children": ["audience", "entry", "send"], "actionId": "send", "draftId": "entry", "destination": "home"},
+      {"id": "audience", "component": "Text", "text": "Anyone can read and keep these posts."},
+      {"id": "entry", "component": "TextField", "variant": "longText", "label": "Post", "value": {"@path": "/draft"}},
+      {"id": "send", "component": "Button", "child": "sendLabel", "action": {"event": {"name": "post", "context": {"body": {"@path": "/draft"}}}}},
+      {"id": "sendLabel", "component": "Text", "text": "Post publicly to Personal feed"},
+      {"id": "notice", "component": "Status", "text": "Draft ready"}
+    ]
+  }
+}

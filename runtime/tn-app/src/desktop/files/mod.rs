@@ -164,6 +164,20 @@ impl Desk {
     fn secret(&self) -> Result<&Secret> {
         self.key.as_ref().context("library locked")
     }
+    // Only count the private index already opened by this page. A single
+    // selection may have bypassed the index entirely.
+    pub(super) fn local_usage(&self) -> Option<(usize, u128, usize, u128)> {
+        if self.unavailable || self.single || matches!(self.account.signer, FileSigner::Visitor(_))
+        {
+            return None;
+        }
+        let drafts = self.drafts.iter().map(|d| u128::from(d.bytes)).sum();
+        let pinned = self.saved.iter().try_fold(0u128, |bytes, (_, _, entry)| {
+            Some(bytes + u128::from(entry.stream.payload().ok()?.length))
+        })?;
+        Some((self.drafts.len(), drafts, self.saved.len(), pinned))
+    }
+
     fn local(&mut self) -> Result<()> {
         self.saved = self
             .cache
@@ -809,10 +823,14 @@ impl super::Desktop {
         };
         let trace = self
             .library
-            .action(self.page.guest.as_ref().map(|g| &g.pin), step);
+            .action(self.page.guest.as_ref().map(|g| &g.pin), step)
+            .with_page(self.page.instance);
         let action = request.action;
         let mut permission = Permission::for_request(self.playground, action);
         let result = self.file_operation(request, &trace, &mut permission);
+        if self.inspector.is_some() {
+            self.reconcile_storage();
+        }
         if let Some(count) = permission.0 {
             for _ in 0..count.get() {
                 self.log_permission(&format!("Files {action:?}"));

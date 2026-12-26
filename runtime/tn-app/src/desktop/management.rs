@@ -1,4 +1,4 @@
-//! The CLI and the replaceable Applications guest enter the same trusted host.
+//! The CLI, System Manager and guest requests share one trusted host.
 //! A pending decision identifies the exact release reviewed in this context.
 pub(super) mod controls;
 pub(super) mod infrastructure;
@@ -169,7 +169,9 @@ impl Desktop {
         if !self.work()?.has_installations() {
             return Ok(vec![]);
         }
-        let store = self.work()?.installations()?;
+        let work = self.work()?;
+        let store = work.installations()?;
+        work.usage.installations(&store.state, &self.principal());
         store
             .state
             .entries
@@ -287,7 +289,7 @@ impl Desktop {
             let guest = self.start_guest(checked, vec![], None)?;
             self.open(PageKind::Installed, &[]);
             self.page.release = pin.app;
-            self.library.admission(&guest);
+            self.library.admission(&guest, self.page.instance);
             self.page.guest = Some(guest);
             self.page.refresh();
             self.notice =
@@ -298,6 +300,10 @@ impl Desktop {
         drop(app_runtime::worker::Worker::reviewed(&bytes)?);
         reader.check()?;
         let pin = store.install(candidate, &bytes, proof, transfer, rule.as_ref())?;
+        self.work()?
+            .usage
+            .installations(&store.state, &self.principal());
+        self.reconcile_storage();
         self.library.rules.reset();
         Ok(Some(
             json!({"digest":pin.release_digest().to_string(), "offline":true}),
@@ -399,6 +405,10 @@ impl Desktop {
         }
         store.save()?;
         store.collect()?;
+        self.work()?
+            .usage
+            .installations(&store.state, &self.principal());
+        self.reconcile_storage();
         self.library.rules.reset();
         Ok(Some(json!({"action":command,"digest":digest.to_string()})))
     }

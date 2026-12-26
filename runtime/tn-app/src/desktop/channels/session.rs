@@ -375,7 +375,9 @@ impl Access {
                 };
                 old
             };
-            rows.push(Row(entry.event.open(&key)?, None));
+            let text = entry.event.open(&key)?;
+            page.channel.visible_messages.push(text.len());
+            rows.push(Row(text, None));
             for (label, task) in [
                 ("Reply", Task::Reply(pin)),
                 ("Pin original", Task::Pin(pin)),

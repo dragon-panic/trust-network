@@ -213,6 +213,15 @@ fn desk(trace: &Trace, action: Action, provider: Id, id: Id) -> Attempt {
 }
 
 impl Review {
+    pub(super) fn instruction(&self) -> Option<(Operation, bool)> {
+        match &self.proposal {
+            Proposal::Order(o) if !o.status => {
+                Some((instruction(o.request.action), o.request.price > 0))
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn purchase(&self) -> bool {
         matches!(&self.proposal, Proposal::Order(o) if !o.status && o.request.action == Action::Buy)
     }
@@ -284,6 +293,7 @@ impl Desktop {
     fn commerce_trace(&self, step: Operation) -> Trace {
         self.library
             .action(self.page.guest.as_ref().map(|g| &g.pin), step)
+            .with_page(self.page.instance)
     }
 
     fn customer(&self, trace: &Trace) -> Result<&super::files::Settings> {
@@ -550,7 +560,8 @@ impl Desktop {
                 }
             })
             .inspect_err(|_| check.finish(Observed::Unknown))?;
-        let (reply, charged) = match outcome {
+        let (price, ceiling, through) = (request.price, request.ceiling, request.through);
+        let (reply, charged, result) = match outcome {
             orders::Outcome::Completed(signed) => {
                 let part = request.part;
                 let receipt = signed.body;
@@ -567,7 +578,7 @@ impl Desktop {
                         receipt.result, receipt.charged
                     ))
                 };
-                (reply, receipt.charged)
+                (reply, receipt.charged, receipt.result)
             }
             orders::Outcome::Failed(result) => {
                 if result == ResultCode::Expired && request.hold.is_some() {
@@ -576,6 +587,7 @@ impl Desktop {
                 (
                     Outcome::Content(format!("{result:?}. No charge. Receipt {id}")),
                     0,
+                    result,
                 )
             }
             _ => {
@@ -587,11 +599,44 @@ impl Desktop {
         // result and amount checks. Record that evidence even if cleanup fails.
         check.access(Direction::In, Category::Receipt);
         check.trust(Claim::Receipt, Evidence::SupplierSignature);
+        use trust_network::activity::{DeskReceipt, DeskResult};
+        check.checked_desk_receipt(DeskReceipt {
+            result: match result {
+                ResultCode::Stock => DeskResult::Stock,
+                ResultCode::Reserved => DeskResult::Reserved,
+                ResultCode::Cancelled => DeskResult::Cancelled,
+                ResultCode::Purchased => DeskResult::Purchased,
+                ResultCode::Expired => DeskResult::Expired,
+                ResultCode::Rejected => DeskResult::Rejected,
+            },
+            price,
+            ceiling,
+            charged,
+            through,
+        });
         check.charge(charged);
         check.finish(Observed::Simulated);
         state.pending = None;
         space.save("current", &state)?;
         Ok((reply, Observed::Recovered))
+    }
+
+    pub(super) fn resume_order(&mut self, review: Review) {
+        if self.active_buyer().is_ok_and(|pin| *pin == review.pin)
+            && let Proposal::Order(order) = &review.proposal
+            && self
+                .profile
+                .directory()
+                .and_then(|path| terms(path).ok())
+                .as_ref()
+                == Some(&order.terms)
+            && now().is_ok_and(|at| at <= order.request.through)
+        {
+            self.review_terms(review);
+        } else {
+            review.trace.finish(Observed::Conflict);
+            self.refuse("Conflict");
+        }
     }
 
     pub(super) fn decide_commerce(&mut self, review: Review, allowed: bool) {
@@ -653,7 +698,9 @@ impl Desktop {
                     trace.finish(Observed::Unknown);
                 }
             }
-            Proposal::Order(order) => match self.process_order(*order, &trace) {
+            Proposal::Order(order) => match self
+                .watch_activity("Order request", |desk| desk.process_order(*order, &trace))
+            {
                 Ok((reply, observed)) => {
                     trace.finish(observed);
                     self.send(false, Input::Reply(reply));

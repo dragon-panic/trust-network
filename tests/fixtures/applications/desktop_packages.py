@@ -44,9 +44,8 @@ if __name__ == "__main__":
     update = parser.parse_args().update
     # Independent publishers assign their own sequence when signing.
     notes = dict(declaration("notes"), sequence=3)
-    releases = {"notes": notes, "applications": dict(declaration("applications"), sequence=2)}
     for name in tomllib.loads((APPLICATIONS / "Cargo.toml").read_text())["workspace"]["members"]:
-        sign(name, releases[name].copy() if name in releases else declaration(name), update)
+        sign(name, notes.copy() if name == "notes" else declaration(name), update)
     # Compare releases and permissions independently of the installed set.
     sign("crop-previous", dict(declaration("crop"), release="1.3", sequence=1, features=["images"]), update)
     # Neither reduced declaration may request a collection listing at launch.

@@ -1,6 +1,6 @@
 # Inspect Trust
 
-Open **Permissions → Inspect Trust**. Press Down to follow this desktop session or Up from the first row to reach the examples at the end. Opening the review reads the local buffer. With `--no-activity` only the examples remain.
+Open **System Manager → Activity → Inspect Trust** or use **Permissions → Inspect Trust**. Select a check for the corresponding event. In the terminal press End to reach the examples. Opening the review reads the local buffer. With `--no-activity` only the examples remain.
 
 ## Follow a save
 

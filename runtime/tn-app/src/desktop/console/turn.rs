@@ -233,13 +233,21 @@ impl Interaction {
         }
         if let Event::SwitchPage(target) | Event::ReviewClose(target) = event {
             if desk.graphical && desk.playground && desk.companion_page().is_some() {
-                use super::super::managers::Command;
+                use super::super::managers::{Command, RunningTarget};
                 desk.overlay = None;
-                desk.manager_command(if matches!(event, Event::SwitchPage(_)) {
-                    Command::Resume(target)
-                } else {
-                    Command::AskClose(target)
-                });
+                let switch = matches!(event, Event::SwitchPage(_));
+                match target {
+                    RunningTarget::Worker(worker) => desk.manager_command(if switch {
+                        Command::Resume(worker)
+                    } else {
+                        Command::AskClose(worker)
+                    }),
+                    RunningTarget::SystemManager if switch => desk.show_manager(),
+                    RunningTarget::SystemManager if desk.in_system() => {
+                        desk.inspect_command(super::super::inspector::Command::Close);
+                    }
+                    RunningTarget::SystemManager => desk.background_manager = None,
+                }
             }
             return Response::Refresh;
         }
@@ -256,6 +264,21 @@ impl Interaction {
                 return Response::Refresh;
             }
             event = Event::Enter;
+        }
+        if desk.inspector_dialog_open()
+            && let Some(Overlay::Dialog(dialog)) = &mut desk.overlay
+        {
+            let step = height.saturating_sub(6).max(1);
+            let target = match event {
+                Event::InspectorFocus(index) => Some(index),
+                Event::Scroll(true) => Some(dialog.focus.saturating_add(step)),
+                Event::Scroll(false) => Some(dialog.focus.saturating_sub(step)),
+                _ => None,
+            };
+            if let Some(index) = target {
+                dialog.focus = index.min(dialog.rows.len().saturating_sub(1));
+                return Response::Refresh;
+            }
         }
         if let Event::Scroll(down) = event
             && desk.active_controls().is_some()
@@ -282,6 +305,15 @@ impl Interaction {
                 return Response::Copied(value);
             }
             desk.notice = "No address to copy";
+            return Response::Refresh;
+        }
+        if matches!(event, Event::PasteAddress)
+            && desk.inspector_dialog_open()
+            && desk.accepts_link()
+        {
+            if let Some(link) = &self.copied {
+                desk.handle(Event::ApplicationLink(link.clone()));
+            }
             return Response::Refresh;
         }
         if matches!(event, Event::PasteAddress | Event::PasteInto(_)) {

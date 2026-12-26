@@ -280,3 +280,80 @@ impl Cache for Local {
         self.install(hash, bytes)
     }
 }
+
+/// Physical bytes in selected manifests and their blocks.
+#[derive(Default)]
+pub struct Pins {
+    pub exclusive: Vec<(allocation::Scope, Id, u64)>,
+    pub shared: u64,
+}
+
+impl allocation::Meter {
+    /// Measure pins visible to the caller, including their manifest files.
+    /// Read the cache's ownership metadata under its lock. Protected details
+    /// and content blocks remain sealed. Count each block once, separating
+    /// those referenced by other pins, including pins outside this scope.
+    pub fn pins(
+        &mut self,
+        dir: &Path,
+        mut include: impl FnMut(allocation::Scope, Id) -> bool,
+    ) -> Result<Pins> {
+        let root = dir.join("cache");
+        if !root.try_exists()? {
+            return Ok(Pins::default());
+        }
+        for path in [dir, &root, &root.join("pins"), &root.join("blocks")] {
+            check_private(path)?;
+        }
+        let host = Installation::load(dir, false)?;
+        let guard = File::open(&root)?;
+        guard.try_lock_shared()?;
+        let cache = Local {
+            root,
+            key: host.key,
+            limit: 0,
+        };
+        let mut sizes = Vec::new();
+        let mut refs = BTreeMap::new();
+        for (index, entry) in fs::read_dir(cache.root.join("pins"))?.enumerate() {
+            ensure!(index < 4096, "too many pins to measure");
+            let entry = entry?;
+            let info = entry.metadata()?;
+            ensure!(
+                info.is_file() && info.len() <= 16 << 20,
+                "invalid pin metadata"
+            );
+            let m = cache.manifest(&entry.path())?;
+            let owner = allocation::Scope(m.owner);
+            let slot = if include(owner, m.id) {
+                sizes.push((owner, m.id, self.file(&entry.path())?));
+                Some(sizes.len() - 1)
+            } else {
+                None
+            };
+            for hash in m.chunks.into_iter().collect::<BTreeSet<_>>() {
+                let (first, shared) = refs.entry(hash).or_insert((slot, false));
+                if *first != slot {
+                    *shared = true;
+                    *first = first.or(slot);
+                }
+                ensure!(refs.len() <= 65536, "too many blocks to measure");
+            }
+        }
+        let mut shared_total = 0u64;
+        for (hash, (slot, shared)) in refs {
+            let Some(index) = slot else { continue };
+            let bytes = self.file(&cache.block(hash))?;
+            let bucket = if shared {
+                &mut shared_total
+            } else {
+                &mut sizes[index].2
+            };
+            *bucket = bucket.checked_add(bytes).context("allocation overflow")?;
+        }
+        Ok(Pins {
+            exclusive: sizes,
+            shared: shared_total,
+        })
+    }
+}

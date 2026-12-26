@@ -145,13 +145,11 @@ impl Studio {
         )
     }
 
-    pub fn manager(&self, ops: &Operators) -> Result<Vec<u8>> {
+    pub fn inventory_probe(&self, ops: &Operators) -> Result<Vec<u8>> {
         self.sign_bundle(
             ops,
-            serde_json::from_slice(include_bytes!(
-                "../../applications/fixtures/applications.json"
-            ))?,
-            include_bytes!("../../applications/fixtures/applications.wasm"),
+            serde_json::from_slice(include_bytes!("applications/inventory.json"))?,
+            include_bytes!("applications/inventory.wasm"),
         )
     }
 

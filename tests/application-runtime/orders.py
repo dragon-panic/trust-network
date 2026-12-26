@@ -66,6 +66,41 @@ def trial(root, full):
                 (profile / "parts.json").write_bytes(compact(terms))
         assert orders() == previous and agent_signatures() == signed
 
+    def paused_purchase():
+        from presentation import Window
+        from managers import inspect_choose
+
+        previous, signed = orders(), agent_signatures()
+        with Window(app, "jo", "Panels", profile="profile") as p:
+            p.send("inspect")
+            inspect_choose(p, "Permissions")
+            inspect_choose(p, "Pause before spending commitment")
+            inspect_choose(p, "Close")
+            for decision in ("refuse", "change", "continue"):
+                p.send("activate", id=5)
+                assert p.view["title"] == "Before privileged work", p.view
+                assert p.view["allow_label"] == "Continue once" and p.view["deny_label"] == "Refuse"
+                assert "price 49" in str(p.view["rows"])
+                assert orders() == previous and agent_signatures() == signed
+                if decision == "change":
+                    try:
+                        (profile / "parts.json").write_bytes(compact({**terms, "purchase": 48}))
+                        p.decide()
+                        assert p.view["kind"] == "form"
+                        p.contains("Conflict")
+                    finally:
+                        (profile / "parts.json").write_bytes(compact(terms))
+                elif decision == "continue":
+                    ticket = p.view["ticket"]
+                    p.decide()
+                    assert p.view["title"] == "Host approval"
+                    p.send("allow", ticket=ticket)
+                    assert p.view["title"] == "Host approval"
+                    p.decide(False)
+                else:
+                    p.decide(False)
+                assert orders() == previous and agent_signatures() == signed
+
     def panels(want, *events, review=False, recording=True):
         commands = ["enter", *events, *(REVIEW if review else []), "quit", ""]
         flags = [] if recording else ["--no-activity"]
@@ -131,6 +166,7 @@ def trial(root, full):
                 if action == "Buy":
                     # Even a lower price inside the ceiling invalidates the
                     # displayed purchase. The reservation remains usable.
+                    paused_purchase()
                     changed_terms(5, "Buy", "purchase", 48)
                     before_block = agent_signatures()
                     _, refused = panels("Denied", "activate 5", "block")
@@ -189,7 +225,7 @@ def trial(root, full):
                     assert not charges(rejected) and not signatures(rejected)
                     assert not any("Trust" in e["detail"] for e in check_desk(rejected))
                 path.with_suffix(".incoming").write_bytes(compact(receipt))
-                out, recovered = panels(label, "activate 6", "yes", review=True)
+                out, recovered = panels(label, "activate 6", "yes", "inspect", "back", review=True)
                 assert not signatures(recovered) and recovered[0]["session"] != fields["session"]
                 assert any(e["detail"] == {"Outcome": "Recovered"} and e["operation"] == "OrderStatus"
                            for e in recovered)
@@ -198,6 +234,7 @@ def trial(root, full):
                            for e in steps)
                 charged, = charges(steps)
                 assert charged == receipt["body"]["charged"] and f"verified charge {charged} credits" in out
+                assert f"{receipt['body']['result']} · verified charge {charged} credits" in out, out[-3800:]
                 observed_charges.append([receipt["body"]["result"], charged])
                 _, repeated = panels("Unavailable", "activate 6")
                 assert not charges(repeated) and not supplier(repeated)

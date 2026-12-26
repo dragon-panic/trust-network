@@ -40,6 +40,16 @@ out = play([*notes, "yes", *review], "--no-activity")
 assert "Session recording is off" in out and "write=1" in out
 
 
+out = play([*returned, *review, "enter"])
+_, heading, panel = out.rpartition("System Manager · All activity")
+assert heading and "Notes · All applications" not in panel, out[-3300:]
+assert "Notes" in panel and "Save" in panel and "Friday at six" not in panel, panel[-1800:]
+panel = play([*returned, "inspect"]).rsplit("Inspect · Network", 1)[-1]
+assert "Invoke Out · Metadata  Publisher  Out Guest(Notes)" in panel, panel[-2400:]
+assert "Return Out · Identifier  Notes  Out Guest(Publisher)" in panel, panel[-2400:]
+assert "Friday at six" not in panel
+
+
 for home in ("sidebar", "shortcuts"):
     deny = ["previous", "enter", "no", "next"] if home == "sidebar" else []
     for editor, version, select, read, change, save, finish in [
@@ -83,7 +93,7 @@ out = play(saved + ["host", "enter", "next", "enter", "yes", "back"])
 assert "Nightingale" in out and "Reference returned" not in out and "write=1" in out
 out = play(saved + ["no", "nav", "previous", "enter", "enter", "yes"])
 assert "Edit text 3 r1" in out and "list=1 read=0 write=1" in out
-out = play(notes + ["yes", "activate 9", "yes", "host", "previous", "previous", "previous", "previous", "enter"],
+out = play(notes + ["yes", "activate 9", "yes", "host", *(["next"] * 7), "enter"],
            "--lose-reply")
 assert "Indeterminate" in out and "Save confirmed" in out and "write=1 pending=false" in out
 out = play(["enter", "enter", "enter", "yes", "enter", "enter", "change 7 updated", "activate 9",

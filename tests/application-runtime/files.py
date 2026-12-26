@@ -57,6 +57,8 @@ def trial(root, graphical=None):
             assert commands in ("1\nyes\n", "1\n")
             commands = "check\nyes\n" if "--offline" in flags else "download\nyes\nyes\n"
         events = ["enter", activate(start), "yes", *map(activate, commands.splitlines()), "quit", ""]
+        if observe is not None and release == "viewer":
+            events[-2:-2] = ["inspect", "next", "next", "next", "enter"]
         proc = subprocess.run(desktop(app, supplier, persona, release, *flags, "--line"),
                               env=app.env if observe is None else dict(app.env, TN_CHECK_ACTIVITY="1"),
                               input="\n".join(events).encode(), cwd=root, capture_output=True, timeout=90)
@@ -198,12 +200,16 @@ def trial(root, graphical=None):
             observed = []
             for app in (home, home, other):
                 events = []
-                output = run(app, "lee", "play\nyes\nyes\nwait\n", release="viewer", observe=events)
+                output = run(app, "lee", "play\nyes\nyes\nwait\n",
+                             release="viewer", observe=events)
                 start, = [e for e in events if e["operation"] == "Play" and e["detail"] == "Action"]
                 assert start["guest"] == "Viewer"
                 steps = [e for e in events if e["action"] == start["action"]]
                 observed.append(sum(e["detail"]["Blocks"]["bytes"] for e in steps if "Blocks" in e["detail"]))
+                storage = output.rsplit("Inspect · Storage", 1)[-1].replace("\n  ", "")
+                assert f"{observed[-1]} verified block bytes" in storage, storage[-2000:]
                 if len(observed) == 2:
+                    assert re.search(r"[1-9]\d* cached blocks", storage), storage[-2000:]
                     assert any("CacheHits" in e["detail"] for e in steps)
                     assert not any("Archive" in e["recipient"] for e in steps)
                 assert "Play verified film.webm r1 · 4 s" in output, output

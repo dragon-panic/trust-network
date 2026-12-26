@@ -59,12 +59,14 @@ use super::management::controls::{Action as ManagementAction, Approval as Manage
 
 use super::managers::{Command as ManagerCommand, Target as PageTarget};
 enum Choice {
+    Inspector(Vec<super::inspector::Command>),
+    Observations(View, Vec<u64>),
+    Pause(Box<super::inspector::Pause>),
     Manager(Vec<ManagerCommand>),
     ClosePage(PageTarget),
     SwitchNetwork(String),
     Management(Box<ManagementApproval>),
     ReleaseMenu(Vec<ManagementAction>),
-    Recovery(Vec<serde_json::Value>),
     Handler(Request, Vec<Candidate>),
     Defaults(Vec<Action>),
     Read(Operation),
@@ -91,6 +93,28 @@ enum Choice {
 }
 
 impl Dialog {
+    pub(super) fn inspector_key(&self) -> Option<String> {
+        if let Choice::Inspector(commands) = &self.kind
+            && let Some(super::inspector::Command::Row(key, _)) = commands.get(self.focus)
+        {
+            return Some(key.clone());
+        }
+        None
+    }
+
+    pub(super) fn restore_inspector_focus(&mut self, index: usize, key: Option<String>) {
+        if let Choice::Inspector(commands) = &self.kind {
+            self.focus = if let Some(key) = key {
+                commands
+                    .iter()
+                    .position(|c| matches!(c, super::inspector::Command::Row(k, _) if *k == key))
+                    .unwrap_or(0)
+            } else {
+                index.min(self.rows.len().saturating_sub(1))
+            };
+        }
+    }
+
     // Manager menus put actions first and read-only observations after them.
     pub(super) fn manager_actions(&self) -> Option<usize> {
         match &self.kind {
@@ -163,10 +187,15 @@ impl Dialog {
     pub fn reviewed(&self, height: usize) -> bool {
         self.focus + height.saturating_sub(3) >= self.rows.len()
     }
+    pub fn paused(&self) -> bool {
+        matches!(self.kind, Choice::Pause(_))
+    }
+
     pub fn approval(&self) -> bool {
         matches!(
             self.kind,
             Choice::SwitchNetwork(_)
+                | Choice::Pause(_)
                 | Choice::ClosePage(_)
                 | Choice::Management(_)
                 | Choice::Read(_)
@@ -201,7 +230,22 @@ impl Desktop {
         }
     }
 
+    pub(super) fn review_pause(&mut self, pause: super::inspector::Pause) {
+        self.dialog(
+            "Before privileged work".into(),
+            pause.rows(),
+            Choice::Pause(Box::new(pause)),
+        );
+    }
+
     pub(super) fn review_commerce(&mut self, request: super::commerce::Review) {
+        if let Some(stop) = self.pause_purchase(&request) {
+            return self.review_pause(stop.with_purchase(request));
+        }
+        self.review_terms(request);
+    }
+
+    pub(super) fn review_terms(&mut self, request: super::commerce::Review) {
         self.dialog(
             "Host approval".into(),
             Vec::new(),
@@ -257,6 +301,19 @@ impl Desktop {
         self.dialog(title.into(), rows, Choice::Information);
     }
 
+    pub(super) fn inspector_dialog(
+        &mut self,
+        title: String,
+        rows: Vec<String>,
+        actions: Vec<super::inspector::Command>,
+        focus: usize,
+    ) {
+        self.dialog(title, rows, Choice::Inspector(actions));
+        if let Some(Overlay::Dialog(d)) = &mut self.overlay {
+            d.focus = focus;
+        }
+    }
+
     pub(super) fn manager_menu(
         &mut self,
         title: &str,
@@ -289,21 +346,13 @@ impl Desktop {
         self.dialog(title.to_owned(), rows, Choice::ReleaseMenu(actions));
     }
 
-    pub(super) fn management_recovery(&mut self, choices: Vec<(String, serde_json::Value)>) {
-        let (rows, targets) = choices.into_iter().unzip();
-        self.dialog(
-            "Manage applications".into(),
-            rows,
-            Choice::Recovery(targets),
-        );
-    }
-
     fn dialog(&mut self, title: String, rows: Vec<String>, kind: Choice) {
         let rows = if matches!(
             kind,
             Choice::Manager(_)
+                | Choice::Inspector(_)
+                | Choice::Observations(..)
                 | Choice::ReleaseMenu(_)
-                | Choice::Recovery(_)
                 | Choice::Handler(..)
                 | Choice::Pick(..)
                 | Choice::DeliveryMenu(..)
@@ -373,22 +422,8 @@ impl Desktop {
         self.dialog(title.into(), rows, Choice::Arrange(edits));
     }
 
-    pub(super) fn observer_detail(&mut self) {
-        let rows = if self.page.focus == 0 {
-            self.library.review(View::All)
-        } else {
-            let Some(row) = self.page.rows.get(self.page.focus) else {
-                return;
-            };
-            // These rows can contain a full digest or two. Give a selected
-            // observation the entire panel and wrap it without dropping text.
-            row.chars()
-                .collect::<Vec<_>>()
-                .chunks(54)
-                .map(|chunk| chunk.iter().collect())
-                .collect()
-        };
-        self.dialog("All observed work".into(), rows, Choice::Information);
+    pub(super) fn inspector_dialog_open(&self) -> bool {
+        matches!(&self.overlay, Some(Overlay::Dialog(d)) if matches!(d.kind, Choice::Inspector(_)))
     }
 
     pub fn permissions(&mut self) {
@@ -415,6 +450,7 @@ impl Desktop {
         use super::review::Action::*;
         let view = match action {
             Browse(section) => return self.open_permissions(section),
+            Inspect => return self.open_system(super::inspector::Route::Permissions),
             LastRequest => {
                 if let Some(request) = &self.last_permission {
                     self.dialog(
@@ -425,13 +461,7 @@ impl Desktop {
                 }
                 return;
             }
-            Trust => {
-                return self.dialog(
-                    "Inspect Trust".into(),
-                    super::inspect::rows(&self.library),
-                    Choice::Information,
-                );
-            }
+            Trust => return self.open_system(super::inspector::Route::Trust),
             Rules => {
                 let Ok(rules) = self.library.rules.list(&self.principal()) else {
                     self.notice = "Rules unavailable";
@@ -460,9 +490,19 @@ impl Desktop {
                 vec!["No item observations available".into()]
             }
             View::Sessions => self.activity.current(self.context),
-            _ => self.library.review(view),
+            _ => return self.activity_summary(view),
         };
         self.dialog(format!("Activity - {title}"), rows, Choice::Information);
+    }
+
+    fn activity_summary(&mut self, view: View) {
+        let mut ids = Vec::new();
+        let rows = self.library.review_entries(view, &mut ids);
+        self.dialog(
+            format!("Activity - {}", view.title()),
+            rows,
+            Choice::Observations(view, ids),
+        );
     }
 
     // A collection choice is available only to a live editor that requested
@@ -622,6 +662,7 @@ impl Desktop {
                 }
             };
             match d.kind {
+                Choice::Pause(pause) => self.resume_pause(*pause, yes),
                 Choice::SwitchNetwork(name) => {
                     if yes {
                         self.switch_network(&name);
@@ -699,6 +740,13 @@ impl Desktop {
         }
         match event {
             Event::Enter => match d.kind {
+                Choice::Inspector(ref commands) => {
+                    if let Some(command) = commands.get(d.focus) {
+                        self.inspect_command(command.clone());
+                    } else {
+                        self.overlay = Some(Overlay::Dialog(Box::new(d)));
+                    }
+                }
                 Choice::Manager(ref commands) => {
                     if let Some(command) = commands.get(d.focus) {
                         self.manager_command(*command);
@@ -709,11 +757,6 @@ impl Desktop {
                 Choice::ReleaseMenu(actions) => {
                     if let Some(action) = actions.into_iter().nth(d.focus) {
                         self.confirm_management(action);
-                    }
-                }
-                Choice::Recovery(targets) => {
-                    if let Some(row) = targets.into_iter().nth(d.focus) {
-                        self.select_application(row);
                     }
                 }
                 Choice::Handler(req, candidates) => {
@@ -769,11 +812,22 @@ impl Desktop {
                 }
                 Choice::Items(items) => {
                     if let Some(id) = items.get(d.focus) {
-                        self.dialog(
-                            "Activity - Item".into(),
-                            self.library.review(View::Item(*id)),
-                            Choice::Information,
-                        );
+                        self.activity_summary(View::Item(*id));
+                    }
+                }
+                Choice::Observations(view, ids) => {
+                    use super::inspector::{Command, Filter};
+                    let filter = match view {
+                        View::Item(id) => Filter::Item(id),
+                        View::All => Filter::All,
+                        _ => Filter::Review(view),
+                    };
+                    self.open_activity(filter);
+                    if let Some(i) = d.focus.checked_sub(d.rows.len() - ids.len())
+                        && let Some(&sequence) = ids.get(i)
+                    {
+                        self.overlay = None;
+                        self.inspect_command(Command::Select(sequence));
                     }
                 }
                 Choice::Information => (),
@@ -786,6 +840,9 @@ impl Desktop {
                 }
                 _ => self.refuse("Denied"),
             },
+            Event::Back if matches!(d.kind, Choice::Inspector(_)) => {
+                self.inspect_command(super::inspector::Command::Back);
+            }
             Event::Back => {
                 if matches!(
                     d.kind,
@@ -918,11 +975,19 @@ impl Desktop {
         if guest.pin != c.pin {
             return self.refuse("Failed");
         }
-        self.library.admission(&guest);
-        if req.action.schema == "text/plain" {
-            self.library.local(&c.pin, Step::Invoke);
-        }
+        let trace = self
+            .library
+            .action(self.page.guest.as_ref().map(|g| &g.pin), Step::Invoke)
+            .with_page(req.caller);
         self.open(PageKind::Installed, &[]);
+        trace.delivered_task(
+            super::observe::guest(&c.pin),
+            c.pin.release_digest(),
+            self.page.instance,
+            req.input.is_some(),
+        );
+        trace.finish(trust_network::activity::Outcome::Acknowledged);
+        self.library.admission(&guest, self.page.instance);
         self.page.release = c.pin.app.clone();
         self.page.invocation = Some(Invocation {
             id,
@@ -1019,26 +1084,30 @@ impl Desktop {
             return self.refuse("Denied");
         }
         let trace = self.library.decision(
+            self.page.instance,
             &op.package,
             Step::Read,
             Effect::ReadText,
             basis,
             permit.is_some(),
         );
-        self.last_permission = Some(super::authority::Request::new(&op, &trace));
+        self.remember_permission(&op, &trace);
         let Some(permit) = permit else {
             return self.refuse("Denied");
         };
-        let result = self.library.read(permit, &op, &trace);
+        let result = self.watch_activity("Reading text", |desk| {
+            desk.library.read(permit, &op, &trace)
+        });
         match result {
             Some(text) if self.permits(Effect::ReadText) => {
                 let recipient = super::observe::guest(&op.package);
                 let mut delivered = false;
+                let byte_count = text.len();
                 let notebook = self.permits(Effect::ListItems);
                 let title = notebook.then(|| super::work::title(&text));
                 self.send_checked(false, Input::Reply(Outcome::Content(text)), || {
                     delivered = true;
-                    trace.handoff(recipient, trust_network::activity::Category::Text);
+                    trace.delivered_text(recipient, byte_count);
                 });
                 if delivered
                     && self.page.instance == op.instance
@@ -1210,16 +1279,25 @@ impl Desktop {
         if !self.permits(Effect::ListItems) {
             return self.refuse("Denied");
         }
-        let pin = &self.page.guest.as_ref().unwrap().pin;
-        let trace = self
-            .library
-            .decision(pin, Step::List, Effect::ListItems, basis, yes);
+        let pin = self.page.guest.as_ref().unwrap().pin.clone();
+        let trace = self.library.decision(
+            self.page.instance,
+            &pin,
+            Step::List,
+            Effect::ListItems,
+            basis,
+            yes,
+        );
         if !yes {
             return self.refuse("Denied");
         }
         let items = ticket
-            .or_else(|| self.library.list_ticket(pin, self.context).ok())
-            .and_then(|t| self.library.list_for(self.context, &trace, Some(&t)));
+            .or_else(|| self.library.list_ticket(&pin, self.context).ok())
+            .and_then(|t| {
+                self.watch_activity("Listing notes", |desk| {
+                    desk.library.list_for(desk.context, &trace, Some(&t))
+                })
+            });
         self.library
             .result(&trace, Some(Effect::ListItems), items.is_some());
         let Some(items) = items else {
@@ -1232,7 +1310,7 @@ impl Desktop {
             .library
             .work
             .as_ref()
-            .and_then(|w| w.note_titles(pin).ok())
+            .and_then(|w| w.note_titles(&pin).ok())
             .unwrap_or_default();
         self.page.guest.as_mut().unwrap().revoke_all();
         self.page.text_revision = None;
@@ -1351,17 +1429,24 @@ impl Desktop {
         {
             return self.refuse("Denied");
         }
-        let trace = self
-            .library
-            .decision(&op.package, Step::Save, effect, basis, permit.is_some());
-        self.last_permission = Some(super::authority::Request::new(&op, &trace));
+        let trace = self.library.decision(
+            self.page.instance,
+            &op.package,
+            Step::Save,
+            effect,
+            basis,
+            permit.is_some(),
+        );
+        self.remember_permission(&op, &trace);
         let Some(permit) = permit else {
             return self.refuse("Denied");
         };
         let title = self
             .permits(Effect::ListItems)
             .then(|| super::work::title(&text));
-        let result = self.library.save(permit, &op, text, &trace);
+        let result = self.watch_activity("Saving in Notes", |desk| {
+            desk.library.save(permit, &op, text, &trace)
+        });
         self.library.result(&trace, Some(effect), result.is_ok());
         match result {
             Ok(r) => {
@@ -1454,13 +1539,21 @@ impl Desktop {
                         _ => false,
                     } =>
             {
-                if let Some(pin) = sender
-                    && r.schema == "text/plain"
-                {
-                    self.library.local(&pin, Step::Return);
-                }
+                let trace = self
+                    .library
+                    .action(sender.as_ref(), Step::Return)
+                    .with_page(v.handler);
+                let recipient = &self.page.guest.as_ref().unwrap().pin;
+                let guest = super::observe::guest(recipient);
+                let release = recipient.release_digest();
+                let item = self.reference(r);
+                let mut delivered = false;
                 self.notice = "Reference returned";
-                self.deliver(r);
+                self.send_checked(false, Input::Reply(Outcome::Completed(Some(item))), || {
+                    trace.delivered_task(guest, release, v.caller, true);
+                    delivered = true;
+                });
+                self.library.result(&trace, None, delivered);
             }
             Ok(_) => self.refuse("Denied"),
             Err(reason) => self.refuse(reason),
@@ -1738,7 +1831,8 @@ impl Desktop {
             );
             let trace = self
                 .library
-                .action(self.page.guest.as_ref().map(|g| &g.pin), Step::StartJob);
+                .action(self.page.guest.as_ref().map(|g| &g.pin), Step::StartJob)
+                .with_page(self.page.instance);
             trace.finish(trust_network::activity::Outcome::Simulated);
             accepted
         };

@@ -63,6 +63,14 @@ with tempfile.TemporaryDirectory() as tmp:
               "--film", film / "film.webm", "4")
     assert "Owns playback" in out and "Background playback off" in out, out[-2400:]
     assert "Playback complete" not in out
+    # Change only Sessions. The desktop remains on Automatic.
+    out = run(sessions + ["activate 1", "enter", "activate 2", "yes",
+                          "host", *(["previous"] * 5), "enter", "enter",
+                          "next", "next", "enter", "next", "enter",
+                          "back", "back", "nav", "next", "enter", "wait"],
+              "--film", film / "film.webm", "4")
+    assert "Automatic" in out and "Background playback · Off" in out, out[-3000:]
+    assert "Background playback off" in out and "Playback complete" not in out, out[-3000:]
     for stop in ("manual", "loss", "pending"):
         with Terminal(*base, "--film", film / "film.webm", "4", "--test-provider") as t:
             def children():

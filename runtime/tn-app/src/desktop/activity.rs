@@ -305,11 +305,6 @@ impl Desktop {
         let Some(p) = &mut self.activity.playback else {
             return false;
         };
-        if !self.capacity.background() && p.instance != self.page.instance {
-            self.activity.playback = None;
-            self.notice = "Background playback off. Return to the app to play again";
-            return true;
-        }
         let owner = std::iter::once(&self.page)
             .chain(&self.history)
             .find(|page| page.instance == p.instance && page.context == p.owner && !page.lost());
@@ -317,6 +312,17 @@ impl Desktop {
             self.activity.playback = None;
             return true;
         };
+        if p.instance != self.page.instance
+            && (!self.capacity.background()
+                || page
+                    .guest
+                    .as_ref()
+                    .is_some_and(|guest| !self.capacity.app_background(guest.pin.release_digest())))
+        {
+            self.activity.playback = None;
+            self.notice = "Background playback off. Return to the app to play again";
+            return true;
+        }
         if (p.recording.is_some() || p.public) && p.checked.elapsed() >= Duration::from_secs(1) {
             let authorized = if p.public {
                 self.library

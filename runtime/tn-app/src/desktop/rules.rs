@@ -315,6 +315,9 @@ impl Rules {
         );
         Ok(saved)
     }
+    pub(super) fn generation(&self) -> u64 {
+        self.generation.get()
+    }
     fn invalidate(&self) {
         self.generation.set(self.generation.get().wrapping_add(1));
     }

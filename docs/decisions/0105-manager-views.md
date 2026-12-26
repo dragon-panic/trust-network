@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-25. Extends [desktop intents](0057-desktop-intents.md), [application management](0086-application-releases.md) and [desktop budgets](0104-desktop-budgets.md).
 
+[ADR 0108](0108-system-manager.md) moves the management destinations into the host.
+
 ## Problem
 
 A participant may replace the program that organizes the desktop. A list of running applications can reveal private interests. A list of their providers can disclose relationships even when every document is encrypted. A manager also consumes a worker slot. The participant needs a way out when the last slot is occupied.
@@ -18,4 +20,4 @@ Keep inventory disclosure under the signed list operation and participant consen
 
 ## Rationale and consequences
 
-[Application Manager](../../applications/applications/) and [Network Manager](../../applications/networkmanager/) can organize these controls without receiving ambient monitoring authority. Another front end can choose different navigation. Rendering private measurements inside a third-party component would require a separate disclosure contract. Hosts without these views may decline the requests. Preserve F10 and the network picker independently of both guests. The [desktop checks](../../tests/application-runtime/managers.py) exercise the boundary.
+Application Manager and Network Manager can organize these controls without receiving ambient monitoring authority. Another front end can choose different navigation. Rendering private measurements inside a third-party component would require a separate disclosure contract. Hosts without these views may decline the requests. Preserve F10 and the network picker independently of both guests. The [desktop checks](../../tests/application-runtime/managers.py) exercise the boundary.

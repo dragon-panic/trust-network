@@ -428,7 +428,7 @@ def trial(root, archive):
             refresh = ["change 104 " + reading, "change 105 " + follow, "activate 9", "yes", "yes"]
             before, delivered = orders(), traffic()
             observed = []
-            out = streamed("Gazette", *refresh, observe=observed)
+            out = streamed("Gazette", *refresh, "inspect", "next", "next", "next", "enter", observe=observed)
             changed = action(observed, "Refresh", "Gazette", follow)
             # Opening for review and checking the same value after confirmation are separate reads.
             assert len(sent(changed, "Read")) == 2 and len(sent(changed, "PrivateValue")) == 3
@@ -440,6 +440,9 @@ def trial(root, archive):
             assert all(e["recipient"] == peer for e in sent(changed, "Fetch"))
             assert sum(e["detail"]["Blocks"]["bytes"] for e in changed
                        if "Blocks" in e["detail"] and e["recipient"] == peer) == traffic() - delivered > 0
+            network = out.rsplit("Inspect · Network", 1)[-1].split("Inspect · Storage", 1)[0]
+            assert "Gazette" in network and "Refresh" in network and "IRS " in network and "IDS " in network, network[-3000:]
+            assert f"{traffic() - delivered} verified block bytes" in out.rsplit("Inspect · Storage", 1)[-1], out[-2200:]
             text = "".join(line.partition("|")[2].strip() for line in out.splitlines())
             assert "New entries []" in text and "song-0" in text, text[-1400:]
             before = orders()

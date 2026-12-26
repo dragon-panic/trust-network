@@ -1,5 +1,6 @@
 //! The guest receives opaque, short-lived references. All durable state belongs
 //! to the trusted host, including the mapping from pins to physical blocks.
+pub mod allocation;
 pub mod cache;
 pub mod picker;
 use anyhow::{Context, Result, ensure};
@@ -124,10 +125,10 @@ impl Installation {
     /// Local-only work has neither a signing identity nor a network. It
     /// cannot join a network scope by choosing a matching application name.
     pub fn local_scope(&self, app: &str) -> Result<Space> {
-        self.open_space(
-            Address::of(&serde_json::to_vec(&("tn/local-only/1", app))?),
-            true,
-        )
+        self.open_space(Self::local_id(app)?, true)
+    }
+    fn local_id(app: &str) -> Result<Address> {
+        Ok(Address::of(&serde_json::to_vec(&("tn/local-only/1", app))?))
     }
     /// Local identifier of a profile's work store. Moving the store preserves
     /// this identifier. Recreating it in a reused directory does not.
@@ -141,10 +142,13 @@ impl Installation {
     /// profile. Independent of the active persona and of all guest spaces,
     /// including a local application named after the profile.
     pub fn release_scope(&self, profile: Address) -> Result<Space> {
-        self.open_space(
-            Address::of(&serde_json::to_vec(&("tn/installed-releases/1", profile))?),
-            true,
-        )
+        self.open_space(Self::release_id(profile)?, true)
+    }
+    fn release_id(profile: Address) -> Result<Address> {
+        Ok(Address::of(&serde_json::to_vec(&(
+            "tn/installed-releases/1",
+            profile,
+        ))?))
     }
     fn open_space(&self, scope: Address, create: bool) -> Result<Space> {
         let dir = self.dir.join("private").join(scope.to_string());
@@ -375,6 +379,33 @@ mod tests {
     }
 
     #[test]
+    fn allocation_counts_hard_links_once_and_only_measures_the_chosen_scope() -> Result<()> {
+        use allocation::{Meter, Scope};
+        let root = Temp::new()?;
+        let host = Installation::open(&root.0)?;
+        let network = Wallet::new()?.credential();
+        let owner = Id::new()?;
+        let a = host.scope(network, owner, "app")?;
+        let scope = Scope::private(network, owner, "app");
+        let other = Scope::private(network, Id::new()?, "app");
+        let mut meter = Meter::default();
+        assert_eq!(host.measure(&mut meter, other, &[])?, (0, 0));
+        assert_eq!(fs::read_dir(root.0.join("private"))?.count(), 1);
+        a.save("titles", &"hint")?;
+        a.save("new", &vec![42; 4096])?;
+        let draft = a.file("new").metadata()?.blocks() * 512;
+        let titles = a.file("titles").metadata()?.blocks() * 512;
+        let measure = |meter: &mut Meter| host.measure(meter, scope, &["titles"]);
+        assert_eq!(measure(&mut meter)?, (titles, draft));
+        fs::hard_link(a.file("new"), a.file("old"))?;
+        assert_eq!(measure(&mut meter)?, (titles, 0));
+        assert_eq!(meter.shared(), draft);
+        symlink(a.file("titles"), a.file("other"))?;
+        assert!(measure(&mut meter).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn pending_and_torn_blocks_are_never_saved_revisions() -> Result<()> {
         let dir = Temp::new()?;
         let host = Installation::open(&dir.0)?;
@@ -405,7 +436,18 @@ mod tests {
         cache.pin(&b, id, &saved, &bytes)?;
         assert_eq!(fs::read_dir(dir.0.join("cache/blocks"))?.count(), 1);
         let playing = cache.open::<String>(&b, id)?.1;
+        let pinned = || allocation::Meter::default().pins(&dir.0, |scope, _| scope.0 == b.scope);
+        let measured = pinned()?;
+        let block = dir.0.join("cache/blocks").join(hash.to_string());
+        assert_eq!(measured.shared, block.metadata()?.blocks() * 512);
+        assert_eq!(measured.exclusive.len(), 1);
         cache.release(&a, id)?;
+        let after = pinned()?;
+        assert_eq!(after.shared, 0);
+        assert_eq!(
+            after.exclusive[0].2,
+            measured.exclusive[0].2 + measured.shared
+        );
         assert!(cache.put(Address::of(b"x"), b"x").is_err());
         assert_eq!(playing, bytes);
         fs::write(

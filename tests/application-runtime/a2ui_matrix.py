@@ -3,13 +3,11 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
-import tempfile
 import tomllib
 
-from publications import FIXTURES, ROOT, run
+from publications import ROOT, run
 
 sys.path.insert(0, str(ROOT / "guest-kit/compat/a2ui"))
 from consumer import Consumer, FORMS
@@ -126,30 +124,19 @@ def presentation_traces(home):
     assert sorted(cases) == sorted(workspace["members"]), "Missing or extra signed form trace"
     if "TN_APP_BIN" not in os.environ:
         print("Standalone native checks only. Run tn-ipc-test apps forms for A2UI interchange.")
-    with tempfile.TemporaryDirectory() as tmp:
-        for name, case in cases.items():
-            optional = name in ("applications", "networkmanager")
-            packages = FIXTURES if optional else home / "packages"
-            package = packages / f"{name}.tnapp"
-            data = package.read_bytes()
-            assert sha256(data).hexdigest() == case["sha256"], name
-            declaration = json.loads(data[68:68 + int.from_bytes(data[64:68], "little")])
-            assert declaration["app"].lower() == name
-            defaults = {e["key"]: e["other"] for e in declaration.get("inventory", {}).get("entries", [])}
-            trial = home
-            if optional:
-                # Each optional manager gets a separate copy of the admission list.
-                trial = Path(tmp) / name
-                trial.mkdir()
-                for filename in ("tn-app", "tn-worker", "admissions.json"):
-                    shutil.copy(home / filename, trial)
-                subprocess.run([trial / "tn-app", "releases", "approve", package,
-                                case["sha256"], "application"], check=True, timeout=10)
-            events = [event for event, _ in case["turns"]]
-            frames = native(trial, name, case, packages, events)
-            forms = [projection(view, defaults) for view in frames]
-            if "TN_APP_BIN" in os.environ:
-                replay = interchange(name, forms, events)
-                assert native(trial, name, case, packages, replay) == frames, name
-                report(name, case, frames, events)
+    packages = home / "packages"
+    for name, case in cases.items():
+        package = packages / f"{name}.tnapp"
+        data = package.read_bytes()
+        assert sha256(data).hexdigest() == case["sha256"], name
+        declaration = json.loads(data[68:68 + int.from_bytes(data[64:68], "little")])
+        assert declaration["app"].lower() == name
+        defaults = {e["key"]: e["other"] for e in declaration.get("inventory", {}).get("entries", [])}
+        events = [event for event, _ in case["turns"]]
+        frames = native(home, name, case, packages, events)
+        forms = [projection(view, defaults) for view in frames]
+        if "TN_APP_BIN" in os.environ:
+            replay = interchange(name, forms, events)
+            assert native(home, name, case, packages, replay) == frames, name
+            report(name, case, frames, events)
     print("Presentation traces matched for", ", ".join(cases))

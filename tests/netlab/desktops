@@ -132,7 +132,7 @@ def help_screen(people, size, offset):
         "Personal keeps drafts on this device. Ctrl-N switches networks.",
         "* marks the active network and app. > marks keyboard focus.",
         "Agents approve automatically. Answer desktop prompts yourself.",
-        "Press F2 for the sidebar. Observer shows all work this desktop saw.",
+        "Press F2 for the sidebar. F10 then All activity opens System Manager.",
         "Open Permissions, then By application. Compare Publisher on Mira",
         "with Reader and Gazette on Jo.",
         "Ctrl-L switches EN/ES on this desktop. Some labels stay in English.",

@@ -13,13 +13,13 @@ impl Desktop {
         page: &super::Page,
         guest: &super::Sandbox,
     ) -> Vec<String> {
+        self.sample_resources();
         let mut rows = vec!["CPU in us per release this interval. Memory per worker.".into()];
         self.append_stats(page, guest, &mut rows, true);
         rows
     }
 
-    pub(in crate::desktop) fn limits_choice(&mut self, index: usize) {
-        let active = self.page.guest.as_ref().map(|g| g.pin.release_digest());
+    pub(in crate::desktop) fn budget_choice(&mut self, index: usize) {
         let cap = &mut self.capacity;
         let settings = &mut cap.settings;
         let (pages, budget) = settings.limits(false);
@@ -32,7 +32,10 @@ impl Desktop {
                 settings.policy = Policy::Economical;
                 settings.background = false;
             }
-            2 => settings.policy = Policy::Performance,
+            2 => {
+                settings.policy = Policy::Performance;
+                settings.background = true;
+            }
             3..=6 => {
                 settings.policy = Policy::Custom;
                 settings.pages = match index {
@@ -46,7 +49,6 @@ impl Desktop {
                     _ => budget.cpu_us / 1000,
                 };
             }
-            7 => cap.favored = active.map(|id| (id, elapsed())),
             8 => {
                 settings.policy = Policy::Custom;
                 settings.pages = pages;
@@ -58,24 +60,21 @@ impl Desktop {
         self.refresh_capacity();
     }
 
-    pub(in crate::desktop) fn limits_rows(&self) -> Vec<String> {
+    pub(in crate::desktop) fn budget_rows(&self) -> Vec<String> {
+        self.sample_resources();
         let c = &self.capacity;
-        let active = self.page.guest.as_ref().map(|g| g.pin.app.as_str());
         let pages = c.pages();
         let used = self.workers().count();
         let budget = c.settings.limits(c.low).1;
         let mut rows: Vec<String> = vec![
-            "Automatic · restore defaults".into(),
-            "Economical · 3 workers, no background playback".into(),
-            "Performance · up to 18 workers".into(),
+            "Automatic · 10 workers, 80 ms CPU, playback allowed".into(),
+            "Economical · 3 workers, 40 ms CPU, no background playback".into(),
+            "Performance · 18 workers, 90 ms CPU, playback allowed".into(),
             "Custom · one fewer worker".into(),
             "Custom · allow one more worker".into(),
             "Custom · 10 ms less CPU".into(),
             "Custom · 10 ms more CPU".into(),
-            active.map_or_else(
-                || "Open an app to favor it".into(),
-                |app| format!("Favor {app} for one minute"),
-            ),
+            "App limits · choose an application".into(),
             format!(
                 "Background playback · {} (toggle)",
                 if c.settings.background {
@@ -93,6 +92,12 @@ impl Desktop {
             "This desktop only. No machine-wide guarantee.".into(),
             "Controls, saves and approvals keep their own limits.".into(),
         ];
+        if let Some(index) = [Policy::Automatic, Policy::Economical, Policy::Performance]
+            .iter()
+            .position(|p| *p == c.settings.policy)
+        {
+            rows[index].push_str(" · selected");
+        }
         if !c.memory_observed {
             rows.push("Free RAM unknown. Using the worker limit.".into());
         }
@@ -141,7 +146,7 @@ impl Desktop {
         }
         rows
     }
-    fn append_stats(
+    pub(in crate::desktop) fn append_stats(
         &self,
         page: &super::Page,
         guest: &super::Sandbox,
@@ -165,7 +170,7 @@ impl Desktop {
             rows.push(format!(
                 "Weight {} · total CPU {} us{} · wait {} us",
                 r.weight,
-                a.cpu_us,
+                a.cpu.used,
                 if a.estimated {
                     " est. (missing samples)"
                 } else {
@@ -193,7 +198,7 @@ impl Desktop {
             guest.generation(),
             guest.state().len()
         ));
-        rows.push(guest.footprint().map_or_else(
+        rows.push(self.page_footprint(page.instance).map_or_else(
             || "Memory and IPC sample unavailable".into(),
             |(rss, vm, bytes)| format!("Resident {rss} KiB · mapped {vm} KiB · pipe {bytes} B"),
         ));

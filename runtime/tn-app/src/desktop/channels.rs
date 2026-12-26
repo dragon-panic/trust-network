@@ -85,6 +85,7 @@ impl Task {
 #[derive(Default)]
 pub(super) struct Session {
     actions: Vec<Task>,
+    visible_messages: Vec<usize>,
     generation: u64,
     terms: Option<Signed<Definition>>,
 }
@@ -380,6 +381,7 @@ impl Desktop {
                     && guest.permits(permission)
             });
         let trace = self.library.decision(
+            self.page.instance,
             &prompt.release,
             step,
             permission,
@@ -389,15 +391,25 @@ impl Desktop {
         if !allowed {
             return self.refuse("Cancelled");
         }
-        let result = self.finish_channel(prompt, &trace);
-        self.library
-            .result(&trace, Some(permission), result.is_ok());
+        let recipient = super::observe::guest(&prompt.release);
+        self.page.channel.visible_messages.clear();
+        let result = self.watch_activity("Channel request", |desk| {
+            desk.finish_channel(prompt, &trace)
+        });
+        let lengths = std::mem::take(&mut self.page.channel.visible_messages);
+        let mut delivered = false;
         match result {
             Ok(outcome) => {
-                self.send(false, Input::Reply(outcome));
+                self.send_checked(false, Input::Reply(outcome), || {
+                    delivered = true;
+                    for bytes in lengths {
+                        trace.delivered_text(recipient, bytes);
+                    }
+                });
             }
             Err(_) => self.refuse("Failed"),
         }
+        self.library.result(&trace, Some(permission), delivered);
     }
 
     fn finish_channel(&mut self, prompt: Prompt, trace: &Trace) -> Result<Outcome> {

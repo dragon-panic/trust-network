@@ -74,13 +74,23 @@ with tempfile.TemporaryDirectory() as profile:
         t.exit(b"\x04")
 
 with tempfile.TemporaryDirectory() as profile:
+    for retired in ("Observer", "Applications", "NetworkManager"):
+        result = subprocess.run(
+            [app, "--profile", profile, "--packages", packages, "--shortcut", retired, "--line"],
+            input="quit\n", text=True, capture_output=True, timeout=12)
+        assert result.returncode != 0 and "Unknown shortcut" in result.stderr, result
+
     with Terminal(app, "--profile", profile, "--packages", packages,
-                  "--home", "shortcuts", "--shortcut", "Notes") as t:
-        t.frame(None, "> Go to Notes", "Review", "Go to Permissions", "Go to Observer")
+                  "--home", "shortcuts", "--shortcut", "Notes", size=(24, 48)) as t:
+        t.frame(None, "> Go to Notes", "Review", "Go to Permissions", "Go to System Manager")
         t.frame(b"\t", "> Go to Applications")
         t.frame(b"\t", "> Go to Permissions")
-        t.frame(b"\t", "> Go to Observer")
-        t.frame(b"\r", "* Go to Observer", "All observed work")
+        t.frame(b"\t", "> Go to System Manager")
+        t.frame(b"\r", "System Manager · Running", "> [Running]", "Network", "Activity")
+        t.frame(b"\t", "> Installed")
+        t.frame(b"\r", "System Manager · Installed", "starter")
+        t.frame(b"\x1b", "> [Running]")
+        t.frame(b"\x1b", "> Go to System Manager")
         t.exit(b"\x04")
 
 # Offer the same starting shortcuts on every launch. The participant's
@@ -91,7 +101,7 @@ with tempfile.TemporaryDirectory() as tmp:
     args = [app, "--packages", tmp, "--profile", Path(tmp) / "profile",
             "--shortcut", "Permissions", "--shortcut", "Notes"]
     with Terminal(*args) as t:
-        t.frame(None, "> Permissions", "Observer")
+        t.frame(None, "> Permissions", "System Manager")
         home = t.frame(b"\r", "* Permissions", "On this device", "> [ Manage local rules ]",
                        "Review this session", "[ By application ]", "[ By service ]", "[ By item ]",
                        "[ Inspect Trust ]", "Playback and jobs")
@@ -122,10 +132,10 @@ with tempfile.TemporaryDirectory() as tmp:
         t.frame(b"\r", "No item observations available")
         t.frame(b"\x1b", "> [ By item ]")
         t.frame(b"\t", "> [ Inspect Trust ]")
-        t.frame(b"\r", "Down for session checks")
+        t.frame(b"\r", "System Manager ·", "Trust")
         t.frame(b"\x1b", "> [ Inspect Trust ]")
         t.frame(b"\x1b", "> Permissions")
-        t.frame(b"\x05", "Organize sidebar", "> 1. Permissions", "2. Notes", "4. Observer")
+        t.frame(b"\x05", "Organize sidebar", "> 1. Permissions", "2. Notes", "4. System Manager")
         t.frame(b"\r", "Move down")
         t.frame(b"\t", "> Move down")
         t.frame(b"\r", "1. Notes", "> 2. Permissions")
@@ -138,27 +148,27 @@ with tempfile.TemporaryDirectory() as tmp:
         t.frame(b"\r", "Remove from sidebar")
         t.frame(b"\t", "> Move down")
         t.frame(b"\t", "> Remove from sidebar")
-        t.frame(b"\r", "2. Applications", "3. Observer", "> + Permissions")
+        t.frame(b"\r", "2. Applications", "3. System Manager", "> + Permissions")
         t.frame(b"\r", "> Add to sidebar")
         t.frame(b"\x1b", "> + Permissions")
         t.exit(b"\x04")
 
     with Terminal(*args) as t:
-        assert "Permissions" not in t.frame(None, "> Notes", "Observer")
+        assert "Permissions" not in t.frame(None, "> Notes", "System Manager")
         t.frame(b"\x0f", "Host settings", "Permissions")
         t.frame(b"\x1b", "> Notes")
         t.frame(b"\t", "> Applications")
-        t.frame(b"\r", "> Notes", "Permissions", "Observer", "Organize sidebar")
+        t.frame(b"\r", "> Notes", "Permissions", "System Manager", "Organize sidebar")
         t.frame(b"\t", "> Permissions")
         t.frame(b"\r", "> [ Manage local rules ]")
         t.frame(b"\x1b", "> Permissions")
-        t.frame(b"\t", "> Observer")
-        t.frame(b"\r", "All observed work")
-        t.frame(b"\x1b", "> Observer")
+        t.frame(b"\t", "> System Manager")
+        t.frame(b"\r", "System Manager · Running", "> [Running]")
+        t.frame(b"\x1b", "> System Manager")
         t.frame(b"\t", "> Organize sidebar")
         t.frame(b"\r", "> 1. Notes")
         t.frame(b"\t", "> 2. Applications")
-        t.frame(b"\t", "> 3. Observer")
+        t.frame(b"\t", "> 3. System Manager")
         t.frame(b"\t", "> + Permissions")
         t.frame(b"\r", "> Add to sidebar")
         t.frame(b"\r", "> 4. Permissions")

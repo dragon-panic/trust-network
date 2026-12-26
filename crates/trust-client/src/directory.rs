@@ -230,11 +230,12 @@ impl DirectoryClient<'_> {
             .trace
             .attempt(Operation::Discover, recipient, observed);
         crate::checked(&attempt, || {
-            let reply: MirrorReply =
-                self.channel
-                    .call_with_dispatch(Pattern::Query, &request, || {
-                        attempt.sent(Direction::Out, Category::Identifier)
-                    })?;
+            let reply: MirrorReply = attempt.call(
+                &mut self.channel,
+                Pattern::Query,
+                &request,
+                Category::Identifier,
+            )?;
             let value = match reply {
                 MirrorReply::Inline(e) => e,
                 MirrorReply::Digest(hash) => {
@@ -243,15 +244,17 @@ impl DirectoryClient<'_> {
                             .trace
                             .attempt(Operation::Bundle, recipient, observed);
                     crate::checked(&bundle, || {
-                        let MirrorReply::Inline(e) = self.channel.call_with_dispatch(
+                        let MirrorReply::Inline(e) = bundle.call(
+                            &mut self.channel,
                             Pattern::Query,
                             &MirrorRequest::Bundle(hash),
-                            || bundle.sent(Direction::Out, Category::Identifier),
+                            Category::Identifier,
                         )?
                         else {
                             anyhow::bail!("missing mirror evidence bundle")
                         };
                         ensure!(e.digest()? == hash, "unrelated mirror bundle");
+                        bundle.verified();
                         bundle.access(Direction::In, Category::Metadata);
                         Ok(e)
                     })?
@@ -265,6 +268,7 @@ impl DirectoryClient<'_> {
                 types::now()?,
                 max_age,
             )?;
+            attempt.verified();
             attempt.access(Direction::In, Category::Metadata);
             match &*value {
                 Evidence::Credential(_) => {

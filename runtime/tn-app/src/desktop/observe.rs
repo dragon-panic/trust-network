@@ -3,7 +3,7 @@ use super::{Library, Pin, sandbox::Sandbox};
 use app_runtime::admission::Operation as Effect;
 use trust_network::activity::{
     Authority, Capture, Detail, Event, Guest, Operation, Outcome, Recipient, Review, Rule, Scope,
-    Source, Trace,
+    Snapshot, Source, Trace,
 };
 use trust_network::{Id, Signer};
 
@@ -61,7 +61,7 @@ fn operation(effect: Effect) -> Operation {
 }
 
 impl Library {
-    pub(super) fn admission(&self, guest: &Sandbox) {
+    pub(super) fn admission(&self, guest: &Sandbox, page: u64) {
         let mut requested = Effect::ALL
             .into_iter()
             .filter(|op| guest.requested(*op))
@@ -69,7 +69,9 @@ impl Library {
         if self.capture.is_none() || requested.peek().is_none() {
             return;
         }
-        let trace = self.action(Some(&guest.pin), Operation::Launch);
+        let trace = self
+            .action(Some(&guest.pin), Operation::Launch)
+            .with_page(page);
         for op in requested {
             trace.authority(operation(op), Scope::Session, Authority::Requested);
             trace.authority(
@@ -85,9 +87,9 @@ impl Library {
         trace.finish(Outcome::Acknowledged);
     }
 
-    pub(super) fn refused(&self, guest: &Sandbox, op: Effect) {
+    pub(super) fn refused(&self, guest: &Sandbox, op: Effect, page: u64) {
         let step = operation(op);
-        let trace = self.action(Some(&guest.pin), step);
+        let trace = self.action(Some(&guest.pin), step).with_page(page);
         let rule = if guest.requested(op) {
             Rule::Runtime
         } else {
@@ -98,7 +100,8 @@ impl Library {
     }
 
     pub(super) fn reset_capture(&mut self) {
-        if self.capture.is_some() {
+        if let Some(capture) = &self.capture {
+            capture.stop_note_capture();
             self.capture = Some(session());
         }
     }
@@ -134,13 +137,14 @@ impl Library {
 
     pub(super) fn decision(
         &self,
+        instance: u64,
         pin: &Pin,
         step: Operation,
         effect: Effect,
         basis: Rule,
         allowed: bool,
     ) -> Trace {
-        let trace = self.action(Some(pin), step);
+        let trace = self.action(Some(pin), step).with_page(instance);
         trace.permission(operation(effect), Scope::Session, basis, allowed);
         if !allowed {
             trace.finish(Outcome::Refused);
@@ -148,8 +152,10 @@ impl Library {
         trace
     }
 
-    pub(super) fn local(&self, pin: &Pin, step: Operation) {
-        self.action(Some(pin), step).finish(Outcome::Acknowledged);
+    pub(super) fn draft(&self, pin: &Pin, page: u64) {
+        self.action(Some(pin), Operation::Draft)
+            .with_page(page)
+            .finish(Outcome::Acknowledged);
     }
 
     pub(super) fn result(&self, trace: &Trace, effect: Option<Effect>, success: bool) {
@@ -168,12 +174,22 @@ impl Library {
         });
     }
 
+    // An adapter may record a child step under another subject. Scope the
+    // snapshot before following action links or offering item references.
+    fn local_snapshot(&self) -> Option<Snapshot> {
+        let context = self.activity_context();
+        let mut snapshot = self.capture.as_ref()?.snapshot();
+        snapshot
+            .events
+            .retain(|e| e.source == Source::Desktop && (e.network, e.subject) == context);
+        Some(snapshot)
+    }
+
     pub(super) fn items(&self) -> Vec<trust_network::Address> {
-        let Some(capture) = &self.capture else {
+        let Some(snapshot) = self.local_snapshot() else {
             return vec![];
         };
-        let mut items: Vec<_> = capture
-            .snapshot()
+        let mut items: Vec<_> = snapshot
             .events
             .into_iter()
             .filter_map(|e| {
@@ -189,11 +205,12 @@ impl Library {
         items
     }
 
-    pub(super) fn review(&self, view: View) -> Vec<String> {
-        let Some(capture) = &self.capture else {
+    // Keep the event IDs in display order from this very snapshot. An
+    // observation can expire between painting the summary and activation.
+    pub(super) fn review_entries(&self, view: View, ids: &mut Vec<u64>) -> Vec<String> {
+        let Some(snapshot) = self.local_snapshot() else {
             return vec!["Session recording is off".into()];
         };
-        let snapshot = capture.snapshot();
         let mut review = Review::default();
         if review.import(&snapshot).is_err() {
             return vec!["Gap in session history".into()];
@@ -272,12 +289,13 @@ impl Library {
                     .take(10),
             );
         }
+        ids.extend(events.iter().map(|e| e.sequence));
         rows.extend(events.into_iter().map(describe));
         rows
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum View {
     Notes,
     Resources,
@@ -334,7 +352,7 @@ impl View {
         }
     }
 
-    fn includes(self, e: &Event) -> bool {
+    pub(super) fn includes(self, e: &Event) -> bool {
         match self {
             Self::Notes => e.guest == Some(Guest::Notes) || e.operation == Operation::Reconcile,
             Self::Resources => e.guest == Some(Guest::Resources),
@@ -486,4 +504,26 @@ pub(super) fn describe(e: &Event) -> String {
         e.phase(),
         e.operation
     )
+}
+
+#[test]
+fn item_links_and_related_actions_stay_inside_the_active_principal() {
+    use trust_network::Address;
+    let library = Library::open(None);
+    let capture = library.capture.as_ref().unwrap();
+    let local = Address::of(b"local");
+    let elsewhere = Address::of(b"elsewhere");
+    let id = Id::from_bytes([1; 16]);
+    let trace = capture.action(Some(Guest::Notes), Operation::Read, None, None);
+    trace.attempt(Operation::Read, Recipient::Ids(id), Scope::Item(local));
+    trace
+        .context(id, id)
+        .attempt(Operation::Read, Recipient::Ids(id), Scope::Item(elsewhere));
+    assert_eq!(library.items(), [local]);
+    let mut sequences = Vec::new();
+    let _ = library.review_entries(View::Notes, &mut sequences);
+    assert_eq!(sequences, [1, 2]);
+    sequences.clear();
+    let _ = library.review_entries(View::Item(elsewhere), &mut sequences);
+    assert!(sequences.is_empty());
 }

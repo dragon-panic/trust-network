@@ -12,6 +12,8 @@ use std::{
 };
 
 mod a2ui;
+mod rendering;
+pub(super) use rendering::Rendering;
 #[cfg(feature = "test-interrupt")]
 pub(super) mod exchange;
 pub(super) use a2ui::Imported;
@@ -290,7 +292,6 @@ pub fn run(args: impl Iterator<Item = OsString>, tty: bool) -> io::Result<()> {
             4,
             1,
         )?);
-        shortcuts.extend(["Applications".to_owned(), "NetworkManager".to_owned()]);
     }
     let mut pins = vec![];
     let mut network_home = std::path::PathBuf::new();
@@ -467,6 +468,11 @@ fn display(
         finish(&desk, activity_report);
         return Ok(());
     }
+    desk.progress = if keyboard {
+        super::inspector::Display::Terminal
+    } else {
+        super::inspector::Display::Line
+    };
     let stdin = std::fs::File::from(rustix::io::dup(io::stdin())?);
     let mut input = io::BufReader::with_capacity(1, stdin);
     let palette = style::Palette::detect();
@@ -475,9 +481,14 @@ fn display(
     let mut wait = false;
     let mut interaction = Interaction::default();
     let mut ticket = 0;
+    let mut sample = std::time::Instant::now();
     let mut local_activation = false;
     loop {
         dirty |= desk.poll();
+        if keyboard && sample.elapsed().as_secs() >= 1 {
+            dirty |= desk.refresh_inspector_dialog(false);
+            sample = std::time::Instant::now();
+        }
         dirty |= desk.poll_playback();
         desk.settle_permissions();
         let size = if keyboard {
@@ -486,6 +497,9 @@ fn display(
             (LINE_WIDTH, if desk.prompt() { 512 } else { 72 })
         };
         let prompt = desk.prompt();
+        if keyboard && drawn != Some(size) {
+            desk.refresh_inspector_dialog(true);
+        }
         if dirty || drawn != Some(size) {
             if drawn != Some(size)
                 && let Some(Overlay::Dialog(d)) = &mut desk.overlay
@@ -495,7 +509,11 @@ fn display(
             }
 
             if keyboard {
+                let started = std::time::Instant::now();
                 let frame = desk.render(size, palette);
+                if visible(size, prompt) {
+                    desk.record_render("Terminal frame", started.elapsed());
+                }
                 let publishing = desk.page.guest.as_ref().is_some_and(|guest| {
                     !desk.navigating
                         && desk.overlay.is_none()
@@ -517,7 +535,10 @@ fn display(
                 {
                     writeln!(out, "Frame {} {}", page.instance, g.generation())?;
                 }
-                for line in desk.layout(size, true).plain() {
+                let started = std::time::Instant::now();
+                let lines = desk.layout(size, true).plain();
+                desk.record_render("Line frame", started.elapsed());
+                for line in lines {
                     if !line.is_empty() && line.trim() != "|" {
                         writeln!(out, "{line}")?;
                     }
@@ -633,7 +654,7 @@ fn finish(desk: &Desktop, activity_report: Option<&std::path::Path>) {
     super::observe::trial(&desk.library.capture);
 }
 
-fn dimensions() -> io::Result<(usize, usize)> {
+pub(super) fn dimensions() -> io::Result<(usize, usize)> {
     let size = tcgetwinsize(io::stdout())?;
     Ok((
         usize::from(size.ws_col).min(512),
@@ -731,6 +752,18 @@ fn read(input: &mut impl BufRead, desk: &Desktop) -> io::Result<Event> {
             event @ ("disconnect" | "reconnect" | "expire") => Provider(event.into()),
             "redraw" => Redraw,
             "host" => Host,
+            "inspect" => Inspect,
+            "filter" if desk.inspector_dialog_open() => Clear,
+            value if desk.inspector_dialog_open() && value.starts_with("filter ") => {
+                Text(value[7..].into())
+            }
+            "system" => System(super::inspector::Route::Running),
+            "connection" => System(super::inspector::Route::connection()),
+            "usage" => System(super::inspector::Route::Usage),
+            "activity" => System(super::inspector::Route::Activity),
+            value if value.starts_with("application-link ") && value.len() <= 4017 => {
+                ApplicationLink(value[17..].into())
+            }
             "networks" => Networks,
             "organize" => Organize,
             "nav" => Navigation,
@@ -828,6 +861,8 @@ fn decode(key: u8, desk: &Desktop) -> io::Result<Event> {
         128.. if !prompt => typed(key, || byte(500))?,
         27 => match sequence()?.as_slice() {
             b"200~" => paste(prompt, || byte(500))?,
+            b"H" | b"1~" | b"7~" if desk.inspector_dialog_open() => InspectorFocus(0),
+            b"F" | b"4~" | b"8~" if desk.inspector_dialog_open() => InspectorFocus(usize::MAX),
             b"5~" if !prompt => Scroll(false),
             b"6~" if !prompt => Scroll(true),
             [] => Back,
@@ -839,6 +874,7 @@ fn decode(key: u8, desk: &Desktop) -> io::Result<Event> {
             b"19~" => Playback(Transport::Skip(-2)),
             b"20~" => Playback(Transport::Skip(2)),
             b"21~" => Host,
+            b"24~" if !prompt => Inspect,
             b"13~" | b"R" => OpenWith,
             _ => Invalid,
         },
@@ -946,7 +982,7 @@ fn home_rows<'a>(
     let mut reviews = Vec::new();
     for (i, label) in visible(room - result.len()) {
         let app = target(i);
-        if matches!(app, Some(App::Observer | App::Permissions)) {
+        if matches!(app, Some(App::SystemManager | App::Permissions)) {
             reviews.push(result.len());
         }
         result.push(RailRow::item(
@@ -1036,7 +1072,7 @@ fn cells(text: &str) -> usize {
         .sum()
 }
 
-fn printable(text: &str, width: usize) -> String {
+pub(super) fn printable(text: &str, width: usize) -> String {
     if text.is_ascii() {
         return text
             .bytes()
@@ -1228,6 +1264,8 @@ impl Desktop {
                     } else {
                         "Down Review more  Esc Cancel"
                     }
+                } else if view.allow_label == "Continue once" {
+                    "y Continue once  n Refuse  Esc Cancel"
                 } else if !self.notes_choices().is_empty() {
                     "y Once  n Deny  c Always read and write  d Block notes"
                 } else if view.host_language == "es" {
@@ -1244,7 +1282,13 @@ impl Desktop {
                     true,
                     h,
                 ));
-                footer = if matches!(self.overlay, Some(Overlay::Menu(..))) {
+                footer = if self.inspector_dialog_open() {
+                    if self.accepts_link() {
+                        "Paste link for review  Tab Move  Enter Select  Esc Back"
+                    } else {
+                        "Home Tools  Tab Move  Enter Select  Esc Back  Type to filter  Ctrl-U Clear"
+                    }
+                } else if matches!(self.overlay, Some(Overlay::Menu(..))) {
                     "Tab Focus  Enter Select  Esc Back  Ctrl-D Exit"
                 } else {
                     "Tab Focus  Enter Select  Esc Back"
@@ -1436,12 +1480,12 @@ mod tests {
 
     #[test]
     fn home_decorations_follow_live_shortcuts_even_with_repeated_captions() {
-        let shortcuts = [App::Applications, App::Permissions, App::Observer];
+        let shortcuts = [App::Applications, App::Permissions, App::SystemManager];
         let controls = [
             Control::Button((70, "Ver".into())),
             Control::Button((0, "Ver".into())),
             Control::Button((12, "Ir a Permisos".into())),
-            Control::Button((3, "Go to Observer".into())),
+            Control::Button((3, "Go to System Manager".into())),
         ];
         let bindings = [
             Binding::Navigate((0, 3)),
@@ -1454,10 +1498,17 @@ mod tests {
             .map(super::super::sandbox::display)
             .collect();
         let render = |focus, room| {
-            home_rows(&labels, targets, Some(App::Observer), focus, true, room)
-                .into_iter()
-                .map(|row| row.text)
-                .collect::<Vec<_>>()
+            home_rows(
+                &labels,
+                targets,
+                Some(App::SystemManager),
+                focus,
+                true,
+                room,
+            )
+            .into_iter()
+            .map(|row| row.text)
+            .collect::<Vec<_>>()
         };
         assert_eq!(
             render(1, 6),
@@ -1467,12 +1518,15 @@ mod tests {
                 "> * Ver",
                 "  Ir a Permisos",
                 "",
-                "  Go to Observer"
+                "  Go to System Manager"
             ]
         );
         assert_eq!(render(2, 2), ["  * Ver", "> Ir a Permisos"]);
-        assert_eq!(render(3, 2), ["  * Observer", "> Go to Observer"]);
-        assert_eq!(render(3, 1), ["> Go to Observer"]);
+        assert_eq!(
+            render(3, 2),
+            ["  * System Manager", "> Go to System Manager"]
+        );
+        assert_eq!(render(3, 1), ["> Go to System Manager"]);
     }
 
     #[test]

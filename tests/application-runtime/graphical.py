@@ -74,7 +74,7 @@ def check():
                 if reply["action"] == "change":
                     # Like the installed GTK loop, acknowledge deletion before
                     # insertion when replacing the contents of a native field.
-                    presentation.Window.send(self, **reply)
+                    presentation.Window.send(self, **self.desk.with_render_time(reply))
             self.desk = UI["Desktop"](submit)
             return super().__enter__()
 
@@ -93,13 +93,22 @@ def check():
             pump(60)
             assert self.desk.window.get_mapped()
             if self.view.get("playground"):
-                assert not self.view["navigating"] and self.desk.scroll.get_mapped()
+                assert not self.view["navigating"]
+                assert self.desk.scroll.get_mapped() != bool(self.view.get("inspector", {}).get("workspace"))
                 assert self.desk.sidebar_toggle.get_mapped()
                 assert self.desk.sidebar.get_mapped() == (not self.desk.sidebar_hidden)
                 shortcuts = [w for w in children(self.desk.sidebar) if isinstance(w, Gtk.Button)]
                 assert shortcuts and all(w.is_sensitive() == ("companion" in self.view) for w in shortcuts)
             if self.view["kind"] in ("review", "file"):
                 assert "companion" not in self.view and self.desk.companion is None
+                assert self.desk.inspector is None and not self.desk.inspect.get_visible()
+            if panel := self.view.get("inspector"):
+                side = self.desk.inspector
+                assert side.widget.get_mapped()
+                assert (side.tabs or side.destinations)[panel["active"]].has_css_class("current")
+                fields = [w.get_text() for w in children(side.details)
+                          if isinstance(w, Gtk.Label)]
+                assert all(line.lstrip() in fields for line in panel["details"])
             for i, label in self.desk.passive.items():
                 kind, text = next(iter(self.view["controls"][i].items()))
                 if kind == "Heading":
@@ -133,6 +142,11 @@ def check():
                     return widget
             raise AssertionError((ident, self.view))
 
+        def previous(self):
+            assert self.desk.key(None, Gdk.KEY_Tab, 0, Gdk.ModifierType.CONTROL_MASK)
+            assert self.actions == [dict(ticket=self.view["ticket"], action="switch-page", id=1)]
+            super().send(**self.desk.with_render_time(self.actions.pop()))
+
         def send(self, action, ticket=None, **fields):
             # Only the stale-ticket probe intentionally bypasses the widget.
             if ticket is not None:
@@ -142,6 +156,21 @@ def check():
                 self.target(fields["id"]).emit("clicked")
             elif action == "host":
                 desk.host.emit("clicked")
+            elif action == "inspect":
+                assert desk.inspect.get_mapped()
+                desk.inspect.emit("clicked")
+            elif action == "inspect-choose":
+                panel = self.view["inspector"]
+                side = desk.inspector
+                buttons = [(getattr(side, group)[entry["label"]]) for group in
+                           ("tabs", "tools", "sections", "destinations")
+                           for entry in panel[group] if entry["id"] == fields["id"]]
+                if buttons:
+                    button, = buttons
+                    button.emit("clicked")
+                else:
+                    pos, = [i for i, row in enumerate(side.table.sorted) if row.action == fields["id"]]
+                    side.table.view.emit("activate", pos)
             elif action == "choose":
                 desk.targets[fields["id"]].emit("clicked")
             elif action in ("switch-page", "close-page"):
@@ -153,7 +182,7 @@ def check():
                 home.network_buttons[fields["id"]].emit("clicked")
             elif action == "home-activate":
                 home = desk.companion
-                assert home.scroll.get_mapped()
+                assert home.scroll.get_mapped(), (desk.root.get_width(), desk.content.get_width(), desk.wide())
                 index, = [i for i, control in enumerate(home.frame["controls"])
                           if "Button" in control and control["Button"][0] == fields["id"]]
                 home.targets[index].emit("clicked")
@@ -161,6 +190,11 @@ def check():
                 desk.key(None, Gdk.KEY_F2, 0, 0)
             elif action == "change":
                 editor = self.target(fields["id"])
+                if isinstance(editor, Gtk.TextView) and UI["value"](editor) and fields["value"]:
+                    # Deleting a saved note's text inserts an Unsaved changes
+                    # status. Type into the live editor after that redraw.
+                    UI["replace"](editor, "")
+                    editor = self.target(fields["id"])
                 UI["replace"](editor, fields["value"])
                 if self.view.get("local_form"):
                     assert editor in self.desk.targets.values(), "Bound text replaced the editor"
@@ -216,7 +250,7 @@ def check():
                 self.actions.clear()
                 return
             assert self.actions == [expected], (self.actions, expected)
-            super().send(**self.actions.pop())
+            super().send(**desk.with_render_time(self.actions.pop()))
 
     if sys.argv[1:] == ["--frozen"]:
         import frozen
@@ -224,8 +258,39 @@ def check():
             frozen.run(Path(folder), Graphical)
         return
     import desktop_launch
+    import managers
     with tempfile.TemporaryDirectory(prefix="tn-desk-") as folder:
         desktop_launch.check(Path(folder), Graphical)
+    with tempfile.TemporaryDirectory() as folder:
+        app = managers.Installation(Path(folder), managers.BIN)
+        app.tn("init", "--network", "home", "--console-stdin", data=app.password * 2)
+        with app.operator(100):
+            with app.agent(100):
+                address = managers.note(app, "mira", "home", "A private letter")
+                app.tn("persona", "use", "mira", "--network", "home")
+                storage = app.tn("status")["storage"]
+            with app.agent(100, "--desktop"):
+                with Graphical(app, "mira", "Notes") as p:
+                    p.send("activate", id=11)
+                    p.decide()
+                    managers.inspect_edit(p, storage)
+                    p.send("inspect")
+                    managers.inspect_choose(p, "Performance")
+                    details = p.view["inspector"]["details"]
+                    assert any(line.startswith("Window frame · ") for line in details), details
+                    assert any(line.startswith("Reported widget build · ") for line in details), details
+                    row, = p.view["inspector"]["rows"]
+                    assert row["cells"][1] == str(p.view["instance"]) and row["cells"][-1].endswith(" ms")
+                    managers.inspect_choose(p, "Close")
+                lines = subprocess.run(
+                    ["tn-app", "--line", "--network", "home", "--profile", app.root / "performance",
+                     "--shortcut", "Notes", "--packages", presentation.PACKAGES],
+                    cwd=app.root, env=app.env, check=True, timeout=20, capture_output=True,
+                    input="enter\ninspect\n" + "next\n" * 4 + "enter\nquit\n", text=True).stdout
+                assert "Line frame · " in lines and "Reported widget build" not in lines, lines[-2600:]
+            with app.agent(100):
+                assert app.tn("get", address)["value"] == "Revised private letter"
+        print("Inspected a live Notes edit, its permission and the IDS profile with GTK.")
     import a2ui_import
     import localization
     a2ui_import.window(Graphical)
@@ -239,15 +304,25 @@ def check():
             original = p.view["instance"]
             p.change(100, "Draft before switching")
             p.send("host")
-            p.send("choose", id=p.view["rows"].index("App limits"))
+            p.send("choose", id=p.view["rows"].index("Desktop budget"))
             p.contains("Resident")
             p.contains("CPU limit delay")
             assert not p.view["controls"] and "companion" not in p.view
-            favor, = [i for i, row in enumerate(p.view["rows"]) if row.startswith("Favor Reader")]
-            p.send("choose", id=favor)
+            assert "Automatic" in p.view["budget"]
+            assert len(p.desk.targets) == p.view["action_count"] < len(p.view["rows"])
+            p.send("back")
+            p.send("choose", id=p.view["rows"].index("App limits"))
+            managers.inspect_row(p, "Reader ")
+            managers.inspect_row(p, "CPU per 100 ms")
+            managers.inspect_row(p, "30 ms")
+            assert p.view["inspector"]["rows"][1]["cells"] == [
+                "CPU per 100 ms", "30 ms", "Up to 30 ms"]
+            managers.inspect_choose(p, "Running")
+            managers.inspect_row(p, "Reader")
+            p.contains("up to 30 ms CPU")
+            managers.inspect_choose(p, "Favor this release for one minute")
             p.contains("Weight 2")
-            p.send("back")
-            p.send("back")
+            managers.inspect_choose(p, "Close")
             assert p.view["instance"] == original
             p.send("nav")
             assert p.view["navigating"] and p.view["companion"]["instance"] == original
@@ -262,34 +337,26 @@ def check():
             p.send("home-activate", ticket=stale, id=publisher)
             assert p.view["title"] == "Reader" and p.view["instance"] == original
             assert UI["value"](p.target(100)) == "Draft before switching"
-        import managers
-        with managers.installed(), window(
-                app, "jo", "Reader", "--shortcut", "Applications",
-                "--shortcut", "NetworkManager", profile="managers") as p:
+        with window(app, "jo", "Reader", profile="managers") as p:
             p.change(100, "Keep this private")
             original = p.view["instance"]
             p.send("nav")
-            p.button("Application Manager")
-            p.button("Service usage")
-            managers.usage(p)
-            assert list(p.desk.targets) == [0, 1]
-            assert p.view["rows"][:2] == ["Refresh this view", "Running apps"]
+            p.button("System Manager")
+            managers.inspect_choose(p, "Service usage")
             assert "Keep this private" not in str(p.view)
-            managers.row(p, "Running apps")
-            managers.row(p, "Reader · page")
-            managers.row(p, "Suspend page")
+            managers.inspect_choose(p, "Running")
+            managers.inspect_row(p, "Reader")
+            managers.inspect_choose(p, "Suspend page and stop its playback")
             assert "Keep this private" not in str(p.view)
-            managers.row(p, "Reader · page")
-            managers.row(p, "Resume this page")
+            managers.inspect_choose(p, "Resume this page")
             assert p.view["instance"] == original
             assert UI["value"](p.target(100)) == "Keep this private"
-            p.send("nav")
-            p.button("Network Manager")
-            p.button("Connection")
+            p.send("host")
+            managers.row(p, "Network connection")
             p.contains("Pinned IRS")
-            managers.row(p, "Compute and costs")
-            p.contains("new spending ceiling")
-            managers.row(p, "Switch network")
+            managers.inspect_choose(p, "Compute")
+            p.contains("Remote CPU")
+            managers.inspect_choose(p, "Switch network")
             managers.row(p, "Personal")
             p.decide(False)
             p.contains("Kept the current network")

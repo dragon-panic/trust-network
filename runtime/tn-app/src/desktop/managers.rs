@@ -1,5 +1,6 @@
 //! The requesting component gets only an acknowledgement. The host draws the
 //! next view and binds its choices independently of the guest's button IDs.
+use super::inspector::{Route, network::Panel};
 use super::{Desktop, Input, Menu, Outcome, Overlay, Page, PageKind, Sandbox, sandbox::Intent};
 use trust_network::Address;
 
@@ -24,13 +25,13 @@ impl Target {
 pub(super) enum Command {
     Running,
     Limits,
+    Budget,
     Networks,
     JobStatus,
     NetworkPage(usize),
     SelectNetwork(usize),
-    Network(&'static str),
-    Usage(Option<Address>),
-    Inspect(Target),
+    Network(Panel),
+    Usage,
     Favor(Target),
     Suspend(Target),
     Resume(Target),
@@ -46,40 +47,69 @@ fn panel(intent: &Intent) -> Result<Command, &'static str> {
     Ok(match intent.schema.as_str() {
         "tn/desktop/running/1" => Running,
         "tn/desktop/limits/1" => Limits,
-        "tn/desktop/usage/1" => Usage(None),
+        "tn/desktop/usage/1" => Usage,
         "tn/desktop/networks/1" => Networks,
-        "tn/desktop/connection/1" => Network("connection"),
-        "tn/desktop/providers/1" => Network("providers"),
-        "tn/desktop/activity/1" => Network("activity"),
-        "tn/desktop/compute/1" => Network("compute"),
+        "tn/desktop/connection/1" => Network(Panel::Connection),
+        "tn/desktop/providers/1" => Network(Panel::Providers),
+        "tn/desktop/activity/1" => Network(Panel::Traffic),
+        "tn/desktop/compute/1" => Network(Panel::Compute),
         _ => return Err("Unavailable"),
     })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RunningTarget {
+    Worker(Target),
+    SystemManager,
 }
 
 // Only the host window receives these summaries. The target stays in Rust.
 #[derive(serde::Serialize)]
 pub(super) struct RunningPage<'a> {
     name: &'a str,
-    page: u64,
+    page: Option<u64>,
     active: bool,
     suspended: bool,
     pub(super) movable: bool,
     #[serde(skip)]
-    pub(super) target: Target,
+    pub(super) target: RunningTarget,
 }
 
 impl Desktop {
-    pub(super) fn running_pages(&self) -> impl Iterator<Item = RunningPage<'_>> {
-        self.workers()
+    pub(super) fn running_pages(&self) -> Vec<RunningPage<'_>> {
+        let active = self.in_system();
+        let mut pages: Vec<_> = self
+            .workers()
             .filter(|(p, _)| p.kind != PageKind::Navigation && p.context == self.context)
             .map(|(p, g)| RunningPage {
                 name: g.pin.display_name(),
-                page: p.instance,
-                active: self.page.instance == p.instance,
+                page: Some(p.instance),
+                active: !active && self.page.instance == p.instance,
                 suspended: p.suspended,
                 movable: self.movable(p, g),
-                target: Target::of(p, g),
+                target: RunningTarget::Worker(Target::of(p, g)),
             })
+            .collect();
+        if active || self.background_manager.is_some() {
+            let index = self.background_manager.as_ref().map_or(0, |manager| {
+                pages
+                    .iter()
+                    .position(|p| p.page.is_some_and(|id| manager.older_pages.contains(&id)))
+                    .unwrap_or(pages.len())
+            });
+            pages.insert(
+                index,
+                RunningPage {
+                    name: "System Manager",
+                    page: None,
+                    active,
+                    suspended: false,
+                    movable: true,
+                    target: RunningTarget::SystemManager,
+                },
+            );
+        }
+        pages
     }
 
     pub(super) fn manager_intent(&mut self, intent: Intent) {
@@ -98,85 +128,18 @@ impl Desktop {
         }
     }
 
-    pub(super) fn network_panel(&mut self, section: &'static str) {
-        use Command::*;
-        let mut choices = vec![("Refresh this view".into(), Network(section))];
-        for (label, destination) in [
-            ("Connection", "connection"),
-            ("Providers and storage", "providers"),
-            ("All application traffic", "activity"),
-            ("Compute and costs", "compute"),
-        ] {
-            if destination != section {
-                choices.push((label.into(), Network(destination)));
-            }
-        }
-        if section == "compute" && self.activity.provider.is_some() {
-            choices.push(("Check simulated job status".into(), JobStatus));
-        }
-        if self.library.work.is_some() {
-            choices.push(("Switch network".into(), Networks));
-        }
-        let rows = self.infrastructure_rows(section);
-        self.manager_menu("Network Manager · host", choices, rows);
-    }
-
     pub(super) fn running_apps(&mut self) {
-        self.refresh_capacity();
-        let mut choices = vec![];
-        for (page, guest) in self.workers() {
-            let state = if page.suspended {
-                "suspended"
-            } else if guest.waiting() {
-                "waiting for a reply"
-            } else if page.kind == PageKind::Navigation {
-                "Home"
-            } else if page.instance == self.page.instance {
-                "open"
-            } else {
-                "in background"
-            };
-            let playing = if self.activity.playing_for(page.instance) {
-                " · playback"
-            } else {
-                ""
-            };
-            let memory = guest.footprint().map_or_else(
-                || "RSS unknown".into(),
-                |(rss, _, _)| format!("{} MiB resident", rss.div_ceil(1024)),
-            );
-            choices.push((
-                format!(
-                    "{} · page {} · {state}{playing} · {memory}",
-                    guest.pin.app, page.instance
-                ),
-                Command::Inspect(Target::of(page, guest)),
-            ));
-        }
-        let total = choices.len();
-        choices.extend([
-            ("Refresh running apps".into(), Command::Running),
-            ("App limits".into(), Command::Limits),
-            ("Service usage".into(), Command::Usage(None)),
-        ]);
-        self.manager_menu(
-            "Running apps · host",
-            choices,
-            vec![
-                format!("{total} workers in this desktop. CPU is shared by release."),
-                "Select a page for CPU, priority, activity and controls.".into(),
-            ],
-        );
+        self.open_system(Route::Running);
     }
 
-    fn selected_page(&self, target: Target) -> Option<(&Page, &Sandbox)> {
+    pub(super) fn selected_page(&self, target: Target) -> Option<(&Page, &Sandbox)> {
         self.workers()
             .find(|(p, g)| p.context == self.context && Target::of(p, g) == target && g.live())
     }
 
     // Moving either half independently could deliver a result to the wrong
     // caller. Leave the pair to the existing cancellation and return paths.
-    fn movable(&self, page: &Page, guest: &Sandbox) -> bool {
+    pub(super) fn movable(&self, page: &Page, guest: &Sandbox) -> bool {
         page.kind != PageKind::Navigation
             && page.invocation.is_none()
             && !guest.waiting()
@@ -188,19 +151,8 @@ impl Desktop {
         use Command::*;
         let target = match command {
             Running => return self.running_apps(),
-            Network(section) => return self.network_panel(section),
-            Usage(release) => {
-                let mut choices = vec![("Refresh this view".into(), Usage(release))];
-                if release.is_some() {
-                    choices.push(("All app service usage".into(), Usage(None)));
-                }
-                choices.push(("Running apps".into(), Running));
-                return self.manager_menu(
-                    "Service usage · host",
-                    choices,
-                    self.service_usage_rows(release),
-                );
-            }
+            Network(panel) => return self.open_system(Route::Network(panel)),
+            Usage => return self.open_system(Route::Usage),
             JobStatus => return self.activity_page(false, false),
             Networks => {
                 self.refresh_networks();
@@ -208,12 +160,13 @@ impl Desktop {
             }
             NetworkPage(offset) => return self.network_choices(offset),
             SelectNetwork(index) => return self.review_network(index),
-            Limits => {
+            Limits => return self.open_system(Route::Limits),
+            Budget => {
                 self.refresh_capacity();
-                self.overlay = Some(Overlay::Menu(Menu::Limits, 0));
+                self.overlay = Some(Overlay::Menu(Menu::Budget, 0));
                 return;
             }
-            Inspect(t) | Favor(t) | Suspend(t) | Resume(t) | AskClose(t) | Close(t) => t,
+            Favor(t) | Suspend(t) | Resume(t) | AskClose(t) | Close(t) => t,
         };
         self.refresh_capacity();
         let Some((page, guest)) = self.selected_page(target) else {
@@ -222,39 +175,9 @@ impl Desktop {
         };
         let movable = self.movable(page, guest);
         match command {
-            Inspect(_) => {
-                let mut rows = self.worker_details(page, guest);
-                let mut choices = vec![
-                    ("Favor this release for one minute".into(), Favor(target)),
-                    (
-                        "Service usage for this release".into(),
-                        Usage(Some(target.release)),
-                    ),
-                ];
-                if movable {
-                    if page.suspended || page.instance != self.page.instance {
-                        choices.push(("Resume this page".into(), Resume(target)));
-                    }
-                    if !page.suspended {
-                        choices
-                            .push(("Suspend page and stop its playback".into(), Suspend(target)));
-                    }
-                    choices.push(("Close this page…".into(), AskClose(target)));
-                } else if page.kind == PageKind::Navigation {
-                    rows.push("Use F10 to stop or switch Home.".into());
-                } else {
-                    rows.push("Finish or cancel the current request before moving pages.".into());
-                }
-                choices.push(("All running apps".into(), Running));
-                self.manager_menu(
-                    &format!("{} · page {}", guest.pin.app, target.instance),
-                    choices,
-                    rows,
-                );
-            }
             Favor(_) => {
                 self.capacity.favor(target.release);
-                self.manager_command(Inspect(target));
+                self.refresh_capacity();
             }
             AskClose(_) if movable => {
                 let warning = if guest.pin.is_run_once() {
@@ -299,10 +222,11 @@ impl Desktop {
                             None => &mut self.page,
                         };
                         page.suspended = true;
-                        self.running_apps();
+                        self.show_inspector();
                         self.notice = "Page suspended. Its worker and draft stay in memory";
                     }
                     Resume(_) => {
+                        self.background_system();
                         if let Some(index) = index {
                             let page = self.history.remove(index);
                             self.history.push(std::mem::replace(&mut self.page, page));

@@ -104,6 +104,7 @@ pub struct Channel<R, W> {
     input: R,
     output: W,
     session: Session,
+    actor: crypto::Id,
     // Fields drop in declaration order. A stop observation describes the
     // local channel only, once its session and both streams are released.
     closed: Closed,
@@ -162,6 +163,7 @@ impl<R: Read, W: Write> Channel<R, W> {
             )
         })?;
         let outcome: std::result::Result<Signed<Welcome>, String> = serde_json::from_slice(&reply)?;
+        let actor = opening.request.issuer.id;
         let session = opening.finish(&outcome.map_err(|e| {
             if e.starts_with("service unavailable") {
                 anyhow!(e)
@@ -173,18 +175,25 @@ impl<R: Read, W: Write> Channel<R, W> {
             input,
             output,
             session,
+            actor,
             closed: Closed::default(),
         };
         if let Some(request) = request {
             let accepted: LimitRequest = channel.exchange(
                 Pattern::Command,
                 &request,
-                limit_sent,
+                |_| limit_sent(),
+                |_| {},
                 LimitRequest::MAX_FRAME,
             )?;
             ensure!(accepted == request, "service changed the circuit limit");
         }
         Ok(channel)
+    }
+
+    /// Identity on the circuit's signed introduction.
+    pub fn actor(&self) -> crypto::Id {
+        self.actor
     }
 
     pub fn on_close(&mut self, notify: impl FnOnce() + Send + Sync + 'static) {
@@ -207,26 +216,41 @@ impl<R: Read, W: Write> Channel<R, W> {
         request: &I,
         sent: impl FnOnce(),
     ) -> Result<O> {
-        self.exchange(pattern, request, sent, MAX_FRAME)
+        self.call_with_frames(pattern, request, |_| sent(), |_| {})
+    }
+
+    /// Observe complete frames, including their four-byte length prefixes.
+    /// The outbound measurement follows flush. The inbound measurement precedes
+    /// authentication and decoding, so even an invalid reply can have a size.
+    pub fn call_with_frames<I: Serialize, O: DeserializeOwned>(
+        &mut self,
+        pattern: Pattern,
+        request: &I,
+        sent: impl FnOnce(usize),
+        received: impl FnOnce(usize),
+    ) -> Result<O> {
+        self.exchange(pattern, request, sent, received, MAX_FRAME)
     }
 
     fn exchange<I: Serialize, O: DeserializeOwned>(
         &mut self,
         pattern: Pattern,
         request: &I,
-        sent: impl FnOnce(),
+        sent: impl FnOnce(usize),
+        received: impl FnOnce(usize),
         maximum: usize,
     ) -> Result<O> {
         let frame = self.session.request(pattern, request)?;
         ensure!(frame.len() <= maximum, "frame exceeds transport profile");
         send(&mut self.output, &frame)?;
-        sent();
+        sent(frame.len() + size_of::<u32>());
         let reply = packet_bounded(&mut self.input, maximum)?.ok_or_else(|| {
             std::io::Error::new(
                 std::io::ErrorKind::UnexpectedEof,
                 "peer closed before reply",
             )
         })?;
+        received(reply.len() + size_of::<u32>());
         let outcome: std::result::Result<O, String> = self.session.response(pattern, &reply)?;
         outcome.map_err(|e| anyhow!(Refusal(e)))
     }
@@ -274,6 +298,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn frame_sizes_count_only_complete_packets_even_before_verification() -> Result<()> {
+        let session = Session::server(crypto::Id::new()?, crypto::random()?);
+        let response = session.reply(1, Pattern::Query, Ok::<_, String>(42))?;
+        let mut input = Vec::new();
+        send(&mut input, &response)?;
+        let expected = input.len();
+        send(&mut input, b"invalid")?;
+        input.extend_from_slice(&[0, 0, 0, 2, 1]);
+        let mut channel = Channel {
+            input: input.as_slice(),
+            output: Vec::new(),
+            session,
+            actor: crypto::Id::new()?,
+            closed: Closed::default(),
+        };
+        for (size, answer) in [(Some(expected), Some(42)), (Some(11), None), (None, None)] {
+            let before = channel.output.len();
+            let (mut sent, mut received) = (None, None);
+            let result: Result<i32> = channel.call_with_frames(
+                Pattern::Query,
+                &"question",
+                |bytes| sent = Some(bytes),
+                |bytes| received = Some(bytes),
+            );
+            assert_eq!(sent, Some(channel.output.len() - before));
+            assert_eq!(received, size);
+            assert_eq!(result.ok(), answer);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn dispatch_requires_a_complete_flush_but_no_reply() -> Result<()> {
         struct Writer(bool);
         impl Write for Writer {
@@ -293,6 +349,7 @@ mod tests {
                 input: std::io::empty(),
                 output: Writer(flushed),
                 session: Session::server(crypto::Id::new()?, crypto::random()?),
+                actor: crypto::Id::new()?,
                 closed: Closed::default(),
             };
             let mut sent = false;

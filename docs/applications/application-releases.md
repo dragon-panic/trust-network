@@ -69,9 +69,11 @@ The draft reopens. Another persona can launch the same release and has its own d
 
 ## Use Applications
 
-Open the **Applications** shortcut to choose an installed application or organize the sidebar. With [Application Manager](managers.md) installed, launch it from the chooser or pass its full digest to `--shortcut`. Use the digest when titles collide. The optional guest is separate from the starter set. Publish it like Notes using its declaration and component under its own identity.
+Open **Applications** to choose a program or organize the sidebar. For inventory, choose [System Manager](managers.md) → **Applications → Installed**. With Home stopped, use **F10 → Manage applications**. The desktop can show you these lists directly even when all worker slots are occupied.
 
-**Installed**, **Updates**, **Permissions** and **Storage** each require permission to show the guest a list. Select a row to see the host's details. The guest gets a temporary row reference. **More** continues the authorized list. The starter rows cover operator packages and show component size or requested operations. The CLI reports participant installations. The host retains the underlying decision and asks you to confirm any change. With no working manager, use **Host → Manage applications** or the CLI. Use `--open-release` for a new address.
+Select a release to review the signer, digest, requested permissions and storage. Starter entries describe packages approved by the operator. The CLI reports participant installations. Changes require a trusted review. Use `--open-release` to inspect a new address.
+
+A guest that asks for an inventory still needs [separate permission](../architecture/host-interface.md#private-management-views). If you allow the request, the guest receives labels and temporary row references. **More** continues that list. The host keeps control of any release change.
 
 `list`, `permissions` and `storage` return the same complete local report. Compare `requests` with `rules` for the current persona and check `private_bytes`, `bundle_bytes`, `offline` and `previous`. Use [Permissions](tn-app.md#make-a-local-permission-rule) to review or withdraw a rule. The separate trusted command `tn-app rules "$profile"` lists rules across the profile for administration. Installing a package gives it no access to a letter. A remembered permission for Friday stays limited to Friday and its provider after a verified correction.
 

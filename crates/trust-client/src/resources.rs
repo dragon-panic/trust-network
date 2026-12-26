@@ -34,9 +34,36 @@ pub fn resource_channel<R: Read, W: Write>(
     provider: Credential,
     channel: &mut transport::Channel<R, W>,
 ) -> ResourceClient<impl FnMut(Request) -> Result<Reply> + '_> {
-    ResourceClient::with_dispatch(network, provider, |request, sent| {
-        channel.call_with_dispatch(request.pattern(), &request, sent)
+    ResourceClient::with_observer(network, provider, move |request, pending| {
+        call(channel, network, request, pending)
     })
+}
+
+pub(crate) fn call<R: Read, W: Write>(
+    channel: &mut transport::Channel<R, W>,
+    network: Credential,
+    request: Request,
+    pending: Option<(Attempt, Category)>,
+) -> Result<Reply> {
+    match (pending, &request) {
+        (Some((attempt, outgoing)), Request::Submit(submission)) => {
+            let actor = channel.actor();
+            attempt.circuit_actor(actor);
+            channel.call_with_frames(
+                request.pattern(),
+                &request,
+                |bytes| {
+                    attempt.sent_frame(bytes, outgoing);
+                    attempt.capture_note(network.id, actor, submission);
+                },
+                |bytes| attempt.received_frame(bytes),
+            )
+        }
+        (Some((attempt, outgoing)), _) => {
+            attempt.call(channel, request.pattern(), &request, outgoing)
+        }
+        (None, _) => channel.call(request.pattern(), &request),
+    }
 }
 
 impl ResourceClient<()> {
@@ -46,15 +73,25 @@ impl ResourceClient<()> {
         provider: Credential,
         mut exchange: impl FnMut(Request, &dyn Fn()) -> Result<Reply>,
     ) -> ResourceClient<impl FnMut(Request) -> Result<Reply>> {
-        let dispatch: Dispatch = Arc::default();
-        let next = dispatch.clone();
-        let mut client = ResourceClient::new(network, provider, move |request| {
-            let pending = next.lock().ok().and_then(|mut slot| slot.take());
+        Self::with_observer(network, provider, move |request, pending| {
             exchange(request, &|| {
                 if let Some((attempt, category)) = &pending {
                     attempt.sent(Direction::Out, *category);
                 }
             })
+        })
+    }
+
+    pub(crate) fn with_observer(
+        network: Credential,
+        provider: Credential,
+        mut exchange: impl FnMut(Request, Option<(Attempt, Category)>) -> Result<Reply>,
+    ) -> ResourceClient<impl FnMut(Request) -> Result<Reply>> {
+        let dispatch: Dispatch = Arc::default();
+        let next = dispatch.clone();
+        let mut client = ResourceClient::new(network, provider, move |request| {
+            let pending = next.lock().ok().and_then(|mut slot| slot.take());
+            exchange(request, pending)
         });
         client.dispatch = Some(dispatch);
         client
@@ -169,6 +206,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
                 );
                 d.validate()?;
             }
+            attempt.verified();
             attempt.access(Direction::In, Category::Metadata);
             Ok(definition)
         })
@@ -200,6 +238,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
         let result = (|| {
             let body = &record.body;
             let expected = Record::verify(&record, record.issuer, body.item, &body.schema)?;
+            attempt.checked_record(&expected, record.issuer.id, None);
             attempt.proposed(&expected);
             let request = Submission {
                 provider: self.provider.id,
@@ -216,6 +255,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
                 anyhow::bail!("expected a record reference")
             };
             ensure!(exact == expected, "unrelated commit");
+            attempt.verified();
             Ok(exact)
         })();
         match &result {
@@ -285,6 +325,12 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
                 tracker_v1.is_none() || pinned || matches!(data, Data::ArchiveLink { .. }),
                 "unexpected tracker on byte stream"
             );
+            attempt.verified();
+            attempt.checked_record(
+                &exact,
+                stored.record.issuer.id,
+                Some(stored.receipt.issuer.id),
+            );
             attempt.access(Direction::In, Category::Record);
             attempt.trust(Claim::Record, Evidence::OwnerSignature);
             attempt.trust(Claim::Record, Evidence::Acceptance);
@@ -321,6 +367,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
                 anyhow::bail!("expected an item page")
             };
             self.check_page(&page, &query)?;
+            attempt.verified();
             attempt.access(Direction::In, Category::Metadata);
             if !page.records.is_empty() {
                 attempt.trust(Claim::Record, Evidence::Acceptance);
@@ -380,6 +427,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
                 Reply::Granted(id) if id==reference),
                 "unrelated grant confirmation"
             );
+            attempt.verified();
             attempt.access(Direction::In, Category::Identifier);
             if item_read {
                 attempt.item_read_grant(reference, reader, through);
@@ -409,6 +457,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
                 anyhow::bail!("expected signed withdrawal confirmation")
             };
             RevocationReceipt::verify(&receipt, self.provider, "ids/2", reference)?;
+            attempt.verified();
             attempt.withdrawn(reference);
             attempt.access(Direction::In, Category::Receipt);
             Ok(receipt)
@@ -436,6 +485,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
             if let Some(page) = &snapshot.page {
                 self.check_snapshot_page(target, page, None)?;
             }
+            attempt.verified();
             attempt.access(
                 Direction::In,
                 if snapshot.page.is_some() {
@@ -491,6 +541,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
                 anyhow::bail!("missing snapshot page")
             };
             self.check_snapshot_page(target, &page, Some(after))?;
+            attempt.verified();
             attempt.access(Direction::In, Category::Record);
             Ok(page)
         })
@@ -540,6 +591,7 @@ impl<F: FnMut(Request) -> Result<Reply>> ResourceClient<F> {
                     );
                 }
             }
+            attempt.verified();
             attempt.access(Direction::In, Category::Metadata);
             Ok(batch)
         })

@@ -109,7 +109,7 @@ class ProgramTests(unittest.TestCase):
                 (out / name).write_bytes(name.encode())
             with patch.object(installer, "build", return_value=out) as build:
                 installer.install(home, out, "display")
-            build.assert_called_once_with(out, playback="display")
+            build.assert_called_once_with(out, playback="display", playground=False)
             self.assertEqual({p.name for p in home.iterdir()}, programs | {"admissions.json", "packages"})
 
     def test_presenter_and_host_pin_the_selected_helpers(self):

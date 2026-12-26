@@ -4,6 +4,32 @@ On 13 December 2026, both Wasm workers met the pilot targets on one Linux machin
 
 For a local edit use the [focused checks](../../tests/application-runtime/README.md#run-a-focused-check). The [test timings](offline-tests.md#local-application-checks) include setup, private installations and cleanup.
 
+## Inspector with a full session
+
+On 25 December 2026, the [inspector check](../../tests/application-runtime/inspector.py) drove three fresh Notes pages on one Linux checkout. Each changed a private draft 1,024 times with Network open, saved through a real local IDS and then closed. The [IPC launcher](../../tests/sandbox/README.md#check-local-applications) runs this with `apps inspector`. The table shows the System Manager run on build `202873def401a7d2`.
+
+| Recording mode | Median edit | 95th percentile | Host RSS at open | After 256 edits | After 1,024 edits | Dropped by exit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Off | 0.26 ms | 0.42 ms | 21,188 KiB | 21,628 KiB | 21,628 KiB | — |
+| Metadata | 6.63 ms | 8.49 ms | 22,460 KiB | 24,084 KiB | 24,076 KiB | 1,605 |
+| Metadata with preview armed for the final 128 edits | 6.77 ms | 8.34 ms | 22,480 KiB | 24,312 KiB | 24,584 KiB | 1,605 |
+
+The earlier compact Inspector build `4606558fe0f9e28d` took 0.26, 7.09 and 7.00 ms at the median. Its recorded runs ended at 23,476 and 23,816 KiB. Two runs of the new build put the metadata median at 7.02 and 6.63 ms. In the second run the metadata process ended 600 KiB above the old result. Between edits 256 and 1,024 it released 8 KiB while the preview process grew by 272 KiB.
+
+Each edit recorded a local action and its outcome. After 256 edits the desktop was replacing the oldest of 512 events. The two recorded runs ended with all slots full, zero gaps and no private sentence in either exported report. The preview appeared on the selected submission and disappeared on promotion to System Manager. Following the provider and circuit identity and going Back twice restored the exact submission. Returning to the compact Inspector kept the preview cleared. Disabling observation left the editor able to save.
+
+The sample covers edits 257 through 1,024. It includes the worker turn, private draft, inspector projection, JSON pipes, Python decoding and field check. It excludes GTK painting. Resident memory comes from the host process in `/proc`, so it includes the display channel and excludes the worker. The close timings of the two recorded runs cannot isolate the price of copying one message. Rebuilding a full table on each edit cost substantially more than displaying an empty one in this run.
+
+In a separate keyboard check the operator stopped answering after approval. The participant selected the pending Save, opened details and resized the terminal from 116 to 52 columns. The same write finished when the operator resumed. At 52 columns the test followed the provider and circuit identity and returned to the filtered Submit. A separate client read the new text and listed revision 2. The [window test](../../tests/application-runtime/managers.py) also sent a retired command and an invalid second approval while waiting.
+
+A fresh session armed the preview and exited after the service had accepted the signed note but before the host could confirm the write locally. Neither the signing audit nor the test log contained the marker sentence. Reopening the same profile showed no preview or capture in the new inspector. Reconciliation confirmed the original save. Another run killed the editor worker with the preview visible. The desktop kept its Home worker and retired the captured text.
+
+### Worker and storage comparisons
+
+On the same build, the [resource check](../../tests/application-runtime/resources.py) opened two Notes pages. Their combined reading was 11.4% of one core against 11.38% sampled independently from the worker processes. Their RSS summed to 32.9 MiB. Idle and suspended workers showed no CPU growth during the comparison. RSS includes any resident pages mapped by both processes.
+
+A persistent draft still occupied 16,384 allocated bytes after the editor closed. Installed kept the disk reading and dropped the live readings. After the test removed the file, Refresh matched the change in filesystem blocks. Shared files and unassignable parts of an encrypted profile stay outside the per-release physical total.
+
 ## Files and Viewer
 
 The [signed application trial](../../tests/application-runtime/files.py) used separate restricted workers and a four-second WebM recording. Files saved a folder and exited. Viewer opened the accepted private item, checked its signed digest, then decoded video and audio to virtual devices. The harness summed the stored block lengths from the operator's delivery orders.

@@ -29,6 +29,7 @@ CHECKS = {
     "activity": (RUNTIME / "activity_check.py",),
     "resources": (RUNTIME / "resources.py",),
     "managers": (RUNTIME / "managers.py",),
+    "inspector": (RUNTIME / "inspector.py",),
     "helpers": (RUNTIME / "installed.py",),
     "notes": (RUNTIME / "notes.py",),
     "orders": (RUNTIME / "orders.py", "--smoke"),

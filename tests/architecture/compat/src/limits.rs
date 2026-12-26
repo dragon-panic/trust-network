@@ -131,20 +131,17 @@ mod tests {
 
     #[test]
     fn management_requests_need_a_host_with_inventory_support() {
-        let mut manager: Declaration = serde_json::from_str(include_str!(
-            "../../../../applications/fixtures/applications.json"
+        let mut probe: Declaration = serde_json::from_str(include_str!(
+            "../../../fixtures/applications/inventory.json"
         ))
         .unwrap();
-        assert!(matches!(
-            Limits::inspect(&manager, &[]),
-            Err("incompatible")
-        ));
-        let policy = manager.permissions.as_mut().unwrap();
+        assert!(matches!(Limits::inspect(&probe, &[]), Err("incompatible")));
+        let policy = probe.permissions.as_mut().unwrap();
         policy.optional.append(&mut policy.required);
-        manager.optional.append(&mut manager.features);
-        assert!(Limits::inspect(&manager, &[]).is_ok());
-        manager.permissions.as_mut().unwrap().optional[0].1 = "selected".into();
-        assert!(matches!(Limits::inspect(&manager, &[]), Err("permission")));
+        probe.optional.append(&mut probe.features);
+        assert!(Limits::inspect(&probe, &[]).is_ok());
+        probe.permissions.as_mut().unwrap().optional[0].1 = "selected".into();
+        assert!(matches!(Limits::inspect(&probe, &[]), Err("permission")));
     }
 
     #[test]

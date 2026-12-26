@@ -22,6 +22,9 @@ const LIMIT: u64 = 32 * 1024;
 struct Input {
     ticket: u64,
     action: String,
+    #[serde(default)]
+    watch: bool,
+    render_ns: Option<u64>,
     id: Option<u32>,
     value: Option<String>,
 }
@@ -49,6 +52,16 @@ impl Input {
         let in_form = desk.overlay.is_none() && desk.networks.focus.is_none();
         Some(match self.action.as_str() {
             "quit" => Event::Quit,
+            "sample" if desk.can_inspect() => {
+                Event::InspectChoose(crate::desktop::inspector::Command::Tick)
+            }
+            "application-link" if desk.can_inspect() && desk.accepts_link() => {
+                let uri = self.value?;
+                if uri.len() > 4000 || uri.contains('\0') {
+                    return None;
+                }
+                Event::ApplicationLink(uri)
+            }
             "back" => Event::Back,
             "host" => Event::Host,
             "language" => Event::Language(None),
@@ -72,6 +85,7 @@ impl Input {
                 // Resolve the displayed index before polling for worker loss.
                 let page = desk
                     .running_pages()
+                    .into_iter()
                     .nth(self.id? as usize)
                     .filter(|p| p.movable)?;
                 if self.action == "switch-page" {
@@ -101,15 +115,48 @@ impl Input {
     }
 }
 
-struct Port {
-    input: BufReader<Box<dyn Read>>,
-    output: Box<dyn Write>,
+pub(in crate::desktop) struct Port {
+    input: BufReader<Box<dyn Read + Send>>,
+    output: Box<dyn Write + Send>,
     file_ticket: u64,
 }
 
 impl Port {
+    pub(in crate::desktop) fn progress(
+        &mut self,
+        panel: &crate::desktop::inspector::Frame,
+        label: &str,
+    ) -> io::Result<crate::desktop::inspector::Command> {
+        use crate::desktop::inspector::Command;
+        self.file_ticket = self
+            .file_ticket
+            .checked_add(1)
+            .ok_or_else(|| io::Error::other("Private tickets exhausted"))?;
+        let view = json!({"kind":"progress","ticket":self.file_ticket,"inspector":panel, "notice":label, "controls":[], "rows":[]});
+        let Some(reply) = self.exchange::<Input>(&view)? else {
+            return Ok(Command::Close);
+        };
+        if reply.ticket == self.file_ticket && reply.value.is_none() {
+            match reply.action.as_str() {
+                "inspect-choose" => {
+                    if let Some(command) = reply.id.and_then(|i| panel.commands.get(i as usize)) {
+                        return Ok(command.clone());
+                    }
+                }
+                "back" => return Ok(Command::Back),
+                "quit" | "inspect" => return Ok(Command::Close),
+                _ => (),
+            }
+        }
+        Ok(Command::Refresh)
+    }
+
     fn exchange<T: DeserializeOwned>(&mut self, view: &Value) -> io::Result<Option<T>> {
-        serde_json::to_writer(&mut self.output, view)?;
+        self.exchange_owned(view.clone())
+    }
+
+    fn exchange_owned<T: DeserializeOwned>(&mut self, view: Value) -> io::Result<Option<T>> {
+        serde_json::to_writer(&mut self.output, &view)?;
         self.output.write_all(b"\n")?;
         self.output.flush()?;
         let mut data = Vec::new();
@@ -118,6 +165,7 @@ impl Port {
         } else {
             LIMIT
         };
+        drop(view);
         if self
             .input
             .by_ref()
@@ -142,6 +190,10 @@ fn surface(desk: &Desktop, ticket: u64, copied: Option<String>) -> Value {
             && let Some(count) = dialog.manager_actions()
         {
             view["action_count"] = json!(count);
+        }
+        if let Some(super::Overlay::Menu(crate::desktop::Menu::Budget, _)) = &desk.overlay {
+            view["action_count"] = json!(10);
+            view["budget"] = json!(desk.capacity.budget_label());
         }
         if desk.imported.is_some() {
             view["local_form"] = json!(true);
@@ -168,7 +220,7 @@ fn surface(desk: &Desktop, ticket: u64, copied: Option<String>) -> Value {
     };
     if desk.playground {
         view["playground"] = json!(true);
-        view["running"] = json!(desk.running_pages().collect::<Vec<_>>());
+        view["running"] = json!(desk.running_pages());
         // During exclusive interactions only host labels remain in the tray.
         if view.get("companion").is_none() {
             view["system"] = json!(
@@ -199,6 +251,7 @@ fn drive(desk: &mut Desktop, mut port: Port) -> io::Result<()> {
     let mut copied = None;
     loop {
         desk.poll();
+        desk.check_preview();
         desk.poll_playback();
         desk.settle_permissions();
         if desk.playground {
@@ -210,22 +263,52 @@ fn drive(desk: &mut Desktop, mut port: Port) -> io::Result<()> {
                 desk.section(crate::desktop::PageKind::Applications);
             }
         }
+        desk.sync_inspector_page();
         let ticket = interaction.show(desk, SIZE);
-        let frame = surface(desk, ticket, copied.take());
+        let started = std::time::Instant::now();
+        let mut frame = surface(desk, ticket, copied.take());
+        let elapsed = started.elapsed();
+        let form = frame["kind"] == "form";
+        if form {
+            desk.record_render("Window frame", elapsed);
+        }
+        frame["can_inspect"] = json!(desk.can_inspect());
+        let inspector = desk.inspector_frame();
+        if let Some(model) = &inspector {
+            frame["inspector"] = json!(model);
+        }
         #[cfg(feature = "test-interrupt")]
         let (frame, shown) = {
             let mut frame = frame;
             let shown = super::exchange::Displayed::attach(desk, &mut frame)?;
             (frame, shown)
         };
-        let Some(input) = port.exchange::<Input>(&frame)? else {
+        let commands = inspector.map(|model| model.commands);
+        let Some(input) = port.exchange_owned::<Input>(frame)? else {
             return Ok(());
         };
         if input.ticket != ticket {
             continue;
         }
-        let response = if let Some(home) = input.home_event() {
-            interaction.dispatch_home(desk, ticket, home)
+        if form && let Some(ns) = input.render_ns {
+            desk.record_widgets(ns);
+        }
+        let watch = input.watch;
+        let (event, home) = if input.action == "inspect"
+            && input.id.is_none()
+            && input.value.is_none()
+            && desk.can_inspect()
+        {
+            (Event::Inspect, false)
+        } else if input.action == "inspect-choose" && input.value.is_none() {
+            let Some(command) =
+                commands.and_then(|model| model.into_iter().nth(input.id? as usize))
+            else {
+                continue;
+            };
+            (Event::InspectChoose(command), false)
+        } else if let Some(home) = input.home_event() {
+            (home, true)
         } else {
             #[cfg(feature = "test-interrupt")]
             let event = if input.action == "a2ui" && input.id.is_none() {
@@ -238,7 +321,26 @@ fn drive(desk: &mut Desktop, mut port: Port) -> io::Result<()> {
             let Some(event) = event else {
                 continue;
             };
-            interaction.dispatch(desk, ticket, event)
+            (event, false)
+        };
+        use crate::desktop::inspector::Display;
+        let dispatch = |desk: &mut Desktop| {
+            if home {
+                interaction.dispatch_home(desk, ticket, event)
+            } else {
+                interaction.dispatch(desk, ticket, event)
+            }
+        };
+        let response = if watch {
+            desk.progress = Display::Window(port);
+            let response = dispatch(desk);
+            let Display::Window(active) = std::mem::take(&mut desk.progress) else {
+                unreachable!()
+            };
+            port = active;
+            response
+        } else {
+            dispatch(desk)
         };
         match response {
             Response::Failed(err) => return Err(err),
@@ -499,6 +601,8 @@ mod tests {
         assert!(before.get("notes_choices").is_none());
         let hidden = Input {
             ticket: first,
+            watch: false,
+            render_ns: None,
             action: "notes-both".into(),
             id: None,
             value: None,

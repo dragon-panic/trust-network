@@ -129,11 +129,9 @@ impl RoutedContributions {
         };
         crate::checked(&attempt, || {
             let reply: contributions::Reply =
-                self.channel
-                    .call_with_dispatch(request.pattern(), &request, || {
-                        attempt.sent(Direction::Out, outgoing);
-                    })?;
+                attempt.call(&mut self.channel, request.pattern(), &request, outgoing)?;
             reply.verify(&request)?;
+            attempt.verified();
             attempt.access(Direction::In, incoming);
             Ok(reply)
         })
@@ -164,15 +162,19 @@ impl RoutedCollection {
             .expect("verified assignment");
         let provider = assignment.locator.ids;
         let trace = self.trace.clone();
-        ResourceClient::with_dispatch(network, provider, move |request, sent| {
+        ResourceClient::with_observer(network, provider, move |request, pending| {
             let collection = request.collection();
             ensure!(
                 collection.subject == self.lookup.subject
                     && Some(collection.collection) == self.lookup.collection,
                 "request outside selected collection"
             );
-            self.channel
-                .call_with_dispatch(request.pattern(), &request, sent)
+            if let Some((attempt, _)) = &pending
+                && let Some(verified) = &self.resolution.body.assignment
+            {
+                attempt.routed(collection.subject, verified);
+            }
+            crate::resources::call(&mut self.channel, network, request, pending)
         })
         .routed(assignment)
         .observed(&trace)
@@ -292,8 +294,8 @@ impl Authority {
             Some((&lookup_limit, Scope::Collection(collection.collection))),
             || self.open(),
         )?;
-        let resolution = self.resolve_with(&lookup, |sent| {
-            irs.call_with_dispatch(Pattern::Query, &lookup, sent)
+        let resolution = self.resolve_with(&lookup, |attempt| {
+            attempt.call(&mut irs, Pattern::Query, &lookup, Category::Identifier)
         })?;
         Ok((lookup, resolution))
     }

@@ -4,7 +4,7 @@ use crypto::{Address, Id};
 use protocol::resources::{Exact, Item};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::VecDeque,
+    collections::{BTreeMap, VecDeque},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -12,6 +12,14 @@ use std::{
 };
 
 mod authority;
+mod inspect;
+pub use inspect::{
+    AssignmentInfo, AttemptInfo, DelegatedRead, DeskReceipt, DeskResult, ResolutionInfo,
+};
+use inspect::{Span, Timing};
+mod note_capture;
+pub use note_capture::NoteCapture;
+use note_capture::Window;
 pub mod offline;
 mod review;
 pub use review::{Review, Totals};
@@ -128,6 +136,9 @@ pub struct Event {
 
 impl Event {
     pub fn public_event_schema(&self) -> Option<&'static str> {
+        if matches!(self.recipient, Recipient::Directory(_)) && self.operation == Operation::Poll {
+            return Some("directory/topic-page/1");
+        }
         if matches!(self.recipient, Recipient::Channel(_))
             && self.operation == Operation::SourceChanged
         {
@@ -186,6 +197,8 @@ struct Buffer {
     capacity: usize,
     sequence: u64,
     events: VecDeque<Event>,
+    timings: BTreeMap<u64, Timing>,
+    note: Option<Window>,
     gaps: u64,
     truncated: u64,
 }
@@ -203,6 +216,8 @@ struct Context {
     subject: Option<Id>,
     peer: Option<Peer>,
     operation: Operation,
+    page: Option<u64>,
+    delegation: Option<DelegatedRead>,
 }
 
 impl Capture {
@@ -216,6 +231,8 @@ impl Capture {
                 capacity,
                 sequence: 0,
                 events: VecDeque::new(),
+                timings: BTreeMap::new(),
+                note: None,
                 gaps: u64::from(session.is_none() || started.is_none()),
                 truncated: 0,
             })),
@@ -246,7 +263,15 @@ impl Capture {
             return None;
         }
         if b.events.len() == b.capacity {
-            b.events.pop_front();
+            if let Some(event) = b.events.pop_front() {
+                b.timings.remove(&event.sequence);
+                if b.note
+                    .as_ref()
+                    .is_some_and(|w| w.attempt() == Some(event.sequence))
+                {
+                    b.note = None;
+                }
+            }
             b.truncated += 1;
         }
         b.sequence += 1;
@@ -257,6 +282,13 @@ impl Capture {
         } else {
             entry.attempt
         };
+        if matches!(detail, Detail::Action | Detail::Attempted) {
+            b.timings.insert(sequence, Timing::new(context));
+        } else if matches!(detail, Detail::Outcome(_) | Detail::Accepted { .. })
+            && let Some(timing) = b.timings.get_mut(&attempt.unwrap_or(action))
+        {
+            timing.stop();
+        }
         b.events.push_back(Event {
             schema: Schema::V1,
             source: self.1,
@@ -304,6 +336,8 @@ impl Capture {
             network,
             subject,
             peer: None,
+            page: None,
+            delegation: None,
         };
         let action = self.record(
             types::now().ok(),
@@ -311,7 +345,7 @@ impl Capture {
             Entry::local(operation),
             Detail::Action,
         );
-        Trace(action.map(|id| (self.clone(), context, id)))
+        Trace(action.map(|id| (Span::start(self, id), context)))
     }
 
     /// Project an existing decision. No inferred guest, contact or client action.
@@ -334,6 +368,8 @@ impl Capture {
             network: None,
             subject: None,
             peer,
+            page: None,
+            delegation: None,
         };
         self.record(
             Some(time),
@@ -345,16 +381,22 @@ impl Capture {
 
     pub fn snapshot(&self) -> Snapshot {
         match self.0.lock() {
-            Ok(b) => Snapshot {
-                started: b.started,
-                gaps: b.gaps,
-                truncated: b.truncated,
-                events: b.events.iter().cloned().collect(),
-            },
+            Ok(b) => b.snapshot(),
             Err(_) => Snapshot {
                 gaps: 1,
                 ..Snapshot::default()
             },
+        }
+    }
+}
+
+impl Buffer {
+    fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            started: self.started,
+            gaps: self.gaps,
+            truncated: self.truncated,
+            events: self.events.iter().cloned().collect(),
         }
     }
 }
@@ -382,13 +424,13 @@ impl Entry {
 
 /// Pass a trace explicitly to each adapter participating in this action.
 #[derive(Default, Clone)]
-pub struct Trace(Option<(Capture, Context, u64)>);
+pub struct Trace(Option<(Arc<Span>, Context)>);
 
 impl Trace {
     /// Locate this action in a local snapshot. Activity IDs carry no authority.
     pub fn action_id(&self) -> Option<(Id, u64)> {
-        let (capture, _, sequence) = self.0.as_ref()?;
-        Some((capture.0.lock().ok()?.session?, *sequence))
+        let (span, _) = self.0.as_ref()?;
+        Some((span.capture.0.lock().ok()?.session?, span.sequence))
     }
 
     pub fn enabled(&self) -> bool {
@@ -397,7 +439,7 @@ impl Trace {
 
     pub fn context(&self, network: Id, subject: Id) -> Self {
         let mut next = self.clone();
-        if let Some((_, context, _)) = &mut next.0 {
+        if let Some((_, context)) = &mut next.0 {
             context.network = Some(network);
             context.subject = Some(subject);
         }
@@ -405,14 +447,15 @@ impl Trace {
     }
 
     fn emit(&self, mut entry: Entry, detail: Detail) -> Option<u64> {
-        let (capture, context, action) = self.0.as_ref()?;
-        entry.action = Some(*action);
-        capture.record(types::now().ok(), *context, entry, detail)
+        let (span, context) = self.0.as_ref()?;
+        entry.action = Some(span.sequence);
+        span.capture
+            .record(types::now().ok(), *context, entry, detail)
     }
 
     /// A local handoff carries no claim about a remote dispatch.
     pub fn handoff(&self, guest: Guest, category: Category) {
-        if let Some((_, context, _)) = &self.0 {
+        if let Some((_, context)) = &self.0 {
             self.emit(
                 Entry {
                     recipient: Recipient::Guest(guest),
@@ -465,7 +508,7 @@ impl Trace {
     }
 
     pub fn finish(&self, outcome: Outcome) {
-        if let Some((_, context, _)) = &self.0 {
+        if let Some((_, context)) = &self.0 {
             self.emit(Entry::local(context.operation), Detail::Outcome(outcome));
         }
     }
@@ -480,7 +523,11 @@ impl Trace {
         Attempt {
             trace: self.clone(),
             entry,
-            sent: entry.attempt.map(|_| Arc::new(AtomicBool::new(false))),
+            span: self
+                .0
+                .as_ref()
+                .zip(entry.attempt)
+                .map(|((action, _), id)| Span::start(&action.capture, id)),
         }
     }
 }
@@ -489,7 +536,7 @@ impl Trace {
 pub struct Attempt {
     trace: Trace,
     entry: Entry,
-    sent: Option<Arc<AtomicBool>>,
+    span: Option<Arc<Span>>,
 }
 
 impl Attempt {
@@ -500,8 +547,8 @@ impl Attempt {
     }
 
     pub fn sent(&self, direction: Direction, category: Category) {
-        if let Some(sent) = &self.sent
-            && !sent.swap(true, Ordering::Relaxed)
+        if let Some(span) = &self.span
+            && !span.sent.swap(true, Ordering::Relaxed)
         {
             self.emit(Detail::Sent {
                 direction,
@@ -510,9 +557,9 @@ impl Attempt {
         }
     }
     pub fn was_sent(&self) -> bool {
-        self.sent
+        self.span
             .as_ref()
-            .is_some_and(|sent| sent.load(Ordering::Relaxed))
+            .is_some_and(|span| span.sent.load(Ordering::Relaxed))
     }
     pub fn access(&self, direction: Direction, category: Category) {
         self.emit(Detail::Access {

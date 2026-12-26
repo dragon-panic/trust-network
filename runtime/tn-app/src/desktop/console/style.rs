@@ -364,8 +364,6 @@ impl Desktop {
                 "Enter Edit shortcut  Tab Move  Esc Back"
             } else if self.page.permissions.is_some() {
                 "Enter Open  Tab Move  Esc Back  F2 Navigation"
-            } else if self.page.kind == PageKind::Observer {
-                "Enter Details  Tab Move  Esc Back  F2 Navigation"
             } else if width >= 63 {
                 "F2 Navigation  Tab Move  Enter Select  Esc Back  Ctrl-D Exit"
             } else if width >= 43 {

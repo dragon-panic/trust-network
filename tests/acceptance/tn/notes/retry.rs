@@ -307,3 +307,94 @@ fn conflict(w: &mut World) -> Result<()> {
     assert_eq!(client.read(item, SCHEMA)?.record, original);
     Ok(())
 }
+
+const REVISED: &[u8] = b"Friday at the red gate";
+
+#[when("Mira saves a revised Friday note through an observed collection client")]
+fn inspect_revision(w: &mut World) -> Result<()> {
+    let ops = w.operators.as_ref().unwrap();
+    let collection = Collection::named(ops.mira.id(), "notes");
+    let item = collection.item(Address::of(b"Friday"));
+    let capture = Capture::new(Source::SdkTrial, 64);
+    let trace = capture
+        .action(
+            None,
+            Operation::Save,
+            Some(ops.authority.issuer.id),
+            Some(ops.mira.id()),
+        )
+        .with_page(12);
+    let mut route = ops.authority.open_collection(&ops.mira, collection)?;
+    let assignment = route.revision();
+    let mut client = route.client().observed(&trace);
+    let previous = client.read(item, SCHEMA)?;
+    let edit = ops.mira.sign(Record {
+        item,
+        schema: SCHEMA.into(),
+        revision: previous.record.body.revision + 1,
+        content: Content::Value(REVISED.to_vec()),
+    })?;
+    client.submit(assignment, edit)?;
+    trace.finish(Outcome::Acknowledged);
+    w.friday = Some((capture, trace));
+    Ok(())
+}
+
+#[then("inspection shows the reader, signer, schema and two measured exchanges")]
+fn observed_exchanges(w: &mut World) -> Result<()> {
+    let ops = w.operators.as_ref().unwrap();
+    let (capture, trace) = w.friday.as_ref().unwrap();
+    let (snapshot, details) = capture.inspect();
+    let calls: Vec<_> = snapshot
+        .events
+        .iter()
+        .filter(|e| e.detail == Detail::Attempted)
+        .collect();
+    assert_eq!(
+        calls.iter().map(|e| e.operation).collect::<Vec<_>>(),
+        [Operation::Read, Operation::Submit]
+    );
+    for call in calls {
+        assert_eq!(trace.action_id(), Some((call.session, call.action)));
+        let info = &details[&call.sequence];
+        assert_eq!(info.page, Some(12));
+        assert_eq!(info.actor, Some(ops.mira.id()));
+        assert_eq!(info.signer, Some(ops.mira.id()));
+        assert_eq!(info.schema.as_deref(), Some(SCHEMA));
+        assert_eq!(
+            info.acceptor,
+            (call.operation == Operation::Read).then_some(ops.locator(FIRST).ids.id)
+        );
+        assert!(info.sent_bytes.unwrap() > 0 && info.received_bytes.unwrap() > 0);
+        assert!(info.sent_after.unwrap() <= info.received_after.unwrap());
+        assert!(info.received_after.unwrap() <= info.verified_after.unwrap());
+        assert!(info.verified_after.unwrap() <= info.elapsed && !info.pending);
+    }
+    Ok(())
+}
+
+#[then("the provider holds the inspected revision and the activity report omits the letter")]
+fn check_revision(w: &mut World) -> Result<()> {
+    let ops = w.operators.as_ref().unwrap();
+    let collection = Collection::named(ops.mira.id(), "notes");
+    let item = collection.item(Address::of(b"Friday"));
+    let stored = ops
+        .authority
+        .open_collection(&ops.mira, collection)?
+        .client()
+        .read(item, SCHEMA)?;
+    assert_eq!(stored.record.body.content, Content::Value(REVISED.to_vec()));
+    let report = w.friday.as_ref().unwrap().0.snapshot();
+    let accepted: Vec<_> = report
+        .events
+        .iter()
+        .filter_map(|e| match e.detail {
+            Detail::Accepted { revision, digest } => Some((revision, digest)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(accepted, [(2, stored.receipt.body.record)]);
+    let encoded = String::from_utf8(report.encode()?)?;
+    assert!(!encoded.contains(std::str::from_utf8(REVISED)?) && !encoded.contains("sent_bytes"));
+    Ok(())
+}

@@ -35,7 +35,9 @@ impl Desktop {
     pub(super) fn append_starters(&self, rows: &mut Rows, view: &str) {
         if let Some(dir) = &self.packages {
             let supported = self.features();
-            for app in sandbox::discover(dir) {
+            let apps = sandbox::discover(dir);
+            self.remember_starters(&apps);
+            for app in apps {
                 append(rows, view, &supported, app);
             }
         }

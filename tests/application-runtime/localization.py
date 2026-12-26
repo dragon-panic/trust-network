@@ -156,8 +156,8 @@ def translated_home(root, window):
     args = [host, "--profile", profile, "--home", "Launcher", "--shortcut", "Notes"]
     if window is Window:
         with Terminal(*args, "--language", "en") as tty:
-            tty.frame(None, "> Go to Observer", "Go to Notes")
-            tty.frame(b"\x0c", "> Abrir Observer", "Abrir Notes")
+            tty.frame(None, "> Go to System Manager", "Go to Notes")
+            tty.frame(b"\x0c", "> Abrir System Manager", "Abrir Notes")
             for name in ("Permissions", "Applications", "Notes"):
                 tty.frame(b"\t", "> Abrir " + name)
             tty.frame(b"\r", "* Abrir Notes", "Text:")

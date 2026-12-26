@@ -162,6 +162,7 @@ impl Profile {
     }
     fn open(&self) -> Result<Rules> {
         Ok(Rules::open(Some(&Work {
+            usage: Default::default(),
             home: self.0.clone(),
             store: crate::storage::Installation::open(&self.0.join("work"))?,
             place: String::new(),

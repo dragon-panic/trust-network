@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-25 for the Linux [desktop exercise](../applications/tn-app.md#try-all-the-apps). Extends [host authority](0030-local-application-authority.md), [navigation](0059-desktop-navigation.md), [local observations](0077-local-activity.md) and [management views](0105-manager-views.md).
 
+[ADR 0108](0108-system-manager.md) moves the management destinations into the host. [ADR 0110](0110-system-manager-switching.md) extends Running to include the host workspace.
+
 ## Problem
 
 Trying an editor, a private channel and a player in one sitting can require repeated decisions about sample data. An automatic answer applied to every host question could also choose a recipient, purchase a service or abandon a draft. A participant needs to see what each application actually did.

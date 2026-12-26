@@ -26,7 +26,7 @@ For the other direction, follow the [guest build setup](../../applications/relea
 python3 -B tests/architecture/separate_builds.py applications
 ```
 
-The kit builds its example. The reference applications rebuild and compare the component and signed release bytes using the kit and test signer. No native runtime or service sources are present.
+The kit builds its example. The reference applications rebuild and compare the component and signed release bytes using the kit and test signer. A [test-only inventory caller](../fixtures/applications/inventory.rs) builds in a temporary copy of Caller and must match the component used in the consent scenario. No native runtime or service sources are present.
 
 ## Local connections
 

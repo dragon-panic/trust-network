@@ -15,19 +15,8 @@ sys.path.insert(0, str(ROOT / "tests/fixtures"))
 import install
 from participants import Installation
 
-MANAGERS = {"Applications": "Application Manager", "NetworkManager": "Network Manager"}
-
 
 def packages(bins):
-    # Managers are opt-in outside this exercise. Only add the exact releases
-    # reviewed for the window trials, never every file in the fixture directory.
-    cases = json.loads((ROOT / "tests/application-runtime/presentation-traces.json").read_bytes())
-    for name in MANAGERS:
-        key = name.lower()
-        package = install.FIXTURES / f"{key}.tnapp"
-        for args in (("approve", package, cases[key]["sha256"], "application"), ("install", package)):
-            subprocess.run([bins / "tn-app", "releases", *args], check=True, timeout=20,
-                           stdout=subprocess.DEVNULL)
     inventory = json.loads((bins / "admissions.json").read_bytes())
     apps = [item["app"] for item in inventory if item["kind"] != "home"]
     return sorted(apps)
@@ -35,7 +24,6 @@ def packages(bins):
 
 @contextmanager
 def session(root, bins):
-    packages(bins)
     film = root / "sample"
     subprocess.run(["sh", ROOT / "tests/media/short.sh", film], check=True)
     photo = root / "photo"
@@ -44,7 +32,7 @@ def session(root, bins):
     lab = Installation(root, bins)
     lab.tn("init", "--network", "home", "--console-stdin", data=lab.password * 2)
     # Only the operator and signing agent read scripted input. The desktop
-    # handles its own permissions and records decisions in Observer.
+    # handles its own permissions and records decisions in System Manager’s Activity section.
     with lab.operator(64, "--records", "--archive") as ready:
         services = json.loads(ready)
         with lab.agent(128):
@@ -88,10 +76,10 @@ def main():
         bins = root / "bin"
         install.install(bins, ROOT / "target/tn-linux", "display", participant=True, playground=True)
         if args.build_only:
-            print("Ready to open", ", ".join(MANAGERS.get(app, app) for app in packages(bins)))
+            print("Ready to open", ", ".join(packages(bins)))
             return
         print("Starting a temporary desktop as Mira. Closing it discards all changes.\n"
-              "Sample permissions are automatic. Open Observer to review activity. Use test data only.",
+              "Sample permissions are automatic. Review Activity in System Manager. Use test data only.",
               flush=True)
         with session(root, bins) as (cmd, env):
             if args.line:

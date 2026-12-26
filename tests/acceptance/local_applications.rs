@@ -1,3 +1,4 @@
+mod handoff;
 use super::{World, binary};
 use anyhow::{Result, ensure};
 use cucumber::{then, when};
@@ -263,7 +264,7 @@ fn position(w: &mut World) -> Result<()> {
     Ok(())
 }
 
-#[when("Jo opens App limits during a preview, chooses Economical and restores Automatic")]
+#[when("Jo opens Desktop budget during a preview, chooses Economical and restores Automatic")]
 fn change_budget(w: &mut World) -> Result<()> {
     simulate(
         w,
@@ -273,7 +274,10 @@ fn change_budget(w: &mut World) -> Result<()> {
 
 #[then("the old answer opens nothing and the same recording still needs approval")]
 fn budget_confers_no_access(w: &mut World) {
-    let (_, limits) = w.simulation.split_once("App limits\n>").unwrap();
+    let (_, limits) = w
+        .simulation
+        .split_once("Desktop budget · all apps\n>")
+        .unwrap();
     assert!(limits.contains("0/3 workers"));
     assert!(limits.contains("0/10 workers"));
     assert!(limits.contains("No matching control"));
@@ -283,23 +287,43 @@ fn budget_confers_no_access(w: &mut World) {
 
 #[when("Jo opens service usage and network connection separately from the host controls")]
 fn managers_absent(w: &mut World) -> Result<()> {
-    let next = "next\n".repeat(9);
+    simulate(w, "system\nback\nusage\nback\nconnection\nquit\n")
+}
+
+#[when("Jo opens the inspector from a recording selection with no manager installed")]
+fn inspector_without_manager(w: &mut World) -> Result<()> {
     simulate(
         w,
-        &format!(
-            "host\nprevious\nprevious\nenter\n{next}enter\nnext\nnext\nenter\nhost\nprevious\nprevious\nprevious\nenter\nquit\n"
-        ),
+        "enter\nenter\nnext\ninspect\nnext\nenter\nback\nback\nquit\n",
     )
+}
+
+#[then("inspecting permissions keeps the recording selected without opening it")]
+fn inspector_keeps_focus(w: &mut World) {
+    assert!(w.simulation.contains("Inspect · Network"));
+    assert!(w.simulation.contains("Inspect · Permissions"));
+    assert!(!w.simulation.contains("Read Trio recording once?"));
+    assert!(!w.simulation.contains("Read-only preview"));
+    assert!(
+        w.simulation
+            .rsplit("TN Simulation")
+            .next()
+            .unwrap()
+            .contains("> Trio recording")
+    );
 }
 
 #[then("the desktop reports no workers or network and reveals no private work")]
 fn empty_managers(w: &mut World) {
     assert!(w.simulation.contains("0 workers in this desktop"));
-    let (_, usage) = w.simulation.split_once("Service usage · host").unwrap();
-    let (usage, _) = usage.split_once("Host settings").unwrap();
+    assert!(w.simulation.contains("System Manager · Running"));
+    let (_, usage) = w
+        .simulation
+        .split_once("System Manager · Service usage")
+        .unwrap();
+    let (usage, view) = usage.split_once("System Manager · Connection").unwrap();
     assert!(usage.contains("No matching provider activity observed."));
     assert!(!usage.contains("Switch network"));
-    let (_, view) = w.simulation.rsplit_once("Network Manager · host").unwrap();
     assert!(view.contains("Simulation only. No network selected."));
     assert!(view.contains("Network connection"));
     assert!(!view.contains("Pinned IRS"));

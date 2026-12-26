@@ -13,9 +13,9 @@ Feature: One-use approvals on a local desktop with no packages or network
     Then the other persona starts without a selection and needs a fresh approval
 
   Scenario: Changing a worker budget cannot approve a preview
-    When Jo opens App limits during a preview, chooses Economical and restores Automatic
+    When Jo opens Desktop budget during a preview, chooses Economical and restores Automatic
     Then the old answer opens nothing and the same recording still needs approval
 
-  Scenario: A participant can inspect the desktop with both managers absent
+  Scenario: A participant can open System Manager with no guest workers
     When Jo opens service usage and network connection separately from the host controls
     Then the desktop reports no workers or network and reveals no private work

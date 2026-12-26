@@ -61,9 +61,10 @@ Choose the smallest [group or check](applications.py) that covers the change. Gr
 | --- | --- |
 | `apps` or `apps contracts` | `forms`, `player`, `editions` use real signed guests with scripted replies. `forms` compares native and A2UI turns for every workspace member |
 | `apps installed` | `draft`, `images`, `releases`, `desktop`, `preferences`, `roundtrip` cover installation, recovery and the four Home and editor pairs |
-| `apps desktop-launch` | Start the [temporary desktop](../../docs/applications/tn-app.md#try-all-the-apps) with the prepared test programs, launch the catalogue entries, check automatic permissions in Observer and switch networks. Requires FFmpeg. |
-| `apps managers` | Signed Application Manager and Network Manager, host controls, saved pins, network activity, context change and offline access |
-| `apps resources` | Competing workers, separate desktops, delayed display, admitted and refused launches, cancellation, lost save reply and restart |
+| `apps desktop-launch` | Start the [temporary desktop](../../docs/applications/tn-app.md#try-all-the-apps) with the prepared test programs, launch the catalogue entries, check automatic permissions in System Manager and switch networks. Requires FFmpeg. |
+| `apps managers` | System Manager, private Inspector, worker controls, saved pins, network activity, context change and offline access |
+| `apps inspector` | [Desktop measurement](../application-runtime/inspector.py) over 1,024 Notes edits each with recording off, metadata and a one-message preview |
+| `apps resources` | Compare two Notes workers with Linux CPU and RSS counters. Check disk space before and after closing an editor and removing a persistent draft. Exercise separate desktops, delayed display, admission, cancellation, a lost save reply and restart. |
 | `apps releases` | Start with an [empty installation](../../runtime/tn-app/linux/#start-without-applications), sign and replace a private development build, install Sidebar and Letter, reopen a private draft, remove the applications and return to host settings. Also check updates, stale approvals and recovery with the starter set. |
 | `apps integration` | `notes`, `orders`, `publications`, `localization` use local services, scoped agents and interrupted work |
 | `apps channels` | Exercise [private channels](../application-runtime/channels.py) through Resources, Publisher, Reader and Chat, including a photo generated with FFmpeg |
@@ -83,7 +84,7 @@ Choose the smallest [group or check](applications.py) that covers the change. Gr
 | `apps mixed` | Publish and correct a post, follow from another installation, open a mixed feed, compare photo pixels and attachments, replay offline and withdraw a work |
 | `apps story` | Publish and withdraw one invitation, verify private access and play a one-second offline copy |
 | `apps matrix` | Repeat the service story for all four pairs with four-second media |
-| `apps distribution` | [Publish Notes](../application-runtime/publisher.py), verify Archive delivery, install through two routes, recover the manager and [test independent updates](../acceptance/publications/participants.rs) under restricted workers. |
+| `apps distribution` | [Publish Notes](../application-runtime/publisher.py), verify Archive delivery, install through two routes, check [sidebar upgrades](../acceptance/local_applications/handoff.rs) and [test guest consent, recovery and independent updates](../acceptance/publications/participants.rs) under restricted workers. |
 | `apps economics` | Compare catalogs and suppliers. |
 | `apps orders-full` | Five installed operations with cancellation and two lost replies |
 | `apps files`, `apps media`, `apps live` | Real expiry, decoder comparisons or live settlement |

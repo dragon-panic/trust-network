@@ -594,12 +594,12 @@ fn participants(w: &mut World) -> Result<()> {
     Ok(())
 }
 
-#[then("Jo controls what Applications sees and restores it without Home")]
+#[then("Jo controls what the inventory probe sees and restores it without Home")]
 fn manage(w: &mut World) -> Result<()> {
     let workers = std::env::var("TN_PHOTO_TRIAL").as_deref() == Ok("1");
     let ops = Operators::new(&w.temp.0)?;
     let studio = Studio::new(&ops, &[])?;
-    let bundle = studio.manager(&ops)?;
+    let bundle = studio.inventory_probe(&ops)?;
     let digest = Address::of(&bundle).to_string();
     let published = studio
         .publisher(&ops, &studio.journal(&ops)?)
@@ -642,9 +642,15 @@ fn manage(w: &mut World) -> Result<()> {
         let rows = jo.read(&["list"])?;
         assert_eq!(rows[0]["digest"], digest);
         let start = ["launch", &digest];
-        let refused = run(&mut jo.app(&start), "activate 1\nno\nquit\n")?;
+        // Asking for a private view returns no inventory or lasting authority.
+        let refused = run(
+            &mut jo.app(&start),
+            "activate 2\nback\nactivate 1\nno\nquit\n",
+        )?;
         ensure!(
-            refused.contains("Show this instance the Installed list")
+            refused.contains("System Manager · Running")
+                && refused.contains("Acknowledgement only.")
+                && refused.contains("Show this instance the Installed list")
                 && refused.contains("Access denied.")
                 && !refused.contains("· offline"),
             "{refused}"
@@ -661,15 +667,16 @@ fn manage(w: &mut World) -> Result<()> {
             "{allowed}"
         );
         assert_eq!(jo.read(&["list"])?[0]["offline"], false);
-        // From Exit, pass App limits and Network connection to reach Manage applications.
+        // From Exit, pass Desktop budget, System Manager and Network connection to reach Manage applications.
         let restored = host(
             &[],
-            "host\nprevious\nprevious\nprevious\nprevious\nenter\nenter\nenter\nyes\n",
+            "host\nprevious\nprevious\nprevious\nprevious\nprevious\nenter\nenter\nenter\nyes\n",
         )?;
         ensure!(
             restored.contains("Manage applications")
                 && restored.contains("Restore this exact release")
-                && restored.contains("Application selection saved"),
+                && restored.contains("System Manager · Installed")
+                && restored.contains(&format!("{} · offline", &digest[..12])),
             "{restored}"
         );
         let again = jo.read(&["list"])?;

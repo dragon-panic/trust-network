@@ -111,11 +111,14 @@ def lose_suspended_worker(app, profile):
             t.frame(b"\r", "Open with")
             t.frame(b"\r", "Read original")
             editor, = children() - {home, caller}
+            t.frame(b"\x1b[24~", "Inspect · Network", "Permissions", "Services")
+            assert children() == {home, caller, editor}
+            t.frame(b"\x1b", "Read original")
             t.frame(b"\x1b[12~", "> Resources")
             t.frame(b"\t", "> Permissions")
             if kill_caller:
-                t.frame(b"\t", "> Observer")
-            t.frame(b"\r", "All observed work" if kill_caller else "Manage local rules")
+                t.frame(b"\t", "> System Manager")
+            t.frame(b"\r", "System Manager · Running" if kill_caller else "Manage local rules")
             assert children() == {home, caller, editor}
             os.kill(caller if kill_caller else editor, signal.SIGKILL)
             if kill_caller:
@@ -126,7 +129,7 @@ def lose_suspended_worker(app, profile):
                 assert children() == {home, caller}
                 t.frame(b"\r", "Open with")
             t.exit(b"\x04")
-    print("Worker loss in Permissions released Resources. Caller loss in Observer closed Notes.", flush=True)
+    print("Worker loss in Permissions released Resources. Caller loss in System Manager closed Notes.", flush=True)
 
 
 def friday(root, mode):
@@ -270,10 +273,10 @@ def friday(root, mode):
                 out, _, _, report = run([
                     *read, "nav", "next", "enter", *inspect,
                     "nav", "next", "enter", "back",
-                    "nav", "previous", "previous", "previous", "enter",
+                    "previous", "previous", "previous", "enter",
                     "previous", "previous", "previous", "enter", *inspect, "back",
                 ])
-                assert "> [ Last text request ]" in out and "All observed work" in out, out[-1800:]
+                assert "> [ Last text request ]" in out and "System Manager · Running" in out, out[-1800:]
                 assert out.count("Active / editor open in history") == 2, out[-3600:]
                 assert out.rsplit("Frame ", 1)[-1] == plain.rsplit("Frame ", 1)[-1], out[-1800:]
                 assert out.count(ask) == 1 and len(sent(report, "Read")) == 1
@@ -341,7 +344,11 @@ def friday(root, mode):
                             child.kill()
                 held = json.loads((root / "withheld.json").read_bytes())["events"]
                 assert len(sent(held, "Read")) == 1
-                assert not any(e["recipient"] == {"Guest": "Notes"} and "Access" in e["detail"] for e in held)
+                # The editor already holds the selected reference. No text
+                # may follow the block, even after the client verified it.
+                supplied = [(e["guest"], e["operation"], e["detail"]["Access"]) for e in held
+                            if e["recipient"] == {"Guest": "Notes"} and "Access" in e["detail"]]
+                assert supplied == [("Resources", "Invoke", {"direction": "Out", "category": "Identifier"})], supplied
                 out, _, _, report = run([*EDIT, "activate 8", *manage])
                 assert ask not in out and not sent(report, "Read") and "Local rule removed" in out
                 print("Provider blocked after the verified read. No late content reached Notes.", flush=True)
@@ -633,12 +640,12 @@ def trial(root):
 
             # Sidebar choices follow the identity and network, not the host process.
             out = run("organize", "next", "next", "next", "enter", "enter")
-            assert "> 3. Observer" in out, out[-1500:]
-            assert "3. Observer" in run("organize")
-            assert "4. Observer" in run("organize", network="second")
+            assert "> 3. System Manager" in out, out[-1500:]
+            assert "3. System Manager" in run("organize")
+            assert "4. System Manager" in run("organize", network="second")
             assert "3. Permissions" in run("networks", "next", "enter", "organize")
             assert "2. Permissions" in run("organize", network=None)
-            assert "4. Observer" in run("organize", "previous", "enter", "enter").rsplit("TN Network", 1)[-1]
+            assert "4. System Manager" in run("organize", "previous", "enter", "enter").rsplit("TN Network", 1)[-1]
 
             # Personal uses device-local storage, even with the same editor.
             local = "A draft on this device"

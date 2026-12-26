@@ -87,6 +87,9 @@ impl<'a, F: FnMut(Request) -> Result<Reply>> Subscription<'a, F> {
             "stale subscription reply"
         );
         handoff(&reply.batch)?;
+        if let Some(live) = &self.live {
+            live.observation.delivered_notices(&reply.batch);
+        }
         self.cursor = reply.batch.cursor;
         Ok(())
     }
@@ -114,7 +117,7 @@ mod tests {
         let before = Cursor(Address::of(b"before"));
         let after = Cursor(Address::of(b"after"));
         let mut calls = 0;
-        let mut client = ResourceClient::new(network, provider, |request| {
+        let client = ResourceClient::new(network, provider, |request| {
             assert!(matches!(request, Request::Poll(t, c) if t == target && c == before));
             calls += 1;
             Ok(Reply::Changes(Changes {
@@ -126,6 +129,9 @@ mod tests {
                 }],
             }))
         });
+        use crate::activity::{Capture, Scope, Source};
+        let capture = Capture::new(Source::Desktop, 128);
+        let mut client = client.observed(&capture.action(None, Operation::Follow, None, None));
         let mut first = Subscription::start(&mut client, target, before)?;
         let late = first.poll()?;
         let old = first.poll()?;
@@ -147,7 +153,22 @@ mod tests {
         })?;
         assert!(next.deliver(duplicate, |_| panic!("duplicate")).is_err());
         assert_eq!(next.stop(), after);
+        drop(next);
+        drop(client);
         assert_eq!(calls, 5);
+        let (_, measured) = capture.inspect();
+        let delivered = measured
+            .values()
+            .filter(|m| m.delivered_notices > 0)
+            .collect::<Vec<_>>();
+        assert_eq!(delivered.len(), 1);
+        let info = delivered[0];
+        assert_eq!(info.delivered_notices, 1);
+        assert_eq!(
+            info.recent_notices[0].0,
+            Scope::item(collection.item(Address::of(b"Friday")))
+        );
+        assert_eq!(info.recent_notices[0].1, 2);
         Ok(())
     }
 }

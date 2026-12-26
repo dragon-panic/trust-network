@@ -10,8 +10,9 @@ import tomllib
 from desktop_lab import BIN, ROOT, require_offline
 from desktop import session
 from presentation import Window
+from managers import inspect_choose, inspect_row
 
-SYSTEM = ["Applications", "Resources", "Application Manager", "Network Manager", "Observer"]
+SYSTEM = ["Applications", "Resources", "System Manager"]
 
 
 def terminal(cmd, env):
@@ -19,10 +20,10 @@ def terminal(cmd, env):
     from terminal import Terminal
 
     with Terminal("env", f"TN_HOME={env['TN_HOME']}", f"PATH={env['PATH']}", *cmd, size=(24, 112)) as t:
-        t.frame(None, "Networks", "System", "* Applications", "Application Manager", "Network Manager")
-        t.frame(b"\r", "Installed", "Running apps")
+        t.frame(None, "Networks", "System", "* Applications", "System Manager")
+        t.frame(b"\x1b[21~", "System Manager", "App limits")
         t.exit(b"\x04")
-    output = subprocess.run([*cmd, "--line"], input="enter\nactivate 1\nquit\n", text=True,
+    output = subprocess.run([*cmd, "--line"], input="system\nback\nquit\n", text=True,
                             stdout=subprocess.PIPE, env=env, timeout=20, check=True)
     assert "Host approval" not in output.stdout and "Notes" in output.stdout, output.stdout[-1500:]
 
@@ -54,22 +55,63 @@ def system(p, label):
     p.send("home-activate", id=controls[expected.index(label)]["Button"][0])
 
 
+def inspect_running(p, notes, reader):
+    p.send("inspect")
+    draft = next(row for row in p.view["inspector"]["rows"] if row["cells"][2] == "Draft")
+    p.send("inspect-choose", id=draft["id"])
+    selected = p.view["inspector"]["selection_id"]
+    p.send("switch-page", id=0)
+    assert p.view["inspector"]["selection_id"] == selected
+    assert p.view["inspector"]["selected"] == draft["key"]
+    if hasattr(p, "desk"):
+        p.desk.inspector.filter.set_text("Draft")
+    p.send("switch-page", id=1)
+    panel = p.view["inspector"]
+    assert p.view["instance"] == reader and p.view["release_digest"] in panel["title"], panel["title"]
+    assert panel["selection_id"] != selected and panel["parent_id"] is None
+    assert panel["selected"] is None and "Notes" not in str(panel["details"])
+    assert all(row["cells"][1] != "Notes" for row in panel["rows"])
+    if hasattr(p, "desk"):
+        assert not p.desk.inspector.filter.get_text()
+    inspect_choose(p, "Overview")
+    p.send("switch-page", id=1)
+    panel = p.view["inspector"]
+    assert panel["active"] == "Overview" and p.view["instance"] == notes
+    assert [row["cells"][:2] for row in panel["rows"]] == [["Notes", str(notes)]]
+    inspect_choose(p, "All activity")
+    for page in (reader, notes):
+        p.send("switch-page", id=1)
+        assert p.view["instance"] == page and p.view["inspector"]["title"].startswith("All activity")
+    inspect_choose(p, "Close")
+
+
+def running_order(p, *names):
+    rows = p.view["running"]
+    assert [row["name"] for row in rows] == list(names), rows
+    assert [row["name"] for row in rows if row["active"]] == list(names[:1]), rows
+    if hasattr(p, "desk"):
+        assert [i for i, (button, _) in enumerate(p.desk.running_buttons)
+                if button.has_css_class("current")] == ([0] if names else [])
+
+
 def switch_apps(p, catalogue):
     first = p.view["instance"]
     system(p, "Applications")
     p.send("choose", id=catalogue.index("Notes"))
     assert p.view["instance"] == first and len(p.view["running"]) == 1
     p.contains("Bring a chair")
-    system(p, "Network Manager")
+    system(p, "Applications")
+    p.send("choose", id=catalogue.index("Reader"))
     second = p.view["instance"]
-    system(p, "Network Manager")
+    system(p, "Applications")
+    p.send("choose", id=catalogue.index("Reader"))
     assert p.view["instance"] == second
     assert [(row["name"], row["page"], row["active"]) for row in p.view["running"]] == [
-        ("Network Manager", second, True), ("Notes", first, False)]
+        ("Reader", second, True), ("Notes", first, False)]
     assert "chair" not in str(p.view["running"]) and "running" not in p.view["companion"]
     if hasattr(p, "desk"):
         switches = [switch.get_child().get_text() for switch, _ in p.desk.running_buttons]
-        assert switches == ["Network Manager", "Notes"]
+        assert switches == ["Reader", "Notes"]
         old_close = p.desk.running_buttons[1][1]
     old = p.view["ticket"]
     p.send("switch-page", id=1)
@@ -80,6 +122,63 @@ def switch_apps(p, catalogue):
         assert not p.actions
     p.send("close-page", ticket=old, id=1)
     assert p.view["kind"] == "form" and p.view["instance"] == first
+    inspect_running(p, first, second)
+    system(p, "System Manager")
+    inspect_choose(p, "App limits")
+    inspect_row(p, "Reader ")
+    assert "one worker per app" in p.view["inspector"]["status"]
+    assert [r["cells"][0] for r in p.view["inspector"]["rows"]] == [
+        "CPU per 100 ms", "Background playback"]
+    inspect_row(p, "CPU per 100 ms")
+    inspect_row(p, "20 ms")
+    inspect_choose(p, "Back")
+    limits = {r["cells"][0].split()[0]: r["cells"][1:] for r in p.view["inspector"]["rows"]}
+    assert limits["Reader"] == ["1/1", "20 ms", "Allowed", "Custom"]
+    assert limits["Notes"] == ["1/1", "80 ms", "Allowed", "Desktop"]
+    inspect_choose(p, "Activity")
+    draft = next(row for row in p.view["inspector"]["rows"] if row["cells"][2] == "Draft")
+    p.send("inspect-choose", id=draft["id"])
+    selected = p.view["inspector"]["selection_id"]
+    if hasattr(p, "desk"):
+        p.desk.inspector.filter.set_text("Draft")
+    running_order(p, "System Manager", "Notes", "Reader")
+    # Even the page already underneath the workspace must come to the front.
+    old = p.view["ticket"]
+    p.send("switch-page", id=1)
+    running_order(p, "Notes", "System Manager", "Reader")
+    assert p.view["instance"] == first and "inspector" not in p.view
+    p.contains("Bring a chair")
+    p.send("close-page", ticket=old, id=0)
+    running_order(p, "Notes", "System Manager", "Reader")
+    p.send("switch-page", id=1)
+    assert p.view["inspector"]["selection_id"] == selected
+    assert p.view["inspector"]["selected"] == draft["key"]
+    if hasattr(p, "desk"):
+        assert p.desk.inspector.filter.get_text() == "Draft"
+    p.send("switch-page", id=2)
+    running_order(p, "Reader", "System Manager", "Notes")
+    assert p.view["instance"] == second and "inspector" not in p.view
+    if hasattr(p, "desk"):
+        p.previous()
+        assert p.view["inspector"]["selection_id"] == selected
+        p.previous()
+        running_order(p, "Reader", "System Manager", "Notes")
+    p.send("switch-page", id=2)
+    running_order(p, "Notes", "Reader", "System Manager")
+    system(p, "System Manager")
+    assert p.view["inspector"]["selection_id"] == selected
+    inspect_choose(p, "Compact Inspector")
+    assert p.view["release_digest"] in p.view["inspector"]["title"]
+    inspect_choose(p, "Close")
+    running_order(p, "Notes", "Reader")
+    system(p, "System Manager")
+    p.send("switch-page", id=1)
+    p.send("inspect")
+    compact = p.view["inspector"]["selection_id"]
+    p.send("close-page", id=1)
+    running_order(p, "Notes", "Reader")
+    assert p.view["inspector"]["selection_id"] == compact
+    inspect_choose(p, "Close")
     p.send("host")
     p.send("switch-page", id=1)
     assert p.view["instance"] == second
@@ -94,10 +193,13 @@ def switch_apps(p, catalogue):
     p.decide()
     assert [row["page"] for row in p.view["running"]] == [first]
     p.contains("Bring a chair")
-    system(p, "Network Manager")
+    system(p, "Applications")
+    p.send("choose", id=catalogue.index("Reader"))
     assert p.view["instance"] != second
     p.send("close-page", id=0)
     p.decide()
+    if p.view["title"] == "Applications":
+        p.send("switch-page", id=0)
     assert p.view["instance"] == first and len(p.view["running"]) == 1
     p.contains("Bring a chair")
 
@@ -114,15 +216,26 @@ def open_apps(p, bins):
     assert p.view["rows"] == catalogue and not p.view["navigating"]
     assert not p.view["running"]
     p.send("host")
-    system(p, "Application Manager")
-    p.button("Running apps")
-    system(p, "Network Manager")
-    p.button("Connection")
+    system(p, "System Manager")
+    assert p.view["inspector"]["active"] == "Running"
+    running_order(p, "System Manager")
+    assert p.view["running"][0]["page"] is None
+    inspect_row(p, "System Manager")
+    assert "no app worker" in str(p.view["inspector"]["details"])
+    inspect_choose(p, "Back")
+    inspect_choose(p, "Network")
+    network = p.view["inspector"]["selection_id"]
     system(p, "Applications")
     assert p.view["rows"] == catalogue
+    manager, = p.view["running"]
+    assert not manager["active"]
+    system(p, "System Manager")
+    assert p.view["inspector"]["selection_id"] == network
+    p.send("close-page", id=0)
+    assert not p.view["running"] and "inspector" not in p.view and p.view["rows"] == catalogue
     for name in sorted(expected):
         app, = [key for key in pins if key.lower() == name]
-        label = {"Applications": "Application Manager", "NetworkManager": "Network Manager"}.get(app, app)
+        label = app
         assert catalogue.count(label) == 1, catalogue
         p.send("choose", id=catalogue.index(label))
         assert p.view["release_digest"] == pins[app] and p.view["controls"], p.view
@@ -158,22 +271,22 @@ def open_apps(p, bins):
         desk.sidebar_toggle.emit("clicked")
         pump(80)
         assert desk.companion.scroll.get_mapped() and not p.actions
-    system(p, "Application Manager")
-    p.button("Service usage")
+    system(p, "System Manager")
+    inspect_choose(p, "Service usage")
     p.contains("Notes → IDS")
     p.contains(pins["Notes"])
     assert "Bring a chair" not in str(p.view) and "Switch network" not in p.view["rows"]
-    p.send("back")
-    p.button("Installed")
-    assert p.view["kind"] == "form"
-    p.contains("Notes")
-    p.send("back")
+    inspect_choose(p, "Installed")
+    p.contains("starter")
+    inspect_choose(p, "Close")
     assert p.view["instance"] == original
     p.contains("Bring a chair")
-    system(p, "Observer")
+    system(p, "System Manager")
+    inspect_choose(p, "Activity")
+    assert p.view["inspector"]["active"] == "All activity"
     assert "Bring a chair" not in str(p.view)
     p.contains("Auto-approved · Notes · Create text")
-    p.contains("View application inventory")
+    assert "View application inventory" not in str(p.view)
     p.contains("1 accepted revisions")
     system(p, "Applications")
     assert p.view["rows"] == catalogue
@@ -185,7 +298,8 @@ def open_apps(p, bins):
     p.decide()
     assert p.view["mode"] == "Private" and p.view["networks"][0]["current"]
     assert not p.view["running"]
-    system(p, "Observer")
+    system(p, "System Manager")
+    inspect_choose(p, "Activity")
     assert "Auto-approved" not in str(p.view)
     p.send("network", id=1)
     p.decide()
@@ -199,7 +313,8 @@ def open_apps(p, bins):
     system(p, "Resources")
     p.button("List private channels")
     assert p.view["kind"] == "form" and any(c.get("Button", [None])[0] == 2 for c in p.view["controls"])
-    system(p, "Observer")
+    system(p, "System Manager")
+    inspect_choose(p, "Activity")
     p.contains("Files Setup")
     p.contains("List channels")
     print(f"Opened {len(expected)} applications, inspected permissions and switched networks")

@@ -148,6 +148,7 @@ impl std::error::Error for Refusal {}
 struct Parent {
     owner: Owner,
     report: Report,
+    admitted_cpu_us: u64,
     requests: u8,
 }
 
@@ -253,6 +254,7 @@ impl Pool {
             Parent {
                 owner,
                 report,
+                admitted_cpu_us: m.maximum.cpu_us,
                 requests,
             },
         );
@@ -320,6 +322,18 @@ impl Pool {
             return Err(Refusal::Invalid);
         }
         self.live(lease)?.report.weight = weight;
+        self.schedule();
+        Ok(())
+    }
+
+    /// A trusted host can adjust a release's CPU target within its admitted
+    /// mode. Keep current demand and charge any overrun to this interval.
+    pub fn cpu_ceiling(&mut self, lease: Lease, cpu_us: u64) -> Result<(), Refusal> {
+        let parent = self.live(lease)?;
+        if !(parent.report.reservation.cpu_us..=parent.admitted_cpu_us).contains(&cpu_us) {
+            return Err(Refusal::Invalid);
+        }
+        parent.report.ceiling.cpu_us = cpu_us;
         self.schedule();
         Ok(())
     }

@@ -45,14 +45,15 @@ impl Authority {
                 collection: assignment.collection,
             };
             let challenge = Id::new()?;
-            let answer: Signed<Recognition> = channel.call_with_dispatch(
+            let answer: Signed<Recognition> = attempt.call(
+                &mut channel,
                 Pattern::Command,
                 &Disclosure {
                     collection,
                     assignment: assignment.clone(),
                     challenge,
                 },
-                || attempt.sent(Direction::Out, Category::Metadata),
+                Category::Metadata,
             )?;
             Recognition::verify(
                 &answer,
@@ -68,6 +69,7 @@ impl Authority {
                 answer.body.assignment == Some(assignment),
                 "unexpected disclosed placement"
             );
+            attempt.verified();
             attempt.trust(Claim::Assignment, Basis::SignedObservation);
             Ok(answer)
         })
@@ -154,9 +156,7 @@ impl Authority {
             ObservedScope::item(target.item()),
         );
         crate::checked(&attempt, || {
-            let answer = match channel.call_with_dispatch(request.pattern(), &request, || {
-                attempt.sent(Direction::Out, category)
-            })? {
+            let answer = match attempt.call(&mut channel, request.pattern(), &request, category)? {
                 resources::Reply::Public(answer) => answer,
                 resources::Reply::PublicBusy(b) => {
                     Busy::verify(
@@ -183,6 +183,7 @@ impl Authority {
                     },
                 )?;
             }
+            attempt.verified();
             attempt.access(Direction::In, Category::Metadata);
             attempt.trust(Claim::PublicStatus, Basis::SignedObservation);
             let status = &answer.observation.body;

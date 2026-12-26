@@ -326,6 +326,8 @@ impl Desktop {
         }
         next.next_invocation = self.next_invocation;
         next.graphical = self.graphical;
+        next.progress = std::mem::take(&mut self.progress);
+        self.stop_preview();
         next.capacity = std::mem::take(&mut self.capacity);
         next.profile = std::mem::take(&mut self.profile);
         let observe = self.library.capture.is_some();

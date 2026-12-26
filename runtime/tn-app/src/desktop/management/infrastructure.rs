@@ -12,7 +12,7 @@ use std::{
 };
 use trust_network::{
     Address, Credential, Id, Signer,
-    activity::{Detail, Direction, Guest, Outcome, Recipient, Review, Snapshot, Source},
+    activity::{AttemptInfo, Detail, Direction, Event, Guest, Outcome, Recipient},
     profiles, resources,
 };
 
@@ -95,6 +95,55 @@ fn last_check(checks: Option<&File>, pin: &ServicePin) -> &'static str {
     }
 }
 
+/// The inspector can compare provider IDs and prior checks, without taking
+/// credentials, route information or the rest of the preferences with it.
+pub(in crate::desktop) struct SavedPin {
+    pub alias: String,
+    pub profile: String,
+    pub provider: Id,
+    pub default: bool,
+    pub descriptor: Option<Address>,
+    pub last_check: &'static str,
+}
+
+fn project_pins(prefs: &Choices, checks: Option<&File>) -> (Vec<SavedPin>, usize) {
+    let pins = prefs
+        .services
+        .iter()
+        .take(MAX_PINS)
+        .map(|(alias, pin)| SavedPin {
+            alias: alias.clone(),
+            profile: pin.profile.clone(),
+            provider: pin.credential.id,
+            default: prefs.service_defaults.get(&pin.profile) == Some(alias),
+            descriptor: pin.descriptor,
+            last_check: last_check(checks, pin),
+        })
+        .collect();
+    (pins, prefs.services.len().saturating_sub(MAX_PINS))
+}
+
+impl Desktop {
+    pub(in crate::desktop) fn inspector_pins(&self) -> io::Result<(Vec<SavedPin>, usize)> {
+        let Some(settings) = self
+            .library
+            .work
+            .as_ref()
+            .and_then(|work| work.files.as_ref())
+        else {
+            return Ok(Default::default());
+        };
+        let Some(signer) = &settings.signer else {
+            return Ok(Default::default());
+        };
+        match choices(&settings.home, signer.id(), settings.network.issuer) {
+            Ok((prefs, checks)) => Ok(project_pins(&prefs, checks.as_ref())),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Default::default()),
+            Err(e) => Err(e),
+        }
+    }
+}
+
 fn compute_profile(profile: &str) -> Option<&'static str> {
     [("calculator", "Calculator"), ("runner", "File inspection")]
         .into_iter()
@@ -105,7 +154,7 @@ fn compute_profile(profile: &str) -> Option<&'static str> {
         })
 }
 
-fn pins(rows: &mut Vec<String>, settings: &Settings, compute: bool) {
+fn compute_pins(rows: &mut Vec<String>, settings: &Settings) {
     let Some(signer) = &settings.signer else {
         return;
     };
@@ -120,16 +169,15 @@ fn pins(rows: &mut Vec<String>, settings: &Settings, compute: bool) {
             return;
         }
     };
-    show_pins(rows, &prefs, checks.as_ref(), compute);
+    show_compute_pins(rows, &prefs, checks.as_ref());
 }
 
-fn show_pins(rows: &mut Vec<String>, prefs: &Choices, checks: Option<&File>, compute: bool) {
+fn show_compute_pins(rows: &mut Vec<String>, prefs: &Choices, checks: Option<&File>) {
     let mut found = 0;
     for (name, pin) in &prefs.services {
-        let kind = compute_profile(&pin.profile);
-        if compute && kind.is_none() {
+        let Some(label) = compute_profile(&pin.profile) else {
             continue;
-        }
+        };
         found += 1;
         if found > MAX_PINS {
             continue;
@@ -145,15 +193,7 @@ fn show_pins(rows: &mut Vec<String>, prefs: &Choices, checks: Option<&File>, com
             ""
         };
         rows.push(format!("Alias {name}{default}"));
-        let label = kind.unwrap_or("Service");
-        if pin.profile.len() <= 72 {
-            rows.push(format!("{label} · {}", pin.profile));
-        } else {
-            // Versioned profiles are ASCII. Keep the exact version visible.
-            let (start, end) = pin.profile.split_at(72);
-            rows.push(format!("{label} · {start}"));
-            rows.push(format!("  {end}"));
-        }
+        rows.push(format!("{label} · {}", pin.profile));
         rows.push(format!(
             "{} · last check {}",
             pin.credential.id,
@@ -161,14 +201,7 @@ fn show_pins(rows: &mut Vec<String>, prefs: &Choices, checks: Option<&File>, com
         ));
     }
     if found == 0 {
-        rows.push(
-            if compute {
-                "No saved Calculator or file inspection provider here."
-            } else {
-                "No saved service pins in this context."
-            }
-            .into(),
-        );
+        rows.push("No saved Calculator or file inspection provider here.".into());
     } else if found > MAX_PINS {
         rows.push(format!(
             "{} more saved choices. See tn service list.",
@@ -216,7 +249,7 @@ fn storage(rows: &mut Vec<String>, settings: &Settings) {
     ));
 }
 
-fn service(recipient: Recipient) -> Option<(&'static str, Id)> {
+pub(in crate::desktop) fn service(recipient: Recipient) -> Option<(&'static str, Id)> {
     Some(match recipient {
         Recipient::Irs(id) => ("IRS", id),
         Recipient::Ids(id) => ("IDS", id),
@@ -230,141 +263,90 @@ fn service(recipient: Recipient) -> Option<(&'static str, Id)> {
     })
 }
 
+/// Group only explicit destinations and release identities. The same caller
+/// can use several profiles at one provider, even in a single action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(in crate::desktop) struct Contact {
+    pub guest: Option<Guest>,
+    pub release: Option<Address>,
+    pub role: &'static str,
+    pub provider: Id,
+    pub profile: &'static str,
+}
+
+impl Contact {
+    pub fn caller(self) -> String {
+        match (self.guest, self.release) {
+            (Some(Guest::Other), Some(_)) => "Application".into(),
+            (Some(g), Some(_)) => format!("{g:?}"),
+            (None, None) => "Host".into(),
+            _ => "Unattributed".into(),
+        }
+    }
+}
+
 #[derive(Default)]
-struct Observed {
-    attempts: usize,
-    sent: usize,
-    bytes: u128,
-    last: Option<(Outcome, u64)>,
+pub(in crate::desktop) struct Observed {
+    pub attempts: usize,
+    pub sent: usize,
+    pub replies: usize,
+    pub verified: usize,
+    pub bytes: u128,
+    pub last: Option<(Outcome, u64)>,
+    pub sequence: u64,
 }
 
-#[derive(Clone, Copy)]
-enum Traffic {
-    Network,
-    Apps(Option<Address>),
-}
-
-fn activity(
-    rows: &mut Vec<String>,
-    mut snapshot: Snapshot,
-    context: (Option<Id>, Option<Id>),
-    scope: Traffic,
-) {
-    // Filter before grouping. A related action may contain an observation
-    // under another subject. Never infer the caller from the package name.
-    snapshot.events.retain(|e| {
-        e.source == Source::Desktop
-            && (e.network, e.subject) == context
-            && match scope {
-                Traffic::Network => true,
-                Traffic::Apps(release) => {
-                    e.guest.is_some()
-                        && e.release.is_some()
-                        && release.is_none_or(|digest| e.release == Some(digest))
+impl Observed {
+    pub fn observe(&mut self, e: &Event, measures: &BTreeMap<u64, AttemptInfo>) {
+        self.sequence = e.sequence;
+        match e.detail {
+            Detail::Attempted => {
+                self.attempts += 1;
+                // Only the starting event owns these measurements. A single
+                // successful read can generate several Trust observations.
+                if let Some(info) = measures.get(&e.sequence) {
+                    self.replies += usize::from(info.received_bytes.is_some());
+                    self.verified += usize::from(info.verified_after.is_some());
                 }
             }
-    });
-    let mut review = Review::default();
-    if review.import(&snapshot).is_err() {
-        rows.push("Conflicting observations. Session totals unavailable.".into());
-        return;
-    }
-    rows.push(format!(
-        "Partial session · dropped events {} · gaps {}",
-        snapshot.truncated, snapshot.gaps
-    ));
-    let totals = review.totals(|_| true);
-    if matches!(scope, Traffic::Network) {
-        rows.push(format!(
-            "Actions {} · distinct revisions accepted by IDS {}",
-            totals.actions, totals.accepted
-        ));
-        if totals.simulated_orders > 0 {
-            rows.push(format!(
-                "Simulated desk only · orders {} · credits {}",
-                totals.simulated_orders, totals.simulated_credits
-            ));
-        }
-        rows.push("Actual provider charges unknown.".into());
-    } else {
-        rows.push(format!(
-            "Distinct revisions accepted by IDS {}",
-            totals.accepted
-        ));
-    }
-    let mut seen = BTreeMap::new();
-    for e in review.events() {
-        let Some((role, id)) = service(e.recipient) else {
-            continue;
-        };
-        let row: &mut Observed = seen.entry((e.guest, e.release, role, id)).or_default();
-        match e.detail {
-            Detail::Attempted => row.attempts += 1,
             Detail::Sent {
                 direction: Direction::Out,
                 ..
-            } => row.sent += 1,
-            Detail::Blocks { bytes } => row.bytes += u128::from(bytes),
-            Detail::Outcome(outcome) => row.last = Some((outcome, e.time)),
+            } => self.sent += 1,
+            Detail::Blocks { bytes } => self.bytes += u128::from(bytes),
+            Detail::Outcome(outcome) => self.last = Some((outcome, e.time)),
             _ => (),
         }
     }
-    if seen.is_empty() {
-        rows.push("No matching provider activity observed.".into());
-        return;
-    }
-    rows.push("Sends can lack replies. Verified block bytes can include partial transfers.".into());
-    for ((guest, digest, role, id), row) in seen {
-        let caller = match guest {
-            Some(Guest::Other) => "Application".into(),
-            Some(g) => format!("{g:?}"),
-            None => "Host".into(),
+}
+
+pub(in crate::desktop) fn traffic<'a>(
+    events: impl Iterator<Item = &'a Event>,
+    measures: &BTreeMap<u64, AttemptInfo>,
+) -> BTreeMap<Contact, Observed> {
+    let mut seen = BTreeMap::<Contact, Observed>::new();
+    for e in events {
+        let Some((role, provider)) = service(e.recipient) else {
+            continue;
         };
-        rows.push(format!("{caller} → {role} {id}"));
-        if let Some(hash) = digest.filter(|_| !matches!(scope, Traffic::Apps(Some(_)))) {
-            rows.push(format!("Release {hash}"));
-        }
-        rows.push(format!(
-            "Attempts {} · outbound sends {} · verified block bytes {}",
-            row.attempts, row.sent, row.bytes
-        ));
-        rows.push(row.last.map_or_else(
-            || "Outcome unknown".to_string(),
-            |(result, time)| format!("Last recorded outcome {result:?} · Unix {time} s"),
-        ));
+        let contact = Contact {
+            guest: e.guest,
+            release: e.release,
+            role,
+            provider,
+            profile: e.profile().unwrap_or("Unknown"),
+        };
+        seen.entry(contact).or_default().observe(e, measures);
     }
+    seen
 }
 
 impl Desktop {
-    fn observed_traffic(&self, rows: &mut Vec<String>, scope: Traffic) {
-        if let Some(capture) = &self.library.capture {
-            activity(
-                rows,
-                capture.snapshot(),
-                self.library.activity_context(),
-                scope,
-            );
-        } else {
-            rows.push("Session recording is off.".into());
-        }
-    }
-
-    // An application view reads the session recorder only. Never consult
-    // saved providers, delivery settings or allocation policy here.
-    pub(in crate::desktop) fn service_usage_rows(&self, release: Option<Address>) -> Vec<String> {
-        let mut rows = vec![match release {
-            Some(hash) => format!("Release {hash}"),
-            None => "Services used by apps in this session".into(),
-        }];
-        self.observed_traffic(&mut rows, Traffic::Apps(release));
-        bounded(rows)
-    }
-
     pub(in crate::desktop) fn infrastructure_rows(&self, section: &str) -> Vec<String> {
         let heading = match section {
             "connection" => "Network connection",
-            "providers" => "Providers and terms",
-            "activity" => "Network activity",
+            "storage" => "Storage and suppliers",
+            "costs" => "Spending and charges",
             "compute" => "Compute and allocations",
             _ => return vec!["Network view unavailable".into()],
         };
@@ -392,7 +374,13 @@ impl Desktop {
                     connection(&mut rows, settings);
                 }
             }
-            "providers" => {
+            "costs" => {
+                if let Some(settings) = settings {
+                    delivery(&mut rows, settings);
+                }
+                rows.push("Actual provider charges unknown.".into());
+            }
+            "storage" => {
                 if let Some(settings) = settings {
                     rows.push(format!("Pinned IRS {}", settings.network.issuer.id));
                     if let Some(pin) = work
@@ -416,19 +404,17 @@ impl Desktop {
                         rows.push(format!("{} more selected suppliers", suppliers.len() - 6));
                     }
                     rows.push("A selection gives no guarantee of availability or access.".into());
-                    pins(&mut rows, settings, false);
                 }
             }
             "compute" => {
                 rows.push("Remote CPU, memory, running jobs and prices unknown.".into());
                 if let Some(settings) = settings {
                     delivery(&mut rows, settings);
-                    pins(&mut rows, settings, true);
+                    compute_pins(&mut rows, settings);
                 }
-                rows.push("Local worker CPU and memory appear under App limits.".into());
+                rows.push("Local worker CPU and memory appear under Running.".into());
                 rows.extend(self.activity.current(self.context));
             }
-            "activity" => self.observed_traffic(&mut rows, Traffic::Network),
             _ => unreachable!(),
         }
         bounded(rows)
@@ -458,7 +444,7 @@ mod tests {
     use std::{fs, os::unix::fs::symlink};
     use trust_network::{
         Authority, Wallet,
-        activity::{Capture, Category, Operation, Scope},
+        activity::{Capture, Category, Operation, Scope, Source},
     };
 
     #[test]
@@ -487,12 +473,18 @@ mod tests {
         fs::write(&status, b"\"verified\"")?;
         let (prefs, checks) = choices(&root, subject, issuer)?;
         let mut rows = Vec::new();
-        show_pins(&mut rows, &prefs, checks.as_ref(), true);
+        show_compute_pins(&mut rows, &prefs, checks.as_ref());
         let rendered = rows.join("\n");
         assert!(rendered.contains("math · default"));
         assert!(rendered.contains("Calculator · addition/1"));
         assert!(rendered.contains("last check verified"));
         assert!(!rendered.contains("private"));
+        let (saved, omitted) = project_pins(&prefs, checks.as_ref());
+        assert_eq!(omitted, 0);
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].provider, calculator.credential.id);
+        assert_eq!(saved[0].last_check, "verified");
+        assert!(saved[0].default);
         fs::write(&status, b"\"forged\"")?;
         assert_eq!(last_check(checks.as_ref(), &calculator), "unknown");
         assert!(choices(&root, Id::new()?, issuer).is_err());
@@ -518,23 +510,23 @@ mod tests {
     fn links_group_observations_by_recipient_and_exact_release_in_this_context()
     -> anyhow::Result<()> {
         let capture = Capture::new(Source::Desktop, 64);
-        let issuer = Id::new()?;
-        let subject = Id::new()?;
+        let mut desk = Desktop::new(Home::None);
+        desk.library.capture = Some(capture.clone());
         let hash = Address::of(b"release");
         let ids = Id::new()?;
         let other = Id::new()?;
         for (network, actor, digest, recipient) in [
-            (issuer, subject, hash, ids),
-            (Id::new()?, subject, hash, other),
-            (issuer, Id::new()?, hash, other),
-            (issuer, subject, Address::of(b"other"), other),
+            (None, None, hash, ids),
+            (Some(Id::new()?), None, hash, other),
+            (None, Some(Id::new()?), hash, other),
+            (None, None, Address::of(b"other"), other),
         ] {
             let trace = capture.action_for_release(
                 Some(Guest::Notes),
                 Some(digest),
                 Operation::Save,
-                Some(network),
-                Some(actor),
+                network,
+                actor,
             );
             let a = trace.attempt(Operation::Submit, Recipient::Ids(recipient), Scope::Persona);
             a.sent(Direction::Out, Category::Record);
@@ -542,21 +534,27 @@ mod tests {
             trace.delivery(recipient, 512);
         }
         capture.gap();
-        let mut rows = Vec::new();
-        activity(
-            &mut rows,
-            capture.snapshot(),
-            (Some(issuer), Some(subject)),
-            Traffic::Apps(Some(hash)),
+        let (snapshot, measures) = capture.inspect();
+        let context = desk.library.activity_context();
+        let seen = traffic(
+            snapshot
+                .events
+                .iter()
+                .filter(|e| (e.network, e.subject) == context && e.release == Some(hash)),
+            &measures,
         );
-        let rendered = rows.join("\n");
-        assert!(rendered.contains(&format!("Notes → IDS {ids}")));
-        assert!(!rendered.contains(&other.to_string()));
-        assert!(rendered.contains("Distinct revisions accepted by IDS 0"));
-        assert!(rendered.contains("outbound sends 1"));
-        assert!(rendered.contains("verified block bytes 512"));
-        assert!(rendered.contains("Last recorded outcome Unknown"));
-        assert!(rendered.contains("gaps 1"));
+        assert_eq!(seen.len(), 2);
+        assert!(seen.keys().all(|key| key.provider == ids));
+        let ids_use = seen.iter().find(|(key, _)| key.role == "IDS").unwrap().1;
+        assert_eq!((ids_use.attempts, ids_use.sent, ids_use.replies), (1, 1, 0));
+        assert_eq!(ids_use.last.unwrap().0, Outcome::Unknown);
+        let archive = seen
+            .iter()
+            .find(|(key, _)| key.role == "Archive")
+            .unwrap()
+            .1;
+        assert_eq!(archive.bytes, 512);
+        assert_eq!(snapshot.gaps, 1);
         Ok(())
     }
 
@@ -577,22 +575,27 @@ mod tests {
                 .action_for_release(guest, release, Operation::Fetch, None, None)
                 .delivery(recipient, 123);
         }
-        let network = desk.infrastructure_rows("activity").join(
-            "
-",
+        let (snapshot, measures) = capture.inspect();
+        let network = traffic(snapshot.events.iter(), &measures);
+        assert!(
+            network
+                .keys()
+                .any(|key| key.provider == host && key.caller() == "Host")
         );
-        assert!(network.contains(&host.to_string()));
-        assert!(network.contains(&unknown.to_string()));
-        let usage = desk.service_usage_rows(None).join(
-            "
-",
+        assert!(
+            network
+                .keys()
+                .any(|key| key.provider == unknown && key.caller() == "Unattributed")
         );
-        assert!(usage.contains(&app.to_string()));
-        assert!(usage.contains(&hash.to_string()));
-        assert!(!usage.contains(&host.to_string()));
-        assert!(!usage.contains(&unknown.to_string()));
-        assert!(!usage.contains("charges"));
-        assert!(!usage.contains("Network context"));
+        let usage = traffic(
+            snapshot
+                .events
+                .iter()
+                .filter(|e| e.guest.is_some() && e.release.is_some()),
+            &measures,
+        );
+        assert_eq!(usage.len(), 1);
+        assert_eq!(usage.keys().next().unwrap().provider, app);
         Ok(())
     }
 
@@ -620,22 +623,10 @@ mod tests {
                 .join("\n")
                 .contains("Simulated job provider")
         );
-        let capture = desk.library.capture.as_ref().unwrap();
-        for _ in 0..100 {
-            capture
-                .action(Some(Guest::Files), Operation::Fetch, None, None)
-                .delivery(Id::new()?, 10);
-        }
-        let rows = desk.infrastructure_rows("activity");
+        let rows = bounded(vec!["large".repeat(50); 100]);
         assert_eq!(rows.len(), MAX_ROWS);
         assert!(rows.last().unwrap().contains("omitted"));
         assert!(rows.iter().all(|s| s.chars().count() <= 96));
-        desk.library.capture = None;
-        assert!(
-            desk.infrastructure_rows("activity")
-                .join("\n")
-                .contains("recording is off")
-        );
         Ok(())
     }
 }

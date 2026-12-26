@@ -1,5 +1,6 @@
 //! Authorized source hints on the selected Directory circuit.
 use super::DirectoryClient;
+use crate::activity::{Attempt, Category, Direction, Operation, Recipient, Scope};
 use anyhow::{Context, Result, ensure};
 use crypto::{Address, Id, Signed};
 use protocol::directory::Record;
@@ -46,29 +47,52 @@ impl<'a> DirectoryClient<'a> {
         self.topic(topic)?;
         let read = Read::new(topic, mode)?;
         let request = Request::TopicReadV1(read);
-        let Reply::Observed(page) = self.channel.call(request.pattern(), &request)? else {
-            anyhow::bail!("expected topic page")
+        let operation = match mode {
+            Mode::Watch(_) => Operation::Poll,
+            Mode::Lookup(_) => Operation::Snapshot,
         };
-        let mut recognized = BTreeMap::new();
-        read.verify(
-            &page,
-            self.provider,
-            self.actor,
-            channel,
-            types::now()?,
-            |id: Id| {
-                if let std::collections::btree_map::Entry::Vacant(entry) = recognized.entry(id) {
-                    entry.insert(self.authority.resolve(id)?.credential);
-                }
-                Ok(recognized[&id])
-            },
-        )?;
-        let now = types::now()?;
-        ensure!(
-            page.body.records.iter().all(|r| r.body.expires > now),
-            "topic marker expired during verification"
+        let attempt = self.authority.trace.attempt(
+            operation,
+            Recipient::Directory(self.provider.id),
+            Scope::Unknown,
         );
-        Ok(*page)
+        crate::checked(&attempt, || {
+            let Reply::Observed(page) = attempt.call(
+                &mut self.channel,
+                request.pattern(),
+                &request,
+                Category::Identifier,
+            )?
+            else {
+                anyhow::bail!("expected topic page")
+            };
+            let mut recognized = BTreeMap::new();
+            read.verify(
+                &page,
+                self.provider,
+                self.actor,
+                channel,
+                types::now()?,
+                |id: Id| {
+                    if let std::collections::btree_map::Entry::Vacant(entry) = recognized.entry(id)
+                    {
+                        entry.insert(self.authority.resolve(id)?.credential);
+                    }
+                    Ok(recognized[&id])
+                },
+            )?;
+            let now = types::now()?;
+            ensure!(
+                page.body.records.iter().all(|r| r.body.expires > now),
+                "topic marker expired during verification"
+            );
+            attempt.verified();
+            // A verified directory hint is not a message from the named author.
+            for _ in &page.body.records {
+                attempt.access(Direction::In, Category::Statement);
+            }
+            Ok(*page)
+        })
     }
 
     /// Pass the previous page's continuation until it returns None. A missing
@@ -90,7 +114,14 @@ impl<'a> DirectoryClient<'a> {
         cursor: Address,
     ) -> Result<Watch<'_, 'a>> {
         self.topic(topic)?;
+        let observation = self.authority.trace.attempt(
+            Operation::Poll,
+            Recipient::Directory(self.provider.id),
+            Scope::Unknown,
+        );
+        observation.subscription(true);
         Ok(Watch {
+            observation,
             client: self,
             topic,
             channel,
@@ -104,10 +135,17 @@ impl<'a> DirectoryClient<'a> {
 /// topic access or any cursor saved by the application.
 pub struct Watch<'c, 'a> {
     client: &'c mut DirectoryClient<'a>,
+    observation: Attempt,
     topic: Topic,
     channel: Address,
     cursor: Address,
     pending: Option<Address>,
+}
+
+impl Drop for Watch<'_, '_> {
+    fn drop(&mut self) {
+        self.observation.subscription(false);
+    }
 }
 
 impl Watch<'_, '_> {

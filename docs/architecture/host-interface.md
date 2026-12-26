@@ -88,7 +88,7 @@ The table covers direct text and library proposals. Other features, including ha
 
 ### Application management
 
-The optional `applications` feature adds the `manage(application-request)` effect. The [Applications component](../../applications/applications/src/lib.rs) uses it. Opening the guest and editing a link send no request. Only an activation can propose one.
+The optional `applications` feature adds the `manage(application-request)` effect. The [inventory consent fixture](../../tests/fixtures/applications/inventory.rs) exercises it separately from the host workspace. Only an activation can propose a request.
 
 | Signed pair | WIT proposal | Host decision and reply |
 | --- | --- | --- |
@@ -98,26 +98,26 @@ The optional `applications` feature adds the `manage(application-request)` effec
 
 An inventory can reveal private interests. Keep the underlying report, approval token and actions in the host. Give the guest only the approved labels and fresh opaque tokens with schema `tn/application-release/1`. Never send private drafts or another persona's rules. Expire the entire list on the next request, closure or context change. Denial gives `denied`. A handoff permits no installation, launch or permission change by itself.
 
-Applications accepts at most 48 rows, 4,096 UTF-8 bytes per label and 12 KiB total for labels, schemas and 12 bytes per row of state overhead. It offers the host chooser for an oversized reply. It accepts an address of 1–2,000 graphic ASCII bytes. The Linux host sends at most ten rows with a combined 1,152 label bytes, plus a More continuation. The host retains the remaining rows until the next selection or replacement. This leaves fuel for editing a full link while the list is visible. Reopening ignores old rows and link text. These are limits of the reference guest. The [Linux adapter](../../runtime/tn-app/src/desktop/management/controls.rs) keeps a trusted chooser available without it. The independent comparison host exercises a smaller feature set without application management.
+The [Linux adapter](../../runtime/tn-app/src/desktop/management/controls.rs) sends at most ten rows with a combined 1,152 label bytes, plus a More continuation. The host retains the remaining rows until the next selection or replacement. System Manager uses the same trusted reviews directly. Opening its Installed list discloses nothing to a guest. The independent comparison host exercises a smaller feature set without application management.
 
 ### Private management views
 
-An application with `applications` can request a trusted view through `invoke`. This use of the intent record is separate from the `intents` feature for invoking another handler. Network Manager signs an empty operation list. It can open these views and has no inventory or release access. Use View, no input, Reference scope and one exact schema from the table. A host can return `refused(unavailable)`. The [Linux desktop](../../runtime/tn-app/src/desktop/managers.rs) reserves the `tn/desktop/` prefix. It refuses unexpected input or access and never consults a handler preference for these schemas. A fresh activation is required.
+An application with `applications` can request a trusted view through `invoke`. This use of the intent record is separate from the `intents` feature for invoking another handler. A guest with an empty operation list can request System Manager without gaining inventory or release access. Use View, no input, Reference scope and one exact schema from the table. A host can return `refused(unavailable)`. The [Linux desktop](../../runtime/tn-app/src/desktop/managers.rs) reserves the `tn/desktop/` prefix. It refuses unexpected input or access and never consults a handler preference for these schemas. A fresh activation is required.
 
 | Schema | Host destination |
 | --- | --- |
-| `tn/desktop/running/1` | Running pages in this desktop |
-| `tn/desktop/limits/1` | Local resource policy |
+| `tn/desktop/running/1` | System Manager → Applications → Running |
+| `tn/desktop/limits/1` | System Manager → Applications → App limits |
 | `tn/desktop/usage/1` | Service activity attributed to application releases in this session |
 | `tn/desktop/connection/1` | Selected attachment |
-| `tn/desktop/providers/1` | Saved service choices and storage |
+| `tn/desktop/providers/1` | Network → Providers |
 | `tn/desktop/activity/1` | Observed application traffic |
-| `tn/desktop/compute/1` | Compute providers and delivery terms |
+| `tn/desktop/compute/1` | Network → Compute |
 | `tn/desktop/networks/1` | Trusted network chooser |
 
-The host filters Service usage by network and persona, excluding host operations and events without an identified app release. Only the host can narrow the view to a release selected from Running apps. The network views retain connection settings, service choices and delivery terms.
+The host filters Service usage by network and persona, excluding host operations and events without an identified app release. The participant can narrow the view to a release or page. Network → Traffic includes unassigned calls separately. The network views retain connection settings, service choices and delivery terms.
 
-The result `completed(none)` acknowledges navigation. The host supplies all subsequent controls, keeps private observations out of replies and checks page identity, context, generation and release before acting. The guest cannot name a worker, select another attachment or supply approval. [ADR 0105](../decisions/0105-manager-views.md) explains the boundary.
+The result `completed(none)` acknowledges navigation. The host supplies all subsequent controls, keeps private observations out of replies and checks page identity, context, generation and release before acting. The guest cannot name a worker, select another attachment or supply approval. [ADR 0105](../decisions/0105-manager-views.md) defines the disclosure boundary. [ADR 0108](../decisions/0108-system-manager.md) assigns the workspace to the host.
 
 ### Admission and offline launch on Linux
 
@@ -204,6 +204,22 @@ Every ordinary view supplies `kind` (form, list or review), `mode` (Simulation, 
 
 When Home and an open page can appear together, the host includes the other surface in `companion`. The outer surface has focus. The surface with `navigating` set is Home. The two surfaces share one ticket and have separate control IDs, focus positions and release identities. A replacement of either invalidates the ticket. Both surfaces belong to the trusted display. Each guest still receives only its own inputs, and only the focused form contributes to an A2UI export.
 
+When `can_inspect` is true, send `inspect` without arguments to toggle the private [Application Inspector](../applications/managers.md#inspect-a-save). Render the optional `inspector` panel independently of the form. It supplies a title, status, tabs, active tab, tools, column labels, rows, selected key, follow flag and detail lines. Bind each tab, tool and row to its own `id`. Send `inspect-choose` with that ID and the displayed ticket. Keep the row key stable through sorting and filtering. A missing selection can mean that a bounded history dropped an event. Discard retired controls and hide the panel during protected reviews. The [inspector](../decisions/0107-application-inspector.md) carries private host data. Keep it out of guest replies and A2UI exports.
+
+For Desktop budget, show the `budget` summary above the profiles. Only the first `action_count` rows are choices. The remaining rows are measurements and explanations.
+
+When `workspace` is true, present System Manager in the main area. Render `sections` with the current `section`, then `destinations` and any object tabs. Their IDs use the same `inspect-choose` command. The investigated page can differ from the foreground page. Promotion carries the selected event and filters and retires any armed or visible Notes preview. Keep the preview out of navigation history.
+
+The temporary GTK desktop includes System Manager in the trusted window’s `running` list while the workspace is open. Its `page` is null. Worker entries have numeric page IDs. Use the displayed index and ticket for `switch-page` and `close-page`. Switching to a worker hides the workspace. Returning rebuilds the controls for the saved selection. Closing the workspace leaves the worker stack intact. See [ADR 0110](../decisions/0110-system-manager-switching.md).
+
+For a visible `live` panel GTK sends `sample` after 1.1 seconds if the ticket is still current. The host samples local workers. Explicit Refresh can also reconcile local storage. Neither command contacts a provider. Only when `link` is true, accept an application or catalog address with `application-link` in `value` (up to 4,000 UTF-8 bytes). The address opens a separate host review.
+
+Use `selection_id` for the current position in the host's history and `parent_id` for its predecessor. Restore filters, sort and the visible row by key on Back. When `preview_ms` is present, retire temporary details after that many milliseconds or on replacement, whichever comes first. Ask for a new view with `refresh` only if the same ticket is still live.
+
+A window that can process interim frames sets `watch` to true on ordinary responses. During slow text, publication, channel or order work with Inspect open, handle `progress` as an exclusive inspector view. Retire the previous controls. Use the new private ticket for one selection, Back, Close or an automatic refresh after 100 ms. A progress response cannot dispatch guest input or approve work. Closing the panel does not cancel the operation. File question replies keep their separate format.
+
+A trusted window may include an unsigned `render_ns` count for the construction of widgets on its preceding foreground form. Match the current ticket before attributing that duration to a page. Keep the measurement separate from host frame preparation, service waits and worker CPU. Exclude it from guest fields and exported reports.
+
 At `split_columns` (72 text columns) or wider, place Home beside the open page. The host suggests `home_columns` (22 columns) for Home. GTK estimates ten logical pixels per column at normal zoom. Below the threshold show only the focused surface. A resize never sends a reply. Send `nav` to switch focus. A shortcut in the adjacent Home uses `home-activate` with its button ID or `home-choose` with its zero-based row index. The host validates the selection and applies the ordinary navigation and opening sequence in one turn. A review or file question excludes both surfaces.
 
 | Kind | Presentation and user input |
@@ -248,7 +264,7 @@ For example, Publisher sends `invoke(create, no input, text/plain, read)`. Notes
 | `failed` | The operation is known to have failed. |
 | `indeterminate` | A dispatched operation may have succeeded. Reconcile before offering another attempt. |
 
-The Linux host can display Applications, Permissions or Observer over a live handler. These host views receive no guest input token and cannot return a result. Back from a review restores the same instance. [Opening a different guest or losing a worker](../../tests/application-runtime/notes.py) still ends the invocation.
+The Linux host can display Applications, Permissions or System Manager over a live handler. These host views receive no guest input token and cannot return a result. Back from a review restores the same instance. [Opening a different guest or losing a worker](../../tests/application-runtime/notes.py) still ends the invocation.
 
 Suspend input to the waiting caller. On Back from the handler or handler loss, end the local invocation and deliver one cancellation or failure if the caller is still live. On caller loss, persona change or context replacement, discard late replies. Record unresolved writes separately before ending a session. Never replay an effect just because the host restarted. Previously accepted writes survive cancellation.
 

@@ -1,12 +1,10 @@
 [workspace]
 members = [
-    "applications",
     "caller",
     "chat",
     "crop",
     "files",
     "gazette",
-    "networkmanager",
     "notes",
     "panels",
     "player",

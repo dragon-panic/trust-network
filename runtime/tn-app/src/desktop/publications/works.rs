@@ -251,7 +251,8 @@ impl Access<'_> {
                     let ticket = self.library.rules.ticket(self.library.key(&op)?)?;
                     let trace = self
                         .library
-                        .action(Some(package), trust_network::activity::Operation::Read);
+                        .action(Some(package), trust_network::activity::Operation::Read)
+                        .with_page(self.page.instance);
                     let text = self
                         .work
                         .notes

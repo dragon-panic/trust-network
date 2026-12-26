@@ -67,40 +67,6 @@
       [{"Reply": {"Refused": "Denied"}}, null]
     ]
   },
-  "applications": {
-    "sha256": "7e81081dffe4af36419053ce16a2bc4b1e13ae03b3c2fd54eb3f9206c726aaa7",
-    "features": ["Applications"],
-    "turns": [
-      [{"Activate": 1}, {"Manage": {"Show": "Installed"}}],
-      [{"Reply": {"Entries": [{"target": {"token": 42, "schema": "tn/application-release/1"}, "label": "Notes"}]}}, null],
-      [{"Activate": 100}, {"Manage": {"Inspect": {"token": 42, "schema": "tn/application-release/1"}}}],
-      [{"Reply": {"Completed": null}}, null],
-      [{"Activate": 2}, {"Manage": {"Show": "Updates"}}],
-      [{"Reply": {"Refused": "Cancelled"}}, null],
-      [{"Activate": 7}, {"Invoke": {"action": "View", "input": null, "schema": "tn/desktop/running/1", "scope": "Reference"}}],
-      [{"Reply": {"Completed": null}}, null],
-      [{"Activate": 8}, {"Invoke": {"action": "View", "input": null, "schema": "tn/desktop/limits/1", "scope": "Reference"}}],
-      [{"Reply": {"Completed": null}}, null],
-      [{"Activate": 9}, {"Invoke": {"action": "View", "input": null, "schema": "tn/desktop/usage/1", "scope": "Reference"}}],
-      [{"Reply": {"Refused": "Unavailable"}}, null]
-    ]
-  },
-  "networkmanager": {
-    "sha256": "7d79b506ab0089dabd3e2e34ad02136ac989745a30beed22ab25662a569f226d",
-    "features": ["Applications"],
-    "turns": [
-      [{"Activate": 1}, {"Invoke": {"action": "View", "input": null, "schema": "tn/desktop/connection/1", "scope": "Reference"}}],
-      [{"Reply": {"Completed": null}}, null],
-      [{"Activate": 2}, {"Invoke": {"action": "View", "input": null, "schema": "tn/desktop/providers/1", "scope": "Reference"}}],
-      [{"Reply": {"Completed": null}}, null],
-      [{"Activate": 3}, {"Invoke": {"action": "View", "input": null, "schema": "tn/desktop/activity/1", "scope": "Reference"}}],
-      [{"Reply": {"Completed": null}}, null],
-      [{"Activate": 4}, {"Invoke": {"action": "View", "input": null, "schema": "tn/desktop/compute/1", "scope": "Reference"}}],
-      [{"Reply": {"Completed": null}}, null],
-      [{"Activate": 6}, {"Invoke": {"action": "View", "input": null, "schema": "tn/desktop/networks/1", "scope": "Reference"}}],
-      [{"Reply": {"Refused": "Denied"}}, null]
-    ]
-  },
   "publisher": {
     "sha256": "6029110224e37cbb75c15e4a220c6f254f05e99425b8646cbe117b7ef9f55fee",
     "features": ["Intents", "Text", "Editions"],

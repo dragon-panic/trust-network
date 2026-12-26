@@ -250,6 +250,15 @@ impl Desktop {
     }
 
     pub(in crate::desktop) fn confirm_management(&mut self, action: Action) {
+        if let [verb, digest] = action.args.as_slice()
+            && verb == "usage"
+        {
+            if let Ok(release) = digest.parse::<Address>() {
+                use crate::desktop::inspector::{Command, Filter};
+                self.inspect_command(Command::Object(Filter::Release(release)));
+            }
+            return;
+        }
         if action.args.first().is_some_and(|v| v == "return") {
             return;
         }
@@ -321,6 +330,7 @@ impl Desktop {
                         .compatible(&self.features(), &Operation::DESKTOP),
                 "unsupported requirements"
             );
+            self.inspector = None;
             self.open_app(crate::desktop::App::Installed(pin));
             return Ok(());
         }
@@ -334,7 +344,7 @@ impl Desktop {
             let rows = self.inventory_rows(view)?;
             return self.send_inventory(rows.into());
         }
-        // Confirmed removal can target the manager itself. Release only this
+        // Confirmed removal can target the foreground release. Release only this
         // session's lease. Other running instances still prevent the change.
         if let ["offload" | "delete" | "rollback", digest, ..] = args.as_slice()
             && self
@@ -346,6 +356,16 @@ impl Desktop {
             self.page = self.build(PageKind::Host, vec![]);
         }
         let result = self.application_command(&args)?;
+        if matches!(args[0], "launch" | "run-once") {
+            self.inspector = None;
+        } else if self.in_system()
+            && matches!(
+                args[0],
+                "offload" | "delete" | "rollback" | "install" | "restore" | "automatic"
+            )
+        {
+            self.open_system(crate::desktop::inspector::Route::Installed);
+        }
         if self.page.guest.as_ref().is_some_and(|g| g.waiting()) {
             self.send(false, Input::Reply(Outcome::Completed(None)));
         }
@@ -380,7 +400,10 @@ impl Desktop {
         Ok(())
     }
 
-    fn inventory_rows(&mut self, view: &str) -> Result<Vec<(String, Value)>> {
+    pub(in crate::desktop) fn inventory_rows(
+        &mut self,
+        view: &str,
+    ) -> Result<Vec<(String, Value)>> {
         if view == "Updates" {
             let report = self
                 .application_command(&["updates"])?
@@ -429,7 +452,7 @@ impl Desktop {
         self.installed_reports()
     }
 
-    fn has_update_sources(&self) -> bool {
+    pub(in crate::desktop) fn has_update_sources(&self) -> bool {
         self.library
             .work
             .as_ref()
@@ -555,6 +578,12 @@ impl Desktop {
             details.facts = facts;
             actions.push(details);
             actions.push(Action::new("Open permission controls", &["permissions"]));
+            if self.in_system() {
+                actions.push(Action::new(
+                    "Inspect usage and storage",
+                    &["usage", text(&row, "digest")],
+                ));
+            }
             self.management_menu(&format!("{} · starter", app.pin.label()), actions);
             return;
         }
@@ -640,6 +669,9 @@ impl Desktop {
             "Find this application's feed online",
             &["feed", text(&row, "subject")],
         ));
+        if self.in_system() && row["token"].is_null() {
+            actions.push(Action::new("Inspect usage and storage", &["usage", digest]));
+        }
         for action in &mut actions {
             action.facts = facts(&row);
         }
@@ -651,36 +683,6 @@ impl Desktop {
             ),
             actions,
         );
-    }
-
-    pub(in crate::desktop) fn recovery_apps(&mut self) {
-        let Ok(rows) = self.profile_reports() else {
-            return self.refuse("Unavailable");
-        };
-        let mut choices = vec![];
-        for row in rows {
-            choices.push((
-                format!(
-                    "{} {} · {}",
-                    text(&row, "app"),
-                    text(&row, "version"),
-                    &text(&row, "digest")[..12]
-                ),
-                row,
-            ));
-        }
-        self.append_starters(&mut choices, "Installed");
-        if self.has_update_sources() {
-            choices.push((
-                "Sources and check timing".into(),
-                json!({"sources_menu":true}),
-            ));
-        }
-        if choices.is_empty() {
-            self.notice = "No reviewed applications available";
-            return;
-        }
-        self.management_recovery(choices);
     }
 
     pub(in crate::desktop) fn select_application(&mut self, row: Value) {

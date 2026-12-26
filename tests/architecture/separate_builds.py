@@ -47,6 +47,8 @@ def applications(work):
     subprocess.run(["guest-kit/build.sh"], cwd=work, check=True)
     copy(work, ("applications", "tests/fixtures/applications"))
     subprocess.run(["applications/rebuild-desktop.sh"], cwd=work, check=True)
+    subprocess.run([sys.executable, "-B", "tests/fixtures/applications/inventory.py"],
+                   cwd=work, check=True)
 
 
 if __name__ == "__main__":

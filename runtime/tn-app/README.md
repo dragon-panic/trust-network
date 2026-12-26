@@ -2,7 +2,7 @@
 
 The Linux [desktop](../../docs/applications/tn-app.md#take-a-seat) opens the selected Home and runs signed applications in restricted workers. Use the [installer](linux/) to build the host, bind its helpers and install the reviewed packages. The optional playback build supports [local files](../../docs/applications/tn-app.md#play-a-trusted-local-film), [saved recordings](../../docs/applications/tn-app.md#play-a-selection-in-the-desktop) and [mixed publications](../../docs/applications/tn-app.md#publish-a-post-and-a-recording-together).
 
-The [participant guide](../../docs/applications/application-releases.md) covers direct links, offline installation, rollback and recovery through `tn app` or the Applications guest. The [publisher guide](../../docs/applications/publish-application.md) uses a separate key and `tn-app publisher`. Both use the same [signed release format](../../docs/protocols/application-releases.md).
+The [participant guide](../../docs/applications/application-releases.md) covers direct links, offline installation, rollback and recovery through `tn app` or [System Manager](../../docs/applications/managers.md). The [publisher guide](../../docs/applications/publish-application.md) uses a separate key and `tn-app publisher`. Both use the same [signed release format](../../docs/protocols/application-releases.md).
 
 The [console](src/desktop/console.rs) sends keyboard and line commands to the [same host](src/desktop.rs). The [Application Runtime](../../crates/trust-app-runtime/) manages calls, scoped references and worker lifetime. The [session owner](src/desktop/activity.rs) controls the presenter and stops playback on worker loss. A restricted process decodes each stream.
 

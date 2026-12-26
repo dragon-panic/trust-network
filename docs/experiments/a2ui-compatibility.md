@@ -14,11 +14,11 @@ Only the trusted test display sees the full window stream. The exported projecti
 
 ## Signed applications
 
-Run `apps forms` with the [IPC launcher](../../tests/sandbox/README.md#check-local-applications). The [matrix](../../tests/application-runtime/a2ui_matrix.py) compares the [case keys and complete signed package digests](../../tests/application-runtime/presentation-traces.json) with the application workspace and inspected packages. Application Manager and Network Manager each receive a separate temporary approval. Each row uses `urn:trust-network:a2ui:forms:1`. The digest prefix identifies the exact entry in the case file. Field and button IDs are in interaction order, including repeated activations.
+Run `apps forms` with the [IPC launcher](../../tests/sandbox/README.md#check-local-applications). The [matrix](../../tests/application-runtime/a2ui_matrix.py) compares the [case keys and complete signed package digests](../../tests/application-runtime/presentation-traces.json) with the application workspace and inspected packages. Each row uses `urn:trust-network:a2ui:forms:1`. The digest prefix identifies the exact entry in the case file. Field and button IDs are in interaction order, including repeated activations.
 
 A native match checks the proposed operation at each turn. An exchange match also requires an independently reconstructed view and bindings, identical input events and a second worker producing the same frames, proposals and private state. Refusals here are scripted host replies. Private state stays on the test side of the comparison.
 
-The 21 signed packages exercise 149 frames, 61 activations, 9 edits and 25 refusals. The two managers can request [private host views](../decisions/0105-manager-views.md). Their buttons travel in the form. The host keeps the connection details and per-application readings.
+The 19 signed packages exercise 125 frames, 50 activations, 9 edits and 22 refusals. The host keeps [private views](../decisions/0105-manager-views.md), including connection details and per-application readings, outside the exported form.
 
 | Application | SHA-256 prefix | Frames | Roles | Edit | Activate | Reply | Native | Exchange |
 | --- | --- | ---: | --- | --- | --- | --- | --- | --- |
@@ -28,8 +28,6 @@ The 21 signed packages exercise 149 frames, 61 activations, 9 edits and 25 refus
 | sidebar | `53b999cb4faab5e6` | 5 | Button | — | 6, 74 | Denied | matched | matched |
 | shortcuts | `84bfb1807a021031` | 5 | Button | — | 100, 101 | Denied | matched | matched |
 | resources | `8dc972c463053c0f` | 5 | Button | — | 1, 2 | Denied | matched | matched |
-| applications | `7e81081dffe4af36` | 13 | Button, Heading, Status, TextField | — | 1, 100, 2, 7, 8, 9 | Cancelled, Unavailable | matched | matched |
-| networkmanager | `7d79b506ab0089da` | 11 | Button, Heading, Status | — | 1, 2, 3, 4, 6 | Denied | matched | matched |
 | publisher | `6029110224e37cbb` | 10 | Address, Button, Heading, Label, Multiline, PublicFeed, Status, TextField | 118, 116 | 26, 26, 20, 21 | Denied | matched | matched |
 | reader | `a699494171d81954` | 4 | Button, Details, Status, TextField | 100 | 2 | Cancelled | matched | matched |
 | gazette | `ea461076019f7c96` | 6 | Button, Label, List, Status, TextField | 100 | 2, 1003 | Denied | matched | matched |
@@ -47,7 +45,7 @@ The 21 signed packages exercise 149 frames, 61 activations, 9 edits and 25 refus
 ### Checks against services
 
 - [Notes](../../tests/application-runtime/notes.py) sent one list request on reopening with a remembered grant. A redraw sent none. No read or submit occurred before selection. Revising the older note changed its body and advanced its revision once. The other record stayed identical. The test also withdrew automatic writes while retaining reads and recovered a draft. The [two Homes](../../tests/application-runtime/roundtrip.py) drove both Notes and Quill through Create, Edit and return. The caller's read could be refused.
-- [Desktop recovery](../../tests/application-runtime/desktop_check.py), [preferences](../../tests/application-runtime/preferences_check.py), [localization](../../tests/application-runtime/localization.py) and [distribution](../../tests/application-runtime/distribution.py) checked shortcut choices, changed releases, missing Homes and the manager's own approvals.
+- [Desktop recovery](../../tests/application-runtime/desktop_check.py), [preferences](../../tests/application-runtime/preferences_check.py), [localization](../../tests/application-runtime/localization.py) and [distribution](../../tests/application-runtime/distribution.py) checked shortcut choices, changed releases, missing Homes and consent to disclose installed releases to a guest.
 - [Presentation](../../tests/application-runtime/presentation.py) checked the exact copied link and restart after an interrupted post. [Channels](../../tests/application-runtime/channels.py) exercised three clients, private replies, shared reading state and recovery.
 - [Files](../../tests/application-runtime/files.py) exercised selection, cancellation and authorized handoff. [Playback and jobs](../../tests/application-runtime/activity_check.py) checked which work continued and [Wave](../../tests/application-runtime/playlist.py) resumed the same recording. The [screening trial](../../tests/application-runtime/live.py) declined delivery charges, rejected a price change before dispatch, paused and resumed playback, and checked the final settlement against acknowledged bytes.
 - [Image editors](../../tests/application-runtime/images.py) saved recipes, declined export and then exported separately. [Panels](../../tests/application-runtime/orders.py) refused a purchase when the quoted price changed from 49 to 48 during review, even though the new price was cheaper. There was no new signature or outgoing order. The test then reconciled a purchase after a lost reply.

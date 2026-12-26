@@ -1,5 +1,6 @@
 //! Private work and accepted IDS resources have separate lifetimes. No token
 //! table, approval or live agent connection is part of a saved draft.
+mod usage;
 use super::rules::Ticket;
 use super::{
     Context,
@@ -25,6 +26,7 @@ const NOTE: &str = "personal/note/1";
 const JOURNAL: &str = "desktop/requests-v1";
 
 pub struct Work {
+    pub(super) usage: usage::Usage,
     pub(super) home: std::path::PathBuf,
     pub(super) store: Installation,
     pub place: String,
@@ -80,6 +82,7 @@ impl Work {
                 "select a network before accessing a library"
             );
             return Ok(Self {
+                usage: Default::default(),
                 home: home.into(),
                 store,
                 place: super::networks::LOCAL.into(),
@@ -138,6 +141,7 @@ impl Work {
         });
         let Some(signer) = signer.filter(|_| !files.as_ref().unwrap().options.offline) else {
             return Ok(Self {
+                usage: Default::default(),
                 home: home.into(),
                 store,
                 place: name.into(),
@@ -149,6 +153,7 @@ impl Work {
         let space = store.scope(network.issuer, signer.id(), JOURNAL)?;
         let state = space.load("notes")?.unwrap_or_default();
         Ok(Self {
+            usage: Default::default(),
             home: home.into(),
             store,
             place: name.to_owned(),
@@ -217,10 +222,10 @@ impl Work {
         if pin.lineage.is_some() {
             return self.managed_draft(pin, self.draft_name(input)?, None);
         }
-        Ok(self
-            .drafts(pin)?
-            .load(&self.draft_name(input)?)?
-            .unwrap_or_default())
+        let name = self.draft_name(input)?;
+        let state = self.drafts(pin)?.load::<Vec<u8>>(&name)?;
+        self.usage.starter(pin, &name, state.as_ref().map(Vec::len));
+        Ok(state.unwrap_or_default())
     }
     pub fn save(&self, pin: &Pin, input: Option<&Revision>, state: &[u8]) -> Result<()> {
         if self.files.as_ref().is_some_and(|f| f.signer.is_none()) {
@@ -234,7 +239,10 @@ impl Work {
                 .managed_draft(pin, self.draft_name(input)?, Some(state))
                 .map(drop);
         }
-        self.drafts(pin)?.save(&self.draft_name(input)?, &state)
+        let name = self.draft_name(input)?;
+        self.usage.save(&self.drafts(pin)?, pin, &name, &state)?;
+        self.usage.starter(pin, &name, Some(state.len()));
+        Ok(())
     }
 }
 
@@ -307,7 +315,7 @@ impl Work {
                 );
             }
         } else if let Ok(space) = self.drafts(pin) {
-            let _ = space.save("titles", &titles);
+            let _ = self.usage.save(&space, pin, "titles", &titles);
         }
     }
 }

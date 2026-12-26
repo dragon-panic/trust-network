@@ -39,7 +39,7 @@ commands = {
     "deny-save": ["activate 9", "no"], "save": ["activate 9", "yes"],
     "return": ["activate 10", "yes"], "read": ["activate 5", "yes"],
     "deny-read": ["activate 5", "no"], "switch": ["host", "enter", "next", "enter"],
-    "lose": ["activate 9", "yes"], "reconcile": ["host", "previous", "previous", "previous", "enter"],
+    "lose": ["activate 9", "yes"], "reconcile": ["host", *(["next"] * 7), "enter"],
 }
 
 

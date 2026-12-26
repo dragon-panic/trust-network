@@ -14,6 +14,7 @@ pub(super) enum Section {
 pub(super) enum Action {
     Rules,
     Trust,
+    Inspect,
     LastRequest,
     Browse(Section),
     Activity(View),
@@ -38,6 +39,7 @@ impl Section {
             Browse(Section::Services),
             Activity(View::Items),
             Trust,
+            Inspect,
             LastRequest,
         ];
         match self {
@@ -67,6 +69,7 @@ impl Action {
         match self {
             Rules => "Manage local rules",
             Trust => "Inspect Trust",
+            Inspect => "Inspect permissions",
             LastRequest => "Last text request",
             Browse(Section::Applications) => "By application",
             Browse(Section::Services) => "By service",
@@ -110,6 +113,7 @@ impl Desktop {
         if self.last_permission.is_some() {
             actions.push(LastRequest);
         }
+        actions.push(Inspect);
         actions
     }
 }

@@ -133,11 +133,11 @@ def setup():
 
 def desktop(shortcut, *events, profile=None, review=(), prompts=0, copy=False):
     if review:
-        # Review the whole session, then the app-specific evidence. Home
-        # only receives the two navigation requests, never the activity.
+        # Review the whole session, then the app-specific evidence. Only
+        # the shortcut selection passes through Home.
         index = 3 if shortcut == "Publisher" else 4
-        events = (*events, "nav", *(["next"] * 4), "enter", "back",
-                  "nav", "previous", "enter", "next", "next", "enter",
+        events = (*events, "activity", "back",
+                  "nav", *(["next"] * 3), "enter", "next", "next", "enter",
                   *(["next"] * index), "enter")
     cmd = ["tn-app", "--network", "home", "--shortcut", shortcut, "--line"]
     if profile:
@@ -156,10 +156,10 @@ def desktop(shortcut, *events, profile=None, review=(), prompts=0, copy=False):
     if profile:
         first = result.stdout.split("Frame ", 2)[1]
         sidebar = [row.partition("|")[0].strip() for row in first.splitlines() if "|" in row]
-        expect(sidebar[7:10] == ["Review", "Permissions", "Observer"], sidebar)
+        expect(sidebar[7:10] == ["Review", "Permissions", "System Manager"], sidebar)
         expect(sidebar[:4] == ["Networks  Ctrl-N", "Personal", "* Home", "In Home"], sidebar)
     if review:
-        expect("All observed work" in result.stdout and "attempts" in result.stdout,
+        expect("System Manager" in result.stdout and "All activity" in result.stdout,
                result.stdout[-1800:])
         expect("Permissions / By application" in result.stdout, result.stdout[-1800:])
         title = "Activity - " + ("Publisher" if shortcut == "Publisher" else "Reader and Gazette")

@@ -1,5 +1,7 @@
 //! The event loop owns the only admission path into the desktop page stack.
 //! Other desktop processes have separate pools. No physical RAM guarantee.
+mod app;
+pub(super) use app::AppLimits;
 mod menu;
 #[cfg(test)]
 mod tests;
@@ -15,17 +17,17 @@ use std::{
 use trust_network::Address;
 
 // Include suspend time. Sleeping cannot bank an idle machine's spare CPU.
-fn elapsed() -> Duration {
+pub(super) fn elapsed() -> Duration {
     let t = clock_gettime(ClockId::Boottime);
     Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
 }
 
 const INTERVAL: Duration = Duration::from_millis(100);
-const MAX_PAGES: usize = 18; // Home, current page and sixteen history entries.
+pub(super) const MAX_PAGES: usize = 18; // Home, current page and sixteen history entries.
 const FLOOR: u64 = 1_000;
 const HOST: u64 = 10_000;
 const FULL: u64 = 100_000;
-const NO_ROOM: &str = "Need 1 worker. F10 > App limits to raise the limit or stop a page";
+const NO_ROOM: &str = "Need 1 worker. F10 > Desktop budget to raise the limit or stop a page";
 const CPU_BUSY: &str = "Worker CPU busy. Try again next interval";
 const DRAFT: &str = "Private draft unavailable";
 
@@ -83,17 +85,19 @@ impl Settings {
 struct Account {
     lease: Lease,
     last_active: u64,
-    cpu_us: u64,
     wait_us: u64,
     delayed_us: u64,
     estimated: bool,
+    cpu: super::measurements::Cpu,
 }
 
 pub(super) struct Capacity {
+    pub(super) samples: super::measurements::Samples,
     settings: Settings,
     interval: u64,
     pool: Pool,
     accounts: HashMap<Address, Account>,
+    overrides: HashMap<Address, AppLimits>,
     favored: Option<(Address, Duration)>,
     sample: Option<Duration>,
     pressure: Pressure,
@@ -107,10 +111,12 @@ pub(super) struct Capacity {
 impl Default for Capacity {
     fn default() -> Self {
         Self {
+            samples: Default::default(),
             settings: Settings::default(),
             interval: 0,
             pool: Pool::new(cpu(80_000)),
             accounts: HashMap::new(),
+            overrides: HashMap::new(),
             favored: None,
             sample: None,
             pressure: Pressure::new(Budget {
@@ -157,10 +163,16 @@ fn low_battery() -> Option<bool> {
 
 impl Capacity {
     pub(super) fn new_context(&mut self) {
+        self.samples = Default::default();
+        self.overrides.clear();
         self.favored = None;
         for (_, account) in self.accounts.drain() {
             self.pool.release(account.lease);
         }
+    }
+
+    pub(super) fn cpu(&self, release: Address) -> Option<&super::measurements::Cpu> {
+        self.accounts.get(&release).map(|a| &a.cpu)
     }
 
     pub(super) fn background(&self) -> bool {
@@ -253,15 +265,18 @@ impl Capacity {
                 .pool
                 .admit(owner.clone(), &modes, 1, u64::MAX - self.interval)
             {
+                self.pool
+                    .cpu_ceiling(lease, self.app_limits(id).cpu_us())
+                    .expect("new desktop CPU lease");
                 self.accounts.insert(
                     id,
                     Account {
                         lease,
                         last_active: self.interval,
-                        cpu_us: 0,
                         wait_us: 0,
                         delayed_us,
                         estimated: false,
+                        cpu: super::measurements::Cpu::new(elapsed()),
                     },
                 );
                 return Ok(());
@@ -305,9 +320,10 @@ impl Capacity {
             cpu1.saturating_sub(cpu0).div_ceil(1000)
         } else {
             account.estimated = true;
+            account.cpu.missing();
             start.elapsed().as_micros() as u64
         };
-        account.cpu_us += elapsed;
+        account.cpu.record(elapsed);
         self.pool.record_cpu(account.lease, elapsed).unwrap();
     }
 
@@ -386,6 +402,13 @@ impl Desktop {
                 .any(|(_, g)| g.pin == app.pin || g.pin.same_application(&app.pin))
         {
             Err("App already running. Close it before starting a separate request.")
+        } else if self.capacity.app_limits(id).workers.is_some_and(|limit| {
+            self.workers()
+                .filter(|(_, guest)| guest.pin.release_digest() == id)
+                .count()
+                >= limit
+        }) {
+            Err("App worker limit reached. F10 > App limits to allow another page")
         } else if count >= self.capacity.pages() {
             Err(NO_ROOM)
         } else {

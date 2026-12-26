@@ -18,21 +18,21 @@ From the repository root on Linux, run
 
 The command builds offline using the [Linux installer prerequisites and Cargo caches](../../runtime/tn-app/linux/README.md), including the [playback dependencies](../../tests/application-runtime/media/README.md). The first build can take several minutes. Subsequent launches reuse the build. Use `./desktop --build-only` to prepare the binaries and check the packages ahead of time.
 
-**Applications** opens first. Select any of the 19 apps to start it. Use **Back** to return to the list and free the worker slot. If you keep several pages open, use **F10 → App limits** to [manage them](#give-an-application-more-room).
+**Applications** opens first. Choose one of the 17 guest applications or open a host tool. Use **Back** to return to the list and free the worker slot. If you keep several pages open, use **F10 → App limits** to [manage them](#give-an-application-more-room).
 
 The GTK sidebar has three sections.
 
 - **Networks** shows the current place. **Home** has Mira's network, a private channel, a sample image and a four-second test recording. **Personal** offers apps that can run without a network. Switching closes open pages and starts a fresh activity log.
-- **Running** lists open apps in order of recent use. Choose one to return to it or use **Ctrl+Tab** to switch to the previous app, even with the sidebar hidden. The active app is highlighted. Use **×** to review and close an app. A suspended app keeps its place and resumes when selected.
-- **System** contains Applications, Resources when connected, [Application Manager and Network Manager](managers.md), and Observer. Try **Resources → List private channels** and [open the channel with Chat](channels.md#read-and-reply). Some actions need setup, such as [creating a Files library](files.md).
+- **Running** lists open apps in order of recent use. Choose one to return to it or use **Ctrl+Tab** to switch to the previous app, even with the sidebar hidden. The active entry is highlighted. With System Manager open, choose Notes to bring your draft forward. Choose System Manager again to pick up where you left off. Its **×** closes only the workspace. The compact Inspector follows app switches and keeps the current tab. **All activity** stays global. Use **×** to review and close an app. A suspended app keeps its place and resumes when selected.
+- **System** contains Applications, Resources when connected, and [System Manager](managers.md). Try **Resources → List private channels** and [open the channel with Chat](channels.md#read-and-reply). Some actions need setup, such as [creating a Files library](files.md).
 
-The desktop keeps one instance of each app open at a time. Try typing in Notes, opening Network Manager, then choosing Notes again from Applications. You return to the same draft. If an app needs a fresh instance to handle a request, close its open copy first. Finish or cancel an active handoff before switching between the caller and handler.
+The desktop keeps one instance of each app open at a time. Try typing in Notes, opening Reader, then choosing Notes again from Applications. You return to the same draft. If an app needs a fresh instance to handle a request, close its open copy first. Finish or cancel an active handoff before switching between the caller and handler.
 
 In the GTK window the sidebar stays beside the app, even in a narrow window. **Hide sidebar** gives the app the whole width. **Show sidebar** brings it back. The window remembers your choice as you switch apps or networks. **F2** moves focus between the open sidebar and the app. During a confirmation or Files question, the shortcuts are dimmed until you finish or cancel. You can still hide or show the sidebar without answering the question.
 
 Use `./desktop --tui` for keyboard controls or `./desktop --line` for trusted line input. In the terminal use **Tab**, **Enter**, **Esc** and **Ctrl-D** to move, open, go back and quit.
 
-**Use test data only.** This [temporary session](../decisions/0106-disposable-desktop.md) grants routine app permissions automatically. Its operator and signing agent also use scripted answers. Try **Applications → Notes**, write a sentence and save it. Open **Observer**. The latest 64 automatic approvals identify the app, action and release. Check the observed outcomes below them to see whether a save reached the service and was accepted. A permission alone cannot tell you that. Choices such as picking a recipient, approving a purchase, changing a trusted release or closing pages when switching networks remain yours.
+**Use test data only.** This [temporary session](../decisions/0106-disposable-desktop.md) grants routine app permissions automatically. Its operator and signing agent also use scripted answers. Try **Applications → Notes**, write a sentence and save it. Open **System Manager → Activity**. The latest 64 automatic approvals identify the app, action and release. Check the observed outcomes below them to see whether a save reached the service and was accepted. A permission alone cannot tell you that. Choices such as picking a recipient, approving a purchase, changing a trusted release or closing pages when switching networks remain yours.
 
 Closing the desktop removes this installation, its keys, drafts and network. For work you want to keep, [install your own desktop](#take-a-seat). A regular installation keeps its permission prompts.
 
@@ -94,11 +94,11 @@ Use arrows or Tab to move, Enter to open, Ctrl-U to clear a focused text field, 
 
 Under **Networks**, **Personal** keeps drafts on this device without connecting to a service. **Home** opens the network configured as `home`. Other attached networks appear by name. The actions below the list follow your selection. A star marks the active place and open application. The arrow and highlight follow keyboard focus. Press **Ctrl-N** (`networks` in line mode) to refresh the list and focus the current place. Move with the arrows and press Enter to switch. Esc cancels. The host contacts the selected network to check your persona only when you switch online. A network listed here may be unreachable or may not recognize your persona.
 
-Press **F2** to reach the sidebar. Under **Review**, open **Observer** to see what happened on this desktop or **Permissions** to manage local rules and inspect access by app or service. Both are built into the host. You can also open either from **Applications**. The heading appears when the two shortcuts sit together and there is room.
+Press **F2** to reach the sidebar. Under **Review**, open **System Manager → Activity** to see what happened on this desktop or **Permissions** to manage local rules and inspect access by app or service. Both are built into the host. You can also open either from **Applications**. The heading appears when the two shortcuts sit together and there is room.
 
 Press **Ctrl-E** (`organize` in line mode) or open **Applications → Organize sidebar**. Choose a numbered shortcut and press Enter to move or remove it. Choose a **+** entry to add it. **Applications** always stays on the sidebar. Changes take effect immediately and stay with this network and persona. **Personal** has its own order. Visitors use the starting layout.
 
-**Restore default sidebar** returns to the starting layout, including any `--shortcut` choices. You can specify `--shortcut Permissions` or `--shortcut Observer` to put either app earlier in that order. A saved layout takes precedence until you restore the default.
+**Restore default sidebar** returns to the starting layout, including any `--shortcut` choices. You can specify `--shortcut Permissions` or `--shortcut "System Manager"` to put either app earlier in that order. A saved layout takes precedence until you restore the default.
 
 Opening Networks cancels any pending host approval. Even if you return to the same draft, save again to request a fresh signature. Switching closes open applications and playback and starts a fresh activity view. Drafts and remembered rules stay with their network and persona. Offline mode stays offline. Visitor sessions stay on their original network. Launch again with any supplier, private link, community or import and export options needed on the other network.
 
@@ -248,11 +248,13 @@ Use the [Letter exercise](portable-guest.md#install-another-editor) to inspect, 
 
 ### Give an application more room
 
-Use [Application Manager and Network Manager](managers.md) to inspect a running page, follow its network activity or suspend and resume it.
+Use [System Manager](managers.md) to inspect a running page, follow its network activity or suspend and resume it.
 
-**F10 → App limits** opens the same controls in the terminal and the GTK window. Opening Host settings cancels a pending approval. You can change how much work an editor can do without giving it another file, signature, network connection or spending permission.
+**F10 → App limits** lets you [choose one release](managers.md#change-one-apps-limits). Check its worker count, CPU ceiling and background playback. Opening Host settings cancels a pending approval. Changing a limit grants no file access, signing rights or spending permission.
 
-Suppose Notes is open and Quill won't start. The display says **2/2 workers**. Home uses one and Notes uses the other. Choose **Custom · allow one more worker**, go Back twice and open Quill again. Return to Notes with Back. The draft and selection are still there. If the host reports low available memory, wait for space or use **Stop page** after checking your work. Lowering the limit leaves open pages alone. At 3/2 you need two more slots to start a fourth worker.
+**F10 → Desktop budget** sets the pool that Home and every application in this desktop share. Automatic, Economical and Performance are profiles. The Custom controls change one part of the shared budget at a time.
+
+Suppose Notes is open and Quill won't start. The display says **2/2 workers**. Home uses one and Notes uses the other. Choose **Desktop budget → Custom · allow one more worker**, go Back twice and open Quill again. Return to Notes with Back. The draft and selection are still there. If the host reports low available memory, wait for space or use **Close this page** after checking your work. Lowering the limit leaves open pages alone. At 3/2 you need two more slots to start a fourth worker.
 
 | Setting | Live workers including Home | Target CPU time per 100 ms |
 | --- | ---: | ---: |
@@ -261,9 +263,9 @@ Suppose Notes is open and Quill won't start. The display says **2/2 workers**. H
 | Performance | 18 | 90 ms |
 | Custom | 1–18 | 20–90 ms |
 
-**Favor Notes for one minute** gives that release twice the weight for spare CPU time. Open its page first. Another window of the same release shares the allowance. Changing focus doesn't transfer the preference. Suspended pages still need memory. Idle pages lend their CPU time. A sleeping computer earns no extra time. **Automatic** clears the preference and restores defaults. Each desktop process starts on Automatic and manages its own budget.
+Under **Running → Notes → Overview**, choose **Favor this release for one minute** to give Notes twice the weight for spare CPU time within its ceiling. Another window of the same release shares the allowance. Changing focus doesn't transfer the preference. Suspended pages still need memory. Idle pages lend their CPU time. A sleeping computer earns no extra time. **Automatic** clears the temporary preference and restores the shared defaults. Individual app limits remain in effect. Each desktop process starts on Automatic and manages its own budget.
 
-**Background playback** controls whether a local player can keep going when you open another page. Economical switches it off. An observed discharging battery at 20% or below also stops background playback and limits the worker target to 40 ms. Return to the app to start playback again. A job already accepted by a provider needs a separate status check or cancellation in [Activity](#check-what-keeps-running).
+**Background playback** controls whether a local player can keep going when you open another page. Economical switches it off. Automatic and Performance allow it unless the app has its own restriction. An observed discharging battery at 20% or below also stops background playback and limits the worker target to 40 ms. Return to the app to start playback again. A job already accepted by a provider needs a separate status check or cancellation in [Activity](#check-what-keeps-running).
 
 Read the figures together. The host takes a snapshot when you open the menu or select a row. Scroll with the arrow keys in the terminal.
 
@@ -273,7 +275,7 @@ Read the figures together. The host takes a snapshot when you open the menu or s
 
 A validated edit can leave a [private recovery draft](#reopen-a-private-draft). Live references and temporary work can disappear on a stop. A draft cannot confirm a service write. If a save reply went missing, choose **F10 → Reconcile save** before trying again.
 
-With the [restricted fixtures](#install-the-restricted-desktop-fixtures), inspect Notes in line mode. Look for two workers including Home and a separate CPU row for each.
+With the [restricted fixtures](#install-the-restricted-desktop-fixtures), inspect the desktop budget in line mode. Look for two workers including Home and a separate CPU row for each.
 
 ```sh
 printf '%s\n' enter next enter enter host previous previous enter quit |
@@ -380,9 +382,9 @@ If you block the provider while a read is waiting, the host rechecks the saved r
 
 ### Inspect this session
 
-Open **Observer** for **All observed work** in the current session. Press Enter on the heading for a full-width view or select a row and press Enter to read its details. Each desktop sees its own activity. For example, Jo's Observer can show that Reader received the text of Mira's post. Mira's Observer cannot tell her who saved a copy.
+Choose **F10 → All activity** or **System Manager → Activity** for this network and persona. Select an observation to see the action, requests and outcomes. Esc retraces your selections. In Permissions, select an app, service or item and press Enter on a total to inspect the contributing actions. Use **F12** inside an editor to [inspect its release](managers.md#inspect-a-save). Each desktop sees its own activity. Jo can see that Reader received the text of Mira’s post. Mira cannot tell who saved a copy.
 
-If you opened Notes from Resources, you can inspect **Permissions** and **Observer** while editing. Press Esc to return to the same editor. Opening a different installed app ends that editing task.
+If you opened Notes from Resources, you can inspect **Permissions** and **System Manager** while editing. Press Esc to return to the same editor. Opening a different installed app ends that editing task.
 
 A one-time approval lets the desktop perform that particular operation for Notes. To give Jo access to a private item, use a [reader grant](tn.md#preview-and-withdraw-an-item-grant). Jo can keep a copy after withdrawal. A [public feed](#post-to-your-personal-feed) needs no individual grant. Following a feed saves its address for manual refresh.
 
@@ -417,6 +419,8 @@ The review works from the local buffer and adds no network request or agent prom
 | --- | --- | --- |
 | Notes and Resources | Host decisions, local drafts, list, read, signed submission, inspection | A crash can leave only the pending journal. |
 | Reader and Gazette | Follow, refresh, historical verification and observed supplier calls | A saved follow opens no subscription. Extraction and opening a separate reference have their own boundaries. |
+| Publisher | Saving, checking, releasing and suspending editions, placement disclosures and local handoffs | A verified publication cannot tell the publisher who read it. |
+| Channels | Listing, signed reads, sends and text deliveries | Private follows need manual refresh. SDK watches expose their own start, poll and stop observations where attached. |
 | Panels | Local estimate edits, confirmed fields, writes to the simulated desk's outbox, verified receipts | Writing the file cannot establish when the desk collected it. Charges are simulated. |
 | Files and Viewer | Caller, approved file work, IDS calls, verified supplier bytes and local block hits | Byte totals describe the verified blocks at this client. Failed deliveries, helper operations and metered screenings can have missing evidence. |
 | Sessions | Local player and simulated provider status | The provider can change its state between observations. |

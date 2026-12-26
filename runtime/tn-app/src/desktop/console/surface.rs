@@ -137,7 +137,10 @@ impl Desktop {
                     view.kind = Kind::Review;
                     view.host_language = d.language;
                     view.language = d.language;
-                    if d.language == "es" {
+                    if d.paused() {
+                        view.allow_label = "Continue once";
+                        view.deny_label = "Refuse";
+                    } else if d.language == "es" {
                         view.allow_label = "Permitir";
                         view.deny_label = "Denegar";
                     }
@@ -175,6 +178,12 @@ impl Desktop {
                 view.title = menu.title();
                 view.focus = *focus;
                 view.rows = Cow::Owned(menu.rows(self));
+            }
+            None if self.in_system() && !navigating && self.can_inspect() => {
+                // Keep the editor alive behind the workspace. It contributes
+                // neither a draft nor an actionable binding to this frame.
+                view.title = "System Manager";
+                view.focus = 0;
             }
             None if page.suspended => {
                 view.focus = 0;

@@ -260,11 +260,18 @@ impl Work {
                 bytes.len() <= 16384 && (drafts.len() < 256 || drafts.contains_key(&name)),
                 "draft quota exceeded"
             );
-            drafts.insert(name, bytes.to_vec());
-            store.save()?;
-            return Ok(vec![]);
+            drafts.insert(name.clone(), bytes.to_vec());
         }
-        Ok(drafts.get(&name).cloned().unwrap_or_default())
+        let count = drafts.len();
+        let bytes = drafts.values().map(Vec::len).sum();
+        let state = if data.is_some() {
+            store.save()?;
+            vec![]
+        } else {
+            drafts.get(&name).cloned().unwrap_or_default()
+        };
+        self.usage.participant(pin, count, bytes);
+        Ok(state)
     }
 }
 
@@ -440,10 +447,12 @@ impl Store {
 impl Desktop {
     pub(super) fn discover(&self, dir: &Path) -> Vec<Inspected> {
         let mut apps = sandbox::discover(dir);
+        self.remember_starters(&apps);
         if let Some(work) = &self.library.work
             && work.has_installations()
             && let Ok(store) = work.installations()
         {
+            work.usage.installations(&store.state, &self.principal());
             apps.extend(store.available());
         }
         apps
@@ -459,6 +468,7 @@ impl Desktop {
             .as_ref()
             .ok_or(io::ErrorKind::PermissionDenied)?;
         let store = work.installations().map_err(io::Error::other)?;
+        work.usage.installations(&store.state, &self.principal());
         let entry = store
             .state
             .find(identity(pin))

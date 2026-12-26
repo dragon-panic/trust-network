@@ -108,6 +108,58 @@ fn ceilings_are_applied_before_redistributing_and_priority_stays_with_the_host()
 }
 
 #[test]
+fn cpu_policy_stays_within_the_selected_mode_and_preserves_request_limits() {
+    let mut pool = Pool::new(cpu(100));
+    let mode = Mode {
+        minimum: cpu(10),
+        preferred: cpu(40),
+        maximum: cpu(60),
+    };
+    let app = pool
+        .admit(owner("editor"), &[fixed(cpu(120)), mode], 1, 2)
+        .unwrap();
+    pool.request(app, cpu(0)).unwrap();
+    pool.cpu_ceiling(app, 10_000).unwrap();
+    assert_eq!(pool.report(app).unwrap().grant, cpu(0));
+    for invalid in [9_999, 60_001] {
+        assert_eq!(pool.cpu_ceiling(app, invalid), Err(Refusal::Invalid));
+    }
+    assert_eq!(pool.report(app).unwrap().ceiling, cpu(10));
+    for _ in 1..8 {
+        pool.request(app, cpu(100)).unwrap();
+    }
+    assert_eq!(pool.report(app).unwrap().grant, cpu(10));
+    pool.cpu_ceiling(app, 60_000).unwrap();
+    assert_eq!(pool.report(app).unwrap().grant, cpu(60));
+    assert_eq!(pool.request(app, cpu(0)), Err(Refusal::Rate));
+    pool.advance(2, cpu(100));
+    assert_eq!(pool.cpu_ceiling(app, 40_000), Err(Refusal::Stale));
+}
+
+#[test]
+fn reducing_a_busy_release_lends_only_its_unspent_cpu() {
+    let mut pool = Pool::new(cpu(100));
+    let mode = Mode {
+        minimum: cpu(10),
+        ..fixed(cpu(100))
+    };
+    let editor = pool.admit(owner("editor"), &[mode], 1, 4).unwrap();
+    let game = pool.admit(owner("game"), &[mode], 1, 4).unwrap();
+    let split = |pool: &Pool| [editor, game].map(|l| pool.report(l).unwrap().grant);
+    pool.record_cpu(game, 35_000).unwrap();
+    pool.cpu_ceiling(game, 20_000).unwrap();
+    assert_eq!(split(&pool), [cpu(65), cpu(20)]);
+    let report = pool.report(game).unwrap();
+    assert_eq!(report.used, cpu(35));
+    assert_eq!(report.pressure, cpu(15));
+    assert_eq!(pool.charge(game, cpu(1)), Err(Refusal::Capacity(cpu(1))));
+    pool.advance(1, cpu(100));
+    assert_eq!(split(&pool), [cpu(80), cpu(20)]);
+    pool.cpu_ceiling(game, 100_000).unwrap();
+    assert_eq!(split(&pool), [cpu(50), cpu(50)]);
+}
+
+#[test]
 fn the_editor_cannot_use_promised_returns_or_partially_admit() {
     let mut pool = Pool::new(memory(768));
     let game = pool

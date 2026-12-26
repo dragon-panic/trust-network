@@ -101,3 +101,47 @@ fn a_reopened_installation_keeps_the_debit_even_when_the_delivery_reply_was_lost
     fs::remove_dir_all(dir)?;
     Ok(())
 }
+
+#[test]
+fn release_limits_survive_teardown_but_never_change_another_release_or_context() {
+    let mut c = Capacity::default();
+    let notes = Address::of(b"notes");
+    let other = Address::of(b"notes-next");
+    let owner = Owner {
+        release: notes.to_string(),
+        instance: 8,
+        persona: "Mira".into(),
+        context: "home".into(),
+    };
+    c.admit(notes, owner.clone()).unwrap();
+    let lease = c.accounts[&notes].lease;
+    let limits = AppLimits {
+        workers: Some(1),
+        cpu_ms: Some(20),
+        stop_background: true,
+    };
+    c.pool.record_cpu(lease, 25_000).unwrap();
+    c.set_app_limits(notes, limits);
+    let report = c.pool.report(lease).unwrap();
+    assert_eq!(
+        (report.grant.cpu_us, report.pressure.cpu_us),
+        (20_000, 5_000)
+    );
+    assert_eq!(c.app_limits(other), AppLimits::default());
+    assert!(c.app_background(other));
+    assert!(!c.app_background(notes));
+    c.pool.release(c.accounts.remove(&notes).unwrap().lease);
+    c.advance_to(Duration::from_millis(100));
+    c.admit(notes, owner).unwrap();
+    let lease = c.accounts[&notes].lease;
+    assert_eq!(c.pool.report(lease).unwrap().grant.cpu_us, 20_000);
+    c.set_app_limits(notes, AppLimits::default());
+    assert_eq!(c.pool.report(lease).unwrap().grant.cpu_us, 80_000);
+    c.settings.policy = Policy::Economical;
+    c.settings.background = false;
+    assert!(!c.app_background(other));
+    c.set_app_limits(notes, limits);
+    c.new_context();
+    assert_eq!(c.app_limits(notes), AppLimits::default());
+    assert_eq!(c.desktop_budget(), (3, 40));
+}

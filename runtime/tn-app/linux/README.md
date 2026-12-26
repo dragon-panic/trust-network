@@ -93,6 +93,8 @@ The [installation checks](../../../tests/application-runtime/) use `--test-devic
 
 ## Release admission
 
+For an existing desktop, follow the [System Manager upgrade](../../../docs/architecture/migration.md#system-manager) to identify and remove retired reference packages.
+
 For [participant installations](../../../docs/applications/application-releases.md) use `--participant`. The operator's `tn-app releases review FILE SHA256` adds an eligible digest to a separate read-only `participant-reviews.json` beside the executables. The restricted worker checks that policy and the signed package independently. `tn-app releases unreview SHA256` removes eligibility for future launches. These commands leave the starter inventory alone.
 
 The starter set uses the [reviewed inventory](reviewed.json) to seed a read-only `admissions.json` beside the binaries. Entries bind a name and role to the SHA-256 of the entire signed package. Keep this file and its parent protected like the installed executables. Its owner must match the executable owner. Each installation starts with its own inventory.

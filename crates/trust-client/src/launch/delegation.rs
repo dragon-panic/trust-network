@@ -217,7 +217,7 @@ impl Job {
             destination: plan.destination,
         };
         let session = ReadSession::prepare(
-            &network.observed(&self.trace),
+            &network.observed(&self.trace.delegated_read(plan)),
             &BoundSigner { job: &self, actor },
             selection,
             |request| self.allows(request, &mut check),

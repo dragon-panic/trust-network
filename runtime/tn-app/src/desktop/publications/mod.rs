@@ -238,10 +238,13 @@ impl Desktop {
         if !direct {
             return self.propose_publication(request);
         }
-        let trace = self.library.action(
-            self.page.guest.as_ref().map(|g| &g.pin),
-            Operation::SaveWork,
-        );
+        let trace = self
+            .library
+            .action(
+                self.page.guest.as_ref().map(|g| &g.pin),
+                Operation::SaveWork,
+            )
+            .with_page(self.page.instance);
         self.accept_publication(Prompt {
             trace,
             instance: self.page.instance,
@@ -258,7 +261,11 @@ impl Desktop {
         let trace = request
             .operation()
             .zip(self.page.guest.as_ref())
-            .map(|(op, guest)| self.library.action(Some(&guest.pin), op))
+            .map(|(op, guest)| {
+                self.library
+                    .action(Some(&guest.pin), op)
+                    .with_page(self.page.instance)
+            })
             .unwrap_or_default();
         self.continue_publication(request, trace);
     }
@@ -410,8 +417,8 @@ impl Desktop {
         }
         prompt.decision(true);
         let trace = prompt.trace;
-        let run = || -> Result<Reply> {
-            let mut a = self.publications()?;
+        let result = self.watch_activity("Publication request", |desk| -> Result<Reply> {
+            let mut a = desk.publications()?;
             let network;
             if trace.enabled() {
                 network = a.client.network.observed(&trace);
@@ -441,8 +448,7 @@ impl Desktop {
                 Request::Refresh(r) => a.refresh(*r),
                 Request::Discovery(plan) => a.make_discoverable(*plan),
             }
-        };
-        let result = run();
+        });
         let mut selection = None;
         let mut named = None;
         let mut choice_pages = 0;

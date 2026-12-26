@@ -114,6 +114,8 @@ def check():
                      public_description="Personal feed. Anyone can read and keep these posts.",
                      controls=composer["controls"], rows=[], focus=2)
         desk.display(frame)
+        assert desk.with_render_time({"ticket": 1})["render_ns"] > 0
+        assert "render_ns" not in desk.with_render_time({"ticket": 0})
         window.present()
         for _ in range(80):
             pump(50)
@@ -125,6 +127,7 @@ def check():
         editor = desk.targets[2]
         buf = editor.get_buffer()
         buf.set_text(draft)
+        assert "render_ns" not in desk.with_render_time({"ticket": 2})
         assert sent == [dict(ticket=1, action="change", id=116, value=draft)]
         pump()
         capture(desk.root, "journal")
@@ -153,6 +156,7 @@ def check():
                       allow_label="Allow", deny_label="Cancel",
                       rows=["The service can read this text.", draft] + ["Review line"] * 50)
         desk.display(review)
+        assert "render_ns" not in desk.with_render_time({"ticket": 5})
         assert not desk.release.get_visible() and not desk.release.get_text()
         allocate()
         pump(600)
@@ -345,7 +349,8 @@ def check():
         desk.zoom = 0
         check_choices(desk, allocate, sent)
         check_companion(desk, allocate, sent)
-        print("GTK window mapped. Draft, selection, language, theme, reviews, copy and Files passed.")
+        check_inspector(desk, allocate, sent)
+        print("GTK window mapped. Draft, selection, language, theme, reviews, copy, Files and inspector passed.")
     finally:
         window.destroy()
 
@@ -537,6 +542,228 @@ def check_companion(desk, allocate, sent):
     assert desk.ticket == 45
     assert desk.key(None, Gdk.KEY_Tab, 0, Gdk.ModifierType.CONTROL_MASK)
     assert sent[-1] == dict(ticket=45, action="switch-page", id=1) and desk.sidebar_hidden
+
+
+def check_inspector(desk, allocate, sent):
+    frame = dict(kind="form", title="Notes", context="Home / Mira", mode="Network",
+                 preview=False, theme=JOURNAL, notice="", instance=2, navigating=False,
+                 controls=[dict(Multiline=dict(id=7, label="Text", value="Keep my place"))],
+                 focus=0, rows=[], max_edit_bytes=4000, can_inspect=True)
+    rows = [dict(key=str(i), id=i + 20, cells=["Read", f"{i} ms"]) for i in range(500)]
+    rows[2]["cells"][0] = rows[12]["cells"][0] = "Submit"
+    rows[12]["search"] = "personal/note/1"
+    panel = dict(title="All activity", status="Partial coverage", active="Network",
+                 selection_id=1, parent_id=None,
+                 tabs=[dict(label=name, id=i) for i, name in enumerate(
+                     ["Overview", "Network", "Permissions", "Services", "Storage", "Performance", "Console"])],
+                 tools=[dict(label="Close", id=7), dict(label="Refresh", id=8)],
+                 columns=["Operation", "Wait"], rows=rows, selected=None, details=[], follow=True)
+
+    def resize(width):
+        desk.root.set_size_request(width, 740)
+        for _ in range(3):
+            pump(60)
+            allocate()
+        assert desk.root.get_width() == width and desk.scroll.get_mapped()
+        assert desk.inspector.widget.get_mapped() and desk.inspector.widget.get_width() > 0
+        table = desk.inspector.table.view
+        if table.get_mapped():
+            assert table.get_height() >= 80, (width, table.get_height(), desk.inspector.widget.get_height())
+
+    desk.display(dict(frame, ticket=46))
+    editor = desk.targets[0]
+    UI["restore_selection"](editor, (2, 7))
+    assert desk.key(None, Gdk.KEY_F12, 0, 0)
+    assert sent[-1] == dict(ticket=46, action="inspect")
+    count = len(sent)
+    desk.display(dict(frame, ticket=47, inspector=panel))
+    resize(1050)
+    side = desk.inspector
+    assert desk.split.get_orientation() == Gtk.Orientation.HORIZONTAL
+    assert side.tabs["Network"].get_accessible_role() == Gtk.AccessibleRole.TAB
+    assert side.table.sorted.get_n_items() == 500
+    assert desk.targets[0] == editor and UI["selection"](editor) == (2, 7)
+    side.filter.set_text("Personal/Note/1")
+    pump(400)
+    assert [row.key for row in side.table.sorted] == ["12"]
+    side.filter.set_text("submit")
+    pump(400)
+    table = side.table
+    table.view.sort_by_column(table.view.get_columns().get_item(1), Gtk.SortType.DESCENDING)
+    pump()
+    assert [row.key for row in table.sorted] == ["12", "2"]
+    table.view.emit("activate", 0)
+    assert sent[count:] == [dict(ticket=47, action="inspect-choose", id=32)]
+    selected = dict(panel, selection_id=2, parent_id=1, follow=False,
+                    selected="12", details=["Request", "  ids/record/2", "  " + "ab" * 100])
+    desk.display(dict(frame, ticket=48, inspector=selected))
+    resize(375)
+    assert desk.split.get_orientation() == Gtk.Orientation.VERTICAL
+    assert side.details.get_mapped() and not table.view.get_mapped()
+    assert any(isinstance(w, Gtk.Expander) for w in children(side.details.get_child()))
+    side.switch.emit("clicked")
+    resize(375)
+    assert table.view.get_mapped() and not side.details.get_mapped()
+    resize(1050)
+    assert table.view.get_mapped() and side.details.get_mapped()
+    assert desk.targets[0] == editor and UI["selection"](editor) == (2, 7)
+    old_tab = side.tabs["Network"]
+    new_row = dict(key="500", id=520, cells=["Submit", "200 ms"])
+    desk.display(dict(frame, ticket=49, inspector=dict(selected, rows=[new_row, *rows])))
+    pump()
+    assert side.table.selection.get_selected_item().key == "12"
+    assert [row.key for row in side.table.sorted] == ["500", "12", "2"]
+    old_tab.emit("clicked")
+    assert desk.ticket == 49
+    side.tabs["Services"].emit("clicked")
+    assert sent[count + 1:] == [dict(ticket=49, action="inspect-choose", id=3)]
+    service = dict(panel, active="Services", selection_id=3, parent_id=2,
+                   columns=["Profile"], rows=[dict(key="ids/2", id=32, cells=["ids/2"])])
+    desk.display(dict(frame, ticket=50, inspector=service))
+    table.view.emit("activate", 0)
+    assert side.filter.get_text() == "" and desk.ticket == 50
+    # Returning to the preceding selection restores its own query, column
+    # order and event key. Arrow navigation alone never dispatches a tab.
+    side.display(selected)
+    resize(1050)
+    assert side.filter.get_text() == "submit"
+    assert [row.key for row in side.table.sorted] == ["12", "2"]
+    assert side.table.selection.get_selected_item().key == "12"
+    side.tabs["Network"].grab_focus()
+    assert side.key(None, Gdk.KEY_Right, 0, 0)
+    assert desk.window.get_focus() == side.tabs["Permissions"]
+    assert side.key(None, Gdk.KEY_f, 0, Gdk.ModifierType.CONTROL_MASK)
+    assert desk.window.get_focus().is_ancestor(side.filter)
+    # A long paused list is scrolled away from both ends. Follow rows as
+    # new events come in, restore the old viewport on Back and keep filters
+    # independent even when two selections use the same tab.
+    paused = dict(panel, selection_id=4, parent_id=2, follow=False)
+    side.display(paused)
+    side.filter.set_text("Read")
+    pump(400)
+    resize(1050)
+    scroll = side.table.scroll.get_vadjustment()
+    assert scroll.get_upper() > 5 * scroll.get_page_size()
+    scroll.set_value(scroll.get_upper() / 3 + 11)
+    pump()
+    before = side.table.snapshot()["anchor"]
+    assert before[0] != side.table.sorted[0].key
+    more = [dict(key=str(i), id=i + 20, cells=["Read", f"{i} ms"]) for i in range(510, 530)]
+    updated = dict(paused, rows=[*more, *rows])
+    side.display(updated)
+    resize(1050)
+    assert side.table.anchor is None
+    after = side.table.snapshot()["anchor"]
+    assert after[0] == before[0], (before, after)
+    side.display(dict(updated, selection_id=5, parent_id=4, title="Provider"))
+    side.filter.set_text("Submit")
+    pump(400)
+    side.display(updated)
+    resize(1050)
+    assert side.filter.get_text() == "Read"
+    assert side.table.anchor is None
+    restored = side.table.snapshot()["anchor"]
+    assert restored[0] == before[0], (before, restored)
+    side.display(selected)
+    resize(1050)
+    assert side.filter.get_text() == "submit" and side.table.selection.get_selected_item().key == "12"
+    assert side.key(None, Gdk.KEY_F6, 0, 0)
+    assert desk.window.get_focus().is_ancestor(side.detail_scroll)
+    assert side.key(None, Gdk.KEY_F6, 0, 0)
+    pump()
+    assert side.table.selection.get_selected_item().key == "12"
+    side.display(dict(selected, rows=[rows[2]], details=["Selection expired. Choose another event."]))
+    pump()
+    assert side.table.selection.get_selected_item() is None
+    assert desk.ticket == 50 and len(sent) == count + 2
+    old_close = side.tools["Close"]
+    desk.display(dict(frame, kind="review", ticket=51, title="Save?", controls=[], rows=["Private"],
+                      allow_label="Allow", deny_label="Cancel", inspector=panel))
+    pump()
+    assert desk.inspector is None and not desk.inspect.get_visible()
+    assert desk.window.get_focus() == desk.cancel
+    old_close.emit("clicked")
+    desk.inspect.emit("clicked")
+    desk.key(None, Gdk.KEY_F12, 0, 0)
+    assert desk.ticket == 51 and len(sent) == count + 2
+    # A delayed save can retire its approval, inspect rows and refresh
+    # without submitting another answer to the host.
+    progress = dict(kind="progress", notice="Saving", rows=[], controls=[], inspector=selected)
+    desk.display(dict(progress, ticket=52))
+    assert desk.inspector and not desk.protected and desk.cancel is None
+    desk.inspector.tabs["Network"].emit("clicked")
+    pump(155)
+    assert sent[-1]["ticket"] == 52 and sent[-1]["action"] == "inspect-choose"
+    desk.display(dict(progress, ticket=53))
+    pump(155)
+    assert sent[-1] == dict(ticket=53, action="refresh")
+    short = dict(selected, preview_ms=30, details=["A temporary private value"])
+    desk.display(dict(frame, ticket=54, inspector=short))
+    pump(100)
+    assert sent[-1] == dict(ticket=54, action="refresh")
+    assert desk.inspector.details.get_child() is None
+    assert "temporary private" not in str(desk.frame)
+
+    manager = dict(panel, workspace=True, selection_id=6, active="Running", section="Applications",
+                   sections=[dict(label=name, id=i) for i, name in enumerate(
+                       ("Applications", "Network", "Activity"))],
+                   destinations=[dict(label="Running", id=4), dict(label="Installed", id=5)],
+                   tabs=[], columns=["Application", "Status", "CPU %", "Memory", "Local disk"],
+                   details=["Release totals"], follow=False,
+                   rows=[dict(key="Release abc", id=11, cells=["Notes", "Running", "2.0", "1.0 GiB", "20 B"]),
+                         dict(key="Page 4", id=12, cells=["  ↳ Page 4", "Running", "", "1.0 GiB", ""]),
+                         dict(key="Release def", id=13, cells=["Reader", "Running", "20.0", "120.0 MiB", "1.0 KiB"])])
+    host = dict(frame, kind="list", controls=[], title="System Manager")
+    desk.display(dict(host, ticket=55, inspector=manager))
+    side = desk.inspector
+    for width in [375, 1050]:
+        desk.root.set_size_request(width, 740)
+        for _ in range(3):
+            allocate()
+            pump(50)
+        assert desk.root.get_width() == width and not desk.content.get_mapped()
+        assert side.widget.get_mapped() and side.table.view.get_mapped()
+        assert side.table.stacked == (width == 375)
+        if width == 375:
+            assert side.key(None, Gdk.KEY_F6, 0, 0)
+            pump()
+            assert side.detail_scroll.get_mapped() and not side.table.view.get_mapped()
+            assert side.key(None, Gdk.KEY_F6, 0, 0)
+    table = side.table
+    table.view.sort_by_column(table.view.get_columns().get_item(3), Gtk.SortType.DESCENDING)
+    pump()
+    assert [r.key for r in table.sorted] == ["Release abc", "Page 4", "Release def"]
+    assert table.focus("Page 4")
+    updated = copy.deepcopy(manager)
+    updated["rows"][2]["cells"][3] = "2.1 GiB"
+    desk.display(dict(host, ticket=56, inspector=updated))
+    pump()
+    assert [r.key for r in table.sorted] == ["Release def", "Release abc", "Page 4"]
+    assert table.selection.get_selected_item().key == "Page 4"
+    table.view.sort_by_column(table.view.get_columns().get_item(2), Gtk.SortType.DESCENDING)
+    updated = copy.deepcopy(updated)
+    updated["rows"][0]["cells"][2] = "25.0"
+    desk.display(dict(host, ticket=57, inspector=updated))
+    pump()
+    assert [r.key for r in table.sorted] == ["Release abc", "Page 4", "Release def"]
+    assert table.selection.get_selected_item().key == "Page 4"
+    assert side.key(None, Gdk.KEY_Page_Down, 0, Gdk.ModifierType.CONTROL_MASK)
+    assert sent[-1] == dict(ticket=57, action="inspect-choose", id=5)
+
+    limits = dict(manager, active="App limits", title="System Manager · Notes",
+                  status="2 of 3 workers · up to 40 ms CPU per 100 ms · background playback off",
+                  selection_id=7, destinations=[dict(label="App limits", id=4)],
+                  columns=["Setting", "App limit", "Effective now"],
+                  rows=[dict(key="CPU", id=12, cells=["CPU per 100 ms", "60 ms", "Up to 40 ms"])])
+    desk.display(dict(host, ticket=58, inspector=limits))
+    desk.root.set_size_request(375, 740)
+    for _ in range(3):
+        allocate()
+        pump(50)
+    assert side.table.stacked and side.table.view.get_mapped()
+    assert sum(col.get_visible() for col in side.table.view.get_columns()) == 1
+    side.table.view.emit("activate", 0)
+    assert sent[-1] == dict(ticket=58, action="inspect-choose", id=12)
 
 
 if __name__ == "__main__":

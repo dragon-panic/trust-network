@@ -42,6 +42,32 @@ def trial(root):
             assert failure not in output, (failure, output[-2600:])
         return output
 
+    def inspect_delivery():
+        from presentation import Window
+
+        with Window(lab, "lee", "Resources", profile="private") as p:
+            p.send("activate", id=102)
+            p.decide()
+            p.send("activate", id=2)
+            p.send("choose", id=3)
+            assert p.view["title"] == "Reader"
+            p.send("activate", id=2)
+            p.decide()
+            p.contains("Friday workshop")
+            p.contains("See you there")
+            p.send("inspect")
+            panel = p.view["inspector"]
+            deliveries = [row for row in panel["rows"] if row["cells"][-1].startswith("Delivered ·")]
+            assert sorted(r["cells"][-1] for r in deliveries) == [
+                "Delivered · 13 B text", "Delivered · 15 B text"]
+            assert any(row["cells"][2] == "ReadChannel" and row["cells"][4].endswith(" B")
+                       for row in panel["rows"])
+            p.send("inspect-choose", id=deliveries[0]["id"])
+            panel = p.view["inspector"]
+            assert "Local text delivery" in str(panel["details"])
+            for private in ("Friday workshop", "See you there"):
+                assert private not in str(panel)
+
     with lab.operator(120, "--records") as ready:
         directory = json.loads(ready)["directory"]
         with lab.agent(150, "--desktop", "--publications"):
@@ -76,6 +102,7 @@ def trial(root):
                 seen = launch("lee", app)
                 for marker in ("Friday workshop", "See you there", "reply to", "2 events"):
                     assert marker in seen, (marker, seen[-2600:])
+            inspect_delivery()
             pin = launch("jo", "Reader", "activate 16", "yes")
             assert "Pinned exact event" in pin, pin[-2600:]
             correction = launch("mira", "Publisher", "change 1 Corrected Friday", "activate 19", "yes")

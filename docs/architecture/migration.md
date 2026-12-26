@@ -56,3 +56,25 @@ A received private collection alias can have a null writer until first sync. An 
 [ADR 0086](../decisions/0086-application-releases.md) changes the WIT package to `tn:host@1.0.0`, the signing domain to `tn-application-v1` followed by a zero byte and the contents of signed declarations. Rebuild the guest, sign it again and review the complete package digest. Keep an old installation and its original profile available to recover drafts. Start the new [participant installation](../applications/application-releases.md) with a fresh profile. A matching title gives the new package no permission to open the old profile.
 
 Move native preferences and signing bindings in scripts from `tn app` to `tn program`. The stored native program names and the `apps` category in preference exports retain their meanings. The new `tn app` commands manage participant installations. Replace trial catalog entries with [publication references](../protocols/application-releases.md#public-addresses-and-records). A reference to a kit cannot stand in for a signed bundle.
+
+## System Manager
+
+[System Manager](../applications/managers.md) runs in the host. A fresh installation needs no management packages. To upgrade an existing `tn:host@1.0.0` desktop, close its sessions, back up the profile and set `bin` to the installation directory. Use the [operator release controls](../../runtime/tn-app/linux/README.md#release-admission) as the installation owner.
+
+Check `"$bin/admissions.json"` for the following names and **complete package** digests. For each installed file, compare the top-level `sha256` from `"$bin/tn-app" releases inspect "$bin/packages/FILE"` with the inventory and this table. The nested declaration digest covers only the component.
+
+| Operator name | File | Signed package SHA-256 |
+| --- | --- | --- |
+| Applications | `applications.tnapp` | `7e81081dffe4af36419053ce16a2bc4b1e13ae03b3c2fd54eb3f9206c726aaa7` |
+| NetworkManager | `networkmanager.tnapp` | `7d79b506ab0089dabd3e2e34ad02136ac989745a30beed22ab25662a569f226d` |
+
+Run **only the matching line** for each retired release. Removal acts by name and deletes the operator approval and the installed file. Leave an unrelated same-name package alone. If an approval matches and its file is already missing, the same command drops that approval.
+
+```sh
+"$bin/tn-app" releases remove Applications
+"$bin/tn-app" releases remove NetworkManager
+```
+
+Remove explicit launcher arguments for these two packages and `--shortcut Observer`. The built-in **Applications** shortcut still opens the catalogue. Keep the separate [Observe snapshot fixture](../architecture/host-interface.md#offline-snapshot-fixture) if you use it.
+
+Start the updated desktop with the same profile. In each network and persona the [sidebar migration](../decisions/0108-system-manager.md) replaces the first retired release or Observer with System Manager, drops duplicates and keeps the other pins in order. If you removed all three, the saved sidebar stays that way. Use **F10 → System Manager** or add it in **Organize sidebar**. Check the order after restarting. No approval from a guest transfers to the host.

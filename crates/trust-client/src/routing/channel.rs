@@ -56,10 +56,9 @@ impl Authority {
             .trace
             .attempt(operation, Recipient::Channel(provider.id), scope);
         crate::checked(&attempt, || {
-            let reply = circuit.call_with_dispatch(permission.pattern(), request, || {
-                attempt.sent(Direction::Out, outgoing);
-            })?;
+            let reply = attempt.call(&mut circuit, permission.pattern(), request, outgoing)?;
             check_reply(request, current, &reply)?;
+            attempt.verified();
             attempt.access(Direction::In, incoming);
             Ok(reply)
         })

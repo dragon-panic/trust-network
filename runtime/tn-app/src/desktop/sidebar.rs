@@ -1,6 +1,6 @@
 //! Home receives only the visible shortcut names and transient IDs. The
-//! host resolves each selection, including the two local review tools.
-use super::{Desktop, Kind, Pin, observe::View};
+//! host resolves each selection, including private host destinations.
+use super::{Desktop, Kind, Pin};
 use crate::desktop::PageKind;
 use serde::{Deserialize, Serialize};
 
@@ -10,16 +10,13 @@ pub(super) enum App {
     Applications,
     Resources,
     Permissions,
-    Observer,
+    #[serde(alias = "Observer")]
+    SystemManager,
 }
 
 impl Pin {
     pub(super) fn display_name(&self) -> &str {
-        match self.app.as_str() {
-            "Applications" => "Application Manager",
-            "NetworkManager" => "Network Manager",
-            name => name,
-        }
+        &self.app
     }
 }
 
@@ -30,7 +27,7 @@ impl App {
             Self::Applications => "Applications",
             Self::Resources => "Resources",
             Self::Permissions => "Permissions",
-            Self::Observer => "Observer",
+            Self::SystemManager => "System Manager",
         }
     }
 
@@ -44,7 +41,7 @@ impl App {
     pub(super) fn review(name: &str) -> Option<Self> {
         match name {
             "Permissions" => Some(Self::Permissions),
-            "Observer" => Some(Self::Observer),
+            "System Manager" => Some(Self::SystemManager),
             _ => None,
         }
     }
@@ -71,6 +68,19 @@ impl Edit {
     }
 }
 
+// Decode the former built-in shortcut via the serde alias. Migration
+// precedes availability checks, including after an operator removes a bundle.
+// Saving the edited order writes the canonical variant.
+fn migrate(apps: &mut Vec<App>) {
+    let mut seen = false;
+    apps.retain_mut(|app| {
+        if matches!(app, App::Installed(pin) if pin.retired_manager()) {
+            *app = App::SystemManager;
+        }
+        *app != App::SystemManager || !std::mem::replace(&mut seen, true)
+    });
+}
+
 impl Desktop {
     fn default_sidebar(&self) -> Vec<App> {
         let mut apps = self.networks.shortcuts(&self.features());
@@ -79,14 +89,16 @@ impl Desktop {
             if self.text {
                 apps.insert(1, App::Resources);
             }
-            apps.push(App::Observer);
+            if !apps.contains(&App::SystemManager) {
+                apps.push(App::SystemManager);
+            }
             return apps;
         }
         apps.push(App::Applications);
         if self.text && !apps.contains(&App::Resources) {
             apps.push(App::Resources);
         }
-        for review in [App::Permissions, App::Observer] {
+        for review in [App::Permissions, App::SystemManager] {
             if !apps.contains(&review) {
                 apps.push(review);
             }
@@ -107,6 +119,7 @@ impl Desktop {
         else {
             return self.default_sidebar();
         };
+        migrate(&mut apps);
         // Never substitute a same-name package for an approved release.
         let available = self.available_apps();
         apps.retain(|app| match app {
@@ -127,6 +140,7 @@ impl Desktop {
             .into_iter()
             .filter(|app| {
                 matches!(app.kind, Kind::Application | Kind::Publications)
+                    && !app.pin.retired_manager()
                     && App::review(&app.pin.app).is_none()
                     && if self.library.work.is_some() {
                         app.declaration
@@ -143,7 +157,7 @@ impl Desktop {
             .map(|app| App::Installed(app.pin))
             .collect::<Vec<_>>();
         if self.library.work.is_some() {
-            apps.extend([App::Permissions, App::Observer]);
+            apps.extend([App::Permissions, App::SystemManager]);
         }
         apps
     }
@@ -162,10 +176,7 @@ impl Desktop {
             App::Applications => self.section(PageKind::Applications),
             App::Resources => self.section(PageKind::Resources),
             App::Permissions => self.open_permissions(super::review::Section::Home),
-            App::Observer => {
-                self.open(PageKind::Observer, &[]);
-                self.refresh_review();
-            }
+            App::SystemManager => self.show_manager(),
         }
     }
 
@@ -184,14 +195,9 @@ impl Desktop {
                     .map(|a| a.label().into())
                     .collect();
             }
-            PageKind::Observer => {
-                self.page.rows = vec!["All observed work".into()];
-                self.page.rows.extend(self.permission_log.iter().cloned());
-                self.page.rows.extend(self.library.review(View::All));
-            }
             _ => return,
         }
-        self.page.focus = self.page.focus.min(self.page.rows.len() - 1);
+        self.page.focus = self.page.focus.min(self.page.rows.len().saturating_sub(1));
     }
 
     pub(super) fn organize(&mut self) {
@@ -310,5 +316,58 @@ impl Desktop {
         self.start_home(self.home.clone());
         self.navigating = false;
         self.organizer_rows(selected.as_ref());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use trust_network::Address;
+
+    fn pin(name: &str, digest: &str) -> App {
+        serde_json::from_value(json!({"Installed": {
+            "app":name, "network":vec![1;16], "subject":vec![2;16],
+            "sequence":1, "publisher":vec![3;32], "release":"1",
+            "digest":digest.parse::<Address>().unwrap().as_bytes()
+        }}))
+        .unwrap()
+    }
+
+    #[test]
+    fn migration_is_ordered_independent_of_availability_and_idempotent() {
+        let old = [
+            pin(
+                "Applications",
+                "7e81081dffe4af36419053ce16a2bc4b1e13ae03b3c2fd54eb3f9206c726aaa7",
+            ),
+            pin(
+                "NetworkManager",
+                "7d79b506ab0089dabd3e2e34ad02136ac989745a30beed22ab25662a569f226d",
+            ),
+            serde_json::from_value(json!("Observer")).unwrap(),
+        ];
+        let other = pin("NetworkManager", &"12".repeat(32));
+        for mask in 0..8 {
+            let mut apps = vec![App::Applications];
+            for (i, item) in old.iter().enumerate() {
+                if mask & (1 << i) != 0 {
+                    apps.push(item.clone());
+                }
+                if i == 0 {
+                    apps.push(other.clone());
+                }
+            }
+            apps.push(App::Resources);
+            let mut expected = vec![App::Applications, other.clone(), App::Resources];
+            if mask != 0 {
+                expected.insert(if mask & 1 == 1 { 1 } else { 2 }, App::SystemManager);
+            }
+            for _ in 0..2 {
+                migrate(&mut apps);
+                assert_eq!(apps, expected);
+                apps = serde_json::from_value(serde_json::to_value(&apps).unwrap()).unwrap();
+            }
+        }
     }
 }

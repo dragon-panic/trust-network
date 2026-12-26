@@ -23,6 +23,7 @@ pub fn discover(dir: &Path) -> Vec<Inspected> {
         .0
         .iter()
         .filter_map(|record| inspect(dir, record).ok())
+        .filter(|app| !app.pin.retired_manager())
         .collect()
 }
 
@@ -34,7 +35,7 @@ pub fn selected(dir: &Path, pin: &Pin) -> io::Result<Inspected> {
         .find(|r| r.app == pin.app)
         .ok_or(io::ErrorKind::PermissionDenied)?;
     let checked = inspect(dir, record)?;
-    if &checked.pin != pin {
+    if &checked.pin != pin || pin.retired_manager() {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     Ok(checked)

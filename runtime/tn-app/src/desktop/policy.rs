@@ -98,6 +98,16 @@ impl Pin {
         trust_network::Address::from_bytes(self.digest)
     }
 
+    // The complete signed bundle digest pins the publisher, application
+    // identity, version and code. Display names can be reused freely.
+    pub(super) fn retired_manager(&self) -> bool {
+        matches!(
+            self.release_digest().to_string().as_str(),
+            "7e81081dffe4af36419053ce16a2bc4b1e13ae03b3c2fd54eb3f9206c726aaa7"
+                | "7d79b506ab0089dabd3e2e34ad02136ac989745a30beed22ab25662a569f226d"
+        )
+    }
+
     pub fn label(&self) -> String {
         self.identity("publisher")
     }

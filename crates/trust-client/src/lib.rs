@@ -26,6 +26,24 @@ use std::{collections::BTreeMap, path::Path, sync::Arc};
 pub use transport::endpoint::{ConnectionMethod, RoutedChannel, Stream};
 pub use transport::routes::{self, Delivery};
 
+impl Attempt {
+    fn call<R: std::io::Read, W: std::io::Write, I: Serialize, O: serde::de::DeserializeOwned>(
+        &self,
+        channel: &mut transport::Channel<R, W>,
+        pattern: protocol::Pattern,
+        request: &I,
+        outgoing: Category,
+    ) -> Result<O> {
+        self.circuit_actor(channel.actor());
+        channel.call_with_frames(
+            pattern,
+            request,
+            |bytes| self.sent_frame(bytes, outgoing),
+            |bytes| self.received_frame(bytes),
+        )
+    }
+}
+
 // Keep failure classification local. No transport or application error text
 // enters the participant's activity history.
 fn checked<T>(attempt: &Attempt, work: impl FnOnce() -> Result<T>) -> Result<T> {
@@ -351,12 +369,16 @@ impl Authority {
             } else {
                 protocol::Opening::begin(self.issuer, actor, service, profile)?
             };
+            let actor = opening.request.issuer.id;
             let mut channel = transport::Channel::open_with_dispatch(
                 input,
                 output,
                 opening,
                 limit.map(|l| l.0),
-                || attempt.sent(Direction::Out, Category::Introduction),
+                || {
+                    attempt.circuit_actor(actor);
+                    attempt.sent(Direction::Out, Category::Introduction);
+                },
                 || {
                     attempt.access(Direction::Out, Category::Identifier);
                     if let Some((limit, _)) = limit {
@@ -364,6 +386,7 @@ impl Authority {
                     }
                 },
             )?;
+            attempt.verified();
             attempt.trust(Claim::Credential, Evidence::CircuitReply);
             if let Some((limit, _)) = limit {
                 attempt.trust(Claim::Limit, Evidence::CircuitReply);
@@ -451,9 +474,11 @@ impl Authority {
     }
 
     pub fn lookup(&self, request: &Lookup) -> Result<Signed<Resolution>> {
-        self.resolve_with(request, |sent| {
-            let Reply::Resolution(answer) =
-                self.ask_with_dispatch(Decision::Resolve(request.clone()), sent)?
+        self.resolve_with(request, |attempt| {
+            let Reply::Resolution(answer) = self
+                .ask_with_dispatch(Decision::Resolve(request.clone()), || {
+                    attempt.sent(Direction::Out, Category::Identifier)
+                })?
             else {
                 anyhow::bail!("expected a signed directory resolution")
             };
@@ -464,7 +489,7 @@ impl Authority {
     fn resolve_with(
         &self,
         request: &Lookup,
-        exchange: impl FnOnce(&dyn Fn()) -> Result<Signed<Resolution>>,
+        exchange: impl FnOnce(&Attempt) -> Result<Signed<Resolution>>,
     ) -> Result<Signed<Resolution>> {
         let (operation, scope) = match request.collection {
             Some(collection) => (Operation::ResolveCollection, Scope::Collection(collection)),
@@ -474,8 +499,10 @@ impl Authority {
             .trace
             .attempt(operation, Recipient::Irs(self.issuer.id), scope);
         checked(&attempt, || {
-            let answer = exchange(&|| attempt.sent(Direction::Out, Category::Identifier))?;
+            let answer = exchange(&attempt)?;
             request.verify(&answer, self.issuer)?;
+            attempt.verified();
+            attempt.resolved(&answer.body);
             attempt.access(Direction::In, Category::Metadata);
             attempt.trust(Claim::Credential, Evidence::SignedResolution);
             if answer.body.assignment.is_some() {
@@ -495,8 +522,13 @@ impl Authority {
             self.introduce(actor, self.issuer, protocol::profiles::IRS, None, || {
                 self.open()
             })?;
-        self.resolve_with(request, |sent| {
-            channel.call_with_dispatch(protocol::Pattern::Query, request, sent)
+        self.resolve_with(request, |attempt| {
+            attempt.call(
+                &mut channel,
+                protocol::Pattern::Query,
+                request,
+                Category::Identifier,
+            )
         })
     }
 
@@ -668,10 +700,14 @@ impl Authority {
             Scope::Persona,
         );
         checked(&attempt, || {
-            let answer = channel.call_with_dispatch(protocol::Pattern::Query, &request, || {
-                attempt.sent(Direction::Out, Category::Identifier);
-            })?;
+            let answer = attempt.call(
+                &mut channel,
+                protocol::Pattern::Query,
+                &request,
+                Category::Identifier,
+            )?;
             request.verify(&answer, self.issuer, actor.credential())?;
+            attempt.verified();
             attempt.access(Direction::In, Category::Metadata);
             attempt.trust(Claim::Credential, Evidence::SignedResolution);
             Ok(answer)
@@ -698,10 +734,14 @@ impl Authority {
             .trace
             .attempt(Operation::ListAssignments, recipient, Scope::Persona);
         checked(&attempt, || {
-            let page = channel.call_with_dispatch(protocol::Pattern::Query, &request, || {
-                attempt.sent(Direction::Out, Category::Identifier);
-            })?;
+            let page = attempt.call(
+                &mut channel,
+                protocol::Pattern::Query,
+                &request,
+                Category::Identifier,
+            )?;
             request.verify(&page, self.issuer, actor.credential())?;
+            attempt.verified();
             attempt.access(Direction::In, Category::Metadata);
             Ok(page)
         })
@@ -783,7 +823,8 @@ mod tests {
     #[test]
     fn a_trace_stays_local_and_requires_verified_directory_evidence() -> Result<()> {
         let issuer = Wallet::new()?;
-        let actor = Wallet::new()?.credential();
+        let provider = Wallet::new()?;
+        let actor = provider.credential();
         let network = Authority::local(issuer.credential(), Path::new("/unused/endpoint"))?;
         let capture = Capture::new(Source::Cli, 32);
         let trace = capture.action(None, Operation::Get, Some(issuer.id()), Some(actor.id));
@@ -798,15 +839,26 @@ mod tests {
             credential: actor,
             credential_revision: 1,
             assignment: None,
-            service_revision: 0,
-            services: Vec::new(),
+            service_revision: 7,
+            services: vec![provider.sign(protocol::resolution::ServiceRegistration {
+                network: issuer.id(),
+                subject: actor.id,
+                credential_revision: 1,
+                profile: "example/1".into(),
+                methods: vec![protocol::resolution::ServiceMethod {
+                    method: "local-fifo/1".into(),
+                    endpoint: "/private/endpoint".into(),
+                }],
+                revision: 7,
+            })?],
         })?;
-        let exchange = |sent: &dyn Fn()| {
-            sent();
+        let exchange = |attempt: &Attempt| {
+            attempt.sent(Direction::Out, Category::Identifier);
             Ok(answer.clone())
         };
         let fresh = Lookup::new(actor.id, None)?;
         assert!(observed.resolve_with(&fresh, exchange).is_err());
+        assert!(capture.inspect().1.values().all(|i| i.resolution.is_none()));
         let snapshot = capture.snapshot();
         assert!(
             !snapshot
@@ -820,7 +872,19 @@ mod tests {
         );
 
         assert_eq!(observed.resolve_with(&request, exchange)?, answer);
-        let snapshot = capture.snapshot();
+        let (snapshot, info) = capture.inspect();
+        assert_eq!(
+            info.values()
+                .filter_map(|i| i.resolution.as_ref())
+                .collect::<Vec<_>>(),
+            [&activity::ResolutionInfo {
+                subject: actor.id,
+                credential_revision: 1,
+                offerings: vec![("example/1".into(), 7)],
+            }]
+        );
+        assert!(!format!("{info:?}").contains("/private/endpoint"));
+        assert!(!serde_json::to_string(&snapshot)?.contains("example/1"));
         assert!(snapshot.events.iter().any(|e| e.detail
             == Detail::Trust {
                 claim: Claim::Credential,

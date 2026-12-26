@@ -6,8 +6,8 @@ pub(super) use controls::{control, examples};
 use super::Library;
 use app_runtime::admission::Operation as Effect;
 use trust_network::activity::{
-    Authority, Category, Claim, Detail, Direction, Event, Evidence, Operation, Outcome, Recipient,
-    Scope,
+    AttemptInfo, Authority, Category, Claim, Detail, Direction, Event, Evidence, Operation,
+    Outcome, Recipient, Scope,
 };
 
 const PHOTOS: &[&str] = &[
@@ -39,23 +39,34 @@ const PHOTOS: &[&str] = &[
     "  Other copies unknown. The separate promise remains.",
 ];
 
-pub(super) fn rows(library: &Library) -> Vec<String> {
-    let mut rows = vec!["Down for session checks. Up wraps to the examples.".into()];
-    if let Some(capture) = &library.capture {
-        let mut snapshot = capture.snapshot();
-        rows.push(format!(
-            "Partial session  {} events dropped  {} gaps",
-            snapshot.truncated, snapshot.gaps
-        ));
+/// Accept the same filtered snapshot and measurements as the timeline.
+/// A second capture here could revive cleared rows or include another persona.
+pub(super) fn rows(
+    library: &Library,
+    events: &[Event],
+    measures: &std::collections::BTreeMap<u64, AttemptInfo>,
+) -> Vec<String> {
+    let mut rows = Vec::new();
+    if library.capture.is_some() {
         if library.work.is_none() {
             rows.push("Simulation mode. Notes calls stay local.".into());
         }
         rows.push("Age since local observation. Original issue dates unknown.".into());
         let now = std::time::UNIX_EPOCH.elapsed().ok().map(|t| t.as_secs());
         let start = rows.len();
-        snapshot.events.sort_by_key(|e| std::cmp::Reverse(e.action));
-        for event in snapshot.events {
-            observation(&mut rows, &event, now);
+        let mut ordered: Vec<_> = events.iter().collect();
+        ordered.sort_by_key(|e| std::cmp::Reverse(e.action));
+        for event in ordered {
+            // Keep room for the examples and selectable evidence in narrow
+            // text displays, even after a full session of checked records.
+            if rows.len() >= 512 {
+                rows.push(
+                    "Older summaries omitted. Use All activity to review earlier actions.".into(),
+                );
+                break;
+            }
+            let info = event.attempt.and_then(|id| measures.get(&id));
+            observation(&mut rows, event, now, info);
         }
         if rows.len() == start {
             rows.push("No matching checks recorded.".into());
@@ -69,7 +80,7 @@ pub(super) fn rows(library: &Library) -> Vec<String> {
     rows
 }
 
-fn observation(rows: &mut Vec<String>, e: &Event, now: Option<u64>) {
+fn observation(rows: &mut Vec<String>, e: &Event, now: Option<u64>, info: Option<&AttemptInfo>) {
     let mut describe = |result: String| {
         let caller = e.guest.map_or_else(|| "Host".into(), |g| format!("{g:?}"));
         let age = now
@@ -103,7 +114,7 @@ fn observation(rows: &mut Vec<String>, e: &Event, now: Option<u64>) {
             describe(format!("Checked {claim:?} via {evidence:?}"));
             rows.push(format!(
                 "  Issuer  {}",
-                issuer(claim, evidence, e.recipient)
+                issuer(claim, evidence, e.recipient, info)
             ));
         }
         Detail::Blocks { bytes } => {
@@ -158,7 +169,12 @@ fn endpoint(recipient: Recipient) -> String {
 
 // A mirror can relay another party's statement. A previous IDS can
 // have accepted a record now read from a new provider after a handoff.
-fn issuer(claim: Claim, evidence: Evidence, recipient: Recipient) -> String {
+fn issuer(
+    claim: Claim,
+    evidence: Evidence,
+    recipient: Recipient,
+    info: Option<&AttemptInfo>,
+) -> String {
     match (evidence, recipient) {
         (Evidence::SignedResolution | Evidence::SignedObservation, Recipient::Irs(_))
         | (Evidence::SignedObservation, Recipient::Ids(_))
@@ -170,8 +186,14 @@ fn issuer(claim: Claim, evidence: Evidence, recipient: Recipient) -> String {
         (Evidence::SignedObservation | Evidence::SignedResolution, _) => {
             "IRS, ID unavailable".into()
         }
-        (Evidence::OwnerSignature, _) => "Record owner, ID unavailable".into(),
-        (Evidence::Acceptance, _) => "Accepting IDS, ID unavailable".into(),
+        (Evidence::OwnerSignature, _) => info.and_then(|m| m.signer).map_or_else(
+            || "Record owner, ID unavailable".into(),
+            |id| format!("Record signer {id}"),
+        ),
+        (Evidence::Acceptance, _) => info.and_then(|m| m.acceptor).map_or_else(
+            || "Accepting IDS, ID unavailable".into(),
+            |id| format!("Accepting IDS {id}"),
+        ),
         (Evidence::SupplierSignature, _) => "Supplier, ID unavailable".into(),
     }
 }
@@ -218,7 +240,7 @@ mod tests {
             } else {
                 3
             };
-            observation(&mut view, &event, Some(10));
+            observation(&mut view, &event, Some(10), None);
         }
         let view = view.join("\n");
         assert!(view.contains(&format!("Issuer  IRS {irs}")));
@@ -256,7 +278,7 @@ mod tests {
         attempt.sent(Direction::Out, Category::Record);
         attempt.finish(Outcome::Unknown);
         let session = || {
-            rows(&library)
+            rows(&library, &capture.snapshot().events, &Default::default())
                 .into_iter()
                 .take_while(|s| !s.starts_with("Control examples"))
                 .collect::<Vec<_>>()
@@ -283,7 +305,7 @@ mod tests {
         let library = Library::open(None);
         let snapshot = || library.capture.as_ref().unwrap().snapshot();
         let before = snapshot();
-        let review = rows(&library);
+        let review = rows(&library, &before.events, &Default::default());
         assert_eq!(before, snapshot());
         let report = examples();
         assert_eq!(report["fixture"], true);
@@ -321,7 +343,7 @@ mod tests {
             2
         );
         assert!(review.iter().all(|s| s.len() <= 72));
-        let off = rows(&Library::default());
+        let off = rows(&Library::default(), &[], &Default::default());
         assert!(off.iter().any(|line| line.contains("recording is off")));
         assert!(off.iter().any(|line| line.contains("Photo fixtures only")));
     }

@@ -4,6 +4,8 @@ Accepted on 2026-12-25. Extends [host authority](0030-local-application-authorit
 
 [ADR 0105](0105-manager-views.md) defines the private management views and their navigation boundary.
 
+[ADR 0109](0109-application-limits.md) scopes individual worker, CPU and background playback limits to one selected release.
+
 ## Problem
 
 A participant can open another page while a recording plays and a draft sits behind it. Ten pages of the same program could take ten shares. At the other extreme, treating the worker's entire 256 MiB address space as occupied RAM would make even two small forms look expensive. The [restricted trace](../experiments/graphical-applications.md#the-restricted-worker) measured about 18 MiB resident for the valley. It also lost the worker after ten CPU seconds.

@@ -57,7 +57,7 @@ In Publisher, Reader and Notes, bars mark editable values such as `| The roses a
 
 Under **Networks**, **Personal** keeps drafts on this device. **Home** is the shared network and starts selected. Press Ctrl-N, move with the arrows and press Enter to switch. The actions under **In Home** include Publisher, Reader, Notes, Applications and Resources. Personal only offers apps that work locally. A star marks the active place and open app while `>` moves with the keyboard. On Home, Publisher asks you to choose a feed the first time. **Personal feed** belongs to the active persona and its posts are public.
 
-Press **F2** to reach the sidebar. Under **Review**, **Observer** shows the work this desktop saw and **Permissions** lets you inspect access and change local rules. Press **Ctrl-E** or choose **Applications → Organize sidebar** to move, remove or add shortcuts. Each person can arrange Home and Personal separately.
+Press **F2** to reach the sidebar. Under **Review**, open **System Manager → Activity** to see what this desktop observed. Open **Permissions** to inspect access and change local rules. Press **Ctrl-E** or choose **Applications → Organize sidebar** to move, remove or add shortcuts. Each person can arrange Home and Personal separately.
 
 Within a desktop use Tab or the vertical arrows to move, Enter to open, Ctrl-U to clear a field and F2 to return to navigation. Ctrl-D restarts just that desktop with the same private profile. To start detached use `tests/netlab/desktops --no-attach`.
 
@@ -81,7 +81,7 @@ For separate read and write choices or to revoke access, see [local permission r
 
 To try a second destination, choose **Switch feed**, type `Plum` in **New feed name** and choose **Create public feed**. This feed has its own draft and address. Use Ctrl-Y to copy its link. The lab shortcuts M, J and L always paste the preset personal feed addresses for Mira, Jo and Lee. Each lab run creates new identities and links.
 
-If a reply is missing, choose **Check last submission** before retrying. Open **Observer** on each desktop to compare what happened. For a closer look, open **Permissions → By application** and choose **Publisher** on Mira and **Reader and Gazette** on Jo to [inspect each local session](../../docs/applications/tn-app.md#inspect-this-session). Jo can see the local handoff of text. Mira cannot establish who kept a copy.
+If a reply is missing, choose **Check last submission** before retrying. Use **F10 → All activity** on each desktop to compare what happened. For a closer look, open **Permissions → By application** and choose **Publisher** on Mira and **Reader and Gazette** on Jo to [inspect each local session](../../docs/applications/tn-app.md#inspect-this-session). Jo can see the local handoff of text. Mira cannot establish who kept a copy.
 
 ### Check the desktop lab
 
@@ -96,7 +96,7 @@ The first check uses the [same machines](workloads/desktops.py) and signed guest
 
 The workshop also creates a private `#water` channel at setup. The unattended run posts through Publisher, replies through Chat, reads both in Reader and resumes in Chat. It reports [per-action times and separate link counters](../../docs/experiments/channels.md) for the private exchange. Use [Resources and the chooser](../../docs/applications/channels.md) in the interactive lab.
 
-All three publishers copy their feed links in line mode. Each of the other two readers uses the copied address to open the newest post on each feed. The checks open Observer from the sidebar and inspect the Publisher and Reader activity views in Permissions. Check for three feeds, six reads and zero traffic on C during the exchanges. At 64 columns the test then captures each terminal’s Ctrl-Y write, checks the whole link and passes those bytes into another desktop’s Reader. Jo opens Mira’s feed, Lee opens Jo’s and Mira opens Lee’s.
+All three publishers copy their feed links in line mode. Each of the other two readers uses the copied address to open the newest post on each feed. The checks open System Manager in Activity and inspect the Publisher and Reader activity views in Permissions. Check for three feeds, six reads and zero traffic on C during the exchanges. At 64 columns the test then captures each terminal’s Ctrl-Y write, checks the whole link and passes those bytes into another desktop’s Reader. Jo opens Mira’s feed, Lee opens Jo’s and Mira opens Lee’s.
 
 The [second check](../../experiments/network/lab/test_desktops.py) uses the [IPC launcher](../sandbox/README.md) with real tmux and simulated desktops. It checks Help, the shortcuts and manual selection. Mira’s simulated terminal answers Ctrl-Y with an address distinct from every shortcut. The check verifies that Jo’s paste arrives intact between bracketed paste markers and the outer terminal receives no clipboard write.
 

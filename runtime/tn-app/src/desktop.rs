@@ -10,11 +10,13 @@ mod distribution;
 mod files;
 mod images;
 mod inspect;
+mod inspector;
 mod installed;
 pub mod language;
 mod library;
 pub mod management;
 mod managers;
+mod measurements;
 mod networks;
 mod observe;
 mod permissions;
@@ -116,7 +118,6 @@ enum PageKind {
     Membership,
     Activity,
     Permissions,
-    Observer,
     Organize,
     Viewer,
 }
@@ -150,10 +151,14 @@ impl Context {
 
 enum Event {
     Host,
+    Inspect,
+    InspectChoose(inspector::Command),
+    System(inspector::Route),
+    ApplicationLink(String),
     Networks,
     SelectNetwork(usize),
-    SwitchPage(managers::Target),
-    ReviewClose(managers::Target),
+    SwitchPage(managers::RunningTarget),
+    ReviewClose(managers::RunningTarget),
     Organize,
     Navigation,
     Next,
@@ -170,6 +175,7 @@ enum Event {
     PasteAddress,
     PasteInto(u32),
     Scroll(bool),
+    InspectorFocus(usize),
     Language(Option<String>),
     RemoveTranslation,
     Theme(console::ThemeAction),
@@ -225,6 +231,7 @@ struct Page {
     launches: Vec<App>,
     application_rows: Vec<(sandbox::Item, management::controls::Selection)>,
     permissions: Option<review::Section>,
+    rendering: console::Rendering,
     instance: u64,
     context: Context,
     rows: Vec<String>,
@@ -251,7 +258,6 @@ impl PageKind {
             Self::Membership => "Membership",
             Self::Activity => "Activity",
             Self::Permissions => "Permissions",
-            Self::Observer => "Observer",
             Self::Organize => "Organize sidebar",
             Self::Viewer => "Viewer",
             Self::Navigation => "Navigation",
@@ -266,7 +272,6 @@ impl Page {
             PageKind::Applications => Some(App::Applications),
             PageKind::Resources => Some(App::Resources),
             PageKind::Permissions => Some(App::Permissions),
-            PageKind::Observer => Some(App::Observer),
             _ => self.guest.as_ref().map(|g| App::Installed(g.pin.clone())),
         }
     }
@@ -332,7 +337,7 @@ fn cycle(current: usize, len: usize, forward: bool) -> usize {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Menu {
     Host,
-    Limits,
+    Budget,
     Persona,
     Home,
 }
@@ -359,16 +364,20 @@ impl Menu {
                 {
                     entries.push("Review competing saves");
                 }
+                entries.push("Inspect");
+                entries.push("All activity");
+                entries.push("App limits");
                 if desk.library.work.is_some() {
                     entries.push("Manage applications");
                 }
                 entries.push("Network connection");
-                entries.push("App limits");
+                entries.push("System Manager");
+                entries.push("Desktop budget");
                 entries.push("Exit");
                 entries
             }
             Self::Persona => PERSONAS.to_vec(),
-            Self::Limits => return desk.limits_rows(),
+            Self::Budget => return desk.budget_rows(),
             Self::Home => desk
                 .homes
                 .iter()
@@ -382,7 +391,7 @@ impl Menu {
     fn title(self) -> &'static str {
         match self {
             Self::Host => "Host settings",
-            Self::Limits => "App limits",
+            Self::Budget => "Desktop budget · all apps",
             Self::Persona => "Choose persona",
             Self::Home => "Choose Home",
         }
@@ -396,6 +405,10 @@ enum Overlay {
 }
 
 struct Desktop {
+    inspector: Option<inspector::Inspector>,
+    background_manager: Option<inspector::BackgroundManager>,
+    progress: inspector::Display,
+    breakpoints: inspector::Breakpoints,
     capacity: capacity::Capacity,
     context: Context,
     personas: [usize; 4],
@@ -411,6 +424,7 @@ struct Desktop {
     activity: activity::Activity,
     text: bool,
     last_permission: Option<authority::Request>,
+    earlier_permissions: std::collections::VecDeque<authority::Request>,
     packages: Option<PathBuf>,
     shortcuts: Vec<App>,
     networks: networks::Networks,
@@ -458,6 +472,10 @@ impl Desktop {
     ) -> Self {
         let online = work.as_ref().is_some_and(|w| w.notes.is_some());
         let mut desk = Self {
+            inspector: None,
+            background_manager: None,
+            progress: Default::default(),
+            breakpoints: Default::default(),
             capacity: Default::default(),
             context: Context::default(),
             personas: [0; 4],
@@ -475,6 +493,7 @@ impl Desktop {
             activity,
             text: online,
             last_permission: None,
+            earlier_permissions: Default::default(),
             packages,
             drafts: HashMap::new(),
             home: Home::None,
@@ -489,6 +508,7 @@ impl Desktop {
                 application_rows: vec![],
                 suspended: false,
                 permissions: None,
+                rendering: Default::default(),
                 instance: 0,
                 context: Context::default(),
                 rows: vec![],
@@ -529,6 +549,7 @@ impl Desktop {
             application_rows: vec![],
             suspended: false,
             permissions: None,
+            rendering: Default::default(),
             instance,
             context: self.context,
             rows,
@@ -662,7 +683,12 @@ impl Desktop {
         self.context = Context { place, persona };
         self.library.rules.reset();
         self.library.reset_capture();
+        self.breakpoints.clear();
+        self.permission_log.clear();
+        self.inspector = None;
+        self.background_manager = None;
         self.last_permission = None;
+        self.earlier_permissions.clear();
         self.history.clear();
         self.page = self.build(PageKind::Host, vec![]);
         self.nav = None;
@@ -715,7 +741,9 @@ impl Desktop {
     fn select(&mut self, index: usize) {
         if self.library.work.is_some() {
             if let Some(app) = self.shortcuts.get(index).cloned() {
-                self.leave_review();
+                if app != App::SystemManager {
+                    self.leave_review();
+                }
                 self.open_app(app);
             }
             return;
@@ -809,8 +837,6 @@ impl Desktop {
             if let Some(action) = section.actions(self).get(self.page.focus) {
                 self.permission_selection(*action);
             }
-        } else if self.page.kind == PageKind::Observer && self.page.guest.is_none() {
-            self.observer_detail();
         } else if self.page.kind == PageKind::Activity && self.activity.provider.is_some() {
             self.activity_page(true, self.page.focus == 1);
         } else if self.page.kind == PageKind::Resources {
@@ -842,7 +868,7 @@ impl Desktop {
             Ok((guest, list)) => {
                 self.open(kind, &[]);
                 self.page.release = pin.app;
-                self.library.admission(&guest);
+                self.library.admission(&guest, self.page.instance);
                 self.page.guest = Some(guest);
                 self.page.refresh();
                 if let Some(button) = list {
@@ -954,13 +980,12 @@ impl Desktop {
                     );
                 }
                 if draft {
-                    self.library
-                        .local(&guest.pin, trust_network::activity::Operation::Draft);
+                    self.library.draft(&guest.pin, page.instance);
                 }
                 if let Some(operation) = guest.refused_operation()
                     && let Some(reason) = guest.refusal()
                 {
-                    self.library.refused(guest, operation);
+                    self.library.refused(guest, operation, page.instance);
                     self.notice = reason;
                 }
                 // Keep the edited field through a reorder. A fresh result
@@ -1110,7 +1135,28 @@ impl Desktop {
             }
         }
         self.notice = "";
-        match self.send(nav, input) {
+        let effect = self.send(nav, input);
+        let manual = matches!(event, Event::OpenWith);
+        if !nav
+            && let Some(proposal) = effect.as_ref()
+            && let Some(stop) = self.pause_before(proposal)
+        {
+            self.review_pause(stop.with_effect(effect.unwrap(), manual, gesture));
+        } else {
+            self.dispatch_effect(instance, nav, effect, manual, gesture);
+        }
+        true
+    }
+
+    fn dispatch_effect(
+        &mut self,
+        instance: u64,
+        nav: bool,
+        effect: Option<Effect>,
+        manual: bool,
+        gesture: Option<publications::Gesture>,
+    ) {
+        match effect {
             Some(Effect::Navigate(id))
                 if nav && (1..=self.shortcut_count() as u32).contains(&id) =>
             {
@@ -1132,15 +1178,13 @@ impl Desktop {
             Some(Effect::StartJob) if !nav => self.request_session(None),
             Some(Effect::ListItems) if !nav && self.text => self.ask_list(),
             Some(Effect::Invoke(intent)) if !nav && intent.schema.starts_with("tn/channel") => {
-                self.channel_intent(intent, matches!(event, Event::OpenWith))
+                self.channel_intent(intent, manual)
             }
             Some(Effect::SaveText {
                 previous: Some(item),
                 value,
             }) if !nav && item.schema == "tn/channel-draft/1" => self.channel_write(item, value),
-            Some(Effect::Invoke(intent)) if !nav && self.text => {
-                self.invoke(intent, matches!(event, Event::OpenWith))
-            }
+            Some(Effect::Invoke(intent)) if !nav && self.text => self.invoke(intent, manual),
             Some(Effect::SaveText { previous, value }) if !nav && self.text => {
                 self.ask_save(previous, value)
             }
@@ -1158,14 +1202,17 @@ impl Desktop {
             }
             None => {}
         }
-        true
     }
 
     fn choose(&mut self, menu: Menu, index: usize) -> bool {
         use Menu::*;
         let mut next = None;
         match menu {
-            Limits if index == 9 => {
+            Budget if index == 7 => {
+                self.open_system(inspector::Route::Limits);
+                return true;
+            }
+            Budget if index == 9 => {
                 self.running_apps();
                 return true;
             }
@@ -1174,12 +1221,12 @@ impl Desktop {
                 .get(index)
                 .is_some_and(|s| s == "Network connection") =>
             {
-                self.network_panel("connection");
+                self.open_system(inspector::Route::connection());
                 return true;
             }
-            Limits => {
-                self.limits_choice(index);
-                self.overlay = Some(Overlay::Menu(Limits, index));
+            Budget => {
+                self.budget_choice(index);
+                self.overlay = Some(Overlay::Menu(Budget, index));
                 return true;
             }
             Host if menu
@@ -1187,15 +1234,43 @@ impl Desktop {
                 .get(index)
                 .is_some_and(|s| s == "App limits") =>
             {
+                self.open_system(inspector::Route::Limits);
+                return true;
+            }
+            Host if menu
+                .rows(self)
+                .get(index)
+                .is_some_and(|s| s == "Desktop budget") =>
+            {
                 self.refresh_capacity();
-                next = Some(Limits);
+                next = Some(Budget);
             }
             Host if menu
                 .rows(self)
                 .get(index)
                 .is_some_and(|s| s == "Manage applications") =>
             {
-                self.recovery_apps();
+                self.open_system(inspector::Route::Installed);
+                return true;
+            }
+            Host if menu
+                .rows(self)
+                .get(index)
+                .is_some_and(|s| s == "System Manager") =>
+            {
+                self.show_manager();
+                return true;
+            }
+            Host if menu.rows(self).get(index).is_some_and(|s| s == "Inspect") => {
+                self.inspect_current();
+                return true;
+            }
+            Host if menu
+                .rows(self)
+                .get(index)
+                .is_some_and(|s| s == "All activity") =>
+            {
+                self.open_system(inspector::Route::Activity);
                 return true;
             }
             Host => match index {
@@ -1287,8 +1362,52 @@ impl Desktop {
         if matches!(event, Quit) {
             return false;
         }
+        if self.inspector_dialog_open() && matches!(event, Text(_) | Erase | Clear) {
+            self.search_inspector(event);
+            return true;
+        }
+        if self.inspector_dialog_open() && matches!(event, Inspect | System(_) | ApplicationLink(_))
+        {
+            self.overlay = None;
+        }
+        if self.can_inspect() {
+            match event {
+                System(route) => {
+                    self.open_system(route);
+                    return true;
+                }
+                ApplicationLink(uri) if self.accepts_link() => {
+                    self.open_release_link(&uri);
+                    return true;
+                }
+                Inspect if self.in_system() => {
+                    self.compact_inspector();
+                    return true;
+                }
+                Inspect if self.inspector.is_some() => {
+                    self.inspect_command(inspector::Command::Close);
+                    return true;
+                }
+                Inspect => {
+                    self.inspect_current();
+                    return true;
+                }
+                InspectChoose(command) => {
+                    self.inspect_command(command);
+                    return true;
+                }
+                Back if self.inspector.is_some() && !self.navigating => {
+                    self.inspect_command(inspector::Command::Back);
+                    return true;
+                }
+                _ => (),
+            }
+        }
         let switching = matches!(event, Networks) && self.library.work.is_some();
         if matches!(event, Host) || switching {
+            if self.inspector_dialog_open() {
+                self.overlay = None;
+            }
             self.networks.focus = None;
             if matches!(self.overlay, Some(Overlay::Dialog(_))) {
                 self.refuse("Cancelled");
@@ -1305,6 +1424,9 @@ impl Desktop {
             self.overlay = Some(Overlay::Menu(Menu::Host, 0));
             return true;
         }
+        if self.in_system() && self.can_inspect() && matches!(event, Navigation) {
+            self.background_system();
+        }
         if self.overlay.is_none() && (self.network_event(&event) || self.guest_event(&event)) {
             return true;
         }
@@ -1313,7 +1435,7 @@ impl Desktop {
             Some(Overlay::Menu(menu, mut index)) => match event {
                 Enter => return self.choose(menu, index),
                 Back => {
-                    if menu != Menu::Host {
+                    if menu != Menu::Host && !(menu == Menu::Budget && self.in_system()) {
                         self.overlay = Some(Overlay::Menu(Menu::Host, 0));
                     }
                 }
@@ -1374,6 +1496,9 @@ impl Desktop {
                 Back => self.back(),
                 _ => self.notice = "No matching control",
             },
+        }
+        if !self.graphical && self.inspector.is_some() && self.can_inspect() {
+            self.show_inspector();
         }
         true
     }

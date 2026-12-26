@@ -1,6 +1,6 @@
 # Application Manager and Network Manager
 
-**Completed 25 December 2026** · [Install and use the managers](../docs/applications/managers.md)
+**Completed 25 December 2026** · Superseded by [System Manager](system-manager.md) · [Upgrade instructions](../docs/architecture/migration.md#system-manager)
 
 A note takes a long time to save. Mira wants to know whether the editor is waiting for the processor or a provider. She should be able to follow the editor into its network activity without revealing her other work to an application she just installed.
 
@@ -8,9 +8,9 @@ Build on the [desktop](../docs/design/trust-network-desktop.md), [allocations](.
 
 ## Handoff
 
-Use the [participant guide](../docs/applications/managers.md) for both packages and the [runtime checks](../tests/application-runtime/README.md#follow-a-running-application-to-its-network) to repeat the desktop trials. The [private view contract](../docs/architecture/host-interface.md#private-management-views) uses the existing WIT. Both managers require the application-management feature. General handler support remains independent.
+This record describes the two guest packages tested at the time. See the current [participant guide](../docs/applications/managers.md) and [runtime checks](../tests/application-runtime/README.md) for their host-owned replacement. The [private view contract](../docs/architecture/host-interface.md#private-management-views) still uses the existing WIT and the application-management feature. General handler support remains independent.
 
-- The [signed Applications package](../applications/applications/) keeps its identity. The [new NetworkManager package](../applications/networkmanager/) signs an empty operation list. Each can be installed separately. Neither is required for startup.
+- The signed Applications package kept its identity. NetworkManager signed an empty operation list. Each could be installed separately. Neither was required for startup.
 - Application Manager shows recorded service use across releases or for a selected release. Network Manager owns general network configuration and allocation views. The host accepts the [usage request](../docs/architecture/host-interface.md#private-management-views) without passing service records to a guest.
 - A large inventory and a 4,000-byte link exhausted a restricted turn. The host now pages the list and the guest accepts links up to 2,000 ASCII bytes. With ten 114-byte labels, a continuation and a full link, the highest observed turn used 168,858 of 200,000 fuel units.
 - In the launcher, a two-slot desktop retained the same Notes page through suspension. In a separate close trial, an old answer failed. A fresh one freed the slot. Another run followed a real list request to its IDS and switched to the local desktop. The attachment and its observations disappeared from view. The offline run showed the saved service pin with session recording disabled.

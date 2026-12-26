@@ -1,12 +1,14 @@
 """GTK presentation for tn-app. Rust owns the session, decisions and effects."""
 import json
+import re
 import sys
+import time
 
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
-from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 
 def box(*classes, row=False, **properties):
@@ -29,8 +31,8 @@ def label(text, *classes):
     return widget
 
 
-def button(text, callback, *classes):
-    widget = Gtk.Button()
+def button(text, callback, *classes, **properties):
+    widget = Gtk.Button(**properties)
     caption = label(text)
     caption.set_hexpand(False)
     widget.set_child(caption)
@@ -135,6 +137,15 @@ def css(theme, zoom):
     .host-page {{ color:#21362e; background:#faf9f3; }}
     .observations {{ padding:16px; background:#edf2ed; border-radius:10px;
         color:#21362e; font-family:sans-serif; }}
+    .inspector {{ background:#f3f6f1; padding:8px; color:#21362e; font-size:.9em; }}
+    .inspector button {{ padding:5px 8px; border-radius:5px; }}
+    .inspector .tab {{ background:transparent; border-color:transparent; font-weight:600; }}
+    .inspector .tab:hover {{ background:#e0e9de; }}
+    .inspector .tab.current {{ color:#fffefa; background:#145640; }}
+    .inspector columnview {{ color:#21362e; background:#fffefa; }}
+    .inspector columnview row:selected {{ background:#d5eade; color:#103e2f; }}
+    .inspector columnview row:focus-within {{ outline:2px solid #cc6328; outline-offset:-2px; }}
+    .inspector .fields {{ padding:8px; background:#fffefa; font-family:monospace; }}
     .tn-sidebar {{ border-right:1px solid #ccd6ce; }}
     .tn-sidebar .body {{ padding:{inset}px; }}
     .tn-sidebar .title {{ font-size:1.18em; }}
@@ -322,6 +333,11 @@ class Pane:
             self.form(body, focus)
             self.spacing()
         else:
+            if frame.get("budget"):
+                body.append(label("Shared by all applications on this desktop", "heading"))
+                body.append(label(frame["budget"]))
+                body.append(label("Choose a profile or adjust the shared budget below. "
+                                  "App limits can reduce an individual release’s share.", "meta"))
             rows = frame["rows"]
             actions = frame.get("action_count", len(rows))
             for i, text in enumerate(rows[:actions]):
@@ -542,6 +558,498 @@ class Pane:
         (editor.get_buffer() if multiline else editor).connect("changed", changed)
 
 
+class TableRow(GObject.Object):
+    """Row identity travels with the row through sorting and filtering."""
+
+    __gtype_name__ = "TrustNetworkTableRow"
+
+    def __init__(self, row):
+        super().__init__()
+        self.key, self.cells = row["key"], row["cells"]
+        self.order = [self.order_key(cell) for cell in self.cells]
+        self.bind(row)
+
+    def bind(self, row):
+        self.action = row["id"]
+        self.search = " ".join([*self.cells, row.get("search") or ""]).casefold()
+
+    @staticmethod
+    def order_key(cell):
+        # Sort e.g. page 2 before page 10, and 3.2 ms before 12 ms.
+        if size := re.fullmatch(r"([0-9.]+) (B|KiB|MiB|GiB)(?: \(partial\))?", cell):
+            scale = ("B", "KiB", "MiB", "GiB").index(size[2])
+            return ("", float(size[1]) * 1024 ** scale, "")
+        return tuple(float(part) if i % 2 else part
+                     for i, part in enumerate(re.split(r"(\d+(?:\.\d+)?)", cell.casefold())))
+
+
+class Table:
+    """A virtualized native table. Only activation sends a choice to the host."""
+
+    def __init__(self, columns, choose):
+        self.stacked = False
+        self.columns = columns
+        self.view = Gtk.ColumnView(single_click_activate=True, show_row_separators=True)
+        self.view.update_property([Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.DESCRIPTION],
+                                  ["Activity", "Select a row and press Enter for details. "
+                                   "Ctrl+F filters the table. F6 switches between table and details."])
+        self.scroll = Gtk.ScrolledWindow(child=self.view, vexpand=True, hexpand=True,
+                                         min_content_height=96)
+        self.store = Gio.ListStore.new(TableRow)
+        self.sorted = Gtk.SortListModel.new(self.store, self.view.get_sorter())
+        self.selection = Gtk.SingleSelection(autoselect=False, can_unselect=True)
+        self.selection.set_model(self.sorted)
+        self.view.set_model(self.selection)
+        self.view.connect("activate", self.activate, choose)
+        self.rows = []
+        self.selected = None
+        self.query = ""
+        self.anchor = None
+        self.pending = False
+        self.scroll.get_vadjustment().connect("changed", self.queue_position)
+        for i, caption in enumerate(columns):
+            factory = Gtk.SignalListItemFactory()
+            factory.connect("setup", self.setup)
+            factory.connect("bind", self.bind, i)
+            column = Gtk.ColumnViewColumn.new(caption, factory)
+            column.set_resizable(True)
+            column.set_expand(True)
+            column.set_fixed_width(max(96, min(200, len(caption) * 10 + 56)))
+            column.set_sorter(Gtk.CustomSorter.new(self.compare, i))
+            self.view.append_column(column)
+
+    def snapshot(self):
+        # Only retain presentation state. Old cells and action IDs may expire.
+        columns = list(self.view.get_columns())
+        state = {"widths": [col.get_fixed_width() for col in columns]}
+        sorter = self.view.get_sorter()
+        if hasattr(sorter, "get_primary_sort_column") and (column := sorter.get_primary_sort_column()):
+            state["sort"] = (columns.index(column), sorter.get_primary_sort_order())
+        first = self.scroll.get_vadjustment()
+        count = self.sorted.get_n_items()
+        if self.anchor:
+            state["anchor"] = self.anchor
+        elif count and first.get_upper():
+            # Single-line cells give every row the same height. Save the
+            # first visible key and fractional offset, never an action index.
+            offset = count * first.get_value() / first.get_upper()
+            n = min(int(offset), count - 1)
+            state["anchor"] = (self.sorted.get_item(n).key, offset - n,
+                               self.scroll.get_hadjustment().get_value())
+        cursor = self.selection.get_selected_item()
+        state["cursor"] = cursor.key if cursor else None
+        return state
+
+    def configure(self, state):
+        columns = list(self.view.get_columns())
+        if not columns or len(state.get("widths", [])) != len(columns):
+            return
+        for column, width in zip(columns, state["widths"]):
+            column.set_fixed_width(width)
+        if "sort" in state:
+            column, order = state["sort"]
+            self.view.sort_by_column(columns[column], order)
+
+    def position(self, key):
+        return next((i for i, row in enumerate(self.sorted) if row.key == key),
+                    Gtk.INVALID_LIST_POSITION)
+
+    def queue_position(self, adj):
+        # GtkListBase can change both the range and the position during
+        # allocation. Restore the saved key after GTK finishes that layout.
+        if self.anchor and not self.pending:
+            self.pending = True
+            GLib.idle_add(self.restore_position, adj)
+
+    def restore_position(self, adj):
+        self.pending = False
+        if not self.anchor or not adj.get_page_size() or not adj.get_upper():
+            return GLib.SOURCE_REMOVE
+        (key, fraction, x), self.anchor = self.anchor, None
+        n = self.position(key)
+        if n != Gtk.INVALID_LIST_POSITION:
+            adj.set_value((n + fraction) * adj.get_upper() / self.sorted.get_n_items())
+            self.scroll.get_hadjustment().set_value(x)
+        return GLib.SOURCE_REMOVE
+
+    def focus(self, key):
+        pos = self.position(key)
+        if pos == Gtk.INVALID_LIST_POSITION:
+            return False
+        self.selection.set_selected(pos)
+        if hasattr(self.view, "scroll_to"):
+            self.view.scroll_to(pos, None, Gtk.ListScrollFlags.FOCUS, None)
+        else:
+            self.view.grab_focus()
+        return True
+
+    @staticmethod
+    def setup(_, item):
+        item.set_child(Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END))
+
+    def activate(self, _, pos, choose):
+        row = self.sorted.get_item(pos)
+        if row:
+            choose(row.action)
+
+    def bind(self, _, item, i):
+        cells = item.get_item().cells
+        cell = cells[i].replace("\0", "�")
+        if self.stacked and i == 0 and self.columns[0] == "Setting":
+            cell += f"\n{cells[1]}  ·  {cells[2]}"
+        elif self.stacked and i == 0 and "Policy" in self.columns:
+            cell += f"\nWorkers {cells[1]}  ·  CPU {cells[2]}/100 ms"
+            cell += f"\nBackground {cells[3]}  ·  {cells[4]}"
+        elif self.stacked and i == 0 and len(cells) == 5:
+            cell += f"\n{cells[1]}  ·  RSS {cells[3]}"
+            if cells[2]:
+                cell += f"\nCPU {cells[2]}%  ·  Disk {cells[4]}"
+        item.get_child().set_text(cell)
+        item.get_child().set_tooltip_text(cell)
+
+    @staticmethod
+    def compare(a, b, i):
+        return (a.order[i] > b.order[i]) - (a.order[i] < b.order[i])
+
+    def load(self, rows, selected, text, state):
+        # Keep the same GTK objects for unchanged events, especially when
+        # the newest action is inserted above the visible part of a list.
+        existing = {item.key: item for item in self.rows}
+        self.rows = []
+        parent = None
+        for row in rows:
+            item = existing.get(row["key"])
+            child = row["key"].startswith("Page ") and parent is not None
+            # A CPU update may move a release while its pages keep the same
+            # RSS. Replace those items too so GTK re-sorts the whole group.
+            if item and item.cells == row["cells"] and (not child or item.order == parent):
+                item.bind(row)
+            else:
+                item = TableRow(row)
+            # A release and its child pages travel together when a header
+            # is sorted. A stable sort keeps the children below the total.
+            if row["key"].startswith("Release "):
+                parent = item.order
+            elif child:
+                item.order = parent
+            self.rows.append(item)
+        self.selected = selected
+        previous_count = len(self.store)
+        self.filter(text, state.get("cursor") or selected, reveal="anchor" not in state)
+        self.anchor = state.get("anchor")
+        if len(self.store) == previous_count:
+            self.queue_position(self.scroll.get_vadjustment())
+
+    def filter(self, text, cursor=None, reveal=True):
+        self.anchor = None
+        self.query = text.casefold().strip()
+        visible = [row for row in self.rows if self.query in row.search]
+        old = list(self.store)
+        start, end = 0, 0
+        limit = min(len(old), len(visible))
+        while start < limit and old[start] is visible[start]:
+            start += 1
+        while start + end < limit and old[-1 - end] is visible[-1 - end]:
+            end += 1
+        if start + end < max(len(old), len(visible)):
+            self.store.splice(start, len(old) - start - end, visible[start:len(visible) - end])
+        position = self.position(cursor or self.selected)
+        self.selection.set_selected(position)
+        if reveal and position != Gtk.INVALID_LIST_POSITION and hasattr(self.view, "scroll_to"):
+            self.view.scroll_to(position, None, Gtk.ListScrollFlags(0), None)
+
+
+def action_strip(options, choose, active=None):
+    """Use horizontal scrolling for long captions, including at high zoom."""
+    tabs = active is not None
+    strip = box(row=True, spacing=3, accessible_role=Gtk.AccessibleRole.TAB_LIST
+                if tabs else Gtk.AccessibleRole.TOOLBAR)
+    widgets = {}
+    for option in options:
+        name = option["label"]
+        item = button(name, lambda key=option["id"]: choose(key),
+                      accessible_role=Gtk.AccessibleRole.TAB if tabs else Gtk.AccessibleRole.BUTTON)
+        item.get_child().set_wrap(False)
+        if tabs:
+            item.add_css_class("tab")
+            item.update_state([Gtk.AccessibleState.SELECTED], [name == active])
+            if name == active:
+                item.add_css_class("current")
+        strip.append(item)
+        widgets[name] = item
+    scroll = Gtk.ScrolledWindow(child=strip, vscrollbar_policy=Gtk.PolicyType.NEVER)
+    return scroll, widgets
+
+
+def detail_tree(lines):
+    """Indented fields are branches. Keep plain text, even for markup-like values."""
+    tree = box("fields", spacing=5)
+    stack = [(-1, tree)]
+    for i, text in enumerate(lines):
+        depth = len(text) - len(text.lstrip(" "))
+        while depth <= stack[-1][0]:
+            stack.pop()
+        line = label(text[depth:])
+        if i + 1 < len(lines) and lines[i + 1].startswith(" " * (depth + 1)):
+            child = box(spacing=5, margin_start=16)
+            stack[-1][1].append(Gtk.Expander(label_widget=line, child=child, expanded=True))
+            stack.append((depth, child))
+        else:
+            line.set_focusable(True)
+            stack[-1][1].append(line)
+    return tree
+
+
+class Inspector:
+    """Private side panel. The application and the host have separate actions."""
+
+    def __init__(self, desk):
+        self.desk = desk
+        self.widget = box("inspector", spacing=5, hexpand=True)
+        self.title = label("", "heading", "brand")
+        self.status = label("", "meta", "status")
+        self.widget.append(self.title)
+        self.widget.append(self.status)
+        self.filter = Gtk.SearchEntry(placeholder_text="Filter displayed rows")
+        self.filter.update_property([Gtk.AccessibleProperty.LABEL], ["Filter displayed rows"])
+        self.filter.set_tooltip_text("Ctrl+F · Filter displayed rows. Enter moves to the results.")
+        self.filter.connect("search-changed", self.search)
+        self.filter.connect("activate", lambda _: self.focus_row())
+        self.widget.append(self.filter)
+        self.panes = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL, wide_handle=True, vexpand=True,
+                               shrink_start_child=False, shrink_end_child=False)
+        self.widget.append(self.panes)
+        self.details = Gtk.Expander(label="Details", expanded=True)
+        self.detail_scroll = Gtk.ScrolledWindow(child=self.details, min_content_height=72,
+                                               hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.panes.set_end_child(self.detail_scroll)
+        self.data = self.table = None
+        self.sections = self.destinations = self.tabs = self.tools = {}
+        self.link = Gtk.Entry(placeholder_text="Application or catalog link · Enter to review")
+        self.link.set_max_length(4000)
+        self.link.connect("activate", self.review_link)
+        self.widget.insert_child_after(self.link, self.status)
+        self.history = {}
+        self.by_tab = {}
+        self.compact = False
+        self.switch = button("Show table", self.toggle)
+        self.widget.insert_child_after(self.switch, self.filter)
+        self.show_details = False
+        self.layout = None
+        keys = Gtk.EventControllerKey()
+        keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", self.key)
+        self.widget.add_controller(keys)
+        self.title.set_tooltip_text("Ctrl+Page Up and Ctrl+Page Down switch tabs. "
+                                   "Ctrl+F filters rows. F6 moves between table and details.")
+        self.detail_offset = 0
+        self.detail_scroll.get_vadjustment().connect("changed", self.restore_detail)
+
+    def review_link(self, field):
+        if self.desk.inspector is self and self.data.get("link"):
+            self.desk.send("application-link", value=field.get_text())
+
+    def key(self, _, key, code, state):
+        focused = self.desk.window.get_focus()
+        if self.desk.inspector is not self or self.desk.protected:
+            return False
+        ctrl = state & Gdk.ModifierType.CONTROL_MASK
+        if ctrl and key in (Gdk.KEY_f, Gdk.KEY_F):
+            self.show_details = False
+            self.reflow()
+            self.filter.grab_focus()
+        elif ctrl and key in (Gdk.KEY_Page_Up, Gdk.KEY_Page_Down):
+            items = self.tabs or self.destinations
+            tabs = list(items)
+            if self.data["active"] not in tabs:
+                return False
+            i = tabs.index(self.data["active"]) + (1 if key == Gdk.KEY_Page_Down else -1)
+            items[tabs[i % len(tabs)]].emit("clicked")
+        elif focused in self.tabs.values() and key in (Gdk.KEY_Left, Gdk.KEY_Right, Gdk.KEY_Home, Gdk.KEY_End):
+            tabs = list(self.tabs.values())
+            i = tabs.index(focused) + (1 if key == Gdk.KEY_Right else -1)
+            tabs[{Gdk.KEY_Home: 0, Gdk.KEY_End: -1}.get(key, i % len(tabs))].grab_focus()
+        elif key == Gdk.KEY_F6:
+            here = focused and focused.is_ancestor(self.detail_scroll)
+            self.show_details = bool(self.data["details"]) and not here
+            self.reflow()
+            if self.show_details:
+                self.details.grab_focus()
+            else:
+                self.focus_row()
+        else:
+            return False
+        return True
+
+    def focus_row(self):
+        item = self.table.selection.get_selected_item() or self.table.sorted.get_item(0)
+        if not item or not self.table.focus(item.key):
+            self.filter.grab_focus()
+
+    def restore_detail(self, adj):
+        if self.detail_offset and adj.get_page_size() and adj.get_upper() > adj.get_page_size():
+            adj.set_value(self.detail_offset)
+            self.detail_offset = 0
+
+    def search(self, entry):
+        if self.table and self.table.query != entry.get_text().casefold().strip():
+            self.table.filter(entry.get_text())
+
+    def toggle(self):
+        self.show_details = not self.show_details
+        self.reflow()
+        if self.show_details:
+            self.details.grab_focus()
+        else:
+            self.focus_row()
+
+    def reflow(self):
+        if not self.table:
+            return
+        full = self.data.get("workspace")
+        wide = full and not self.compact
+        orientation = Gtk.Orientation.HORIZONTAL if wide else Gtk.Orientation.VERTICAL
+        if self.panes.get_orientation() != orientation:
+            self.panes.set_orientation(orientation)
+            self.panes.set_position(-1)
+        # On a phone the same resource values fit in one multiline cell.
+        stacked = self.compact and (self.data["active"] in ("Running", "Installed") or
+                                    (self.data["active"] == "App limits" and len(self.data["columns"]) >= 3))
+        if stacked != getattr(self.table, "stacked", False):
+            self.table.stacked = stacked
+            for i, col in enumerate(self.table.view.get_columns()):
+                col.set_visible(not stacked or i == 0)
+            self.table.store.items_changed(0, len(self.table.store), len(self.table.store))
+        both = bool(self.data["details"] and self.data["columns"])
+        self.switch.set_visible(self.compact and both)
+        self.switch.get_child().set_text("Show table" if self.show_details else "Show details")
+        table = bool(self.data["columns"]) and not (self.compact and both and self.show_details)
+        self.filter.set_visible(table)
+        self.table.scroll.set_visible(table)
+        self.detail_scroll.set_visible(bool(self.data["details"]) and (not self.compact or not table))
+
+    def remember(self, focused):
+        data = self.data
+        if data is None:
+            return
+        state = self.table.snapshot()
+        state.update(text=self.filter.get_text(), selected=data["selected"],
+                     details=self.show_details, expanded=self.details.get_expanded(),
+                     offset=self.detail_scroll.get_vadjustment().get_value())
+        if focused:
+            for key, widget in [("table", self.table.view), ("search", self.filter),
+                                ("detail", self.detail_scroll)]:
+                if focused == widget or focused.is_ancestor(widget):
+                    state["focus"] = key
+                    break
+        if not data.get("workspace") or data.get("tabs"):
+            self.by_tab[data["active"]] = state
+        ident = data["selection_id"]
+        self.history.pop(ident, None)
+        self.history[ident] = state
+        if len(self.history) > 33:
+            self.history.pop(next(iter(self.history)))
+
+    def display(self, data):
+        previous = self.data
+        if previous == data:
+            return
+        focused = self.desk.window.get_focus()
+        self.remember(focused)
+        self.data = data
+        self.title.set_text(data["title"])
+        self.link.set_visible(bool(data.get("link")))
+        if not data.get("link"):
+            self.link.set_text("")
+        self.status.set_text(data["status"])
+        current = data["active"]
+        restoring = data["selection_id"] in self.history
+        opening = not restoring and data.get("parent_id") is None
+        if opening:
+            self.history.clear()
+            self.by_tab.clear()
+        state = self.history.get(data["selection_id"], self.by_tab.get(current, {})).copy()
+        if previous and not restoring and previous["title"] != data["title"] and previous["active"] == current:
+            state.pop("text", None)
+            self.filter.set_text("")
+        change = opening or not previous or previous["active"] != current or previous["columns"] != data["columns"]
+        if change and not restoring and data.get("workspace") and not data.get("tabs"):
+            state = {}
+        fresh = state.get("selected") != data["selected"]
+        if fresh:
+            # A newly opened event inherits the current query and sort. Its
+            # own cursor, details and scroll position start at the selection.
+            from_table = not change and state.get("focus") == "table"
+            state = {k: state[k] for k in ("text", "sort", "widths") if k in state}
+            if from_table:
+                state.update(focus="table", cursor=data["selected"])
+        if change or restoring:
+            query = state.get("text", "")
+            if query != self.filter.get_text():
+                self.filter.set_text(query)
+        # Retired controls must never send an old ID using a newer ticket.
+        def choose(key):
+            if self.desk.inspector is self and self.data is data and not self.desk.protected:
+                self.desk.send("inspect-choose", id=key)
+
+        target = None
+        marker = self.status
+        for group, active in [("sections", data.get("section")), ("destinations", current),
+                              ("tabs", current), ("tools", None)]:
+            old = getattr(self, group)
+            if previous:
+                self.widget.remove(getattr(self, group + "_scroll"))
+                if focused in old.values():
+                    target = (group, focused.get_child().get_text())
+            strip, widgets = action_strip(data.get(group, []), choose, active)
+            if group == "sections":
+                # The application and its resize listener are hidden in the
+                # full workspace. This strip spans the remaining allocation.
+                strip.get_hadjustment().connect("notify::page-size", self.desk.resize)
+            setattr(self, group, widgets)
+            setattr(self, group + "_scroll", strip)
+            self.widget.insert_child_after(strip, marker)
+            strip.set_visible(bool(widgets))
+            marker = strip
+        if change or (restoring and previous["selection_id"] != data["selection_id"]):
+            table = Table(data["columns"], lambda key: self.table is table and self.choose(key))
+            table.configure(state)
+            self.table = table
+            self.panes.set_start_child(table.scroll)
+            change = True
+        self.choose = choose
+        if change or previous["rows"] != data["rows"] or fresh:
+            follow = data["follow"] and not data["selected"] and not change
+            if follow:
+                state.pop("anchor", None)
+            self.table.load(data["rows"], data["selected"], self.filter.get_text(), state)
+            if follow:
+                self.table.scroll.get_vadjustment().set_value(0)
+        if change or previous["details"] != data["details"] or fresh:
+            self.details.set_child(detail_tree(data["details"]))
+            self.details.set_expanded(state.get("expanded", True))
+            self.detail_offset = state.get("offset", 0)
+            if not self.detail_offset:
+                self.detail_scroll.get_vadjustment().set_value(0)
+            self.show_details = state.get("details", bool(data["selected"]))
+        self.reflow()
+        if state.get("focus") == "table":
+            if not self.table.scroll.get_visible():
+                self.details.grab_focus()
+            elif not self.table.focus(state.get("cursor")):
+                # An expired event cannot pass focus to the next row.
+                self.filter.grab_focus()
+        elif state.get("focus") == "search" and self.filter.get_visible():
+            if not focused or not focused.is_ancestor(self.filter):
+                self.filter.grab_focus()
+        elif state.get("focus") == "detail" and self.detail_scroll.get_visible():
+            self.details.grab_focus()
+        elif target:
+            group, name = target
+            (getattr(self, group).get(name) or self.tabs.get(current)
+             or self.destinations.get(current) or self.title).grab_focus()
+
+
 class Desktop:
     def __init__(self, submit, lab_name=None):
         self.submit = submit
@@ -553,6 +1061,8 @@ class Desktop:
         Gtk.StyleContext.add_provider_for_display(self.window.get_display(), self.provider,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.frame = self.ticket = self.pending = None
+        self.render_ns = None
+        self.preview_timeout = None
         self.generation = self.zoom = 0
         self.has_copy = False
         self.root = box()
@@ -561,8 +1071,13 @@ class Desktop:
         self.toolbar()
         self.companion = None
         self.resize_pending = False
+        self.inspector = None
+        self.manager_layout = None
+        self.split = Gtk.Paned(wide_handle=True, vexpand=True, shrink_start_child=False,
+                               shrink_end_child=False)
+        self.root.append(self.split)
         self.workspace = box(row=True, vexpand=True)
-        self.root.append(self.workspace)
+        self.split.set_start_child(self.workspace)
         self.sidebar = Gtk.ScrolledWindow(visible=False, hexpand=False,
                                           hscrollbar_policy=Gtk.PolicyType.NEVER)
         self.sidebar.set_css_classes(["tn-navigation", "tn-sidebar"])
@@ -629,6 +1144,12 @@ class Desktop:
                 self.host = item
             else:
                 self.back = item
+        self.inspect = button("Inspect · F12", lambda: self.inspect.get_visible()
+                              and self.send("inspect"), "nav")
+        self.inspect.set_tooltip_text("Inspect application · F12")
+        self.inspect.update_property([Gtk.AccessibleProperty.LABEL], ["Inspect application · F12"])
+        self.inspect.set_focus_on_click(False)
+        self.tools.append(self.inspect)
         self.root.append(self.tools)
         self.release = label("", "meta", "release")
         self.root.append(self.release)
@@ -655,6 +1176,8 @@ class Desktop:
             return True
         if key == Gdk.KEY_Escape:
             self.send("deny" if self.protected else "back")
+        elif key == Gdk.KEY_F12 and self.inspect.get_visible():
+            self.send("inspect")
         elif key == Gdk.KEY_F8 and self.language.get_visible():
             self.send("language")
         elif state & Gdk.ModifierType.CONTROL_MASK and key in (Gdk.KEY_plus, Gdk.KEY_equal,
@@ -701,6 +1224,13 @@ class Desktop:
         self.pending = action
         self.editing = fields.get("id") if action == "change" else None
         self.submit(dict(ticket=ticket, action=action, **fields))
+
+    def with_render_time(self, response):
+        # No additional round trip. An edit reusing the existing widgets,
+        # a host review and Home have no foreground app build to report.
+        if self.render_ns is not None and response.get("ticket") == self.frame["ticket"]:
+            return dict(response, render_ns=self.render_ns)
+        return response
 
     def toggle_sidebar(self):
         if self.ticket is None or not self.frame.get("playground"):
@@ -749,8 +1279,41 @@ class Desktop:
                     return index, None
         return frame["focus"], None
 
+    def clear_private_preview(self):
+        self.preview_timeout = None
+        if self.inspector:
+            panel = self.inspector.data
+            if "preview_ms" in panel:
+                panel["details"] = []
+                self.inspector.details.set_child(None)
+                self.inspector.status.set_text("Private preview expired")
+                # Refresh from the host when idle. A pending input already
+                # has a response on the way and owns the only live ticket.
+                if self.ticket is not None:
+                    self.send("refresh")
+        return GLib.SOURCE_REMOVE
+
     def display(self, frame):
+        self.render_ns = None
+        if self.preview_timeout is not None:
+            GLib.source_remove(self.preview_timeout)
+            self.preview_timeout = None
+            if self.inspector:
+                self.inspector.data["details"] = []
+                self.inspector.details.set_child(None)
         prev = self.frame
+        busy = frame["kind"] == "progress"
+        if busy:
+            frame.update({key: prev[key] for key in ("context", "theme", "mode", "instance")})
+            frame.update(title=frame["notice"], focus=0, preview=False, navigating=False, can_inspect=True)
+            ticket = frame["ticket"]
+
+            def refresh():
+                if self.ticket == ticket:
+                    self.send("refresh")
+                return GLib.SOURCE_REMOVE
+            GLib.timeout_add(100, refresh)
+        self.bar.set_sensitive(not busy)
         self.frame = frame
         self.ticket = None
         kind = frame["kind"]
@@ -759,7 +1322,8 @@ class Desktop:
         # Rebuild every review after reflow. This retires callbacks, resets
         # scroll progress and starts a fresh delay with cancellation focused.
         same = (prev and not self.protected
-                and (themed or self.pending in ("change", "copy", "paste-address"))
+                and (busy or themed or self.pending in ("change", "copy", "paste-address",
+                                                "inspect", "inspect-choose", "sample"))
                 and structure(prev) == structure(frame))
         if not prev or prev["theme"] != frame["theme"]:
             self.style()
@@ -767,6 +1331,41 @@ class Desktop:
         self.actual_language = frame.get("language", "en")
         local = frame.get("local_form", False)
         playground = frame.get("playground", False)
+        self.inspect.set_visible(bool(frame.get("can_inspect")) and not (self.protected or local))
+        panel = frame.get("inspector") if self.inspect.get_visible() else None
+        # The host workspace has no worker page. Keep only presentation state
+        # while it is in Running, never its widgets, rows or action bindings.
+        same_context = prev and prev["context"] == frame["context"]
+        manager = any(row.get("page") is None for row in frame.get("running", []))
+        if not same_context or (not manager and not busy):
+            self.manager_layout = None
+        elif not panel and self.inspector and self.inspector.data.get("workspace"):
+            self.inspector.remember(self.window.get_focus())
+            self.manager_layout = (self.inspector.history, self.inspector.by_tab)
+        returning = panel and panel.get("workspace") and self.manager_layout
+        if not panel or not same_context or returning:
+            if self.inspector:
+                self.split.set_end_child(None)
+                self.inspector = None
+        if panel:
+            if not self.inspector:
+                self.inspector = Inspector(self)
+                if returning:
+                    if panel["selection_id"] in self.manager_layout[0]:
+                        self.inspector.history, self.inspector.by_tab = self.manager_layout
+                    self.manager_layout = None
+                self.split.set_end_child(self.inspector.widget)
+            self.inspector.display(panel)
+            if panel.get("live") and not busy:
+                ticket = frame["ticket"]
+
+                def sample():
+                    if self.ticket == ticket and self.window.get_mapped():
+                        self.send("sample")
+                    return GLib.SOURCE_REMOVE
+                GLib.timeout_add(1100, sample)
+            if "preview_ms" in panel:
+                self.preview_timeout = GLib.timeout_add(panel["preview_ms"], self.clear_private_preview)
         self.language.set_visible(kind != "file" and not local)
         self.nav.set_visible(not local and not playground)
         self.host.set_visible(not local and not (playground and self.protected))
@@ -840,6 +1439,11 @@ class Desktop:
                                      Gtk.AccessibleAnnouncementPriority.LOW)
         self.ticket = frame["ticket"]
         self.pending = None
+        if panel or (prev and "inspector" in prev):
+            self.reflow()
+        if panel and panel.get("workspace") and (not prev or not prev.get("inspector", {}).get("workspace")):
+            (self.inspector.tabs.get(panel["active"]) or self.inspector.destinations.get(panel["active"])
+             or self.inspector.filter).grab_focus()
 
     def message(self, text):
         self.notice.set_text(text)
@@ -858,7 +1462,10 @@ class Desktop:
             self.content.remove(child)
         frame = self.frame
         self.companion = None
+        start = time.perf_counter_ns()
         self.active = Pane(self, frame, focus, True)
+        if frame["kind"] == "form" and not frame["navigating"] and frame.get("release_digest"):
+            self.render_ns = time.perf_counter_ns() - start
         self.scroll = self.active.scroll
         self.targets, self.passive = self.active.targets, self.active.passive
         self.columns, self.list_scroll = self.active.columns, self.active.list_scroll
@@ -902,14 +1509,36 @@ class Desktop:
     def wide(self):
         # The host supplies the same thresholds in text columns as the
         # terminal. Estimate a column at 10 px for the default 16 px UI.
-        return self.content.get_width() >= self.active.frame["split_columns"] * 10 * (16 + self.zoom) / 16
+        # On return from System Manager the hidden application can still
+        # report zero width. It now owns the entire window again.
+        width = self.content.get_width() if self.inspector else self.root.get_width()
+        return width >= self.active.frame["split_columns"] * 10 * (16 + self.zoom) / 16
 
     def reflow(self):
         self.resize_pending = False
         # Use the whole allocation, independent of either pane's current
         # width. Resizing never sends a key, rebuilds a form or spends a ticket.
         width = self.workspace.get_width()
-        compact_bar = width < 36 * (16 + self.zoom)
+        total = self.root.get_width()
+        compact_bar = total < 36 * (16 + self.zoom)
+        self.inspect.get_child().set_text("F12" if compact_bar else "Inspect · F12")
+        full = bool(self.inspector and self.inspector.data.get("workspace"))
+        tray_open = self.frame.get("playground") and not self.sidebar_hidden
+        self.content.set_visible(not full)
+        self.workspace.set_visible(not full or bool(tray_open))
+        if self.inspector:
+            stacked = total < 46 * (16 + self.zoom)
+            orientation = Gtk.Orientation.VERTICAL if stacked and not full else Gtk.Orientation.HORIZONTAL
+            layout = (orientation, full, bool(tray_open))
+            if self.inspector.layout != layout and total > 0:
+                self.inspector.layout = layout
+                self.split.set_orientation(orientation)
+                self.split.set_position(self.split.get_height() * 2 // 5 if stacked else total // 2)
+            if full and tray_open:
+                width = total
+                self.split.set_position(min(240, total * 35 // 100))
+            self.inspector.compact = stacked
+            self.inspector.reflow()
         self.bar.set_orientation(Gtk.Orientation.VERTICAL if compact_bar else Gtk.Orientation.HORIZONTAL)
         self.bar.set_spacing(6 if compact_bar else 12)
         frame = self.active.frame
@@ -1098,6 +1727,9 @@ def main(lab_name=None):
         return GLib.SOURCE_CONTINUE
 
     def submit(response):
+        response = desktop.with_render_time(response)
+        if not lab_name and response.get("action") != "answer" and desktop.frame["kind"] != "file":
+            response["watch"] = True
         print(json.dumps(response, ensure_ascii=False), flush=True)
         if response.get("lab") == "paste":
             # Another participant can copy a link while this field is open.

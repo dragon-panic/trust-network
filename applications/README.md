@@ -22,7 +22,6 @@ The build runs offline. Use an absolute `CARGO_TARGET_DIR` to place the output e
 | Job | Targets |
 | --- | --- |
 | Navigate and choose | [sidebar](sidebar/), [shortcuts](shortcuts/), [resources](resources/) |
-| Manage applications and networks | [applications](applications/), [networkmanager](networkmanager/) |
 | Write and exchange a reference | [notes](notes/), [quill](quill/), [caller](caller/) |
 | Publish and read | [publisher](publisher/), [reader](reader/), [gazette](gazette/), [chat](chat/) |
 | Organize and open files | [files](files/), [viewer](viewer/), [wave](wave/) |
@@ -31,19 +30,7 @@ The build runs offline. Use an absolute `CARGO_TARGET_DIR` to place the output e
 
 Applications that share parts of a form import those [modules](shared/) explicitly. For example, Files, Viewer and Wave each select their own view. Only Files requests organization capabilities. Publisher supplies its signed message inventory from [catalogs](catalogs/).
 
-## Build the optional managers
-
-**Application Manager** keeps the package name `Applications`. **Network Manager** uses `NetworkManager`. Either can be installed separately. The host chooser and recovery controls work without either guest.
-
-```sh
-applications/build.sh applications networkmanager
-cmp applications/target/applications.wasm applications/fixtures/applications.wasm
-cmp applications/target/networkmanager.wasm applications/fixtures/networkmanager.wasm
-cargo test --locked --offline --manifest-path applications/Cargo.toml -p tn-applications -p tn-networkmanager
-python3 -B tests/fixtures/applications/desktop_packages.py
-```
-
-The final command reproduces the signed fixtures with the public test key and prints their package digests. The guests [ask the host to open a view](shared/desktop.rs). Its contents stay with the host. Application Manager can also [request an inventory](../docs/applications/application-releases.md#use-applications) under its separate signed permissions. The release field accepts up to 2,000 printable ASCII characters without spaces. This leaves room to edit a [qualified IDS link](../crates/trust-protocol/src/resources/address.rs) while viewing an inventory page. A failed paste clears the previous link.
+The desktop opens [System Manager](../docs/applications/managers.md) in the host. Guests can [request private views](../docs/architecture/host-interface.md#private-management-views). The host replies with an acknowledgement or refusal. Reading the installed applications requires separate permission.
 
 ## Reproduce a reviewed installation
 

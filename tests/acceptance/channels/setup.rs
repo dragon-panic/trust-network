@@ -147,7 +147,45 @@ fn announce(w: &mut World) -> Result<()> {
         now + 3600,
     )?)?;
     retry.announce(&network, &jo, &renewal, |_| Ok(()))?;
-    let repeat = watch.poll(&network, &lee, &mut known)?;
+    use trust_network::activity::{
+        Capture, Category, Detail, Direction, Operation, Recipient, Source as Origin,
+    };
+    let capture = Capture::new(Origin::Desktop, 256);
+    let trace = capture.action(
+        None,
+        Operation::ObserveChannel,
+        Some(network.issuer.id),
+        Some(lee.id()),
+    );
+    let repeat = watch.poll(&network.observed(&trace), &lee, &mut known)?;
+    let (snapshot, info) = capture.inspect();
+    let mut lifetime = vec![];
+    let mut statements = 0;
+    for event in snapshot.events.iter().filter(|e| {
+        e.recipient == Recipient::Directory(discovery.id) && e.operation == Operation::Poll
+    }) {
+        assert_eq!(event.public_event_schema(), Some("directory/topic-page/1"));
+        match event.detail {
+            Detail::Subscription { running } => lifetime.push((event.attempt, running)),
+            Detail::Access {
+                direction: Direction::In,
+                category: Category::Statement,
+            } => {
+                statements += 1;
+                let timing = &info[&event.attempt.unwrap()];
+                assert!(
+                    timing.sent_bytes.is_some()
+                        && timing.received_bytes.is_some()
+                        && timing.verified_after.is_some()
+                );
+            }
+            _ => (),
+        }
+    }
+    assert_eq!(statements, 1);
+    assert_eq!(lifetime.len(), 2);
+    assert!(lifetime[0].1 && !lifetime[1].1 && lifetime[0].0 == lifetime[1].0);
+    assert!(!String::from_utf8(snapshot.encode()?)?.contains(&serde_json::to_string(&topic.name)?));
     assert!(!repeat.snapshot && repeat.added == 0 && repeat.unrelated.is_empty());
     let false_hint = jo.sign(topic.record(
         jo.id(),
